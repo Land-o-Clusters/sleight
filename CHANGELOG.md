@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.4 (2026-12-15)
+
+Since ChatGPT 26.1209, the computer-use engine's config runs `node_repl --require-browser-access` directly, with no
+shell or script. sleight 1.6.3 read that as Node missing its script. Sessions started and the first calls worked, but
+every engine restart failed with `server script missing: undefined`: the next call after a stop, a browser backend
+change and the reconnect after an engine update. `sleight-mcp --doctor` exited 1. ChatGPT 26.1212 also renamed the
+engine's no-CUA docs and changed the policy, read hint, lookup and API reference text, so 1.6.3 validated none of the
+engine's docs (0 of 16 core renderings) and documentation deferral, replay and deduplication were off. sleight now
+reads a direct `node_repl` as the server itself and restarts it as configured, and it reads each of those doc changes
+from the installed bundle, failing closed on any text it doesn't know. On a Mac with 26.1212.21740 the doctor exits
+0 with `ok node_repl` and "engine docs validated", 16 of 16 core renderings match, and the 870 tests in the 23 test
+files that cover the engine launch, the docs validator and the relay pass.
+
 ## 1.6.3 (2026-11-22)
 
 ChatGPT 26.1117 starts its computer-use engine through a shell wrapper,

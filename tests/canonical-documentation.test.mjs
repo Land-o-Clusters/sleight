@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
 import { recordedBrowserRoot, recordedBuilderPath, recordedCoreNames, recordedDocPath, recordedDocumentation } from './fixtures/engine-docs-26-1111.mjs';
+import { ADDENDUM_HEADER, ADDENDUM_RULE, recorded1212Builder, recorded1212BuilderPath, recorded1212CoreNames, recorded1212Documentation, recorded1212TargetsPath } from './fixtures/engine-docs-26-1212.mjs';
 import { installedBrowserRenderer } from './helpers/installed-docs.mjs';
 import { createDocumentationTrust, loadInstalledDocumentation } from '../plugins/sleight/lib/canonical-documentation.mjs';
 import { MODULES_REL } from '../plugins/sleight/lib/setup.mjs';
@@ -76,6 +78,101 @@ test('26.1111 files do not authorize an unknown reader', t => {
   put(recordedBuilderPath, 'unknown reader');
   assert.throws(() => loadInstalledDocumentation({ app: root, platform: 'darwin' }), /Unknown engine core documentation format/);
 });
+function recorded1212Bundle(t) {
+  const { root, put } = recordedBundle(t);
+  for (const name of recordedCoreNames) rmSync(join(root, recordedDocPath(name)));
+  recorded1212Documentation(put);
+  return { root, put };
+}
+
+test('26.1212 recorded layout: no_cua names, the CAPTCHA addendum and the browser-windows join', t => {
+  const { root } = recorded1212Bundle(t);
+  const loaded = loadInstalledDocumentation({ app: root, platform: 'darwin' });
+  assert.deepEqual(loaded.coreNames, recorded1212CoreNames);
+  const policy = '# Computer Use Confirmations Policy\nAsk.\n', addendum = `${policy}\n\n${ADDENDUM_HEADER}\n\n${ADDENDUM_RULE}`;
+  const mac = '## Computer Use\nMac core.\n', noCua = 'core-cua-repl-no_cua.\n';
+  const trust = createDocumentationTrust({ load: () => loaded });
+  // What the builder emits for sleight's turns (no SKU), for another SKU, and with audio appended.
+  for (const core of [mac, noCua]) for (const text of [core, `${core}\n${policy}`, `${core}\n${addendum}`]) {
+    for (const emitted of [text, `${text}\nAudio.\n`]) {
+      assert.equal(trust.canonical(emitted), true, JSON.stringify(emitted));
+      assert.equal(trust.canonical(emitted + 'x'), false);
+    }
+  }
+  assert.equal(trust.canonical('core-node-repl-no_cua.\n'), true);
+  // A node-repl core never carries the policy, and a dot policy after the addendum is unknown text.
+  assert.equal(trust.canonical(`core-node-repl-mac.\n\n${addendum}`), false);
+  assert.equal(trust.canonical(`${mac}\n${addendum}\n\nDot policy.`), false);
+  assert.equal(trust.canonical(`${mac}\n${addendum.replace('CAPTCHA', 'captcha')}`), false);
+  const browser = '# Selected Browser\n- Name: Google Chrome\n- Type: extension\n- ID: 1\nReuse.\nRecover.\n\n' +
+    '# Browser Safety\nKeep tabs.\n\n\n# Additional Capabilities\n## Browser Capabilities\n- None\n## Tab Capabilities\n- None\n\n' +
+    '# API Reference\n\nUse this as the supported `agent.browsers.*` surface.\n\n```ts\n' +
+    '// Returned by setupBrowserRuntime().\n// browser was selected during bootstrap.\ninterface Agent {\n}\n```\n';
+  const windows = '# Browser Windows\nList windows.\n';
+  for (const text of [browser, `${browser}\n\n${windows}`, `# Other Browser APIs\nBrowser.\n\n\n${browser}\n\n${windows}`])
+    assert.equal(trust.canonical(text), true, text.slice(-40));
+  assert.equal(trust.canonical(`${browser}\n${windows}`), false);
+  assert.equal(trust.canonical(`${browser}\n\n${windows}x`), false);
+});
+
+test('26.1212 browser docs: nodeRepl.write read hints, the lookup intro and the compact API reference', t => {
+  const { root, put } = recorded1212Bundle(t);
+  const service = join(recordedBrowserRoot, 'scripts/browser-service-core.mjs');
+  const dir = join(recordedBrowserRoot, 'environment-docs/codex-app');
+  const compactSource = String.raw`function Rte(e){return e.includes("\\")||e.includes("${'${'}")||e.includes("/*")?e:e.replace(/(\/\/[^\n]*|"[^"]*"|'[^']*'|` +
+    '`[^`]*`' + String.raw`)|^ {2}|;(?= \/\/|$)|: (?!Promise\b)| \| |(?<!>) = /gm,(t,r)=>r??(t==="  "?" ":t===";"?"":t.trim()))}`;
+  const source = [
+    'displayName:"Google Chrome";l=["# Selected Browser",`- Name: ${t.name}`,`- Type: ${t.type}`,`- ID: ${t.id}`,"Reuse.","Recover."].join',
+    '{id:"visibility",description:"Show or hide."}',
+    'return a==null?[]:[`- \\`${o}\\`: ${a.description}\n  Read with \\`nodeRepl.write(await (await ${e}.capabilities.get("${o}")).documentation())\\`.`]',
+    '["# Additional Documentation",\'Use `nodeRepl.write(await agent.documentation.get("<name>"))` when you need one of these topics:\',...a.lookup.map()]',
+  ];
+  put(join(dir, 'api.json'), JSON.stringify({ root: 'Agent', interfaces: {
+    Agent: { browsers: { declarations: [{ text: 'browsers: Browsers; // Find browsers.', references: ['Browsers'] }] } },
+    Browsers: { get: { declarations: [{ text: 'get(id: string): Promise<Kind>; // Get one.', references: ['Kind'] }] } } },
+  types: { Kind: { text: 'type Kind = "a" | "b";', references: [] } } }));
+  put(join(dir, 'documents.json'), JSON.stringify([{ name: 'browser-safety', mode: 'included' }, { name: 'screenshots', mode: 'lookup', description: 'read before screenshots' }]));
+  put(join(dir, 'screenshots.md'), 'Screens.\n');
+  const head = '# Selected Browser\n- Name: Google Chrome\n- Type: extension\n- ID: 1\nReuse.\nRecover.\n\n# Browser Safety\nKeep tabs.\n\n\n' +
+    '# Additional Documentation\nUse `nodeRepl.write(await agent.documentation.get("<name>"))` when you need one of these topics:\n- `screenshots`: read before screenshots\n\n' +
+    '# Additional Capabilities\n## Browser Capabilities\n- `visibility`: Show or hide.\n' +
+    '  Read with `nodeRepl.write(await (await browser.capabilities.get("visibility")).documentation())`.\n## Tab Capabilities\n- None\n\n' +
+    '# API Reference\n\nUse this as the supported `agent.browsers.*` surface.\n\n```ts\n// Returned by setupBrowserRuntime().\n// browser was selected during bootstrap.\n';
+  const compact = head + 'interface Agent {\n browsers:Browsers // Find browsers.\n}\n\ninterface Browsers {\n get(id:string): Promise<Kind> // Get one.\n}\n\ntype Kind="a"|"b"\n```\n';
+  const verbatim = head + 'interface Agent {\n  browsers: Browsers; // Find browsers.\n}\n\ninterface Browsers {\n  get(id: string): Promise<Kind>; // Get one.\n}\n\ntype Kind = "a" | "b";\n```\n';
+  const load = () => createDocumentationTrust({ load: () => loadInstalledDocumentation({ app: root, platform: 'darwin' }) });
+  put(service, [...source, compactSource].join(';'));
+  let trust = load();
+  assert.equal(trust.canonical(compact), true);
+  assert.equal(trust.canonical(verbatim), false);
+  assert.equal(trust.canonical(compact.replace('nodeRepl.write(await (await', 'await (await').replace('documentation())`', 'documentation()`')), false);
+  // A source whose compaction differs by one character keeps the verbatim reference.
+  put(service, [...source, compactSource.replace('(?<!>) = ', '(?<!>)  = ')].join(';'));
+  trust = load();
+  assert.equal(trust.canonical(verbatim), true);
+  assert.equal(trust.canonical(compact), false);
+  // Two read-hint shapes in one source are an unknown layout.
+  put(service, [...source, compactSource, 'Read with \\`await (await ${e}.capabilities.get("${o}")).documentation()\\`.'].join(';'));
+  assert.throws(() => loadInstalledDocumentation({ app: root, platform: 'darwin' }), /Unknown engine browser capability format/);
+});
+
+test('26.1212 layout fails closed on an unknown target file, addendum shape or missing new document', async t => {
+  for (const [name, edit, error] of [
+    ['target file without NO_CUA', put => put(recorded1212TargetsPath, 'const e=Object.freeze({MAC:"mac"});'), /Unknown engine target format/],
+    ['addendum without its join', put => put(recorded1212BuilderPath, recorded1212Builder.replace('.filter(Boolean)', '')), /Unknown engine confirmation addendum format/],
+    ['addendum with another header', put => put(recorded1212BuilderPath, recorded1212Builder.replace('"## Confirmation policy addendum', '"Confirmation policy addendum')), /Unknown engine confirmation addendum format/],
+  ]) await t.test(name, t => {
+    const { root, put } = recorded1212Bundle(t);
+    edit(put);
+    assert.throws(() => loadInstalledDocumentation({ app: root, platform: 'darwin' }), error);
+  });
+  for (const path of [recordedDocPath('core-cua-repl-no_cua'), recordedDocPath('browser-windows')]) await t.test(path, t => {
+    const { root } = recorded1212Bundle(t);
+    rmSync(join(root, path));
+    assert.throws(() => loadInstalledDocumentation({ app: root, platform: 'darwin' }), { code: 'ENOENT' });
+  });
+});
+
 test('verbatim text gains only canonical documentation; one changed byte never qualifies', () => {
   const trust = createDocumentationTrust({ load: () => ({ texts: [core + '\n' + policy] }) });
   const item = { type: 'text', text: core + '\n' + policy };
@@ -154,6 +251,29 @@ test('installed engine core and browser rendering agree byte for byte, without s
   }
 });
 
+// Renders core documentation with the installed bundle's own reader and builder (they only read docs files), the way
+// the engine does for a turn with sleight's metadata, and with another SKU. No engine starts and no app is touched.
+const builderPath = join(cua, 'dist/lib/js/oai_js_cua/src/tinysky_alt/create_documentation.js');
+test('the installed builder\'s own core renderings are canonical', { skip: !existsSync(builderPath) }, async () => {
+  const { create_documentation } = await import(pathToFileURL(builderPath).href);
+  const { read_documentation } = await import(pathToFileURL(join(builderPath, '../read_documentation.js')).href);
+  const loaded = loadInstalledDocumentation({ app });
+  const trust = createDocumentationTrust({ load: () => loaded });
+  const target = loaded.coreNames[0].replace('core-cua-repl-', '');
+  const saved = globalThis.nodeRepl;
+  try {
+    for (const requestMeta of [{ 'x-codex-turn-metadata': JSON.stringify({ session_id: 's', turn_id: 't' }) }, { 'x-codex-turn-metadata': { product_sku: 'other' } }]) {
+      globalThis.nodeRepl = { env: {}, requestMeta };
+      const docs = create_documentation(read_documentation);
+      const core = await docs.read_core(target);
+      for (const text of [core, `${core}\n${await docs.read('audio')}`]) {
+        assert.equal(trust.canonical(docs.append_dot_policy?.(text) ?? text), true, JSON.stringify(requestMeta));
+        assert.equal(trust.canonical(text.replace('Computer Use', 'Computer Xse')), false);
+      }
+    }
+  } finally { globalThis.nodeRepl = saved; }
+});
+
 test('the installed reader selects legacy or platform-specific files without missing-file fallback', () => {
   let modern = true, missing = false, split = false, builder = 'n(`${t}-${i}`)';
   const requests = [];
@@ -164,6 +284,8 @@ test('the installed reader selects legacy or platform-specific files without mis
     const block = 'l=["# Selected Browser",`- Name: ${t.name}`,`- Type: ${t.type}`,`- ID: ${t.id}`,"Reuse.","Recover."].join';
     if (path.endsWith('browser-service.mjs')) return split ? 'import"./browser-service-core.mjs";' : block;
     if (path.endsWith('browser-service-core.mjs')) { if (split) return block; throw Object.assign(Error('ENOENT'), { code: 'ENOENT' }); }
+    // Bundles before 26.1212 have no target file and no browser-windows join.
+    if (path.endsWith('TinySkyTarget.js') || path.endsWith('create_bootstrap_emitter.js')) throw Object.assign(Error('ENOENT'), { code: 'ENOENT' });
     if (path.endsWith('documents.json')) return '[]';
     if (path.endsWith('api.json')) return '{"root":"Agent","interfaces":{"Agent":{}},"types":{}}';
     if (missing && path.endsWith('core-cua-repl-mac.md')) throw Error('ENOENT');

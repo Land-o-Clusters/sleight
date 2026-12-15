@@ -88,9 +88,12 @@ export async function launchShapeCheck({ env = process.env, resolve: findServer,
     if (!isFile(server.command)) return checked('missing launch shell');
     if (!isFile(launch.runtime)) return checked('missing wrapped program');
   }
+  // ChatGPT 26.1212 runs node_repl directly, with flags such as --require-browser-access. It is never run here either.
   if (launch.nodeRepl) {
+    if (!launch.wrapper && !isFile(launch.runtime)) return checked('missing node_repl');
     result.status = 'pass';
-    return checked(`/bin/sh wrapper around node_repl, ${launch.args.length} program argument${launch.args.length === 1 ? '' : 's'}`);
+    const count = `${launch.args.length} program argument${launch.args.length === 1 ? '' : 's'}`;
+    return checked(launch.wrapper ? `/bin/sh wrapper around node_repl, ${count}` : `direct node_repl, ${count}`);
   }
   // Only a wrapped Node gets its option help read: compat never runs another wrapped program.
   if (launch.wrapper && basename(launch.runtime) !== 'node') return checked('wrapped program is neither node nor node_repl');

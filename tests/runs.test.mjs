@@ -12,10 +12,10 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
-import { createRunRecorder, clearRuns, listRuns, readRun, pruneRuns, runIdValid, RUN_BYTES, RETENTION_MS, SHOT_BYTES } from '../plugins/sleight/lib/runs/store.mjs';
+import { createRunRecorder, clearRuns, listRuns as listRunsAt, readRun as readRunAt, pruneRuns, runIdValid, RUN_BYTES, RETENTION_MS, SHOT_BYTES } from '../plugins/sleight/lib/runs/store.mjs';
 import { downscaleScreenshot } from '../plugins/sleight/lib/runs/screenshot.mjs';
 import { buildRunHTML, buildRunsHTML, replayFrame } from '../plugins/sleight/lib/runs/viewer.mjs';
-import { runsCommand } from '../plugins/sleight/lib/runs/command.mjs';
+import { runsCommand as runsCommandAt } from '../plugins/sleight/lib/runs/command.mjs';
 import { startRunRetention } from '../plugins/sleight/lib/runs/retention.mjs';
 import { createCursorEvents } from '../plugins/sleight/lib/hand/events.mjs';
 import { handSetting, readHandConfig } from '../plugins/sleight/lib/hand/settings.mjs';
@@ -29,6 +29,10 @@ import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
 
 const session = 'a'.repeat(32), call = 'b'.repeat(32), now = Date.parse('2026-10-26T12:00:00Z');
 const id = '2026-10-26-' + session;
+// Retention reads the clock, so reads and lists default to the fixtures' day, not today's (13 failures from 2026-11-25 on).
+const readRun = (runId, options) => readRunAt(runId, { now, ...options });
+const listRuns = options => listRunsAt({ now, ...options });
+const runsCommand = (args, options) => runsCommandAt(args, { now, ...options });
 const event = (extra = {}) => ({ v: 'sleight.cursor/1', session, seq: 1, ts: now, type: 'session', state: 'start', ...extra });
 const action = (extra = {}) => event({ type: 'action', call, index: 0, phase: 'act', kind: 'click', source: 'native', point: [150, 250], window: { id: 7, rect: [100, 200, 200, 100] }, ...extra });
 const shot = { mimeType: 'image/jpeg', data: '/9j/2Q==', width: 200, height: 100 };

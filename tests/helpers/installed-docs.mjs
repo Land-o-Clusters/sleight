@@ -24,12 +24,14 @@ export function installedBrowserRenderer(app = process.env.SLEIGHT_CHATGPT_APP |
   const capAt = source.indexOf('let r=e==="browser"?', selectedAt);
   // The next declaration can be var or function. Stop before the initializer
   // call instead of including unrelated service code up to a later function.
-  const end = source.indexOf('}c();', capAt) + 1;
+  // The minifier renames that initializer between releases (26.1117: c(); 26.1212: d();).
+  const init = /\}([A-Za-z_$][\w$]*)\(\);/.exec(source.slice(capAt));
+  const end = init ? capAt + init.index + 1 : -1;
   const globals = /let r=e==="browser"\?(\w+):(\w+),/.exec(source.slice(capAt));
   assert.ok(start > 0 && end > start && className && globals);
   const infos = new Map([...source.matchAll(/\{id:"([A-Za-z]+)",description:"((?:\\.|[^"\\])*)"\}/g)].map(m => [m[1], JSON.parse(`"${m[2]}"`)]));
   const caps = ids => ids.map(id => ({ id, info: { description: infos.get(id) } }));
-  const Renderer = runInNewContext(source.slice(start, end) + `;${className}`, { c() {}, [globals[1]]: caps(['management', 'visibility', 'viewport']), [globals[2]]: caps(['cdp', 'botDetection', 'browserAuth', 'pageAssets', 'webmcp']) }, { timeout: 1000 });
+  const Renderer = runInNewContext(source.slice(start, end) + `;${className}`, { [init[1]]() {}, [globals[1]]: caps(['management', 'visibility', 'viewport']), [globals[2]]: caps(['cdp', 'botDetection', 'browserAuth', 'pageAssets', 'webmcp']) }, { timeout: 1000 });
   const dir = join(root, 'environment-docs/codex-app');
   const renderer = new Renderer({ apiManifest: JSON.parse(readFileSync(join(dir, 'api.json'), 'utf8')),
     documentManifest: JSON.parse(readFileSync(join(dir, 'documents.json'), 'utf8')),
