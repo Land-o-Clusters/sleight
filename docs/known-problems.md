@@ -1392,6 +1392,16 @@ compaction, so it cannot isolate wording alone. That A/B has not run live.
 
 ## The engine and its helper
 
+- On ChatGPT 26.1212.21740 (on the test Mac since 2026-12-14), sleight 1.6.3 starts and answers the MCP handshake, but
+  it misreads the new engine config and docs. The config runs `node_repl --require-browser-access` with no shell or
+  script, which 1.6.3 reads as Node missing its script. ChatGPT 26.1209.22210 already used that launch (recorded
+  2026-12-11); whether its docs had changed too is not known. `sleight-mcp --doctor` prints two `MISSING` lines and exits 1.
+  An engine restart (the next call after a stop, a browser backend change or an engine update) fails with
+  `server script missing: undefined`; that path was read in the code and checked offline, not run live. The bundle also
+  renamed its no-CUA docs and changed the policy, capability and API reference text, so 1.6.3 validates none of the
+  engine docs (0 of 16 core renderings). Documentation deferral, replay and deduplication are off, and the engine's docs
+  reach the model as sent: 20,328 characters for the Mac core with its policy. 1.6.4 fixes both: its doctor exits 0
+  on 26.1212.21740 and 16 of 16 core renderings validate. Its restart after a stop has not run live yet.
 - On ChatGPT 26.1117.41037 (2026-11-22), `npm run compat` fails its repl-probe step with "Sky Computer Use native pipe
   startup failed" when it starts the engine on its own, in 1.6.2 and 1.6.3 alike. The daily watch reports that failure.
   Sessions are unaffected: the engine passed 51 of 59 paired trials and 12 of 12 canary trials on that version. Why the

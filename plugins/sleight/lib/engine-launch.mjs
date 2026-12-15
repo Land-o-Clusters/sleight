@@ -14,11 +14,15 @@ export function shellExecWrapper(command, args) {
   return { shell: command, exports: [...script.matchAll(/export ([A-Z_][A-Z0-9_]*)=/g)].map(match => match[1]), label, program, programArgs };
 }
 
-// What a launch runs once its wrapper (if any) execs: the runtime and its arguments. `nodeRepl` marks a wrapped
-// node_repl, which is the server itself (no script; its path replaces CUA_REPL_NODE_REPL_PATH). Readers use this;
-// sessions still spawn the configured command and arguments.
+// What a launch runs once its wrapper (if any) execs: the runtime and its arguments. `nodeRepl` marks node_repl,
+// wrapped (26.1117) or run directly with flags such as --require-browser-access (26.1212), which is the server itself
+// (no script; its path replaces CUA_REPL_NODE_REPL_PATH). Readers use this; sessions still spawn the configured
+// command and arguments.
 export function unwrappedLaunch(command, args) {
   const wrapper = shellExecWrapper(command, args);
-  if (!wrapper) return { runtime: command, args: Array.isArray(args) ? args : [] };
+  if (!wrapper) {
+    const direct = typeof command === 'string' && isAbsolute(command) && basename(command) === 'node_repl';
+    return { runtime: command, args: Array.isArray(args) ? args : [], ...direct ? { nodeRepl: true } : {} };
+  }
   return { wrapper, runtime: wrapper.program, args: wrapper.programArgs, nodeRepl: basename(wrapper.program) === 'node_repl' };
 }
