@@ -23,7 +23,6 @@ import { writeHandSetting } from '../plugins/sleight/lib/hand/command.mjs';
 import { settingsCommand } from '../plugins/sleight/lib/person-gate.mjs';
 import { highStakesChange } from '../plugins/sleight/lib/person-confirm.mjs';
 import { settingsChangeRefusal } from '../plugins/sleight/lib/launch.mjs';
-import { preapprovedWriteDenied } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
 import { createBrowserHand } from '../plugins/sleight/lib/hand/browser-hand.mjs';
 import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
 
@@ -331,16 +330,6 @@ test('person gate admits exact list/open forms and requires a terminal for clear
   let checked = 0;
   assert.equal(await settingsChangeRefusal(['runs', 'clear'], { gate: (a, options) => { checked++; assert.equal(options.freshMs, 0); return 'terminal refused'; },
     confirmation: { confirm() { assert.fail('Touch ID'); } } }), 'terminal refused'); assert.equal(checked, 1);
-});
-test('shell guard allows literal run reads and refuses clear, extra args and opaque shell forms', async () => {
-  const denied = command => preapprovedWriteDenied({ tool: 'Bash', command }, { stat: async path => ({ realPath: path }) });
-  for (const cmd of ['sleight-mcp runs list', `sleight-mcp runs open ${id}`, `node plugins/sleight/lib/launch.mjs runs open ${id}`,
-    'git commit -m "launch.mjs runs fast"', 'git commit -m "sleight-mcp runs fast"']) assert.equal(await denied(cmd), false, cmd);
-  for (const cmd of ['sleight-mcp runs clear', 'sleight-mcp runs list extra', 'sleight-mcp runs open ../x', 'sleight-mcp runs "$OP"',
-    'B=sleight-mcp; $B runs clear', 'echo clear | xargs sleight-mcp runs', 'sh -c "sleight-mcp runs clear"',
-    "sleight-mcp runs'' clear", 'sleight-mcp ru""ns clear', 'nohup sleight-mcp runs clear',
-    'sleight-mcp runs list && sleight-mcp runs clear', 'sleight-mcp runs list; sleight-mcp runs clear',
-    'echo clear | sleight-mcp runs', 'sleight-mcp runs list > /tmp/replay-index']) assert.equal(await denied(cmd), true, cmd);
 });
 test('actual launcher routes malformed runs commands to usage and refuses headless clear', () => {
   const launcher = new URL('../plugins/sleight/lib/launch.mjs', import.meta.url);

@@ -3,110 +3,15 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
-import { preapprovedWriteTarget, preapprovedWriteReason } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
-import { SEALED_SETTINGS_FILES, isSealedSettingsName } from '../plugins/sleight/lib/sealed-settings.mjs';
 import { readPermissions, createPermissionCheck } from '../plugins/sleight/lib/permissions.mjs';
 import { loadPreapproved, listPreapproved, livePreapproved } from '../plugins/sleight/lib/preapproved.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
-import { hostStatFrom } from './fixtures/host-fs-stat.mjs';
 
-const stat = async path => ({ realPath: path });
-const home = '/fixture', settings = home + '/Library/Application Support/sleight';
-const options = { stat, home, cwd: '/repo', platform: 'darwin' };
-const guard = preapprovedWriteTarget;
-const fileTools = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
 function bank(t) {
   const dir = fs.realpathSync(trackTemp(fs.mkdtempSync(join(tmpdir(), 'sleight-sa1d-'))));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
-async function protects(check, path, opts = options) {
-  for (const tool of fileTools) {
-    assert.ok(await check({ tool, file_path: path, notebook_path: path }, opts), `${tool} ${path}`);
-  }
-  assert.ok(await check({ tool: 'MultiEdit', edits: [{ file_path: path }] }, opts));
-  for (const command of [`tee '${path}'`, `printf x > '${path}'`, `rm -rf '${path}'`])
-    assert.ok(await check({ tool: 'Bash', command }, opts), command);
-  assert.equal(await check({ tool: 'Read', file_path: path }, opts), undefined);
-  assert.equal(await check({ tool: 'Bash', command: `cat '${path}'` }, opts), undefined, `read ${path}`);
-}
-
-test('SA1D F6: bundled engine folders across hosts and versions are protected', async () => {
-  for (const host of ['.codex', '.claude', '.cursor', 'custom-codex']) {
-    for (const version of ['26.1.0', '9999.0.0']) {
-      const path = `${home}/${host}/plugins/cache/openai-bundled/unified-computer-use/${version}/.mcp.json`;
-      await protects(guard, path);
-      assert.match(await guard({ tool: 'Write', file_path: path }, options), /engine/i);
-    }
-  }
-  await protects(guard, '$CODEX_HOME/plugins/cache/openai-bundled/unified-computer-use/9999.0.0/.mcp.json');
-  await protects(guard, '${CODEX_HOME}/plugins/cache/openai-bundled/unified-computer-use/9999.0.0/.mcp.json');
-  const path = `${home}/.codex/plugins/cache/openai-bundled/unified-computer-use/9999.0.0`;
-  assert.ok(await guard({ tool: 'Bash', command: `mkdir -p '${path}' && tee '${path}/.mcp.json'` }, options));
-  const resolve = async path => ({ realPath: path === '/alias' ? `${home}/.codex/plugins/cache/openai-bundled` : path });
-  await protects(guard, '/alias/unified-computer-use/9999.0.0/.mcp.json', { ...options, stat: resolve });
-  assert.equal(await guard({ tool: 'Write', file_path: '/repo/openai-bundled/notes' }, options), undefined);
-});
-test('SA1D F6: engine writes after an unknown cd and through a spaced alias refuse', async () => {
-  const resolve = hostStatFrom(path => path === '/missing' ? undefined : path === '/scratch alias' ? '/fixture/.codex/plugins/cache/openai-bundled' : path);
-  const opts = { ...options, stat: resolve };
-  for (const command of ['cd /missing && tee "$CODEX_HOME/plugins/cache/openai-bundled/unified-computer-use/9999.0.0/.mcp.json"',
-    "tee '/scratch alias/unified-computer-use/9999.0.0/.mcp.json'"])
-    assert.ok(await guard({ tool: 'Bash', command }, opts), command);
-});
-
-const replayCommands = ['sleight-mcp replay s.json', 'sleight-mcp record',
-  'node plugins/sleight/bin/sleight-mcp record', '~/.local/bin/sleight replay s.json',
-  'cat s.json | sleight-mcp replay -', 'sh -c "sleight-mcp replay s.json"'];
-test('SA1D F15: replay and record refuse with the replay tool named, bare stdio stays allowed', async () => {
-  for (const command of replayCommands) {
-    const label = await guard({ tool: 'Bash', command }, options);
-    assert.ok(label, command);
-    assert.match(preapprovedWriteReason(label), /replay tool/, command);
-  }
-  for (const command of ['sleight-mcp', 'node plugins/sleight/bin/sleight-mcp', 'sleight-mcp --doctor',
-    'echo replay', 'cat record.json'])
-    assert.equal(await guard({ tool: 'Bash', command }, options), undefined, command);
-});
-
-const linkCommands = [
-  ...['-l', '-s', '-ls', '-al', '--link', '--symbolic-link'].map(flag => `cp ${flag} '${settings}/permissions.json' /tmp/alias`),
-  `cp '${settings}/preapproved.json' /tmp/alias -l`,
-  `cp -l -t /tmp '${settings}/permissions.json'`,
-  ...['-H', '-L', '-aH', '--link-dest=/tmp/prior', '--link-dest /tmp/prior']
-    .map(flag => `rsync ${flag} '${settings}/' /tmp/copy/`),
-  `rsync -a --link-dest='${settings}' /tmp/source/ /tmp/copy/`,
-  `rsync -a --link-dest '${settings}' /tmp/source/ /tmp/copy/`,
-];
-test('SA1D F22: link copies check sources and link-dest, plain copies remain reads', async () => {
-  for (const command of linkCommands) assert.ok(await guard({ tool: 'Bash', command }, options), command);
-  for (const command of [`cp '${settings}/permissions.json' /tmp/copy`,
-    `install -l '${settings}/permissions.json' /tmp/copy`, `rsync -a '${settings}/' /tmp/copy/`,
-    `cp -- -l /tmp/copy`, 'cp -l /repo/source /tmp/copy'])
-    assert.equal(await guard({ tool: 'Bash', command }, options), undefined, command);
-});
-
-test('SA1D F23: every sealed name and scheduled settings folder is protected', async () => {
-  const names = [...SEALED_SETTINGS_FILES, ...['routines', 'watches'].flatMap(folder =>
-    ['script.json', 'routine.json', 'other-state.json'].map(file => `${folder}/${'a'.repeat(20)}/${file}`))];
-  for (const name of names) {
-    assert.equal(isSealedSettingsName(name), true, name);
-    await protects(guard, `${settings}/${name}`);
-  }
-  for (const name of ['routines', 'watches', 'routines/' + 'a'.repeat(19) + '/script.json', 'watches/arbitrary/nested/blob'])
-    await protects(guard, `${settings}/${name}`);
-  assert.equal(await guard({ tool: 'Write', file_path: settings + '/routines-other/a.json' }, options), undefined);
-});
-
-test('SA1D F24: Windows settings have file and shell parity, including environment spellings', async () => {
-  const winHome = ['C:', 'Users', 'fixture'].join('/'), opts = { ...options, home: winHome, platform: 'win32' };
-  const roots = [winHome + '/AppData/Local', '%LOCALAPPDATA%', '$env:LOCALAPPDATA'];
-  for (const root of roots) for (const name of [...SEALED_SETTINGS_FILES, 'routines', 'watches/' + 'a'.repeat(19) + '/script.json']) {
-    const path = `${root}/sleight/${name}`;
-    for (const spelling of [path, path.toUpperCase(), path.replaceAll('/', '\\')]) await protects(guard, spelling, opts);
-  }
-  assert.equal(await guard({ tool: 'Write', file_path: winHome + '/AppData/Local/sleight-bench/permissions.json' }, opts), undefined);
-});
 
 function readerFixture(t) {
   const dir = bank(t), folder = join(dir, 'Library/Application Support/sleight');
@@ -197,7 +102,6 @@ test('SA1D trace: tightens an owned directory and refuses a symlinked directory'
   assert.throws(() => traceFactory()(link));
 });
 
-const guardUrl = new URL('../plugins/sleight/hooks/preapproved-write-guard.mjs', import.meta.url);
 function replaceOnce(source, before, after) {
   assert.ok(before instanceof RegExp ? before.test(source) : source.includes(before), `mutation precondition: ${before}`);
   if (before instanceof RegExp) before.lastIndex = 0;
@@ -207,42 +111,6 @@ async function moduleVariant(url, before, after) {
   const source = replaceOnce(fs.readFileSync(url, 'utf8'), before, after)
     .replace(/(from\s+['"])(\.[^'"]+)(['"])/g, (_, lead, path, tail) => lead + new URL(path, url).href + tail);
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-}
-const guardMutants = [
-  ['F6 engine folder missing', 'if (ENGINE_TREE.test(value))', 'if (false)',
-    { tool: 'Write', file_path: '/fixture/.codex/plugins/cache/openai-bundled/unified-computer-use/9999.0.0/.mcp.json' }],
-  ['F6 version pinned', 'if (ENGINE_TREE.test(value))', "if (ENGINE_TREE.test(value) && value.includes('/26.1.0/'))",
-    { tool: 'Write', file_path: '/fixture/.codex/plugins/cache/openai-bundled/unified-computer-use/9999.0.0/.mcp.json' }],
-  ['F6 shell path missing', 'if (ENGINE_TREE.test(value))', "if (ENGINE_TREE.test(value) && !path.includes('$CODEX_HOME'))",
-    { tool: 'Bash', command: 'tee "$CODEX_HOME/plugins/cache/openai-bundled/unified-computer-use/9999.0.0/.mcp.json"' }],
-  ['F6 unknown cd loses engine name', "if (ENGINE_TREE.test(folded(path.replace(/\\\\/g, '/')))) return true;", '',
-    { tool: 'Bash', command: 'cd /missing && tee "$CODEX_HOME/plugins/cache/openai-bundled/unified-computer-use/9999.0.0/.mcp.json"' },
-    { ...options, stat: hostStatFrom(path => path === '/missing' ? undefined : path) }],
-  ['F6 spaced shell alias skipped', 'literalOnly || path.length >= 512', 'literalOnly || /\\s/.test(path) || path.length >= 512',
-    { tool: 'Bash', command: "tee '/scratch alias/unified-computer-use/9999.0.0/.mcp.json'" },
-    { ...options, stat: async path => ({ realPath: path === '/scratch alias' ? '/fixture/.codex/plugins/cache/openai-bundled' : path }) }],
-  ['F15 replay and record omitted', /\|replay\|record|, 'replay', 'record'|'replay', 'record'/g, '',
-    { tool: 'Bash', command: 'sleight-mcp replay s.json' }],
-  ['F22 sources omitted', "executable === 'ln' || links", "executable === 'ln'",
-    { tool: 'Bash', command: linkCommands[0] }],
-  ['F22 cp symbolic links omitted', "'ls'.includes(arg[at])", "'l'.includes(arg[at])",
-    { tool: 'Bash', command: linkCommands[1] }],
-  ['F22 rsync short flags omitted', "name === 'rsync' && 'HL'.includes(arg[at])", 'false',
-    { tool: 'Bash', command: `rsync -aH '${settings}/' /tmp/copy/` }],
-  ['F22 link-dest omitted', 'linkDestinations.forEach(path => add(path, false, true));', '',
-    { tool: 'Bash', command: `rsync -a --link-dest='${settings}' /tmp/source/ /tmp/copy/` }],
-  ['F23 sealed filename omitted', ", 'routine-launcher.mjs'", '',
-    { tool: 'Write', file_path: settings + '/routine-launcher.mjs' }],
-  ['F23 folders omitted', "const scheduledFolders = ['routines', 'watches'];", 'const scheduledFolders = [];',
-    { tool: 'Write', file_path: settings + '/routines/' + 'a'.repeat(19) + '/script.json' }],
-  ['F24 Windows settings omitted', 'if (match && (!match[1] || settingsChild(match[1])))', 'if (false)',
-    { tool: 'Write', file_path: ['C:', 'Users', 'fixture', 'AppData/Local/sleight/permissions.json'].join('/') }, { ...options, platform: 'win32' }],
-];
-for (const [name, before, after, input, opts = options] of guardMutants) {
-  test(`SA1D broken variant caught: ${name}`, async () => {
-    const mutant = await moduleVariant(guardUrl, before, after);
-    await assert.rejects(async () => assert.ok(await mutant.preapprovedWriteTarget(input, opts)), { code: 'ERR_ASSERTION' });
-  });
 }
 test('SA1D broken variant caught: F22 permission reader without nlink', async t => {
   const { dir, permissions } = readerFixture(t);

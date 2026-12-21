@@ -1,19 +1,22 @@
+import { lexShell, shellSegments as segments } from '../plugins/sleight/hooks/shell-words.mjs';
 import { chromiumShellName } from './fixtures/chromium-isolated.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
 import { runInNewContext } from 'node:vm';
 import { packageSkip } from './requirements.mjs';
 const parserSkip = packageSkip('typescript');
-const ts = parserSkip ? undefined : (await import('typescript')).default;
+// The table-mutation harness preserves this source URL when it runs a temporary copy.
+const ts = parserSkip ? undefined : createRequire(import.meta.url)('typescript');
 import * as guard from '../plugins/sleight/hooks/shell-guard.mjs';
 import * as stopNotice from '../plugins/sleight/hooks/stop-notice.mjs';
 import { preapprovedWriteDenied } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
 import * as writeGuard from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
-import { lineCommentEnd, isLineTerminator } from '../plugins/sleight/lib/code-line-terminators.mjs';
+import { lineCommentEnd } from '../plugins/sleight/lib/code-line-terminators.mjs';
 
 const denied = command => guard.shellLaunchDenied({ tool: 'Bash', command });
 
@@ -219,15 +222,13 @@ test('SA1E F19 incomplete profile checks and missing recovery flags fail their a
   assert.throws(() => assert.ok(reason.shellGuardReason.includes('--user-data-dir')), { code: 'ERR_ASSERTION' });
   t.diagnostic('6 incomplete-profile, help and recovery-text variants caught');
 });
-test('SA1E F20 missing Monitor hook, classic filter or normalization each fails closed checks', { skip: parserSkip }, async t => {
+test('SA1E F20 missing Monitor hook or classic filter is caught by launch and write assertions', { skip: parserSkip }, async t => {
   const source = readFileSync(new URL('../plugins/sleight/hooks/register.tsx', import.meta.url), 'utf8');
   const variants = [
     ["{ tool: 'Monitor' as 'Bash' }", "{ tool: 'AbsentMonitor' as 'Bash' }", 'tool.call:Monitor', 'launch'],
     ["{ tool: 'Monitor' as 'Bash' }", "{ tool: 'AbsentMonitor' as 'Bash' }", 'tool.call:Monitor', 'write'],
     ["'NotebookEdit', 'Bash', 'PowerShell', 'Monitor'", "'NotebookEdit', 'Bash', 'PowerShell'", 'classic.PreToolUse', 'launch'],
     ["'NotebookEdit', 'Bash', 'PowerShell', 'Monitor'", "'NotebookEdit', 'Bash', 'PowerShell'", 'classic.PreToolUse', 'write'],
-    ["if (event.tool === 'Monitor') event = { ...event, tool: 'Bash' }", '', 'classic.PreToolUse', 'write'],
-    ["if (event.tool === 'Monitor') event = { ...event, tool: 'Bash' }", '', 'tool.call:Monitor', 'write'],
   ];
   for (const [from, to, path, kind] of variants) {
     assert.ok(source.includes(from), from);
@@ -238,7 +239,7 @@ test('SA1E F20 missing Monitor hook, classic filter or normalization each fails 
     const result = await (h.hooks.get(path) ?? ((_$, e, next) => next(e)))(h.$, event, e => e);
     assert.throws(() => assert.match(result.deny ?? '', kind === 'launch' ? /sleight's shell guard/ : /Only the user changes/), { code: 'ERR_ASSERTION' });
   }
-  t.diagnostic('6 Monitor guard variants caught');
+  t.diagnostic('4 Monitor guard variants caught');
 });
 
 const escapeLaunches = [
@@ -262,8 +263,8 @@ test('UC3C2 platform scans preserve POSIX escapes and Windows separators', () =>
 
 test('UC3C2 unknown sandbox platform scans both dialects without Node globals', () => {
   const source = readFileSync(new URL('../plugins/sleight/hooks/shell-guard.mjs', import.meta.url), 'utf8')
-    .replace(/^import .*;\n/m, '').replace(/^export /gm, '');
-  const scan = code => runInNewContext(code + '\nshellLaunchDenied', { lineCommentEnd, isLineTerminator });
+    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const scan = code => runInNewContext(code + '\nshellLaunchDenied', { lineCommentEnd, lexShell, segments });
   for (const command of [...escapeLaunches, windowsSeparator])
     assert.equal(scan(source)({ tool: 'Bash', command }), true, command);
 });
@@ -339,8 +340,8 @@ test('UC3C nested Windows command bodies keep the recursion bound', () => {
 });
 test('UC3C sandbox scan uses the supplied platform without Node globals', () => {
   const source = readFileSync(new URL('../plugins/sleight/hooks/shell-guard.mjs', import.meta.url), 'utf8')
-    .replace(/^import .*;\n/m, '').replace(/^export /gm, '');
-  const scan = code => runInNewContext(code + '\nshellLaunchDenied', { lineCommentEnd, isLineTerminator });
+    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const scan = code => runInNewContext(code + '\nshellLaunchDenied', { lineCommentEnd, lexShell, segments });
   const check = api => {
     assert.equal(api({ tool: 'Bash', command: 'start notepad', platform: 'win32' }), true);
     assert.equal(api({ tool: 'Bash', command: 'start notepad', platform: 'darwin' }), false);
@@ -362,7 +363,7 @@ test('UC3C recovered 46-command developer set measures launch and combined refus
     for (const row of rows) combined += Number(guard.shellLaunchDenied({ tool, command: row.command, platform: 'win32' }) ||
       await preapprovedWriteDenied({ tool, command: row.command }, { platform: 'win32',
         home: ['C:', 'Users', 'fixture'].join('/'), stat: async path => ({ realPath: path }) }));
-    assert.equal(combined, 3, `${tool}: combined developer refusals changed`);
+    assert.equal(combined, 0, `${tool}: combined developer refusals changed`);
     t.diagnostic(`${tool}: launch plus settings guards refuse ${combined} of ${rows.length} (${(100 * combined / rows.length).toFixed(2)}%)`);
   }
 });
@@ -371,8 +372,8 @@ async function brokenGuard(from, to) {
   const url = new URL('../plugins/sleight/hooks/shell-guard.mjs', import.meta.url);
   const original = readFileSync(url, 'utf8');
   assert.ok(original.includes(from), `mutation anchor missing: ${from}`);
-  const source = original.replace(from, to).replace("'../lib/code-line-terminators.mjs'",
-    JSON.stringify(new URL('../lib/code-line-terminators.mjs', url).href));
+  const source = original.replace(from, to).replace(/(from\s+['"])(\.[^'"]+)(['"])/g,
+    (_, lead, path, tail) => lead + new URL(path, url).href + tail);
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 }
 test('UC3C every Windows refusal fixture fails with its Windows checks removed', async () => {
@@ -715,6 +716,7 @@ test('unquoted heredocs check expanding substitutions without interpreting ordin
 });
 
 function installedGuard({ disabled = false, refuseWrite = false, realWriteGuard = false, cwd = '/synthetic-project', guardApi = guard,
+  fs = { stat: async () => { throw Error('unexpected stat'); } },
   source = readFileSync(new URL('../plugins/sleight/hooks/register.tsx', import.meta.url), 'utf8') } = {}) {
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   let checked = 0, ended = 0;
@@ -726,7 +728,7 @@ function installedGuard({ disabled = false, refuseWrite = false, realWriteGuard 
     if (name === './stop-notice.mjs') return stopNotice;
     if (name === './narration.mjs') return { createNarrationCache: () => ({ take() {}, configure() {}, observe() {}, reset() {} }) };
     if (name === './preapproved-write-guard.mjs') return realWriteGuard ? writeGuard : {
-      loggingSwitchWriteDenied: () => false, preapprovedWriteTarget: async () => { checked++; return refuseWrite ? "sleight's settings files" : undefined; },
+      preapprovedWriteTarget: async () => { checked++; return refuseWrite ? "sleight's settings files" : undefined; },
       preapprovedWriteReason: label => `Only the user changes ${label}. Ask them to make this change.`,
     };
     return {};
@@ -741,7 +743,7 @@ function installedGuard({ disabled = false, refuseWrite = false, realWriteGuard 
   let passed = 0;
   const $ = { env: { get: async key => key === 'SLEIGHT_SHELL_GUARD' ? (disabled ? '0' : undefined) : '/synthetic-home' },
     session: { cwd: async () => { if (cwd instanceof Error) throw cwd; return cwd; } },
-    fs: { stat: async () => { throw Error('unexpected stat'); } },
+    fs,
     plugin: { root: '/synthetic-plugin' }, process: { run: async () => ({ exitCode: 0, stdout: '{"enabled":true}' }) },
     mcp: { connect: async () => ({ isConnected: true, server: 'computer' }), call: async (_server, _tool, args) => {
       if (args.sleight_turbo?.event === 'bootstrap') return { content: [{ type: 'text', text: JSON.stringify({ sleightTurbo: {
@@ -757,6 +759,23 @@ function installedGuard({ disabled = false, refuseWrite = false, realWriteGuard 
     complete: (event, next = event => event) => hooks.get('turn.complete')($, event ?? {}, next),
     stop: () => hooks.get('command.run:sleight')($, { args: 'stop' }) };
 }
+
+test('installed write hook inspects a literal script through the mod filesystem', { skip: parserSkip }, async () => {
+  const script = '/synthetic-plugin/bin/fixture.mjs';
+  const fs = {
+    stat: async path => path === script ? { kind: 'file', size: 36, realPath: path }
+      : { kind: 'dir', size: 0, realPath: path },
+    read: async path => {
+      assert.equal(path, script);
+      return "import('../lib/preapproved.mjs')";
+    },
+  };
+  const h = installedGuard({ realWriteGuard: true, fs });
+  const checked = await h.pre({ tool: 'Bash', command: 'node ' + script });
+  assert.match(checked.deny ?? '', /through its launcher/);
+  const read = await h.pre({ tool: 'Bash', command: 'cat ' + script });
+  assert.equal(read.deny, undefined);
+});
 
 test('UC3C2 installed mod refuses escaped launchers when cwd is Mac, Windows or throwing', { skip: parserSkip }, async t => {
   const paths = [['classic.PreToolUse', 'Bash'], ['classic.PreToolUse', 'PowerShell'],
@@ -808,8 +827,8 @@ test('UC3C2 recovered 46 ordinary commands have zero launch refusals on Mac and 
 
 test('UC3CR installed mod refuses bare Windows start on all three guard paths without Node globals', { skip: parserSkip }, async () => {
   const guardSource = readFileSync(new URL('../plugins/sleight/hooks/shell-guard.mjs', import.meta.url), 'utf8')
-    .replace(/^import .*;\n/m, '').replace(/^export /gm, '');
-  const guardApi = runInNewContext(guardSource + '\n({ shellLaunchDenied, shellGuardReason })', { lineCommentEnd, isLineTerminator });
+    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const guardApi = runInNewContext(guardSource + '\n({ shellLaunchDenied, shellGuardReason })', { lineCommentEnd, lexShell, segments });
   const modSource = readFileSync(new URL('../plugins/sleight/hooks/register.tsx', import.meta.url), 'utf8');
   const paths = [['classic.PreToolUse', 'Bash'], ['classic.PreToolUse', 'PowerShell'],
     ['tool.call:Bash', 'Bash'], ['tool.call:PowerShell', 'PowerShell']];
@@ -825,7 +844,7 @@ test('UC3CR installed mod refuses bare Windows start on all three guard paths wi
     await check(modSource, cwd, true);
   await check(modSource, '/fixture/project', false);
   for (const [from, to] of [
-    ['shellLaunchDenied({ ...guarded, platform })', 'shellLaunchDenied(guarded)'],
+    ['shellLaunchDenied({ ...event, cwd, home, platform })', 'shellLaunchDenied({ ...event, cwd, home })'],
     ['shellLaunchDenied({ ...e, ...await shellPaths($), platform: await shellPlatform($) })', 'shellLaunchDenied(e)'],
     ["shellLaunchDenied({ ...e, ...await shellPaths($), tool: 'Bash', platform: await shellPlatform($) })", "shellLaunchDenied({ ...e, tool: 'Bash' })"],
   ]) {

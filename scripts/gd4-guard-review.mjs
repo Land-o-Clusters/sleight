@@ -12,7 +12,7 @@ for (const { group, command } of cases) {
   row.cases++;
   row.refused += Number(await preapprovedWriteDenied({ tool: 'Bash', command }, options));
 }
-groups['startup switches'] = { cases: switchCases.length, refused: switchCases.filter(command => loggingSwitchWriteDenied({ tool: 'Bash', command })).length };
+groups['startup switches'] = { cases: switchCases.length, refused: switchCases.filter(command => loggingSwitchWriteDenied?.({ tool: 'Bash', command })).length };
 let allowed = 0;
 for (const command of allows) allowed += Number(!await preapprovedWriteDenied({ tool: 'Bash', command }, options));
 console.log(JSON.stringify({ modulePath, groups, allows: { cases: allows.length, allowed } }, null, 2));

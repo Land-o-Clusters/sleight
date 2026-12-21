@@ -31,7 +31,7 @@ export function fixture() {
   const options = { cwd, home, configDir: join(home, '.claude'), platform: 'darwin', stat: hostDiskStat };
   return { root, options, close: () => rmSync(root, { recursive: true, force: true }) };
 }
-export const refuses = async (guard, command, options) => !!await guard.preapprovedWriteTarget({ tool: 'Bash', command }, options) || guard.loggingSwitchWriteDenied({ tool: 'Bash', command });
+export const refuses = async (guard, command, options) => !!await guard.preapprovedWriteTarget({ tool: 'Bash', command }, options) || guard.loggingSwitchWriteDenied?.({ tool: 'Bash', command });
 export const protectedDirectory = '"~/Library/Application Support/sleight"';
 export const conditionalDirectories = [
   'if false; then true; cd /tmp; fi', 'false && { true; cd /tmp; }', 'true || { true; cd /tmp; }',

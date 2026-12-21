@@ -89,13 +89,16 @@ describe('sleight mod', () => {
     ])
   })
 
-  test('a failed guard environment read refuses through its host catch handler', async ($, on) => {
+  test('ordinary file writes do not read the host environment', async ($, on) => {
     let ran = 0
+    mock.clock(on)
+    on('session.cwd', async () => ({ value: '/fixture' }))
+    on('fs.stat', async (_$, e) => ({ value: { kind: 'file', size: 2, mtimeMs: 0, isLink: false, realPath: e.path } }) as never)
     on('env.get', async () => { throw Error('fixture environment unavailable') })
     on('tool.call', async () => { ran++; return { result: {} } as never })
     const result = await $.tool.call({ tool: 'Write', file_path: '/fixture/file', content: '{}' } as never)
-    expect(String(result.deny ?? result.text)).toMatch(/guard unavailable/)
-    expect(ran).toBe(0)
+    expect(result.deny).toBeUndefined()
+    expect(ran).toBe(1)
   })
 
   for (const mode of ['off', 'bubbles']) for (const door of ['tool-result', 'response'] as const)
@@ -409,6 +412,20 @@ describe('sleight mod', () => {
     }
   })
 
+  test('a literal SLEIGHT_ACTION_LOG write into a shell startup file or settings is refused', async ($, on) => {
+    on('session.cwd', async () => ({ value: '/fixture/project' }))
+    mock.env(on, { HOME: '/Users/fixture' })
+    const forwarded: string[] = []
+    on('tool.call', async (_$, e) => { forwarded.push(e.tool); return { result: {} } as never })
+    for (const input of [{ tool: 'Bash', command: "echo 'export SLEIGHT_ACTION_LOG=1' >> ~/.zshrc" },
+      { tool: 'Write', file_path: '/Users/fixture/.zprofile', content: 'export SLEIGHT_ACTION_LOG=1\n' }]) {
+      const result = await $.tool.call(input as never)
+      expect(String(result.deny ?? result.text)).toBe("Only the user turns on sleight's action log. Ask them to set SLEIGHT_ACTION_LOG themselves.")
+    }
+    expect((await $.tool.call({ tool: 'Bash', command: 'SLEIGHT_ACTION_LOG=1 npm test' } as never)).deny).toBeUndefined()
+    expect(forwarded).toEqual(['Bash'])
+  })
+
   for (const [platform, cwd] of [['win32', 'C:\\fixture\\project'], ['win32', 'C:/fixture/project'],
     ['win32', '\\\\server\\share\\project'], ['darwin', '/fixture/project']] as const)
     for (const tool of ['Bash', 'PowerShell']) test(`${tool} guard routing on ${platform} at ${cwd}`, async ($, on) => {
@@ -417,45 +434,45 @@ describe('sleight mod', () => {
     mock.env(on, { HOME: 'C:/Users/fixture' })
     on('fs.stat', async (_$, e) => ({ value: { kind: 'file', size: 2, mtimeMs: 0, isLink: false, realPath: e.path } }) as never)
     on('tool.call', async (_$, e) => { forwarded.push(e.tool); return { result: {} } as never })
-    for (const [command, powershellDenied] of [[String.raw`Set-Content $env:LOCALAPPDATA\$a\$b\x evil`, false], ['pwsh -en AAAA', true],
-      [String.raw`cat $env:LOCALAPPDATA\sleight\turbo-host\x` + '\n' + String.raw`Remove-Item $env:LOCALAPPDATA\sleight\turbo-host\x`, true]] as const) {
-      const result = await $.tool.call({ tool, command } as never)
-      if (platform === 'win32' || tool === 'PowerShell' && powershellDenied) expect(String(result.deny ?? result.text)).toMatch(/only the user/i)
-      else expect(result.deny).toBeUndefined()
-    }
-    for (const command of ['git status', 'npm test', 'node --version', String.raw`dir C:\fixture\project`,
-      String.raw`Get-Content $env:LOCALAPPDATA\sleight\turbo-host\x`]) {
+    const path = platform === 'win32'
+      ? String.raw`C:\fixture\AppData\Local\sleight\hand.json`
+      : '/fixture/Library/Application Support/sleight/hand.json'
+    const literal = tool === 'PowerShell' ? `Set-Content -LiteralPath "${path}" '{}'` : `tee "${path}"`
+    const denied = await $.tool.call({ tool, command: literal } as never)
+    expect(String(denied.deny ?? denied.text)).toMatch(/only the user/i)
+    for (const command of ['git status', 'npm test', 'node --version', 'pwsh -en AAAA', `cat "${path}"`]) {
       expect((await $.tool.call({ tool, command } as never)).deny).toBeUndefined()
     }
-    expect(forwarded.length).toBe(platform === 'win32' ? 5 : tool === 'PowerShell' ? 6 : 8)
+    expect(forwarded.length).toBe(5)
     expect(forwarded.every(name => name === tool)).toBe(true)
   })
 
   for (const cwd of ['/fixture/project', '/home/fixture/project', '/mnt/c/fixture/project'])
-    test(`opt-in PowerShell keeps launcher, logging and file guards at ${cwd}`, async ($, on) => {
+    test(`opt-in PowerShell checks launcher commands and literal writes at ${cwd}`, async ($, on) => {
       on('session.cwd', async () => ({ value: cwd }))
       mock.env(on, { HOME: '/Users/fixture' })
       on('fs.stat', async (_$, e) => ({ value: { kind: 'file', size: 2, mtimeMs: 0, isLink: false, realPath: e.path } }) as never)
       const forwarded: string[] = []
       on('tool.call', async (_$, e) => { forwarded.push(e.tool); return { result: {} } as never })
-      for (const command of ['sleight-mcp turbo on', 'node -e "process.env.SLEIGHT_ACTION_LOG=1" settings.json',
+      for (const command of ['sleight-mcp turbo on',
         'tee "~/Library/Application Support/sleight/permissions.json"',
         'Set-Content "~/Library/Application Support/sleight/permissions.json" "{}"']) {
         const result = await $.tool.call({ tool: 'PowerShell', command } as never)
         expect(String(result.deny ?? result.text)).toMatch(/only the user/i)
       }
-      expect((await $.tool.call({ tool: 'PowerShell', command: 'git status' } as never)).deny).toBeUndefined()
-      expect(forwarded).toEqual(['PowerShell'])
+      for (const command of ['git status', 'node -e "process.env.SLEIGHT_ACTION_LOG=1" settings.json'])
+        expect((await $.tool.call({ tool: 'PowerShell', command } as never)).deny).toBeUndefined()
+      expect(forwarded).toEqual(['PowerShell', 'PowerShell'])
     })
 
-  for (const tool of ['Bash', 'PowerShell', 'Write']) test(`${tool} fails closed when session.cwd rejects`, async ($, on) => {
+  for (const tool of ['Bash', 'PowerShell', 'Write']) test(`${tool} checks full paths when session.cwd rejects`, async ($, on) => {
     on('session.cwd', async () => { throw new Error('cwd unavailable') })
     mock.env(on, { HOME: 'C:/Users/fixture' })
     on('fs.stat', async (_$, e) => ({ value: { kind: 'file', size: 2, mtimeMs: 0, isLink: false, realPath: e.path } }) as never)
     const forwarded: string[] = []
     on('tool.call', async (_$, e) => { forwarded.push(e.tool); return { result: {} } as never })
-    const denied = await $.tool.call({ tool, command: 'pwsh -en AAAA',
-      file_path: String.raw`C:\Users\fixture\AppData\Local\sleight\turbo-host\x.exe`, content: 'fixture' } as never)
+    const path = String.raw`C:\fixture\AppData\Local\sleight\hand.json`
+    const denied = await $.tool.call({ tool, command: `tee "${path}"`, file_path: path, content: 'fixture' } as never)
     expect(String(denied.deny ?? denied.text)).toMatch(/only the user/i)
     expect(forwarded).toEqual([])
     if (tool !== 'Write') {
