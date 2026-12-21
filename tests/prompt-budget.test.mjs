@@ -24,7 +24,7 @@ import { SCROLL_LOOP_NOTE, TEXTLESS_NOTE } from '../plugins/sleight/lib/compact-
 import { browserTools, closedTabOutcome, unknownTabOutcome, popupObservationHeader } from '../plugins/sleight/lib/direct-browser/tools.mjs';
 import { handoffMessages } from '../plugins/sleight/lib/direct-browser/handoff.mjs';
 import { closedSubmitWarning, shortStepOutcomes } from '../plugins/sleight/lib/direct-browser/act.mjs';
-import { guardUnavailableReason, guardPathReason } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
+import { guardUnavailableReason } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
 import { turboFirstRules } from '../plugins/sleight/lib/turbo-first-rules.mjs';
 import { nativeArgumentError } from '../plugins/sleight/lib/native-arguments.mjs';
 import { QUIT_KEY_REFUSAL } from '../plugins/sleight/lib/quit-key.mjs';
@@ -399,7 +399,6 @@ test('lean field-write notices keep risk, recovery, unchanged target and no-repa
 test('hook guard refusals join the pinned notice inventory', { skip }, () => {
   const texts = taggedNoticeInventory().map(entry => entry.text);
   assert.ok(texts.includes(guardUnavailableReason));
-  assert.ok(texts.includes(guardPathReason));
   assert.ok(texts.includes(unknownTabOutcome));
   assert.ok(texts.includes(pendingTabNote));
 });
@@ -732,11 +731,10 @@ test('shared notices count the browser lease advice and its lean variant', { ski
   assert.ok(sharedNoticeInventory('lean').some(entry => entry.text === 'Browser work: use cua.getBrowser(...) and its tab, or cua.listTabs() for inventory.'));
 });
 
-test('hook notices pin the Windows shell refusal reasons and templates', { skip }, () => {
+test('hook notices pin literal settings writes and launcher refusals', { skip }, () => {
   const notices = hookNoticeInventory();
-  assert.ok(notices.some(entry => entry.text === 'uses an encoded PowerShell command flag'));
-  assert.ok(notices.some(entry => entry.text === "names sleight's helper folder"));
-  assert.ok(notices.some(entry => entry.text.includes('This command <value>. Only the user changes')));
+  assert.ok(notices.some(entry => entry.text.includes('Only the user changes <value>. Ask them to make this change.')));
+  assert.ok(notices.some(entry => entry.text.includes('Use the replay tool in this session.')));
 });
 
 test('the offline budget command measures all sources and stays about 30 percent under', { skip }, () => {

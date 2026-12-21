@@ -492,6 +492,15 @@ refuses terminals and OpenAI's own apps. See [approvals and guards](#approvals-a
 
 ## Approvals and guards
 
+- The shell guard reads command text and can miss different ways of writing the same command. The launcher also
+  checks which processes started it and refuses settings changes started by an agent. That second check only
+  covers commands that go through the launcher.
+  - The text check can miss direct file changes. Examples include `bzip2`, `xz`, `sponge`, `patch`,
+    `find -fprint`, `git checkout` inside the installed copy, and paths with wildcards or braces. The guard
+    can also miss changes to per-host preferences in `ByHost/.GlobalPreferences.*` or writes through Python's `plistlib`.
+  - A command can still open an app and take focus if it stores `open` in an exported variable, uses a default
+    such as `${o:-x}`, or passes the variable through `sh -c`, `env`, `command` or `nohup`.
+- Claude Code's own settings remain editable. Setting `disableAllHooks` to `true` in `~/.claude/settings.json` also disables Sleight’s guards.
 - After a plain native alert, Return or a click on the alert is sent if the consent reread reports a known AX failure or
   timeout (3 offline cases). A cookie dialog appearing meanwhile can receive that input. A label line spelled exactly like
   the ChatGPT engine's window header is skipped, so consent wording on that line alone is missed. Live behavior is unverified.

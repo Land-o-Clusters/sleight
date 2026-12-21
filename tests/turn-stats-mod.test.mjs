@@ -218,7 +218,7 @@ for (const [mode, transport] of Object.entries(offlineModes)) test(`offline hook
   for (const event of [
     { tool: 'Write', file_path: '/fixture/home/Library/Application Support/sleight/hand.json' },
     { tool: 'Bash', command: 'sleight-mcp cursor import fixture' },
-    { tool: 'Edit', file_path: '/fixture/settings.json', new_string: 'SLEIGHT_ACTION_LOG=1' },
+    { tool: 'Edit', file_path: '/fixture/home/.claude/settings.json', new_string: 'SLEIGHT_ACTION_LOG=1' },
     {},
   ]) assert.ok((await h.emit('classic.PreToolUse', event)).deny, JSON.stringify(event));
   await h.start(); await h.tool();
@@ -761,7 +761,7 @@ for (const identity of [{}, { prompt_id: null }, { agent_id: 'teammate-a', agent
     const path = '/fixture/home/Library/Application Support/sleight/hand.json';
     for (const [tool, input] of [['Write', { file_path: path, content: '{}' }], ['Bash', { command: `rm '${path}'` }],
       ['Bash', { command: 'sleight-mcp cursor import fixture' }],
-      ['Edit', { file_path: '/fixture/settings.json', new_string: 'SLEIGHT_ACTION_LOG=1' }]]) {
+      ['Edit', { file_path: '/fixture/home/.claude/settings.json', new_string: 'SLEIGHT_ACTION_LOG=1' }]]) {
       const payload = teammatePayload(tool, input, identity);
       // classic.PreToolUse carries no loop id. None is needed for a stateless refusal.
       const event = modEnvelope(payload); delete event.agentId;
@@ -818,11 +818,33 @@ test('a malformed loop id cannot choose an inactive shell fence', { skip: parser
   }
 });
 
-test('guard environment failures refuse the call instead of skipping protection', { skip: parserSkip }, async () => {
+test('environment failures leave literal write protection and the active focus refusal in force', { skip: parserSkip }, async () => {
   const h = host({ envRead: () => { throw Error('identity environment unavailable'); } });
-  assert.match((await h.emit('classic.PreToolUse', { tool: 'Write', file_path: '/fixture/file' })).deny, /guard unavailable/);
+  const literal = { tool: 'Write', file_path: '/fixture/home/Library/Application Support/sleight/hand.json' };
+  assert.match((await h.emit('classic.PreToolUse', literal)).deny, /Only the user/);
+  const ordinary = { tool: 'Write', file_path: '/fixture/file' };
+  assert.equal(await h.emit('classic.PreToolUse', ordinary, ordinary), ordinary);
   await h.tool();
   assert.match((await h.emit('tool.call', { tool: 'Bash', command: 'open fixture.pdf' })).deny, /shell guard/);
+});
+
+test('file writes resolve aliases and literal protected writes refuse before stat', { skip: parserSkip }, async () => {
+  const protectedPath = '/fixture/home/Library/Application Support/sleight/hand.json';
+  const statPaths = [];
+  const h = host({ statRead: path => {
+    statPaths.push(path);
+    return { realPath: path === '/fixture/alias' ? protectedPath : path };
+  } });
+  const ordinary = { tool: 'Write', file_path: '/fixture/output' };
+  assert.equal(await h.emit('classic.PreToolUse', ordinary, ordinary), ordinary);
+  assert.ok(statPaths.includes(ordinary.file_path));
+  const alias = { tool: 'Write', file_path: '/fixture/alias' };
+  assert.match((await h.emit('classic.PreToolUse', alias)).deny, /Only the user/);
+  assert.ok(statPaths.includes(alias.file_path));
+  const resolvedLookups = statPaths.length;
+  const literal = { tool: 'Write', file_path: protectedPath };
+  assert.match((await h.emit('classic.PreToolUse', literal)).deny, /Only the user/);
+  assert.equal(statPaths.length, resolvedLookups);
 });
 
 for (const unavailable of ['root', 'component']) test(`an unavailable guard ${unavailable} refuses an alias write`, { skip: parserSkip }, async () => {
@@ -833,26 +855,24 @@ for (const unavailable of ['root', 'component']) test(`an unavailable guard ${un
 });
 
 for (const key of ['HOME', 'CLAUDE_CONFIG_DIR']) for (const value of [undefined, 'relative', null])
-  test(`an unavailable ${key} only refuses paths that need it: ${String(value)}`, { skip: parserSkip }, async () => {
+  test(`an unavailable ${key} leaves literal writes to known paths protected: ${String(value)}`, { skip: parserSkip }, async () => {
     const h = host({ envRead: name => name === key ? value : name === 'HOME' ? '/fixture/home' : undefined });
-    for (const command of ['ls', 'ls /fixture', 'printf ok > /fixture/output']) {
-      const result = await h.emit('classic.PreToolUse', { tool: 'Bash', command }, { allowed: true });
-      assert.equal(result.allowed, true, command);
+    const homePaths = ['~/notes with spaces', '$HOME/notes'];
+    const configPath = '$CLAUDE_CONFIG_DIR/notes';
+    const unresolved = key === 'HOME' ? [...homePaths, configPath] : value === undefined ? [] : [configPath];
+    for (const path of [...homePaths, configPath, '/fixture/output']) {
+      const write = { tool: 'Write', file_path: path };
+      const result = await h.emit('classic.PreToolUse', write, write);
+      if (unresolved.includes(path)) assert.match(result.deny, /directory or filesystem metadata is unknown/);
+      else assert.equal(result, write);
+      const shell = { tool: 'Bash', command: `printf ok > "${path}"` };
+      assert.equal(await h.emit('classic.PreToolUse', shell, shell), shell);
     }
-    assert.equal((await h.emit('classic.PreToolUse', { tool: 'Write', file_path: '/fixture/output' }, { allowed: true })).allowed, true);
-    const paths = key === 'HOME' ? ['~/notes', '$HOME/notes', '${HOME}/notes', '~/notes with spaces']
-      : ['$CLAUDE_CONFIG_DIR/notes', '${CLAUDE_CONFIG_DIR}/notes', '$CLAUDE_CONFIG_DIR/notes with spaces'];
-    // An unset CLAUDE_CONFIG_DIR is Claude Code's default, ~/.claude, so its paths resolve against HOME.
-    const resolves = key === 'CLAUDE_CONFIG_DIR' && value === undefined;
-    for (const path of paths) {
-      for (const event of [{ tool: 'Write', file_path: path }, { tool: 'Bash', command: `printf ok > "${path}"` }]) {
-        if (resolves) assert.equal((await h.emit('classic.PreToolUse', event, { allowed: true })).allowed, true, JSON.stringify(event));
-        else assert.match((await h.emit('classic.PreToolUse', event)).deny, /cannot resolve.*path/i, JSON.stringify(event));
-      }
+    for (const path of ['~/Library/Application Support/sleight/hand.json', '$HOME/Library/Application Support/sleight/hand.json',
+      '$CLAUDE_CONFIG_DIR/plugins/cache/market/sleight/1.0/lib/person-gate.mjs']) {
+      for (const event of [{ tool: 'Write', file_path: path }, { tool: 'Bash', command: `printf ok > "${path}"` }])
+        assert.match((await h.emit('classic.PreToolUse', event)).deny, /Only the user/);
     }
-    if (resolves) assert.ok((await h.emit('classic.PreToolUse', { tool: 'Bash', command: 'rm -rf "$CLAUDE_CONFIG_DIR/plugins"' })).deny,
-      'the default config folder keeps sleight\'s plugin install protected');
-    assert.match((await h.emit('classic.PreToolUse', { tool: 'Write', file_path: '/fixture/home/Library/Application Support/sleight/hand.json' })).deny, /Only the user/);
   });
 
 test('missing home still resolves literal aliases before allowing a write', { skip: parserSkip }, async () => {

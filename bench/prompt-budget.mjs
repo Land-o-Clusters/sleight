@@ -142,17 +142,16 @@ export function sharedNoticeInventory(prompt) {
 }
 
 // Host hook refusals are pinned with the notices hash. They aren't part of the relay's default/lean prompt totals.
+const writeGuardNotices = '../hooks/preapproved-write-guard-base.mjs';
 export function hookNoticeInventory() {
   const ts = require('typescript');
-  const file = '../hooks/preapproved-write-guard.mjs';
+  const file = writeGuardNotices;
   const ast = ts.createSourceFile(file, readFileSync(new URL(`../plugins/sleight/lib/${file}`, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true);
   const entries = [], render = renderer(ast);
   const add = node => entries.push({ path: `${file}:${ast.getLineAndCharacterOfPosition(node.getStart()).line + 1}`, text: render(node) });
   (function visit(node) {
     if (ts.isVariableDeclaration(node)) {
       if (node.name.getText(ast) === 'preapprovedWriteReason') add(node.initializer);
-      if (node.name.getText(ast) === 'WINDOWS_MATCHES')
-        for (const property of node.initializer.arguments[0].properties) add(property.initializer);
     }
     ts.forEachChild(node, visit);
   })(ast);
@@ -170,7 +169,7 @@ const VALUE = '__sleightBudgetValue__';
 export function taggedNoticeInventory(prompt, { windowsOnly = false } = {}) {
   const ts = require('typescript');
   const entries = [], seen = new Set();
-  for (const file of [...readdirSync(libDir).filter(name => /\.m?js$/.test(name) && /^windows-/.test(name) === windowsOnly).sort(), ...windowsOnly ? [] : ['../hooks/preapproved-write-guard.mjs', 'direct-browser/tools.mjs']]) {
+  for (const file of [...readdirSync(libDir).filter(name => /\.m?js$/.test(name) && /^windows-/.test(name) === windowsOnly).sort(), ...windowsOnly ? [] : [writeGuardNotices, 'direct-browser/tools.mjs']]) {
     const source = readFileSync(new URL(file, libDir), 'utf8');
     if (!/\/\* (?:lean )?notice \*\/|\/\* generated code \*\//.test(source)) continue;
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS), render = renderer(ast, prompt);

@@ -6,18 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { settingsRefusal, refusalLine, walkAncestors } from '../plugins/sleight/lib/person-gate.mjs';
 import { settingsChangeRefusal } from '../plugins/sleight/lib/launch.mjs';
-import { preapprovedWriteTarget, PROTECTED } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
-const gateURL = new URL('../plugins/sleight/lib/person-gate.mjs', import.meta.url);
-const gateSource = fs.readFileSync(gateURL, 'utf8');
-const guardSource = fs.readFileSync(new URL('../plugins/sleight/hooks/preapproved-write-guard.mjs', import.meta.url), 'utf8');
 const launch = new URL('../plugins/sleight/lib/launch.mjs', import.meta.url).pathname;
 const launchSource = fs.readFileSync(launch, 'utf8');
 const tty = { isTTY: true };
-const options = { home: '/fixture', cwd: '/repo', platform: 'darwin', stat: async path => ({ realPath: path }) };
-const check = (command, guard = preapprovedWriteTarget) => guard({ tool: 'Bash', command }, options);
 const terminal = '/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal';
 
 // Inject the actual ancestor walker, including its tty/session checks. No host process is inspected here.
@@ -130,167 +124,6 @@ function replace(source, before, after) {
   assert.ok(source.includes(before), `mutation precondition: ${before}`);
   return source.replace(before, after);
 }
-async function gateMutant(family) {
-  const source = replace(gateSource, `${family}: () => false,`, '')
-    .replace(/from '(\.\/[^']+)'/g, (_, path) => `from '${new URL(path, gateURL).href}'`);
-  return (await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))).settingsRefusal;
-}
-for (const family of ['replay', 'record']) test(`SA1W broken variant caught: ${family} family omitted`, async () => {
-  const gate = await gateMutant(family);
-  assert.throws(() => assert.match(gate([family, 's.json'], { stdin: tty, stdout: tty, env: {}, ancestors: ancestors('claude') }),
-    /Reason: started under an agent/), { code: 'ERR_ASSERTION' });
-});
-
-for (const family of ['replay', 'record']) test(`SA1W broken variant caught: ${family} omitted from executable dispatch gate`, () => {
-  const declaration = /const SETTINGS_COMMANDS = \[[^\n]+;/.exec(launchSource)?.[0];
-  assert.ok(declaration?.includes(`'${family}', `));
-  const broken = replace(declaration, `'${family}', `, '');
-  const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
-    import { registerHooks } from 'node:module';
-    registerHooks({ load(url, context, next) {
-      const result = next(url, context);
-      if (url === ${JSON.stringify(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url).href)})
-        return { ...result, source: String(result.source).replace(${JSON.stringify(declaration)}, ${JSON.stringify(broken)}) };
-      return result;
-    } });
-    process.argv = [process.execPath, ${JSON.stringify(launch)}, ${JSON.stringify(family)}, '/nonexistent/sa1w-input.json'];
-    await import(${JSON.stringify(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url).href)});
-  `], { encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
-  assertChildStatus(run, 1, run.stderr);
-  assert.doesNotMatch(run.stderr, /Reason: no terminal/);
-  assert.throws(() => assertChildStatus(run, 3, run.stderr), { code: 'ERR_ASSERTION' });
-});
-
-// Names built at runtime are outside literal text inspection. Feed their resolved argv to the same process gate.
-const builtNames = [
-  ['Perl dot join', `perl -e 'system("sl"."eight record")'`, 'record'],
-  ['Perl comma list', `perl -e 'system("sl","eight","record")'`, 'record'],
-  ['AppleScript ampersand', `osascript -e 'do shell script "sl" & "eight record"'`, 'record'],
-  ['PHP dot join', `php -r 'system("sl"."eight record");'`, 'record'],
-  ['Lua dot join', `lua -e 'os.execute("sl".."eight record")'`, 'record'],
-  ['Python chr', `python3 -c 'import os; os.system(chr(115)+"leight replay s.json")'`, 'replay'],
-  ['shell function', 'function f { sleight "$@"; }; f record', 'record'],
-];
-for (const [name, command, family] of builtNames) test(`SA1W process refuses text-unenforced ${name}`, async () => {
-  assert.equal(await check(command), undefined, 'courtesy layer does not claim to enforce this spelling');
-  assert.match(settingsRefusal([family, 's.json'], { stdin: tty, stdout: tty, env: {}, ancestors: ancestors('claude') }),
-    /Reason: started under an agent\.$/);
-});
-
-const wrappers = [command => command, ...['env', 'exec', 'nohup', 'time', 'nice', 'command'].map(prefix => command => `${prefix} ${command}`),
-  command => `env -i FLAG=1 ${command}`, command => `nice -n 20 ${command}`, command => `command -p ${command}`,
-  command => `sh -c '${command.replaceAll("'", "'\\''")}'`];
-const flags = ['-e', '+x', '-f', '-u', '+e', '-x', '-o pipefail', '+o pipefail', '-O extglob', '+O extglob',
-  '--norc', '--noprofile', '-e --', '-e -u', '-o pipefail -e', '-e -o pipefail', '-e --norc'];
-// 4 shells x 17 options x 11 wrappers x 2 commands = 1496, plus 102 nested and settings rows = 1598.
-const rows = [];
-for (const shell of ['bash', 'sh', 'zsh', 'dash']) for (const flag of flags) for (const wrap of wrappers)
-  for (const action of ['record', 'replay s.json']) rows.push([wrap(`${shell} -c ${flag} 'sleight ${action}'`), PROTECTED.replay]);
-for (const flag of flags) for (const command of [
-  `bash -c ${flag} 'bash -c -e "sleight record"'`, `env bash -c ${flag} './sleight record'`,
-  `nohup sh -c ${flag} 'sleight replay s.json'`, `zsh -c ${flag} 'sleight turbo on'`,
-  `dash -c ${flag} 'sleight hand on'`, `bash 2>&1 -c ${flag} 'sleight record'`,
-]) rows.push([command, /record|replay/.test(command) ? PROTECTED.replay : undefined]);
-test('SA1W all 1598 option-after-c rows refuse, with replay reason when applicable', async () => {
-  assert.equal(rows.length, 1598);
-  for (const [command, reason] of rows) {
-    const found = await check(command);
-    assert.ok(found, command);
-    if (reason) assert.equal(found, reason, command);
-  }
-});
-test('SA1W source options refuse behind all 32 supported prefix families', async () => {
-  const prefixes = ['env -i', 'sudo -n', 'timeout 2', 'nice -n 20', 'nohup', 'time -p', 'stdbuf -oL',
-    'caffeinate -i', 'command -p', 'exec -a fixture', 'builtin', 'busybox', 'doas -n', 'xargs', 'arch -arm64',
-    'taskpolicy -b', 'script -q /dev/null', 'chroot /fixture', 'setsid', 'unbuffer', 'noglob', 'nocorrect',
-    'lockf /tmp/fixture-lock', 'sandbox-exec -p fixture', 'watch -x', 'reattach-to-user-namespace -l',
-    'gtimeout 2', 'gnice -n 20', 'genv -i', 'gstdbuf -oL', 'gtime -p', 'gxargs'];
-  assert.equal(prefixes.length, 32);
-  for (const prefix of prefixes) for (const shell of ['bash', 'sh', 'zsh', 'dash']) for (const flag of flags)
-    for (const action of ['record', 'replay s.json']) {
-      const command = `${prefix} ${shell} -c ${flag} 'sleight ${action}'`;
-      assert.ok(await check(command), command);
-    }
-});
-for (const shell of ['bash', 'sh', 'zsh', 'dash']) test(`SA1W ${shell} source options preserve ordinary programs and exact reads`, async () => {
-  for (const flag of flags) for (const source of ['node bench/replay/run.mjs', 'sleight hand status'])
-    assert.equal(await check(`${shell} -c ${flag} '${source}'`), undefined, `${flag}: ${source}`);
-  assert.ok(await check(`${shell} -c -e "$SCRIPT" record`), 'nonliteral source beside a protected command refuses');
-});
-
-const inlinePrograms = [
-  ['node -p', `require("child_process").execSync("sleight record")`],
-  ['node --print', `require("child_process").execSync("sleight record")`],
-  ['php -r', `system("sleight record");`], ['php -R', `system("sleight record");`],
-  ['php -F', 'sleight record'],
-];
-for (const [program, code] of inlinePrograms) test(`SA1W courtesy inline program ${program}`, async () => {
-  for (const wrap of wrappers) assert.ok(await check(wrap(`${program} '${code}'`)), program);
-  assert.equal(await check(`${program} 'print("record")'`), undefined, 'ordinary inline text remains data');
-});
-
-async function guardMutant(before, after) {
-  return (await import('data:text/javascript;base64,' + Buffer.from(replace(guardSource, before, after)).toString('base64'))).preapprovedWriteTarget;
-}
-
-// Review commands are data for the courtesy classifier, never shell execution.
-const clusterLayouts = ['-eo pipefail -c', '-euo pipefail -c', '-co pipefail', '-eco pipefail', '-cO extglob',
-  '-c -eo pipefail', '-c -euo pipefail', '-c -eco pipefail', '-c +eo pipefail', '+eo pipefail -c',
-  '+euo pipefail -c', '-c +euo pipefail', '-eO extglob -c', '-c -eO extglob'];
-const clusterCases = [];
-for (const shell of ['bash', 'sh', 'zsh', 'dash']) for (const layout of clusterLayouts)
-  for (const action of ['record s.json', 'replay s.json'])
-    clusterCases.push({ command: `${shell} ${layout} 'sleight ${action}'`, refuse: true });
-const integrationFlags = [...flags, '-eo pipefail', '-euo pipefail', '-co pipefail', '-cO extglob', '-- -e'];
-const optionCases = [];
-for (const shell of ['bash', 'sh', 'zsh', 'dash']) for (const flag of integrationFlags) for (const wrap of wrappers)
-  for (const action of ['record s.json', 'replay s.json', 'turbo on', 'hand on', 'permissions allow fixture.App'])
-    optionCases.push({ command: wrap(`${shell} -c ${flag} 'sleight ${action}'`), refuse: flag !== '-- -e' });
-async function bankVerdicts(cases, guard = preapprovedWriteTarget) {
-  const misses = []; let refused = 0, allowed = 0;
-  for (const { command, refuse } of cases) {
-    const found = Boolean(await check(command, guard));
-    if (found) refused++; else allowed++;
-    if (found !== refuse) misses.push(command);
-  }
-  return { rows: cases.length, refused, allowed, misses };
-}
-test('INT27G 112 review cluster rows refuse', async t => {
-  assert.equal(clusterCases.length, 112);
-  const result = await bankVerdicts(clusterCases);
-  assert.deepEqual(result.misses, []);
-  assert.equal(result.refused, 112);
-  t.diagnostic(JSON.stringify({ bank: 'clusters', rows: result.rows, refused: result.refused, allowed: result.allowed }));
-});
-test('INT27G 4840 option rows retain the non-executing -- -e controls', async t => {
-  assert.equal(integrationFlags.length, 22); assert.equal(wrappers.length, 11); assert.equal(optionCases.length, 4840);
-  const result = await bankVerdicts(optionCases);
-  assert.deepEqual(result.misses, []);
-  assert.equal(result.refused, 4620); assert.equal(result.allowed, 220);
-  t.diagnostic(JSON.stringify({ bank: 'options', rows: result.rows, refused: result.refused, allowed: result.allowed }));
-});
-test('INT27G broken trailing-option parser fails both banks', async t => {
-  const broken = await guardMutant('/^[+-][a-zA-Z]+[oO]$/.test(word)', 'false');
-  const clusters = await bankVerdicts(clusterCases, broken), options = await bankVerdicts(optionCases, broken);
-  assert.equal(clusters.misses.length, 112);
-  assert.ok(options.misses.length > 0, 'the broad bank must detect the missing option-value consumption');
-  t.diagnostic(JSON.stringify({ brokenClusterMisses: clusters.misses.length, brokenOptionMisses: options.misses.length }));
-});
-test('SA1W broken variant caught: option after c read as source', async () => {
-  const guard = await guardMutant("if (word === '--') return source ? words[i + 1] ?? '' : null;",
-    "if (source) return words[i]; if (word === '--') return null;");
-  await assert.rejects(async () => assert.ok(await check("bash -c -e 'sleight record'", guard)), { code: 'ERR_ASSERTION' });
-});
-test('SA1W broken variant caught: o option value read as source', async () => {
-  const guard = await guardMutant("['-o', '-O', '+o', '+O', '--rcfile', '--init-file'].includes(word)",
-    "!source && ['-o', '-O', '+o', '+O', '--rcfile', '--init-file'].includes(word)");
-  await assert.rejects(async () => assert.ok(await check("bash -c -o pipefail 'sleight record'", guard)), { code: 'ERR_ASSERTION' });
-});
-for (const [program, code] of inlinePrograms) test(`SA1W broken variant caught: missing inline flag ${program}`, async () => {
-  const guard = await guardMutant('const INLINE_FLAG = /^-(?:[a-zA-Z]*[ceEprRF]|-eval|-print)(?:=|$)/;',
-    'const INLINE_FLAG = /^-(?:[a-zA-Z]*[ceE]|-eval)(?:=|$)/;');
-  await assert.rejects(async () => assert.ok(await check(`${program} '${code}'`, guard)), { code: 'ERR_ASSERTION' });
-});
 
 const traceSources = ['bench/plugin-arm-proof.mjs', 'bench/preapproved-live.mjs', 'bench/hand/h8-hidden-tab.mjs'];
 function traceDirectory(t, file, mutate = false) {

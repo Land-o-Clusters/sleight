@@ -6,18 +6,17 @@ type GuardInput = {
   command?: unknown;
 };
 type GuardOptions = {
-  stat: (path: string) => Promise<{ realPath?: string } | undefined>;
   cwd?: string;
-  after?: (ms: number, fn: () => void) => { cancel: () => void };
-  home?: string;
-  configDir?: string;
   platform?: NodeJS.Platform;
+  pluginRoot?: string;
+  after?: (ms: number, fn: () => void) => { cancel?: () => void } | void;
+  stat?: (path: string) => Promise<{ kind: string; size: number; realPath?: string }>;
+  read?: (path: string) => Promise<string>;
+  getHome?: () => Promise<string | undefined>;
+  getConfigDir?: () => Promise<string | undefined>;
 };
-export const PROTECTED: Readonly<Record<'settings' | 'cache' | 'windowsCache' | 'install' | 'aboveSleight' | 'aboveInstall' | 'launcher' | 'shim' | 'unknownDirectory' | 'unresolved' | 'oversized', string>>;
-export const MAX_PROTECTED_COMMAND: number;
+export const PROTECTED: Readonly<Record<'unresolved' | 'settings' | 'windowsSettings' | 'cache' | 'windowsCache' | 'install' | 'engine' | 'launcher' | 'replay' | 'shim' | 'actionLog' | 'startup', string>>;
 export const guardUnavailableReason: string;
-export const guardPathReason: string;
-export function preapprovedWriteTarget(input: GuardInput, options: GuardOptions): Promise<string | undefined>;
-export function preapprovedWriteDenied(input: GuardInput, options: GuardOptions): Promise<boolean>;
+export function preapprovedWriteTarget(input: GuardInput, options?: GuardOptions): Promise<string | undefined>;
+export function preapprovedWriteDenied(input: GuardInput, options?: GuardOptions): Promise<boolean>;
 export function preapprovedWriteReason(label: string): string;
-export function loggingSwitchWriteDenied(input: unknown): boolean;

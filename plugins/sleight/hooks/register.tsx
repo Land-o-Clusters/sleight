@@ -7,7 +7,7 @@ import type { Frame, LogEntry, ViewStatus } from '../types'
 import { FRAME_MARKER, snapshotCode } from './snapshot'
 import { fileArgument, outcomeOf, resultEntries } from './replay'
 import type { ReplayScript } from './replay'
-import { preapprovedWriteTarget, preapprovedWriteReason, loggingSwitchWriteDenied, guardUnavailableReason } from './preapproved-write-guard.mjs'
+import { preapprovedWriteTarget, preapprovedWriteReason, guardUnavailableReason } from './preapproved-write-guard.mjs'
 import { shellLaunchDenied, shellGuardReason } from './shell-guard.mjs'
 import { costSnapshot, statsFromReply, turnSummary, turnStatsText } from './turn-stats.mjs'
 import type { TurnSummary } from './turn-stats.mjs'
@@ -583,22 +583,21 @@ async function shellPaths($: any) {
 
 async function guardTool($: any, state: ModState, event: any, invalid = false) {
   if (!['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor'].includes(event.tool)) return
-  if (event.tool === 'Monitor') event = { ...event, tool: 'Bash' }
   let platform: 'win32' | 'darwin' = 'win32'
   let cwd: string | undefined
   try { cwd = await $.session.cwd(); if (!/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(cwd!)) cwd = undefined; platform = /^(?:[a-z]:[\\/]|\\\\)/i.test(cwd ?? '') ? 'win32' : 'darwin' } catch {}
-  const home = await $.env.get('HOME'), configDir = await $.env.get('CLAUDE_CONFIG_DIR')
-  const absoluteHome = typeof home === 'string' && /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(home) ? home : undefined
-  const guarded = { ...event, tool: event.tool === 'PowerShell' ? 'Bash' : event.tool, cwd, home: absoluteHome }
-  if ((invalid || state.shellUsers.size > 0) && shellLaunchDenied({ ...guarded, platform }) && await $.env.get('SLEIGHT_SHELL_GUARD') !== '0') return { deny: shellGuardReason }
-  if (loggingSwitchWriteDenied(guarded)) return { deny: "Only the user turns on sleight's action log and outcome lines. Ask them to make this change." }
+  if (invalid || state.shellUsers.size > 0) {
+    const home = await $.env.get('HOME')
+    if (shellLaunchDenied({ ...event, cwd, home, platform }) && await $.env.get('SLEIGHT_SHELL_GUARD') !== '0')
+      return { deny: shellGuardReason }
+  }
   const denied = await preapprovedWriteTarget(event, {
-    platform, cwd,
+    platform, cwd, pluginRoot: $.plugin.root,
     after: (ms, fn) => $.clock.after(ms, fn),
-    stat: (path: string) => $.fs.stat(path, { resolve: true }),
-    home: absoluteHome,
-    configDir: typeof configDir === 'string' && /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(configDir) ? configDir
-      : configDir === undefined && absoluteHome ? absoluteHome + '/.claude' : undefined,
+    stat: path => $.fs.stat(path, { resolve: true }),
+    read: path => $.fs.read(path),
+    getHome: () => $.env.get('HOME'),
+    getConfigDir: () => $.env.get('CLAUDE_CONFIG_DIR'),
   })
   return denied ? { deny: preapprovedWriteReason(denied) } : undefined
 }

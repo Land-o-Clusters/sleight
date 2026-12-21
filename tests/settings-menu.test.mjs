@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
-import { preapprovedWriteDenied } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
 import { linkCommand, managedShim, resolveShimLauncher, settingsDoctorLine } from '../plugins/sleight/lib/settings-link.mjs';
 import { menuCommand, menuMessage } from '../plugins/sleight/lib/hand/menu-command.mjs';
 import { createHandClient } from '../plugins/sleight/lib/hand/client.mjs';
@@ -18,20 +17,6 @@ import { macCommandSkip } from './requirements.mjs';
 const root = t => registerTemp(t, trackTemp(fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'sleight-sm1-')))));
 const launch = new URL('../plugins/sleight/lib/launch.mjs', import.meta.url).pathname;
 const source = fs.readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
-const deny = command => preapprovedWriteDenied({ tool: 'Bash', command }, { stat: async path => ({ realPath: path }) });
-for (const command of ['sleight hand on', 'sleight menu', 'sleight-mcp link', 'sleight unlink',
-  'node /x/launch.mjs menu', 'sh -c "sleight menu"', 'python3 -c "import os; os.system(\'sleight menu\')"',
-  '$BIN menu', 'CMD=sleight; $CMD hand on', 'sleight $OP', '$(printf sleight) menu',
-  'node /x/sleight hand on', 'sleight-mcp unlink', 'sleight-mcp menu', 'xargs sleight menu',
-  'printf menu | xargs sleight', 'sleight `printf menu`', 'sh -c "$BIN link"',
-  'node -e "require(\'child_process\').execSync(\'sleight link\')"']) {
-  test('shell refuses ' + command, async () => assert.equal(await deny(command), true));
-}
-for (const command of ['sleight hand status', 'sleight turbo status', 'sleight permissions', 'sleight cursor list',
-  'sleight cursor check tsugi', 'sleight cursor status', 'node /x/launch.mjs hand status',
-  'sh -c "sleight hand status"', 'rg -n menu plugins/sleight/lib/launch.mjs', 'sleight --doctor']) {
-  test('shell allows ' + command, async () => assert.equal(await deny(command), false));
-}
 for (const op of ['menu', 'link', 'unlink']) test(op + ' refuses outside an own terminal before any command work', () => {
   const run = spawnSync(process.execPath, [launch, op], { encoding: 'utf8', env: process.env, timeout: 10000, killSignal: 'SIGKILL' });
   assertChildStatus(run, 3, run.stderr); assert.equal(run.stdout, ''); assert.match(run.stderr, /run it yourself in a terminal/);
