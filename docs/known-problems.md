@@ -498,6 +498,60 @@ refuses terminals and OpenAI's own apps. See [approvals and guards](#approvals-a
   - The text check can miss direct file changes. Examples include `bzip2`, `xz`, `sponge`, `patch`,
     `find -fprint`, `git checkout` inside the installed copy, and paths with wildcards or braces. The guard
     can also miss changes to per-host preferences in `ByHost/.GlobalPreferences.*` or writes through Python's `plistlib`.
+  - Shell write destinations resolve through symlinks and linked folders, as file-tool paths do, and protected
+    names compare the way APFS does (case, NFC and NFD, long s, the Kelvin sign, sharp s and the f and st ligatures).
+    A write whose file name is a settings file name (`preapproved.json` and the other sleight-only names) behind a
+    folder the guard cannot name refuses, whether the command computes the folder or changes into it.
+    Removing or moving the file away passes. Moving, copying or removing a folder named `sleight`,
+    `Application Support` or `Library` under an unknown parent refuses, so a computed path
+    cannot swap the settings folder for one the command made.
+  - Behind an unknown folder, a computed working directory reached through a link can allow writes to the actual
+    `turbo.json`, and a new link to a variable target can do the same for `hand.json`. Refusing them would refuse
+    ordinary Turborepo work, since `turbo.json` is that tool's file name too. They count, with `permissions.json`,
+    only beside a spelled `sleight` or `Application Support` folder.
+  - The guard follows what the command itself changes. It reads `HOME`, `CLAUDE_CONFIG_DIR`, `CDPATH`, zsh's `cdpath`,
+    `PWD`, `~-`, `$OLDPWD` and `cd -` as the command sets them, and links made by `ln -s`, `mv`, `cp -R`, `rsync -a`
+    and `ditto`. The guard checks both the spelled path and the path through links. After entering a linked
+    folder and going up one level, a write to sleight's turbo settings refuses even if the shell would write
+    elsewhere. The literal checks keep reading an assigned `PWD` or `OLDPWD` after a `cd` that may not run. `~N`, `~+N`,
+    `~-N` (the directory stack), a computed `HOME`, a computed `CLAUDE_CONFIG_DIR` and a computed `CDPATH` stand for
+    an unknown folder. A settings file name written there refuses, the generic names included, since that folder
+    could be the settings folder. `$home` and `$claude_config_dir` count as unknown folders, not as `HOME`. A `CDPATH`
+    set in the owner's own shell profile is not read. An unknown `PWD` or `OLDPWD` (a computed assignment, or `~-`
+    before any `cd`) is an unknown folder too, but only the sleight-only names refuse there, so `turbo.json` and
+    `hand.json` pass.
+  - The guard refuses copies and moves into an unknown folder when the source has a settings file name or
+    directly contains one. It checks entries on disk and those the command creates, even in harmless fixtures
+    copied recursively. A settings file name one folder deeper passes, as does a lookup that fails for a reason
+    other than "not there". Archive extraction passes because the names are inside the archive.
+  - A wildcard that expands to a symlink passes. Behind an unknown folder, the guard allows `*` even if it expands
+    to the name of a settings file, while a `?` or bracket class refuses. A `for` loop variable passes because following
+    loop words refused a manifest-bump loop in the 14-day replay (1 of 51,053 commands).
+    A function argument, a name arriving through
+    `xargs` or `read`, a prefix built from a variable's own text (`${PWD%/*}`), an empty variable used as a prefix
+    for an absolute path, and an assignment or `cd` in a `case` branch or function body that the guard assumes
+    always runs can all pass. So can a new file with an unprotected name inside the settings folder, a home-relative
+    write through a link after a skipped assignment to an unusable `HOME`, and
+    `~+` or `~-` after an assigned `PWD` or `OLDPWD` and a `cd` that does not run. 1.6.5 allows each of these as
+    well. `python`, `node`, `osascript` and `awk` programs get only the literal path check.
+  - A bundle of short flags with a value-taking letter before the `t` (`install -mt DIR`) counts as a target directory.
+    On a host without `stat` (no current host lacks it) the guard doesn't resolve links or track `CDPATH`. The
+    literal checks still apply, and they read an assigned `HOME`.
+  - Writes through dangling links refuse as `unresolved path` because the host has no real path, just as
+    with the Write tool. A forced symbolic link replacement is allowed.
+  - A host stat that fails, answers nothing, or runs out its 750 ms per-component budget leaves a path unplaced, and so does
+    an unusable `HOME` or `CLAUDE_CONFIG_DIR`. A shell write to an unplaced path refuses when its name could
+    be a settings file (the generic names count here) or a lookup in the call timed out. It also refuses once a
+    dangling link was seen. Copying a settings file name into a folder target also refuses, even for a linked
+    folder under an unusable `HOME`. Otherwise only the literal check applies. As in 1.6.5, writes through a link
+    under that home folder pass both directly and after a directory change because the guard cannot follow the link.
+  - Lookups are cached per call, so N files in one folder cost the folder's depth plus N. The budget counts the time a
+    lookup waits in the queue, so a host that answers one lookup at a time times out on 200 files at 5 ms each (about
+    820 ms in simulation) and refuses the write as unplaced. A command that touches 3,000 files before a final
+    write through a link queues that many lookups and refuses at 0.5 ms per lookup. The measured host
+    answers in parallel in 0.15 to 0.55 ms, so only a slow network or iCloud mount pays this.
+  - If the settings folder is itself a symlink to another folder, a second link to that folder is not recognized,
+    in the shell scan and in the file tools. Windows shell destinations are not resolved.
   - A command can still open an app and take focus if it stores `open` in an exported variable, uses a default
     such as `${o:-x}`, or passes the variable through `sh -c`, `env`, `command` or `nohup`.
 - Claude Code's own settings remain editable. Setting `disableAllHooks` to `true` in `~/.claude/settings.json` also disables Sleight’s guards.

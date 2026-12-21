@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.6 (2026-12-21)
+
+Before allowing a shell write, the settings guard now checks which file it would change. It follows links,
+variables and `cd`, and recognizes spellings the Mac treats as the same name. In a 14-day replay of 51,053
+commands, false refusals stayed at 9, with no new ones.
+
 ## 1.6.5 (2026-12-20)
 
 The shell guards now let ordinary scripts and settings reads through. In a 14-day replay, false refusals fell
