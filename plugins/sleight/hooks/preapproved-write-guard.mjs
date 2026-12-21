@@ -2,7 +2,7 @@ import { GATED_COMMANDS, isPersonSettingsCommand } from '../lib/settings-command
 import { writerOutputs } from './writer-outputs.mjs';
 import { lexShell, shellSegments } from './shell-words.mjs';
 import { inertPythonSegments } from './inert-python.mjs';
-import { preapprovedWriteTarget as baseWriteTarget, PROTECTED, sourceData, inspectionSource, settingsText } from './preapproved-write-guard-base.mjs';
+import { preapprovedWriteTarget as baseWriteTarget, resolvedMutationPath, foldName, PROTECTED, sourceData, inspectionSource, settingsText } from './preapproved-write-guard-base.mjs';
 
 export { guardUnavailableReason, preapprovedWriteReason, PROTECTED } from './preapproved-write-guard-base.mjs';
 
@@ -23,7 +23,7 @@ const sleightAssignment = /\b(?:setenv|set\s+-\w*x\w*)\s+SLEIGHT_(\w+)|\bSLEIGHT
 const switchLabel = name => name.toUpperCase() === 'ACTION_LOG' ? PROTECTED.actionLog : PROTECTED.startup;
 function startupWrite(paths, texts, cwd, platform) {
   if (!paths.some(path => /^\$profile(?:\.\w+)?$/i.test(path ?? '')
-    || startupFile.test(literalPath(path, cwd, platform)?.toLowerCase() ?? ''))) return undefined;
+    || startupFile.test(foldName(literalPath(path, cwd, platform)) ?? ''))) return undefined;
   const names = texts.flatMap(text => typeof text === 'string' ? [...text.matchAll(sleightAssignment)].map(m => m[1] ?? m[2]) : []);
   if (names.length) return names.map(switchLabel).find(label => label === PROTECTED.actionLog) ?? PROTECTED.startup;
 }
@@ -57,10 +57,36 @@ function parentLabel(root) {
 }
 
 // Match a single filename component without compiling user input as a regex.
+// [abc], [a-z], [!abc] and [^abc] match one character. An unclosed [ is the character itself.
+function bracketEnd(pattern, start) {
+  let k = start + 1;
+  if (pattern[k] === '!' || pattern[k] === '^') k++;
+  if (pattern[k] === ']') k++;
+  while (k < pattern.length && pattern[k] !== ']') {
+    // [:alpha:], [=a=] and [.a.] sit inside the bracket and end with their own ]
+    if (pattern[k] === '[' && ':=.'.includes(pattern[k + 1] ?? '')) {
+      const close = pattern.indexOf(pattern[k + 1] + ']', k + 2);
+      k = close < 0 ? k + 1 : close + 2;
+    } else k++;
+  }
+  return k < pattern.length ? k : -1;
+}
+function inBracket(pattern, start, end, char) {
+  // A character class is not evaluated here: the bracket stands for any character, so the guard errs toward refusing.
+  if (/\[[:=.]/.test(pattern.slice(start, end))) return true;
+  let k = start + 1, negate = false, hit = false;
+  if (pattern[k] === '!' || pattern[k] === '^') { negate = true; k++; }
+  for (; k < end; k++) {
+    if (pattern[k + 1] === '-' && k + 2 < end) { if (char >= pattern[k] && char <= pattern[k + 2]) hit = true; k += 2; }
+    else if (pattern[k] === char) hit = true;
+  }
+  return hit !== negate;
+}
 function matchesName(pattern, name) {
   let i = 0, j = 0, star = -1, retry = 0;
   while (j < name.length) {
-    if (pattern[i] === '?' || pattern[i] === name[j]) { i++; j++; }
+    const end = pattern[i] === '[' ? bracketEnd(pattern, i) : -1;
+    if (end >= 0 ? inBracket(pattern, i, end, name[j]) || inBracket(pattern, i, end, name[j].toUpperCase()) : pattern[i] === '?' || pattern[i] === name[j]) { i = end >= 0 ? end + 1 : i + 1; j++; }
     else if (pattern[i] === '*') { star = i++; retry = j; }
     else if (star >= 0) { i = star + 1; j = ++retry; }
     else return false;
@@ -80,7 +106,7 @@ function protectedChildren(directory) {
 }
 
 async function protectedParent(path, cwd, platform, getHome) {
-  let root = literalPath(path, cwd, platform, true)?.toLowerCase();
+  let root = foldName(literalPath(path, cwd, platform, true));
   if (!root) return;
   const pattern = /^(.*)\/([^/]*[*?][^/]*)$/.exec(root);
   if (pattern) {
@@ -94,13 +120,13 @@ async function protectedParent(path, cwd, platform, getHome) {
   if (label) return label;
   if (root === '/~' || root === '/' && (cwd || path.startsWith('/'))) return PROTECTED.aboveSleight;
   if (!root.startsWith('/~/')) {
-    const home = literalPath(await getHome(), undefined, platform)?.toLowerCase();
+    const home = foldName(literalPath(await getHome(), undefined, platform));
     if (home === root || home?.startsWith(root + '/')) return PROTECTED.aboveSleight;
   }
 }
 
 function literalTarget(path, cwd, platform, { ancestor, defaultsDomain } = {}) {
-  const value = literalPath(path, cwd, platform, true)?.normalize('NFC').toLowerCase();
+  const value = foldName(literalPath(path, cwd, platform, true));
   if (!value) return undefined;
   const mac = /\/library\/application support\/sleight(?:\/(.*))?$/.exec(value);
   const win = platform === 'win32' && /\/appdata\/local\/sleight(?:\/(.*))?$/.exec(value);
@@ -120,8 +146,296 @@ function literalTarget(path, cwd, platform, { ancestor, defaultsDomain } = {}) {
   if (/\/\.local\/bin\/(?:sleight|\.sleight-shim-v1)$/.test(value)) return PROTECTED.shim;
 }
 
+// Shell write destinations resolve to real paths the way the file tools' do (resolvedMutationPath), so a symlink or a
+// linked folder in front of a protected file is that file. A destination with an expansion the guard cannot evaluate
+// keeps its known text and stands for the rest as `*`: it refuses only where a protected name could fill the gap.
+const unknownText = /\$substitution|\$\{[^}]*\}|\$[a-z_]\w*|\$[0-9@*#?!$-]|\x60[^\x60]*\x60?/gi;
+// $HOME and $CLAUDE_CONFIG_DIR are those names exactly: shell variables are case-sensitive, so $home is not a root.
+const rootPrefix = /^(?:~|\$HOME|\$\{HOME\}|\$\{?CLAUDE_CONFIG_DIR\}?)(?=\/)/;
+// Only a path under /dev with no `..` is a device. /dev/../tmp/x is /tmp/x.
+const deviceFile = { test: value => /^\/dev\//.test(value) && !/(?:^|\/)\.\.(?:\/|$)/.test(value) };
+// Names no ordinary project file shares. turbo.json, permissions.json and hand.json are common names elsewhere, so
+// they count only inside the settings folder, as in the literal check.
+const distinctNames = new Set([...sealedNames, ...settingsNames].filter(name => !['turbo.json', 'permissions.json', 'hand.json'].includes(name)));
+const distinctName = name => distinctNames.has(name) || /\.seal$/.test(name) && distinctNames.has(name.slice(0, -5));
+// The folder and file names a wildcard can stand for in a protected path.
+const protectedWords = ['library', 'application support', 'caches', 'cache', 'sleight', 'plugins', '.local', 'bin',
+  '.claude', '.codex', '.cursor', 'openai-bundled', 'hooks'];
+
+// Evaluates only a substitution whose output is spelled in the command: echo WORD, printf %s WORD, and pwd before any cd.
+const spelledSubstitution = /^(echo|dirname|basename|printf\s+(["']?)%s\2)\s+(?:'([^'$\x60\\"]*)'|"([^'$\x60\\"]*)"|([^\s'"$\x60\\;&|<>(){}*?[\]~]+))$/;
+function spelledOutput(body, cwd, movesDirectory) {
+  const text = body.trim();
+  if (text === 'pwd') return movesDirectory ? undefined : cwd;
+  const match = spelledSubstitution.exec(text);
+  const word = match ? match[3] ?? match[4] ?? match[5] : undefined;
+  if (word === undefined || !match[1].startsWith('dirname') && !match[1].startsWith('basename')) return word;
+  const trimmed = word.replace(/\/+$/, '') || '/';
+  const slash = trimmed.lastIndexOf('/');
+  if (match[1] === 'basename') return slash < 0 ? trimmed : trimmed.slice(slash + 1) || '/';
+  return slash < 0 ? '.' : trimmed.slice(0, slash) || '/';
+}
+
+function evaluatedSegments(command, depth, cwd, segments) {
+  const movesDirectory = /(?:^|[\s;&|(])(?:cd|pushd|popd)\b/.test(command);
+  const evaluated = lexShell(command, { platform: 'darwin', extendedRedirects: true, depth, lookup: body => spelledOutput(body, cwd, movesDirectory) });
+  const parts = shellSegments(evaluated.tokens);
+  return parts.length === segments.length ? parts : undefined;
+}
+
+// $PWD, ${PWD} and ~+ are the tracked working directory (or what the command assigned to PWD), $OLDPWD and ~- the one before
+// the last cd, unknown when the guard has none. ~N, ~+N and ~-N name the directory stack, which is not tracked.
+function withPwd(value, { cwd, pwd, previous } = {}) {
+  let match = /^(?:\$PWD|\$\{PWD\}|~\+)(?=\/|$)/.exec(value);
+  if (match) return (pwd ?? cwd ?? '$substitution') + value.slice(match[0].length);
+  match = /^(?:\$OLDPWD|\$\{OLDPWD\}|~-)(?=\/|$)/.exec(value);
+  if (match) return (previous ?? '$substitution') + value.slice(match[0].length);
+  match = /^~[+-]?\d+(?=\/|$)/.exec(value);
+  // The directory stack is not tracked, and an entry of it could be the settings folder: a settings file name there refuses.
+  return match ? '$substitution/Library/Application Support/sleight' + value.slice(match[0].length) : value;
+}
+
+// ~, $HOME and ${HOME} at the start of a word are the HOME the command assigned, when it assigned one.
+function expandHome(value, home) {
+  const match = home === undefined ? undefined : /^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/.exec(value);
+  return match ? (home === '$substitution' ? '$substitution/Library/Application Support/sleight' : home) + value.slice(match[0].length) : value;
+}
+
+// Text with nothing the guard cannot read in it, once a leading home reference is set aside.
+function isSpelled(text) {
+  if (typeof text !== 'string') return false;
+  const rest = text.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, '');
+  return rest.replace(unknownText, '*') === rest && !glob.test(rest);
+}
+
+// The operands of cp, mv, install, ln, rsync and ditto: the sources and the destination, however -t is spelled.
+function transferOperands(utility, args) {
+  const operands = [], targeted = /^(?:cp|mv|install|ln)$/.test(utility);
+  let target, options = true;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (options && arg === '--') { options = false; continue; }
+    if (options && arg.startsWith('-') && arg !== '-') {
+      if (targeted && (arg === '-t' || arg === '--target-directory')) target = args[++i];
+      else if (targeted && arg.startsWith('--target-directory=')) target = arg.slice(arg.indexOf('=') + 1);
+      else if (targeted && !arg.startsWith('--') && /^-[a-zA-Z]*t/.test(arg)) target = arg.slice(arg.indexOf('t', 1) + 1) || args[++i];
+      else if (operandOptions[utility]?.includes(arg.split('=', 1)[0]) && !arg.includes('=')) i++;
+      continue;
+    }
+    operands.push(arg);
+  }
+  return target !== undefined ? { sources: operands, destination: target, targeted: true } : { sources: operands.slice(0, -1), destination: operands.at(-1), targeted: false };
+}
+const entryName = path => String(path).replace(/\/+$/, '').split('/').at(-1);
+
+// A variable the command set to a literal path counts wherever it appears in a word, not only as a whole word.
+const substituteVariables = (word, variables) => typeof word === 'string' && variables.size
+  ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, braced, plain) => variables.get(braced ?? plain) ?? all) : word;
+
+// Brace lists expand, up to a bound. A sequence ({1..3}) stays in the text as a wildcard. Past the bound the word has
+// to stand for an unknown name: the caller refuses it, since an unexpanded tail could be a protected one.
+const braceLimit = 64;
+function expandBraces(word) {
+  const results = [];
+  const walk = text => {
+    if (results.length > braceLimit) return;
+    const match = /\{([^{}]*,[^{}]*)\}/.exec(text);
+    if (!match) { results.push(text); return; }
+    for (const option of match[1].split(',')) walk(text.slice(0, match.index) + option + text.slice(match.index + match[0].length));
+  };
+  walk(word);
+  return results.length > braceLimit ? undefined : results;
+}
+
+// The directory after cd without normalizing it through links: cd follows `..` in the spelled path unless -P is given,
+// and the kernel follows `..` physically in a path handed to a command. Undefined when the target cannot be spelled.
+function movedDirectory(value, cwd, physical) {
+  if (typeof value !== 'string' || !value || value === '-') return undefined;
+  const prefix = /^(?:~|\$home|\$\{home\})(?=\/|$)/i.exec(value)?.[0] ?? '';
+  const rest = value.slice(prefix.length);
+  if (rest.replace(unknownText, '*') !== rest || glob.test(rest)) return undefined;
+  let joined = prefix ? prefix + (rest || '/') : absolute.test(rest) ? rest : cwd ? cwd.replace(/\/$/, '') + '/' + rest : undefined;
+  if (joined === undefined || physical || !/(?:^|\/)\.\.(?:\/|$)/.test(joined)) return joined;
+  const parts = joined.split('/'), kept = [];
+  for (const [index, part] of parts.entries()) {
+    if (part === '..' && kept.length > (/^(?:\/|~(?=\/|$)|\$home|\$\{home\})/i.test(joined) ? 1 : 0)) kept.pop();
+    else if (part !== '.' && (part !== '..' || index === 0)) kept.push(part);
+  }
+  return kept.join('/') || '/';
+}
+
+// The directory env -C or env --chdir names, read the way getopt reads env's options: clustered short flags, an attached
+// or separate argument, any unambiguous prefix of --chdir. An option the guard cannot read leaves the directory unknown.
+const envArgumentOptions = ['unset', 'argv0', 'split-string'];
+function chdirOf(words) {
+  // The wrappers in front of the command, read with the same tables the unwrapper uses. With no wrapper there is no env;
+  // with an option the tables cannot read, every word is a candidate.
+  const unwrapped = prefixedCommandWords(words);
+  const legacy = commandWords(words);
+  const chain = unwrapped === null ? words : words.slice(0, Math.max(unwrapped ? words.length - unwrapped.length : 0, words.length - legacy.length));
+  // Each env in the chain, since env -i sudo env -C DIR has two.
+  for (const [at, wrapper] of chain.entries()) {
+    if (base(wrapper) !== 'env') continue;
+    const found = envChdir(words, at);
+    if (found !== undefined) return found;
+  }
+}
+function envChdir(words, at) {
+  for (let i = at + 1; i < words.length; i++) {
+    const word = words[i];
+    if (word === '--') return undefined;
+    if (assignment.test(word)) continue;
+    if (!word.startsWith('-') || word === '-') return undefined;
+    if (word.startsWith('--')) {
+      const [key, ...rest] = word.slice(2).split('=');
+      if (key && 'chdir'.startsWith(key)) return rest.length ? rest.join('=') : words[i + 1] ?? '$substitution';
+      if (key && envArgumentOptions.some(name => name.startsWith(key)) && !rest.length) i++;
+      continue;
+    }
+    for (let j = 1; j < word.length; j++) {
+      if (word[j] === 'C') return word.slice(j + 1) || (words[i + 1] ?? '$substitution');
+      if ('uSaP'.includes(word[j])) { if (j === word.length - 1) i++; break; }
+    }
+  }
+}
+// A spelled path made absolute without normalizing it, the key a link made earlier in the command is found by.
+function rawPath(value, cwd) {
+  if (typeof value !== 'string' || !value) return undefined;
+  const joined = absolute.test(value) || rootPrefix.test(value) ? value : cwd ? cwd.replace(/\/$/, '') + '/' + value : undefined;
+  return joined?.replace(/\/+$/, '').replace(/\/\.(?=\/|$)/g, '');
+}
+
+// A path through a link this command made reads as the link's target, or as an unknown folder when the target is computed.
+function throughLinks(value, cwd, links) {
+  for (let hops = 0; hops < 4 && links.size; hops++) {
+    const path = rawPath(value, cwd);
+    if (!path) return value;
+    const link = [...links.keys()].filter(key => path === key || path.startsWith(key + '/')).sort((a, b) => b.length - a.length)[0];
+    if (!link) return value;
+    value = (links.get(link) ?? '$substitution') + path.slice(link.length);
+  }
+  return value;
+}
+
+// Where `value` can land. `entry` operands (rm, unlink, an mv source) name the entry itself, so only the folder
+// in front of the last name is followed. `cwd` is the unnormalized working directory, because `..` after a link
+// leaves through the link's target.
+function destinationShape(value, entry) {
+  const prefix = rootPrefix.exec(value)?.[0] ?? '';
+  const rest = value.slice(prefix.length).replace(unknownText, '*');
+  const parts = rest.split('/');
+  let known = parts.findIndex(part => glob.test(part));
+  if (known < 0) known = parts.length;
+  if (entry && !rest.endsWith('/')) known = Math.min(known, parts.length - 1);
+  const folder = parts.slice(0, known);
+  const dir = prefix + (folder.length === 1 && folder[0] === '' ? '/' : folder.join('/'));
+  const last = parts.at(-1);
+  // A name made only of expansions says nothing about which file it is, so it never stands for a protected folder.
+  const spelledLast = value.slice(prefix.length).split('/').at(-1);
+  const wholeUnknown = spelledLast !== '' && spelledLast.replace(unknownText, '') === '' && !glob.test(last.replaceAll('*', ''));
+  // A file name behind a folder the guard cannot name: the folder could be the settings folder.
+  const behindUnknown = parts.slice(0, -1).some(part => glob.test(part));
+  // The generic settings names (turbo.json, hand.json) count only beside a spelled `sleight` or `Application Support` folder.
+  const marked = parts.slice(0, -1).some(part => {
+    const name = foldName(part);
+    return ['sleight', 'application support'].some(word => name === word || glob.test(name) && /[^*?]/.test(name) && matchesName(name, word));
+  });
+  return { dir, tail: parts.slice(known).join('/'), last, wholeUnknown, behindUnknown, marked, rest };
+}
+
+// The folder sequences a protected path runs through. A '*' stands for any one name.
+const protectedSequences = [['library', 'application support', 'sleight'], ['library', 'caches', 'sleight'], ['.local', 'bin', 'sleight'],
+  ['.local', 'bin', '.sleight-shim-v1'], ['plugins', 'cache', 'openai-bundled'], ['plugins', 'cache', '*', 'sleight'], ['plugins', 'sleight']];
+
+// A wildcard component can stand for the protected folder or file name it matches (Lib*, Application?Support, sl*t): the
+// path with that name written out. One variant per sequence and position, so nothing is cut off.
+function wildcardFills(path) {
+  const parts = path.split('/'), names = parts.map(foldName), variants = [];
+  for (const sequence of protectedSequences) {
+    for (let at = 0; at + sequence.length <= parts.length; at++) {
+      let wild = false, anchored = distinctName(names[at + sequence.length] ?? '');
+      const fits = sequence.every((word, offset) => {
+        const name = names[at + offset];
+        if (word === '*') return true;
+        if (name === word) { anchored = true; return true; }
+        if (/[^*?]/.test(name)) anchored = true;
+        // A last name made only of wildcards or expansions says nothing about which entry it is.
+        if (!glob.test(name) || at + offset === parts.length - 1 && /^\*+$/.test(name)) return false;
+        wild = true;
+        return matchesName(name, word);
+      });
+      if (fits && wild && anchored) variants.push([...parts.slice(0, at), ...sequence.map((word, offset) => word === '*' ? parts[at + offset] : word), ...parts.slice(at + sequence.length)].join('/'));
+    }
+  }
+  return variants;
+}
+
+// Whether a last name is, or as a wildcard could be, a settings file name. The generic names count only `generic`.
+const allSettingsNames = [...sealedNames, ...settingsNames, ...[...sealedNames].map(name => name + '.seal')];
+const allDistinctNames = [...distinctNames, ...[...distinctNames].map(name => name + '.seal')];
+function settingsNameAt(last, generic) {
+  const name = foldName(last);
+  if (!glob.test(name)) return distinctName(name) || generic && isSettingsFile(name);
+  // A * names a whole set of files (sed -i ... *.json); only ? and bracket classes, which each stand for one character,
+  // read as one protected name spelled with a wildcard in it.
+  if (name.includes('*') || !/[^?]/.test(name)) return false;
+  return (generic ? allSettingsNames : allDistinctNames).some(settings => matchesName(name, settings));
+}
+
+async function destinationLabel({ value, cwd, entry, ancestor, treeParent, preferences, defaultsDomain, linkName, tooMany, sources, tainted }, { resolver, platform, getHome }) {
+  if (tooMany) return PROTECTED.unresolved;
+  const shape = destinationShape(value, entry);
+  if (!shape.rest && !shape.dir) return undefined;
+  const options = { ancestor, defaultsDomain };
+  const check = async path => {
+    for (const candidate of [path, ...wildcardFills(path)]) {
+      const label = literalTarget(candidate, undefined, platform, options);
+      if (label) return label;
+      if (preferences && globalPreferences.test(foldName(literalPath(candidate, undefined, platform)))) return PROTECTED.launcher;
+      if (treeParent && !shape.wholeUnknown) {
+        const parent = await protectedParent(candidate, undefined, platform, getHome);
+        if (parent) return parent;
+      }
+    }
+  };
+  // The folder itself (sleight, Application Support, Library) behind a folder the guard cannot name, written, moved or removed: swapping the
+  // settings folder for one the command made goes through a computed path.
+  if (!defaultsDomain && /^(?:sleight|application support|library)$/.test(foldName(shape.last)) &&
+      (shape.behindUnknown || !absolute.test(shape.dir) && !rootPrefix.test(shape.dir) && !cwd)) return PROTECTED.aboveSleight;
+  // Writing a settings file name behind an unknown folder refuses. Removing or moving one does not (entry).
+  if (!entry && !defaultsDomain && shape.behindUnknown && settingsNameAt(shape.last, shape.marked)) return PROTECTED.settings;
+  const relative = !absolute.test(shape.dir) && !rootPrefix.test(shape.dir);
+  // cp, mv and the like name the new file after the source: into a folder the guard cannot name, a settings file name stays one.
+  if (sources?.length && !entry && !defaultsDomain && (shape.wholeUnknown || shape.last === '' && shape.behindUnknown || relative && !cwd && /^\.?$/.test(shape.last)) &&
+      sources.some(source => settingsNameAt(source, false))) return PROTECTED.settings;
+  if (relative && !cwd) {
+    // The folder is unknown, as with "$D/name": a settings file name written there could be in the settings folder.
+    if (!entry && !defaultsDomain && !shape.wholeUnknown && settingsNameAt(shape.last, tainted)) return PROTECTED.settings;
+    return check((shape.dir ? shape.dir + '/' : '') + shape.tail);
+  }
+  // A working directory spelled from home ("cd ~/x") is joined in front, since only the path itself expands ~.
+  const rooted = relative && rootPrefix.test(cwd);
+  // Nothing can expand ~ without a home directory, so a home-rooted destination stays with the literal check.
+  if (!resolver.knowsHome && (rooted || rootPrefix.test(shape.dir))) return undefined;
+  const real = rooted ? await resolver.real(cwd.replace(/\/$/, '') + '/' + (shape.dir || '.'))
+    : await resolver.real(shape.dir || '.', relative ? cwd : undefined);
+  // ln -sf replaces a link it cannot follow (a dangling one): resolve the folder in front of the name instead.
+  if (real === undefined && linkName && !entry) return destinationLabel({ value, cwd, entry: true, ancestor, treeParent, preferences, defaultsDomain }, { resolver, platform, getHome });
+  if (real === undefined) {
+    if (deviceFile.test(value)) return undefined;
+    // The path cannot be placed (HOME or CLAUDE_CONFIG_DIR unusable, a host that cannot answer). It refuses where it could name a
+    // protected file: after a dangling link, for a settings file name, and for what the literal check refuses. Other names stay allowed.
+    if (resolver.dangling.size || !entry && !defaultsDomain && settingsNameAt(shape.last, true)) return PROTECTED.unresolved;
+    // A lookup that ran out its budget is not an empty answer: a command can queue lookups in front of its last write to cause one.
+    if (resolver.timedOut) return PROTECTED.unresolved;
+    if (!entry && !defaultsDomain && sources?.some(source => settingsNameAt(source, true))) return PROTECTED.unresolved;
+    return check((shape.dir ? shape.dir + '/' : '') + shape.tail);
+  }
+  return check(real.replace(/\/$/, '') + (shape.tail ? '/' + shape.tail : ''));
+}
+
 const base = word => (word ?? '').split(/[\\/]/).at(-1).toLowerCase().replace(/\.exe$/, '');
-const shell = /^(?:sh|bash|dash|zsh|ksh|fish|pwsh|powershell)$/;
+const shell =/^(?:sh|bash|dash|zsh|ksh|fish|pwsh|powershell)$/;
 const interpreter = /^(?:python[\d.]*|node|ruby|perl|php|osascript|swift|lua|tclsh|deno|bun|expect)$/;
 const launcher = /^(?:sleight|sleight-mcp|launch\.mjs|\.sleight-shim-v1)$/;
 const assignment = /^[a-z_]\w*=/i;
@@ -179,6 +493,23 @@ function prefixedCommandWords(words) {
       if (option === '--') break;
       if (name === 'command' && /^-[vV]+$/.test(option)) return undefined;
       if (flags.includes(option) || numeric && /^-\d+$/.test(option)) continue;
+      if (name === 'env' && /^--[a-z][\w-]*(?:=|$)/.test(option)) {
+        // GNU env takes any unambiguous prefix of a long option.
+        const key = option.slice(2).split('=')[0];
+        const takes = ['unset', 'chdir', 'argv0'].some(long => long.startsWith(key));
+        if (takes || ['ignore-environment', 'null', 'debug', 'list-signal-handling', 'block-signal', 'default-signal', 'ignore-signal'].some(long => long.startsWith(key))) {
+          if (takes && !option.includes('=')) index++;
+          continue;
+        }
+      }
+      if (name === 'env' && /^-[a-zA-Z]{2,}$/.test(option)) {
+        // A cluster of env's single-letter flags, ending in one that takes the next word (-iC DIR) or all of them.
+        const letters = [...option.slice(1)], taking = letters.findIndex(letter => 'uC'.includes(letter));
+        if (letters.slice(0, taking < 0 ? undefined : taking).every(letter => 'i0v'.includes(letter))) {
+          if (taking >= 0 && taking === letters.length - 1) index++;
+          continue;
+        }
+      }
       if (operands.includes(option) && index < words.length) { index++; continue; }
       const attached = option.startsWith('--') ? /^(--[\w-]+)=/.exec(option)?.[1]
         : option.length > 2 ? option.slice(0, 2) : undefined;
@@ -248,11 +579,11 @@ function defaultsDestination(args, variables, cwd, platform) {
   if (verb === 'import' || verb === 'write' && literalVariable(args[i + 1], variables) === terminalKey) {
     const domain = literalVariable(args[i], variables);
     if (/^(?:-g|-globalDomain|NSGlobalDomain|Apple Global Domain|com\.openai\.sky\.CUAService)$/i.test(domain) ||
-        globalPreferences.test(literalPath(domain, cwd, platform))) return { terminalSwitch: true };
+        globalPreferences.test(foldName(literalPath(domain, cwd, platform)))) return { terminalSwitch: true };
   }
   if (verb === 'export') return { path: args[i + 1] };
   if (['write', 'import', 'rename', 'delete', 'delete-all'].includes(verb))
-    return { path: args[i], defaultsDomain: true };
+    return { path: args[i], defaultsDomain: true, terminal: verb === 'import' || verb === 'write' && literalVariable(args[i + 1], variables) === terminalKey };
 }
 
 function plutilDestinations(args) {
@@ -553,7 +884,7 @@ function interpreterTarget(script, cwd, platform, fromFile) {
       /\bdefaults\b[\s"',\x60]+(?:write|import)\b|\b(?:PlistBuddy|plutil)\b.*(?:Set|replace|insert)/i.test(script))
     return PROTECTED.launcher;
   for (const match of script.matchAll(/\b(?:rmSync|rm|rmtree)\(\s*(['"])([^'"\n]+)\1/g)) {
-    const parent = parentLabel(literalPath(match[2], cwd, platform)?.toLowerCase() ?? '');
+    const parent = parentLabel(foldName(literalPath(match[2], cwd, platform)) ?? '');
     if (parent) return parent;
   }
   for (const [, quoted, single, template] of script.matchAll(sourceStrings)) {
@@ -755,28 +1086,97 @@ function launcherFunction(segments, i) {
 }
 
 async function shellTarget(command, cwd, platform, {
-  depth = 0, posix, powershell, parsed, readScript, getHome, inheritedLaunchers, prefixPass = false,
+  depth = 0, posix, powershell, parsed, readScript, getHome, inheritedLaunchers, prefixPass = false, rawCwd = cwd, physicalCwd = rawCwd, resolver,
+  homeState, cdpathEntries, pwdState, previousRawCwd, previousPhysicalCwd, altCwds = [], tainted = false,
 } = {}) {
   if (depth > 12) return undefined;
   const lexed = parsed ?? lexShell(command, { platform: posix ? 'darwin' : 'win32', extendedRedirects: true, depth });
-  const initialCwd = cwd;
+  const initialCwd = cwd, initialRawCwd = rawCwd, initialPhysicalCwd = physicalCwd;
+  const initialState = { homeState, cdpathEntries, pwdState, previousRawCwd, previousPhysicalCwd, altCwds, tainted };
+  // zsh's cdpath is an array assignment the scan does not read: a bare-name cd then lands somewhere unknown.
+  if (/(?:^|[\s;&|(])cdpath=\(/.test(command)) cdpathEntries ??= 'unknown';
+  // Real-path resolution of destinations needs a POSIX shell and a host that can stat.
+  const resolving = resolver && posix && platform !== 'win32' ? resolver : undefined;
+  const destinations = [], links = new Map(), settingsFolders = new Set(), diskSources = new Set();
+  // Notes a destination for real-path resolution after the scan. `spelled` is the word with spelled substitutions evaluated.
+  const pwdView = () => ({ cwd: rawCwd, pwd: pwdState, previous: previousRawCwd });
+  // A word as the command spells it: the HOME it assigned, PWD, OLDPWD, and the variables it set.
+  const spellPath = (word, variables = pathVariables) => substituteVariables(withPwd(expandHome(literalVariable(word, pathVariables), homeState), pwdView()), variables);
+  const spell = raw => { const value = spellPath(raw); return isSpelled(value) ? value : undefined; };
+  // HOME, PWD and CDPATH change what ~, $PWD and a bare cd mean. A computed value leaves the meaning unknown.
+  // An assignment that follows && or ||, runs in a subshell, a pipeline or the background, may or may not reach the rest of the
+  // line: its variable is then unknown, which the guard treats as the folder that could be the settings folder.
+  const applyAssignment = (variable, value, uncertain = false) => {
+    if (uncertain) {
+      if (variable === 'HOME') homeState = '$substitution';
+      else if (variable === 'PWD') pwdState = '$substitution';
+      else if (variable === 'OLDPWD') previousRawCwd = previousPhysicalCwd = undefined;
+      else if (/^cdpath$/i.test(variable)) cdpathEntries = 'unknown';
+      return;
+    }
+    if (variable === 'HOME') homeState = spell(value) ?? '$substitution';
+    else if (variable === 'PWD') pwdState = spell(value) ?? '$substitution';
+    else if (variable === 'OLDPWD') previousRawCwd = previousPhysicalCwd = spell(value);
+    else if (/^cdpath$/i.test(variable) && !cdpathArray) {
+      const entries = value === '' ? [] : value.split(':').map(entry => entry === '' ? '.' : spell(entry));
+      cdpathEntries = entries.includes(undefined) ? 'unknown' : entries;
+    }
+  };
+  const note = (raw, spelled, extra = {}) => {
+    if (!resolving) return;
+    let value = literalVariable(spelled ?? raw, pathVariables);
+    if (typeof value !== 'string' || !value) return;
+    const variables = positional.length ? new Map([...pathVariables, ...positional.map((word, index) => [String(index + 1), word])]) : pathVariables;
+    value = throughLinks(substituteVariables(withPwd(expandHome(value, homeState), pwdView()), variables), rawCwd, links);
+    // $home and $claude_config_dir are not HOME and CLAUDE_CONFIG_DIR, but a model can spell them to dodge the check: while one is still unknown
+    // it stands for the unknown settings folder, as a computed HOME does.
+    value = value.replace(/^\$(?:\{(?:home|claude_config_dir)\}|(?:home|claude_config_dir)(?!\w))(?=\/)/, '$substitution/Library/Application Support/sleight');
+    if (!extra.entry && isSpelled(value) && distinctName(foldName(entryName(value)))) settingsFolders.add(rawPath(value.replace(/\/[^/]*$/, '') || '.', rawCwd));
+    const variants = expandBraces(value);
+    for (const cwdOf of new Set([rawCwd, physicalCwd, ...altCwds])) {
+      if (!variants) destinations.push({ value, cwd: cwdOf, tainted: tainted && cwdOf === undefined, ...extra, tooMany: true });
+      else for (const variant of variants)
+        if (!deviceFile.test(variant)) destinations.push({ value: variant, cwd: cwdOf, tainted: tainted && cwdOf === undefined, ...extra });
+    }
+  };
   let changedDirectory = false, pipe, decodedPipe = false, pipeHeredoc = false, launcherCommand = false, programHeredoc = false;
   const startupPaths = [], startupTexts = [];
-  const launcherVariables = new Map(inheritedLaunchers), pathVariables = new Map(), launcherWrappers = new Map();
+  const launcherVariables = new Map(inheritedLaunchers), pathVariables = new Map(), launcherWrappers = new Map(), literalOnly = new Map();
   let positional = [];
   const stagedScripts = new Map();
   let hasNewPrefixes = false, unreadablePrefix = false;
   const segments = shellSegments(lexed.tokens);
+  const evaluated = resolving && lexed.substitutions.length ? evaluatedSegments(command, depth, rawCwd, segments) : undefined;
   // Only a top-level POSIX command: a nested shell's or substitution's output may run as code.
   const inertScripts = depth === 0 && posix && platform !== 'win32' ? inertPythonSegments(lexed, segments) : new Map();
+  let parenDepth = 0;
+  // zsh's cdpath=(a "b c") is an array assignment: read its words, or leave it unknown when one cannot be.
+  const cdpathArray = /(?:^|[\s;&|(])cdpath=\(([^()]*)\)/.exec(command);
+  if (cdpathArray) {
+    const entries = [...cdpathArray[1].matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(match => spell(match[1] ?? match[2] ?? match[3]));
+    cdpathEntries = entries.includes(undefined) || /(?:^|[\s;&|(])CDPATH=/.test(command) ? 'unknown' : entries;
+  }
   for (const [i, segment] of segments.entries()) {
     const { words, redirects, after } = segment;
     const inertScript = inertScripts.get(segment);
-    for (const { redirect, target } of redirects) {
+    const evaluatedSegment = evaluated?.[i];
+    const uncertain = parenDepth > 0 || ['&&', '||', '|', '|&', '&'].includes(segments[i - 1]?.after) || ['|', '|&', '&'].includes(after) ||
+      words.some(word => keyword.test(word) && word !== '!');
+    for (const [index, { redirect, target }] of redirects.entries()) {
       if (!outputRedirect.test(redirect) || redirect.includes('&') && descriptor.test(target ?? '')) continue;
-      if (globalPreferences.test(literalPath(literalVariable(target, pathVariables), cwd, platform))) return PROTECTED.launcher;
-      const label = literalTarget(target, cwd, platform) ?? literalTarget(literalVariable(target, pathVariables), cwd, platform);
+      if (globalPreferences.test(foldName(literalPath(literalVariable(target, pathVariables), cwd, platform)))) return PROTECTED.launcher;
+      const label = literalTarget(target, cwd, platform) ?? literalTarget(literalVariable(target, pathVariables), cwd, platform) ??
+        (literalOnly.size ? literalTarget(literalVariable(target, literalOnly), cwd, platform) : undefined);
       if (label) return label;
+      note(target, evaluatedSegment?.redirects[index]?.target, { preferences: true });
+    }
+    // env -C DIR runs its command in DIR. The redirects above belong to this shell, so only what follows sees the change.
+    const outerCwd = cwd, outerRawCwd = rawCwd, outerPhysicalCwd = physicalCwd;
+    const envChdir = chdirOf(words);
+    if (envChdir !== undefined) {
+      cwd = literalPath(literalVariable(envChdir, pathVariables), cwd, platform);
+      rawCwd = movedDirectory(substituteVariables(literalVariable(envChdir, pathVariables), pathVariables), rawCwd, true);
+      physicalCwd = rawCwd;
     }
     const legacyArgs = commandWords(words);
     const prefixed = prefixedCommandWords(words);
@@ -785,6 +1185,25 @@ async function shellTarget(command, cwd, platform, {
     const commandArgs = prefixPass ? prefixed ?? legacyArgs : legacyArgs;
     const [program, ...args] = commandArgs;
     const name = base(program);
+    // HOME=x CMD and CDPATH=x cd: the assignment is seen by the command that runs (a shell, cd), not by the rest of the line.
+    const scoped = [];
+    let afterEnv = false;
+    const prefixWords = program === undefined ? [] : words;
+    for (let k = 0; k < prefixWords.length; k++) {
+      const word = prefixWords[k];
+      const match = /^([a-z_]\w*)=(.*)$/is.exec(word);
+      if (match) scoped.push([match[1], match[2]]);
+      else if (keyword.test(word)) continue;
+      else if (!afterEnv && base(word) === 'env') afterEnv = true;
+      // env's own options, and the word after the ones that take an argument
+      else if (afterEnv && word.startsWith('-') && word !== '-') { if (/^(?:-[a-zA-Z]*[uC]|--(?:unset|chdir))$/.test(word)) k++; }
+      else break;
+    }
+    const enterScope = () => {
+      const saved = { homeState, cdpathEntries, pwdState };
+      for (const [variable, value] of scoped) applyAssignment(variable, literalVariable(value, pathVariables));
+      return () => { ({ homeState, cdpathEntries, pwdState } = saved); };
+    };
     const fn = launcherFunction(segments, i);
     if (fn) launcherWrappers.set(program, fn);
     if (name === 'set' && args[0] === '--') positional = args.slice(1);
@@ -806,19 +1225,29 @@ async function shellTarget(command, cwd, platform, {
     if (launch) return launch;
     const settingsLaunch = settingsLauncherTarget(executable, launchArgs, redirects, launcherVariables);
     if (settingsLaunch) return settingsLaunch;
-    if (['alias', 'export', 'declare', 'typeset', 'readonly'].includes(name) || !program && words.every(word => assignment.test(word))) {
-      for (const word of program ? args : words) {
+    if (['alias', 'export', 'declare', 'typeset', 'readonly'].includes(name) || !program && words.every(word => assignment.test(word) || keyword.test(word))) {
+      const assigned = program ? args : words;
+      const evaluatedWords = evaluatedSegment && (program ? commandWords(evaluatedSegment.words).slice(1) : evaluatedSegment.words);
+      for (const [position, word] of assigned.entries()) {
         const assignment = /^([a-z_]\w*)=(.*)$/is.exec(word);
         if (!assignment) continue;
         const [, variable, raw] = assignment;
         const value = literalVariable(raw, pathVariables);
+        const spelled = evaluatedWords?.length === assigned.length ? /^[a-z_]\w*=(.*)$/is.exec(evaluatedWords[position])?.[1] : undefined;
+        const pathValue = spelled === undefined ? value : literalVariable(spelled, pathVariables);
         if (name === 'alias') {
           if (launcher.test(base(value))) launcherWrappers.set(variable, [value, '$@']);
           else launcherWrappers.delete(variable);
           continue;
         }
-        if (literalPath(value, cwd, platform)) pathVariables.set(variable, value);
+        applyAssignment(variable, pathValue, uncertain);
+        if (literalPath(pathValue, cwd, platform) && variable !== 'HOME') pathVariables.set(variable, pathValue);
         else pathVariables.delete(variable);
+        // The literal checks read what the command assigned to HOME (the map below is read by nothing else, so it is not expanded twice).
+        if (variable === 'HOME') { if (literalPath(pathValue, cwd, platform)) literalOnly.set('HOME', pathValue); else literalOnly.delete('HOME'); }
+        // CLAUDE_CONFIG_DIR gets the HOME treatment: a computed value stands for the settings folder, an empty one for /.
+        if (variable === 'CLAUDE_CONFIG_DIR')
+          pathVariables.set(variable, (!uncertain && (pathValue === '' ? '/' : spell(pathValue))) || '$substitution/Library/Application Support/sleight');
         if (launcher.test(base(value))) launcherVariables.set(variable, value);
         else launcherVariables.delete(variable);
       }
@@ -899,10 +1328,13 @@ async function shellTarget(command, cwd, platform, {
       if (!source) continue;
       if (name === 'eval' || isShell || source === stagedSource && (sourced || !isInterpreter)) {
         const scriptIsPowerShell = name === 'pwsh' || name === 'powershell';
+        const leave = enterScope();
         const label = await shellTarget(source, cwd, platform, {
           depth: depth + 1, posix: posix && !scriptIsPowerShell, powershell: powershell || scriptIsPowerShell, readScript, getHome,
-          inheritedLaunchers: launcherVariables,
+          inheritedLaunchers: launcherVariables, rawCwd, physicalCwd, resolver,
+          homeState, cdpathEntries, pwdState, previousRawCwd, previousPhysicalCwd, altCwds, tainted,
         });
+        leave();
         if (label) return label;
       } else {
         // Inline code only: a source file that names a startup file is not a write to it.
@@ -922,10 +1354,17 @@ async function shellTarget(command, cwd, platform, {
     const paths = defaults ? [defaults.path] : [
       ...writeOperands(utility, operands, powershell), ...writerOutputs(utility, args),
     ];
+    const evaluatedCommand = evaluatedSegment && (prefixPass ? prefixedCommandWords(evaluatedSegment.words) ?? commandWords(evaluatedSegment.words) : commandWords(evaluatedSegment.words));
+    const evaluatedArgs = evaluatedCommand?.slice(1);
+    const evaluatedWrites = evaluatedArgs && !defaults ? [
+      ...writeOperands(utility, utility === 'sed' ? evaluatedArgs.map(arg => arg.replace(/^\$(?:-|\\x2d|\\055)/i, '-')) : evaluatedArgs, powershell),
+      ...writerOutputs(utility, evaluatedArgs),
+    ] : undefined;
+    const evaluatedPaths = evaluatedWrites?.length === paths.length ? evaluatedWrites : undefined;
     // An output directory can replace the managed command, even when the
     // archive or downloader supplies the final name.
     for (const path of paths) {
-      if (/\/\.local\/bin$/i.test(literalPath(path, cwd, platform) ?? '') &&
+      if (/\/\.local\/bin$/i.test(foldName(literalPath(path, cwd, platform)) ?? '') &&
           (/^(?:mv|ln|install|tar|bsdtar|unzip|curl|wget|7z)$/.test(utility) ||
            utility === 'cp' && args.some(arg => /^-[^-]*t|^--target-directory/.test(arg)))) return PROTECTED.shim;
     }
@@ -935,20 +1374,88 @@ async function shellTarget(command, cwd, platform, {
       (arg === '-replace' || arg === '-insert') && literalVariable(args[i + 1], pathVariables) === terminalKey);
     const treeCopy = utility === 'ditto' || utility === 'rsync' && args.some(arg => arg.startsWith('--delete')) ||
       utility === 'cp' && args.some(arg => /^-[a-zA-Z]*[Rra]|^--recursive$/.test(arg) || launcher.test(base(arg)));
+    const symbolic = utility === 'ln' && args.some(arg => /^-[a-zA-Z]*s|^--symbolic$/.test(arg));
+    const transfer = !defaults && /^(?:cp|mv|install|ln|rsync|ditto)$/.test(utility) ? transferOperands(utility, args) : undefined;
+    const spelledTransfer = transfer && evaluatedArgs ? transferOperands(utility, evaluatedArgs) : transfer;
+    const sourceNames = transfer ? transfer.sources.map(entryName).filter(Boolean) : undefined;
+    const preferences = terminalEdit || utility !== 'plutil' && utility !== 'defaults';
     for (const [index, path] of paths.entries()) {
-      const ancestor = recursive || treeCopy || utility === 'rm' || utility === 'remove-item' ||
+      // What a link points at can be a folder above a protected one: linking to ~/Library already exposes the settings.
+      const linkSource = utility === 'ln' && index < paths.length - 1;
+      const ancestor = recursive || treeCopy || linkSource || utility === 'rm' || utility === 'remove-item' ||
         (utility === 'mv' || utility === 'move-item') && index < paths.length - 1;
+      const treeParent = recursive || treeCopy || linkSource || utility === 'mv' && index < paths.length - 1 || utility === 'rm' && glob.test(literalVariable(path, pathVariables));
       const resolved = literalVariable(path, pathVariables);
-      if (globalPreferences.test(literalPath(resolved, cwd, platform)) &&
-          (terminalEdit || utility !== 'plutil' && utility !== 'defaults')) return PROTECTED.launcher;
-      if (recursive || treeCopy || utility === 'mv' && index < paths.length - 1 || utility === 'rm' && glob.test(resolved)) {
+      if (globalPreferences.test(foldName(literalPath(resolved, cwd, platform))) && preferences) return PROTECTED.launcher;
+      if (treeParent) {
         const parent = await protectedParent(resolved, cwd, platform, getHome);
         if (parent) return parent;
       }
       const options = { ancestor, defaultsDomain: defaults?.defaultsDomain };
       const label = literalTarget(path, cwd, platform, options) ??
-        (resolved !== path && literalTarget(resolved, cwd, platform, options));
+        ((resolved !== path && literalTarget(resolved, cwd, platform, options)) || undefined) ??
+        (literalOnly.size ? literalTarget(literalVariable(path, literalOnly), cwd, platform, options) : undefined);
       if (label) return label;
+      const spelled = evaluatedPaths?.[index];
+      // sed -i keeps its program text among the operands (the literal check reads it); only the files are destinations.
+      const sedProgramText = utility === 'sed' && index === 0 && !args.some(arg => /^(?:-[^-]*[ef]|--(?:expression|file)(?:=|$))/.test(arg));
+      const entry = utility === 'rm' || utility === 'unlink' || utility === 'remove-item' || utility === 'mv' && index < paths.length - 1;
+      if (defaults?.defaultsDomain) {
+        // A domain given as a path is a file the settings folder or the engine's preferences can be reached through.
+        if (/\//.test(resolved)) note(path, spelled, { defaultsDomain: true, preferences: defaults.terminal });
+        continue;
+      }
+      if (!sedProgramText) note(path, spelled, { ancestor, treeParent, entry, preferences, linkName: symbolic && index === paths.length - 1,
+        ...(transfer && path === transfer.destination ? { sources: sourceNames } : {}) });
+      if (symbolic && linkSource && paths.length >= 2 && !absolute.test(resolved) && !rootPrefix.test(resolved) && /\//.test(paths.at(-1))) {
+        // A symbolic link's relative target is read from the link's folder.
+        const joined = paths.at(-1).replace(/[^/]*\/*$/, '') + resolved;
+        const label = literalTarget(joined, cwd, platform, options);
+        if (label) return label;
+        const parent = await protectedParent(joined, cwd, platform, getHome);
+        if (parent) return parent;
+        note(joined, undefined, { ancestor, treeParent });
+      }
+    }
+    if (symbolic && paths.length === 2 && !transfer?.targeted) {
+      // A link made here can be written through later in the same command, before it exists on disk.
+      const link = rawPath(spellPath(evaluatedPaths?.[1] ?? paths[1]), rawCwd);
+      const target = evaluatedPaths?.[0] ?? paths[0];
+      if (link) {
+        const spelledTarget = spellPath(target);
+        links.set(link, isSpelled(spelledTarget) ? (absolute.test(spelledTarget) || rootPrefix.test(spelledTarget) ? spelledTarget : link.replace(/[^/]*$/, '') + spelledTarget) : undefined);
+      }
+    }
+    if (resolving && transfer?.destination !== undefined) {
+      const operands = spelledTransfer?.sources.length === transfer.sources.length ? spelledTransfer : transfer;
+      const destination = rawPath(spellPath(operands.destination), rawCwd);
+      const destinationWord = spellPath(operands.destination);
+      if (!symbolic && typeof destinationWord === 'string' && !isSpelled(destinationWord) && destinationWord.replace(unknownText, '').split('/').at(-1) === '') {
+        for (const source of operands.sources) {
+          const from = rawPath(spellPath(source), rawCwd);
+          if (from && settingsFolders.has(from)) return PROTECTED.settings;
+          if (from) diskSources.add(from);
+        }
+      }
+      if (symbolic && destination && (operands.sources.length > 1 || operands.targeted)) {
+        // ln -s A B folder makes folder/A and folder/B.
+        for (const source of operands.sources) {
+          const spelledSource = spellPath(source);
+          links.set(destination + '/' + entryName(source), isSpelled(spelledSource)
+            ? (absolute.test(spelledSource) || rootPrefix.test(spelledSource) ? spelledSource : destination + '/' + spelledSource) : undefined);
+        }
+        // A computed source names its link by a name the guard cannot read: anything in the folder may be that link.
+        if (operands.sources.some(source => !isSpelled(spellPath(source)))) links.set(destination, undefined);
+      } else if (!symbolic && destination && operands.sources.length === 1 && !operands.destination.endsWith('/') &&
+          (utility === 'mv' || utility === 'ditto' || utility === 'cp' && args.some(arg => /^-[a-zA-Z]*[RrPa]/.test(arg)) ||
+           utility === 'rsync' && args.some(arg => /^-[a-zA-Z]*[al]|^--(?:archive|links)/.test(arg)))) {
+        // A moved or copied tree, or link, is reached through its new name until the command ends.
+        const spelledSource = spellPath(operands.sources[0]);
+        const moved = isSpelled(spelledSource) ? rawPath(spelledSource, rawCwd) : undefined;
+        links.set(destination, moved);
+        // or, when the destination is a folder already, inside it under the source's own name
+        links.set(destination + '/' + entryName(operands.sources[0]), moved);
+      }
     }
     if (name === 'launchctl' && args[0] === 'setenv' && /^SLEIGHT_/i.test(args[1] ?? '')) return switchLabel(args[1].slice(8));
     const outputs = redirects.filter(({ redirect, target }) => outputRedirect.test(redirect)
@@ -969,17 +1476,63 @@ async function shellTarget(command, cwd, platform, {
     for (const [path, source] of stagedWrites) stagedScripts.set(path, source);
     startupPaths.push(...[...outputs, ...paths].map(path => literalPath(literalVariable(path, pathVariables), cwd, platform) ?? path));
     startupTexts.push(commandArgs.join(' '), ...redirects.filter(({ redirect }) => redirect.startsWith('<<')).map(({ body, target }) => body ?? target));
+    if (envChdir !== undefined) { cwd = outerCwd; rawCwd = outerRawCwd; physicalCwd = outerPhysicalCwd; }
+    if (after === '(') parenDepth++;
+    else if (after === ')') parenDepth = Math.max(0, parenDepth - 1);
+    if (name === 'popd') { rawCwd = physicalCwd = previousRawCwd = previousPhysicalCwd = undefined; altCwds = []; }
     if (name === 'cd' || name === 'pushd') {
-      const directory = name === 'cd' && !args.length ? '~' : args.find(arg => !arg.startsWith('-'));
-      cwd = literalPath(literalVariable(directory, pathVariables), cwd, platform);
+      const leave = enterScope();
+      const directory = name === 'cd' && !args.length ? '~' : args.includes('-') ? '-' : args.find(arg => !arg.startsWith('-'));
+      cwd = directory === '-' ? undefined : literalPath(literalVariable(directory, pathVariables), cwd, platform);
+      const spelledDirectory = evaluatedArgs && name === 'cd' && !args.length ? directory : evaluatedArgs?.find(arg => !arg.startsWith('-')) ?? directory;
+      // cd follows the spelled path and its `..` unless -P is in the flags; the shell can also be set to follow links
+      // (set -P), so the directory is tracked both ways and a destination is checked from each.
+      const target = withPwd(expandHome(substituteVariables(literalVariable(spelledDirectory, pathVariables), pathVariables), homeState), pwdView());
+      const chased = args.some(arg => /^-[a-zA-Z]*P/.test(arg));
+      const before = { raw: rawCwd, physical: physicalCwd };
+      let cdpathUnknown = false;
+      if (target === '-') {
+        rawCwd = previousRawCwd; physicalCwd = previousPhysicalCwd; altCwds = [];
+      } else if (typeof target === 'string' && cdpathEntries !== undefined && !/^(?:\/|\.\.?(?:\/|$)|~)/.test(target) && cdpathEntries === 'unknown') {
+        // A bare name is looked up along a CDPATH the guard cannot read.
+        rawCwd = physicalCwd = undefined; altCwds = []; cdpathUnknown = true;
+      } else {
+        // A bare name is also looked up in each CDPATH entry, before the working directory.
+        const viaPath = typeof target === 'string' && cdpathEntries !== undefined && !/^(?:\/|\.\.?(?:\/|$)|~)/.test(target)
+          ? cdpathEntries.filter(entry => entry !== '.').flatMap(entry => [rawCwd, physicalCwd].map(from => movedDirectory(target, movedDirectory(entry, from, true), chased))) : [];
+        altCwds = [...altCwds.map(from => movedDirectory(target, from, chased)), ...viaPath].filter(value => value !== undefined).slice(0, 16);
+        physicalCwd = movedDirectory(target, physicalCwd, true);
+        rawCwd = movedDirectory(target, rawCwd, chased);
+      }
+      previousRawCwd = before.raw; previousPhysicalCwd = before.physical; pwdState = undefined;
+      if (uncertain) altCwds = [...altCwds, before.raw, before.physical].filter(value => value !== undefined).slice(0, 16);
+      tainted = rawCwd === undefined && (tainted || cdpathUnknown || typeof target === 'string' && target.startsWith('$substitution/Library/Application Support/sleight'));
+      // cd -P records where the links lead, so a later `cd ..` leaves from there. A link made earlier in the command leads where it was told.
+      if (rawCwd !== undefined && chased && resolving) physicalCwd = rawCwd = await resolving.real(throughLinks(rawCwd, undefined, links));
       changedDirectory = true;
+      leave();
+      // cd sets PWD and OLDPWD again, so what the command assigned to them earlier no longer holds.
+      pwdState = undefined;
+      // The literal checks keep reading what was assigned: the cd may not run, or may fail, and 1.6.5 read the assignment.
+      for (const name of ['PWD', 'OLDPWD']) if (pathVariables.has(name)) literalOnly.set(name, pathVariables.get(name));
+      pathVariables.delete('PWD'); pathVariables.delete('OLDPWD');
     }
   }
   const startup = startupWrite(startupPaths, startupTexts, undefined, platform);
   if (startup) return startup;
+  // routine-launcher.mjs is left out: the repo ships plugins/sleight/lib/routine-launcher.mjs.
+  if (resolving) for (const from of diskSources) for (const name of distinctNames)
+    if (name !== 'routine-launcher.mjs' && await resolving.exists(from + '/' + name)) return PROTECTED.settings;
+  if (destinations.length) {
+    const labels = await Promise.all(destinations.map(destination => destinationLabel(destination, { resolver: resolving, platform, getHome })));
+    const label = labels.find(Boolean);
+    if (label) return label;
+  }
   for (const { body, parsed } of lexed.substitutions) {
     const label = await shellTarget(body, changedDirectory ? undefined : initialCwd, platform, {
       depth: depth + 1, posix, powershell, parsed, readScript, getHome, inheritedLaunchers: launcherVariables,
+      rawCwd: changedDirectory ? undefined : initialRawCwd, physicalCwd: changedDirectory ? undefined : initialPhysicalCwd, resolver,
+      homeState, cdpathEntries, pwdState, previousRawCwd, previousPhysicalCwd, altCwds: changedDirectory ? [] : initialState.altCwds, tainted,
     });
     if (label) return label;
   }
@@ -988,7 +1541,7 @@ async function shellTarget(command, cwd, platform, {
   // A normalized command can add a refusal. The original lexer, argv and
   // directory flow retain the first decision, including their refusal labels.
   if (!prefixPass && hasNewPrefixes) {
-    return shellTarget(command, initialCwd, platform, { depth, posix, powershell, parsed: lexed, readScript, getHome, inheritedLaunchers, prefixPass: true });
+    return shellTarget(command, initialCwd, platform, { depth, posix, powershell, parsed: lexed, readScript, getHome, inheritedLaunchers, prefixPass: true, rawCwd: initialRawCwd, physicalCwd: initialPhysicalCwd, resolver, ...initialState });
   }
 }
 
@@ -996,6 +1549,34 @@ export async function preapprovedWriteTarget(input, options) {
   // Run the preserved decision first. The extended shell scan can only add refusals.
   const baseline = await baseWriteTarget(input, options);
   return baseline ?? additionalWriteTarget(input, options);
+}
+
+// Resolves a shell destination the way a file tool's is. Without a host stat nothing resolves and nothing refuses.
+function shellResolver({ platform, stat, getHome, home, getConfigDir, after, knowsHome }) {
+  if (typeof stat !== 'function' || platform === 'win32') return undefined;
+  const cache = new Map(), answers = new Map(), dangling = new Set();
+  let timedOut = false;
+  // One lookup per path for the whole call: N files in one folder cost the folder's depth plus N, not N times the depth.
+  const cachedStat = path => {
+    // The recorded host rejects with ENOENT for a path that is not there. An answer without a real path (nothing, or a dangling
+    // link) leaves the path unplaced. A dangling link is remembered, since a write through it can reach any file.
+    if (!answers.has(path)) answers.set(path, Promise.resolve().then(() => stat(path)).then(info => {
+      if (info?.isLink && typeof info.realPath !== 'string') dangling.add(path);
+      return info;
+    }));
+    return answers.get(path);
+  };
+  return {
+    knowsHome, dangling, get timedOut() { return timedOut; },
+    exists: path => cachedStat(path).then(info => info?.kind === 'file', () => false),
+    real(path, cwd) {
+      const key = cwd + '\0' + path;
+      if (!cache.has(key)) cache.set(key, Promise.resolve()
+        .then(() => resolvedMutationPath(path, { cwd, platform, stat: cachedStat, getHome, home, getConfigDir, after, onTimeout: () => { timedOut = true; } }, Date.now() + 2500))
+        .catch(() => undefined));
+      return cache.get(key);
+    },
+  };
 }
 
 async function additionalWriteTarget(input, { cwd, platform = runtimePlatform, ...host } = {}) {
@@ -1009,8 +1590,10 @@ async function additionalWriteTarget(input, { cwd, platform = runtimePlatform, .
       if (label) return label;
     }
     const dialect = input.tool === 'PowerShell' && !platform ? 'win32' : platform;
+    const resolver = shellResolver({ cwd, platform: dialect, getHome, ...host, knowsHome: host.home !== undefined || typeof host.getHome === 'function' });
     return shellTarget(input.command, literalPath(cwd, undefined, dialect), dialect, {
       posix: input.tool !== 'PowerShell', powershell: input.tool === 'PowerShell', readScript, getHome,
+      rawCwd: typeof cwd === 'string' && absolute.test(cwd) ? cwd : undefined, resolver,
     });
   }
 }

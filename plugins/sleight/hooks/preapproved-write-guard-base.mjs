@@ -8,6 +8,11 @@ const settingsNames = new Set(['preapproved.json.lock', 'preapproved.json.lock.r
   'grant-seal.key', 'menu-presence.lock', 'menu-session.lock']);
 const isSettingsFile = name => settingsNames.has(name) || sealedNames.has(name.replace(/\.seal$/, ''))
   || /^(?:routines|watches)\/[^/]+\/[^/]+\.json(?:\.seal)?$/.test(name);
+// APFS compares names without case, normalization form or the folds of its case table: a long s (U+017F) is an s,
+// the Kelvin sign is a k, a sharp s is ss, and the f and st ligatures are their letters. NFKC and a round trip
+// through upper case (capital sharp s lowers to sharp s, which uppers to SS) cover all of those (measured on APFS, see the gsym1 report). It also folds some spellings
+// APFS keeps apart (full-width letters), which only matters for a name inside a protected folder.
+export const foldName = value => typeof value === 'string' ? value.normalize('NFKC').toLowerCase().toUpperCase().toLowerCase().normalize('NFKC') : value;
 const mutations = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 export const guardUnavailableReason = /* notice */ 'sleight guard unavailable. The tool call was refused.';
 export const PROTECTED = Object.freeze({
@@ -37,7 +42,7 @@ const sleightAssignment = /\b(?:setenv|set\s+-\w*x\w*)\s+SLEIGHT_(\w+)|\bSLEIGHT
 const switchLabel = name => name.toUpperCase() === 'ACTION_LOG' ? PROTECTED.actionLog : PROTECTED.startup;
 function startupWrite(paths, texts, cwd, platform) {
   if (!paths.some(path => /^\$profile(?:\.\w+)?$/i.test(path ?? '')
-    || startupFile.test(literalPath(path, cwd, platform)?.toLowerCase() ?? ''))) return undefined;
+    || startupFile.test(foldName(literalPath(path, cwd, platform)) ?? ''))) return undefined;
   const names = texts.flatMap(text => typeof text === 'string' ? [...text.matchAll(sleightAssignment)].map(m => m[1] ?? m[2]) : []);
   if (names.length) return names.map(switchLabel).find(label => label === PROTECTED.actionLog) ?? PROTECTED.startup;
 }
@@ -63,7 +68,7 @@ function literalPath(path, cwd, platform, patterns = false) {
 }
 
 function literalTarget(path, cwd, platform, ancestor = false) {
-  const value = literalPath(path, cwd, platform, true)?.normalize('NFC').toLowerCase();
+  const value = foldName(literalPath(path, cwd, platform, true));
   if (!value) return undefined;
   const mac = /\/library\/application support\/sleight(?:\/(.*))?$/.exec(value);
   const win = platform === 'win32' && /\/appdata\/local\/sleight(?:\/(.*))?$/.exec(value);
@@ -99,7 +104,7 @@ const fallbackAfter = typeof setTimeout === 'function' ? (ms, fn) => {
 } : undefined;
 const pathRoot = /^(?:\/\/[^/]+\/[^/]+(?:\/|$)|[a-z]:\/|\/)/i;
 
-async function resolvedMutationPath(path, { cwd, platform, stat, getHome, home, getConfigDir, after = fallbackAfter }, deadline) {
+export async function resolvedMutationPath(path, { cwd, platform, stat, getHome, home, getConfigDir, after = fallbackAfter, onTimeout }, deadline) {
   if (path.length > 4096 || !after) return undefined;
   const slashes = value => platform === 'win32' ? value.replaceAll('\\', '/') : value;
   path = slashes(path);
@@ -127,9 +132,9 @@ async function resolvedMutationPath(path, { cwd, platform, stat, getHome, home, 
   for (const part of ['', ...path.slice(root.length).split('/').filter(Boolean)]) {
     const next = resolved ? resolved.replace(/\/$/, '') + '/' + part : root;
     const budget = Math.min(750, deadline - Date.now());
-    if (budget <= 0) return undefined;
+    if (budget <= 0) { onTimeout?.(); return undefined; }
     let timer;
-    const timeout = new Promise(resolve => { timer = after(budget, () => resolve(undefined)); });
+    const timeout = new Promise(resolve => { timer = after(budget, () => { onTimeout?.(); resolve(undefined); }); });
     const metadata = Promise.resolve().then(() => stat(next)).catch(error => missingPath(error, next) ? missingMutationPath : undefined);
     let info;
     try { info = await Promise.race([metadata, timeout]); } finally { timer?.cancel?.(); }
