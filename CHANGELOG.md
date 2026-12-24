@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.6.8 (2026-12-23)
+
+Approvals now work in T3 Code. A Claude thread in T3 shows the approval while the call waits, at the Mac or on the phone,
+and one yes lasts for the session. Before, sleight ended the call first and then ignored the answer, so for Safari every
+try asked again however often you approved. This release includes 1.6.7, which wasn't published.
+
+- sleight now finds Safari. On macOS 27 `/Applications/Safari.app` is a link, which the app list skipped, so a typed
+  `allow Safari` failed and a saved Always allow for Safari was ignored.
+- `sleight-mcp allow add Safari Firefox` always allows apps by name. It runs in your own terminal and asks for Touch ID
+  or your password. Payments still ask.
+- A stuck macOS input counter no longer makes sleight think you're away. On one Mac it read 351,435 s when the last
+  input was 7 s old.
+
+Some apps can answer an approval form without showing it to you. Codex does in full access, T3 Code does for its Codex
+threads, and a program on the Agent SDK can. In those apps the only form sleight sends now is the one that lets it use an
+app this session. It asks everything else on its own panel on the Mac: one-time confirmations, notifications, flow
+exceptions, change reviews and other connectors' cards.
+
+- If you're away from the Mac, the agent is told that the step needs you there. When the question is about the whole session,
+  the panel or form stays up for five minutes and your yes counts even after the agent has moved on. For anything else no
+  panel opens, and the agent has to try again once you're back.
+- `open_file` refuses terminals, OpenAI's apps and installers at once. Before, it asked you first and then refused.
+- Those apps no longer offer Always in the form. Run `sleight-mcp allow add <app>` in your terminal instead.
+- Claude Code's terminal, desktop app and Remote Control ask as before.
+
 ## 1.6.6 (2026-12-21)
 
 Before allowing a shell write, the settings guard now checks which file it would change. It follows links,

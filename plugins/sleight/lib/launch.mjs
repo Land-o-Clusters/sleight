@@ -43,12 +43,12 @@ import { loadFlowRules } from './flow-rules.mjs';
 import { InputLease } from './input-lease.mjs';
 import { lightReturnEnabled } from './light-return.mjs';
 import { collectOwnedEngine } from './checked-stop.mjs';
-import { addPreapprovedAsync, listPreapproved, livePreapproved, loadPreapproved, removePreapproved, sessionPreapproved, preapprovedDoctorLine } from './preapproved.mjs';
+import { addPreapproved, addPreapprovedAsync, listPreapproved, livePreapproved, loadPreapproved, removePreapproved, sessionPreapproved, preapprovedDoctorLine } from './preapproved.mjs';
 import { appendSettingsSealNotes, settingsSealDoctorLine } from './sealed-settings.mjs';
 import { createPermissionCheck, noteCurrentApp } from './permissions.mjs';
 import { browserDefinitions } from './direct-browser/browsers.mjs';
 import { createGrantAudit } from './preapproved-audit.mjs';
-import { ALLOW_FORBIDDEN_COMMAND, forbiddenTargetsAllowed, matchBlockedApp } from './blocked-apps.mjs';
+import { ALLOW_FORBIDDEN_COMMAND, forbiddenTargetsAllowed, forbiddenTargetWarning, matchBlockedApp } from './blocked-apps.mjs';
 import { SELECT_WINDOW_TOOL, selectWindow } from './select-window.mjs';
 import { loadInstalledDocumentation } from './canonical-documentation.mjs';
 import { probeHelper, staleHelperJobs } from './helper-health.mjs';
@@ -62,7 +62,7 @@ import { codexDoctorLines, codexStatus } from './codex-host.mjs';
 import { cursorDoctorLines, cursorStatus } from './cursor-host.mjs';
 import { grokDoctorLines, grokStatus } from './grok-host.mjs';
 import { grokbotDoctorLines, grokbotSessionStatus } from './grokbot-host.mjs';
-import { hostLabel, hostName } from './host-label.mjs';
+import { answersForms, hostLabel, hostName } from './host-label.mjs';
 import { createPaymentCard } from './payment-card.mjs';
 import { ownHelper, ownedHelperChildren } from './owned-helpers.mjs';
 export { ownedHelperPid } from './owned-helpers.mjs';
@@ -774,9 +774,8 @@ export async function openDocument(args, { exec = runOpen, resolve = resolveAppI
   if (!BUNDLE_ID.test(bundleId)) return text(`macOS has no app named ${app}.`, true);
   const refusal = blocked(bundleId, app);
   if (refusal) return text(refusal, true);
-  if (matchBlockedApp(app, bundleId) || LAUNCHER_BUNDLES.has(bundleId.toLowerCase())) {
-    return text(`open_file doesn't open files in ${app}, which runs or installs what it opens or isn't driven by sleight.`, true);
-  }
+  const never = neverOpens(app, bundleId);
+  if (never) return text(never, true);
   current();
   const started = Date.now(), key = JSON.stringify([bundleId, path]);
   let present = false, lazy = false;
@@ -823,6 +822,9 @@ export async function reopenDocument(bundleId, path, { exec = runOpen, openedFil
   openedFiles?.set(JSON.stringify([bundleId, path]), started);
 }
 
+// Apps open_file never opens a file in, whatever the user answers, so it doesn't ask about them.
+const neverOpens = (app, bundleId = '') => matchBlockedApp(app, bundleId) || LAUNCHER_BUNDLES.has(bundleId.toLowerCase())
+  ? `open_file doesn't open files in ${app}, which runs or installs what it opens or isn't driven by sleight.` : undefined;
 const approveOpenFile = (args, approve) => approve(['open_file', args.app],
   `Allow Claude to open files in ${args.app}? They open in the background.`);
 
@@ -834,7 +836,7 @@ export function prepareOpenFile(args, approve, { resolve = resolveAppId, openedF
     bundleId,
     // Resolution can overlap target lookup; approval starts only when the caller is ready. A blocked app is never asked about.
     get approval() {
-      return approval ??= (blocked ? bundleId.then(id => BUNDLE_ID.test(id) && blocked(id, args.app)) : Promise.resolve())
+      return approval ??= (blocked ? bundleId.then(id => BUNDLE_ID.test(id) && blocked(id, args.app) || neverOpens(args.app, id)) : Promise.resolve(neverOpens(args.app)))
         .then(refused => refused ? false : approveOpenFile(args, approve));
     },
   };
@@ -1013,6 +1015,8 @@ export async function callLocalTool(name, args, approve, runLocal = runScript, r
       const id = await bundleId, refusal = BUNDLE_ID.test(id) && blocked(id, args.app);
       if (refusal) return text(refusal, true);
     }
+    const never = neverOpens(args.app, await bundleId);
+    if (never) return text(never, true);
     if (!await approveOpenFile(args, approve)) {
       return text(`The user didn't allow opening files in ${args.app}. Stop and tell them; don't work around it.`, true);
     }
@@ -1065,6 +1069,9 @@ export function remoteApprovalOptions(env = process.env, run = runScript) {
     remoteApprovals: env.SLEIGHT_REMOTE_APPROVALS === '0' ? undefined : reader };
 }
 
+// Apps that run Claude Code and show its forms in their own window and phone app. T3 Code: read in its code, 2026-12-23.
+const FORM_HOSTS = new Set(['t3-code']);
+
 // SLEIGHT_APPROVAL_PROMPT=dialog or client picks how approvals reach the user;
 // Otherwise the relay selects the dialog when initialize advertises no form support.
 export function approvalOptions(env = process.env, dialog = askWithDialog) {
@@ -1081,9 +1088,10 @@ export function approvalOptions(env = process.env, dialog = askWithDialog) {
   };
   const prompt = (message, scoped, options) => dialog(message, scoped, { ...options, ...wording });
   Object.assign(prompt, { allowsAlways: false, allowsReview: false });
-  const extras = { onInitialize, wording: () => wording };
+  // Even `client` and `dialog` keep this rule: in a host that can answer forms by itself, the panel asks what only a person may answer.
+  const extras = { onInitialize, wording: () => wording, panelAsk: prompt, answersForms: info => answersForms(info, env) };
   if (setting === 'dialog' || (!setting && env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop')) return { ask: prompt, ...extras };
-  return { fallbackAsk: setting === 'client' ? undefined : prompt, ...extras };
+  return { fallbackAsk: setting === 'client' ? undefined : prompt, hostShowsForms: FORM_HOSTS.has(env.CLAUDE_CODE_ENTRYPOINT), ...extras };
 }
 
 // No shell argument or environment setting supplies the user's message or a lasting consent answer.
@@ -1606,9 +1614,28 @@ export async function replayCommand(args, { home, between } = {}) {
   return result.ok ? 0 : 1;
 }
 
-// `allow list` and `allow remove <app>`: the user's pre-approved list, which "Always allow" adds to.
-export function allowCommand(args, { list = listPreapproved, remove = removePreapproved, out = text => process.stdout.write(text) } = {}) {
+// `allow add <app>...`: Always allow for apps by name, for hosts whose form can't offer it. The person check and Touch ID or
+// the password run first (settingsChangeRefusal), as for every change that lets sleight do more.
+async function allowAdd(names, { add, catalog, out }) {
+  if (names.length > 9 || names.some(name => name.length > 100)) { out('Add at most 9 apps at a time. Nothing changed.\n'); return 2; }
+  const { resolveApp } = await import('./remote-approvals.mjs');
+  const { apps = [] } = await catalog();
+  const found = names.map(name => apps.filter(app => app.id.toLowerCase() === name.toLowerCase()).at(0) ?? resolveApp(name, apps));
+  const unknown = names.filter((_, index) => !found[index]), refused = found.filter(app => app && forbiddenTargetWarning(app.id));
+  if (unknown.length || refused.length) {
+    if (unknown.length) out(`No single installed app is called ${unknown.join(' or ')}. Nothing changed.\n`);
+    if (refused.length) out(`${refused.map(app => app.name).join(' and ')} can only be allowed for one session at a time. Nothing changed.\n`);
+    return 2;
+  }
+  for (const app of found) out(add(app.id, 'high') ? `Always allowed: ${app.name} (${app.id}). Payments still ask.\n` : `${app.name} was already always allowed.\n`);
+  return 0;
+}
+
+// `allow list`, `allow add <app>...` and `allow remove <app>`: the user's pre-approved list, which "Always allow" adds to.
+export function allowCommand(args, { list = listPreapproved, remove = removePreapproved, add = addPreapproved,
+  catalog = () => createRemoteApprovals({ run: runScript }).catalog(), out = text => process.stdout.write(text) } = {}) {
   const [, op, app] = args;
+  if (op === 'add' && app) return allowAdd(args.slice(2), { add, catalog, out });
   if (op === 'list') {
     const apps = list();
     out(apps.length ? apps.map(a => `${a.app}  ${a.riskLevel}${a.added ? `  added ${a.added}${a.source === 'always-allow' ? ' by Always allow' : ''}` : ''}`).join('\n') + '\n' : 'No pre-approved apps.\n');
@@ -1618,7 +1645,7 @@ export function allowCommand(args, { list = listPreapproved, remove = removePrea
     out(remove(app) ? `Removed ${app}. It asks again from the next session.\n` : `${app} isn't on the list.\n`);
     return 0;
   }
-  out('usage: sleight-mcp allow list\n       sleight-mcp allow remove <app>\n');
+  out('usage: sleight-mcp allow list\n       sleight-mcp allow add <app> [<app> ...]\n       sleight-mcp allow remove <app>\n');
   return 2;
 }
 
@@ -1691,7 +1718,7 @@ if (isMainModule(import.meta.url)) {
     try { process.exitCode = await (await import('./action-stats.mjs')).statsCommand(process.argv.slice(3)); }
     catch (err) { process.stderr.write(`sleight: ${err.message}\n`); process.exitCode = 1; }
   } else if (process.argv[2] === 'allow') {
-    try { process.exitCode = allowCommand(process.argv.slice(2)); }
+    try { process.exitCode = await allowCommand(process.argv.slice(2)); }
     catch (err) { process.stderr.write(`sleight: ${err.message}\n`); process.exitCode = 1; }
   } else if (['menu', 'link', 'unlink'].includes(process.argv[2])) {
     try {

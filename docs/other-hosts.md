@@ -4,6 +4,33 @@ sleight is a Claude Code plugin first. It also installs as a Codex plugin and a 
 MCP server works with generic stdio clients. [INSTALL.md](../INSTALL.md) has the install steps for each, and they all need
 the same Mac and ChatGPT app setup.
 
+## Who answers a form
+
+Some hosts can answer a form with nobody looking at it. There, sleight sends a form only to ask whether it may use an app
+this session. Everything else goes to sleight's own panel on the Mac.
+
+| Host | How sleight knows it | Forms |
+| --- | --- | --- |
+| Claude Code in a terminal, with `claude -p` or through Remote Control | client name `claude-code` | every question, as in 1.6.6 |
+| Claude desktop app | the same name, entrypoint `claude-desktop` | none, always the panel |
+| T3 Code, Claude threads | the same name, entrypoint `t3-code` | app access only |
+| Claude Code in VS Code, or a program on the Agent SDK | the same name with `CLAUDE_AGENT_SDK_VERSION` set, or entrypoint `sdk-ts` or `sdk-py` | app access only |
+| Codex, in T3 Code or not | client name `codex-mcp-client` | app access only |
+| Grok CLI, Cursor and any other client | any other name or entrypoint, or no name | app access only |
+
+App access includes the per-app questions of `drag`, `menu_bar` and `open_file`. `hover`, `select_window` and notifications go
+to the panel, and so do terminals, OpenAI's apps and any app with a warning. The panel also asks every question under
+`SLEIGHT_APPROVAL_SCOPE=once` or `document`. The form has no Always choice in these hosts. To always allow an app, run
+`sleight-mcp allow add <app>` in your own terminal. If nobody is at the Mac, the agent is told that the step needs you there.
+A question about the whole session leaves its panel up. sleight doesn't open one for anything else, because the answer would
+come too late to use.
+
+Claude Code can still answer a form without you if you wrote an `Elicitation` hook that does. In the first
+row's hosts that includes a purchase question from the engine or another connector.
+
+sleight's payment confirmation has its own card on the Mac and is never a form in any host.
+`sleight-mcp js` (Grok Bot) doesn't use forms either.
+
 ## Codex
 
 The repo is also a Codex marketplace. Install sleight with:
@@ -36,15 +63,12 @@ Codex runs the same server, skill and tools as Claude Code. Its tool names match
 (`mcp__plugin_sleight_computer__js` and the rest), and the skill text is identical on both hosts.
 Codex lists the skill as `sleight:drive-mac-apps`.
 
-Approvals follow the same rules as in Claude Code. Each app gets one card with Allow, Always allow
-and Decline. Allow lasts as long as Codex keeps sleight's server running, which can span more than one
-thread. Codex shows the card as its own prompt. Picking Always there writes sleight's pre-approved
-list, exactly as clicking Always allow does in Claude Code, and the owner saw that happen for TextEdit
-on 2026-10-19. In the Codex source we read (openai/codex at 89461ea6, newer than the installed
-0.160.0), Codex never fills in that choice for you. Its auto-review and its full-access mode answer
-only cards without fields, and sleight's card has one, so they decline it or ask you. A headless
-`codex exec` run declines it, so it can only use apps you've pre-approved. sleight writes Always only
-from an answer Codex doesn't mark or marks as the user's. Any other marker counts as Allow.
+Codex shows each app's approval as its own prompt, with Allow and Decline. Allow lasts as long as Codex
+keeps sleight's server running, which can span more than one thread. In the Codex source we read
+(openai/codex at 89461ea6, newer than the installed 0.160.0), auto-review and full-access mode answer
+cards without fields themselves. Since 1.6.8 sleight's app card has no fields, so in those modes Codex
+can allow an app for the session without asking you. Every other question waits for you on sleight's
+panel ([Who answers a form](#who-answers-a-form)). We haven't run 1.6.8 in a live Codex session.
 
 When Codex's own Computer Use plugin is on too, the model sees two computer-use surfaces. sleight's
 skill listing tells it to use sleight's tools. To start a session without Codex's plugin:
@@ -88,7 +112,7 @@ finds, and gives the command when there's none.
 Cursor's model calls sleight's tools through Cursor's own MCP tool, as server `plugin-sleight-computer`,
 tool `js`. The plugin's skill is the same file Claude Code and Codex read, and as in Claude Code only
 the skill's slash command loads it in full. The relay adds it to the engine's first documentation
-reply. Approvals use Cursor's form prompts and name Cursor. Cursor's hooks run shell commands and can't
+reply. App approvals use Cursor's form prompts, and sleight's panel asks the rest. Both name Cursor. Cursor's hooks run shell commands and can't
 call an MCP tool. The relay ends a used turn after 30 idle seconds and on disconnect. Cursor doesn't
 get the pane, the status line, `/sleight` or turbo.
 
@@ -111,9 +135,8 @@ The injected guidance names `computer__js` for the import, or `sleight__js` for 
 An output that still cannot fit returns a delivery error; execution may have completed, so read current state before retrying.
 The first documentation reply's size is unit-tested, with the full confirmation policy. A model session has not checked spilling.
 
-Grok's form answers grant Allow for this server session. Even an Always answer cannot write a pre-approval.
-Only the user's click on Always allow in sleight's own panel writes one. Set `SLEIGHT_APPROVAL_PROMPT=dialog`
-if you want that panel. Turbo stays off in Grok for 1.4.0: its command hooks cannot bind each MCP call to a trusted
+Grok's form asks only about app access, and its answers grant Allow for this server session. Even an Always answer
+cannot write a pre-approval. Set `SLEIGHT_APPROVAL_PROMPT=dialog` to get sleight's panel for app access too. Turbo stays off in Grok for 1.4.0: its command hooks cannot bind each MCP call to a trusted
 user turn. Browser and Electron work use the engine path. Used turns end after 30 idle seconds or on disconnect.
 
 ## Grok Bot

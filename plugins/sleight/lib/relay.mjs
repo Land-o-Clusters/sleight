@@ -4,7 +4,7 @@ import { unsupportedCodeLines } from './code-line-terminators.mjs';
 import { parseCell, withCellCache } from './code-ast.mjs';
 import { dispatchInspection, sameGuardedCalls } from './dispatched-calls.mjs';
 import { codeInspectionRefusal } from './flow-rules.mjs';
-import { parseTypedApps, isPresent, predictApps, upfrontAsk, remoteApprovalNotice, physicalApprovalNotice, resolveApp } from './remote-approvals.mjs';
+import { parseTypedApps, isPresent, predictApps, upfrontAsk, remoteApprovalNotice, physicalApprovalNotice, noPromptNotice, notOfferedNotice, panelCantAnswerNotice, resolveApp } from './remote-approvals.mjs';
 import { turboFirstRules } from './turbo-first-rules.mjs';
 // A stdio relay between Claude Code and the computer-use server.
 //
@@ -735,8 +735,9 @@ function isAppApproval(msg) {
 }
 
 // Persist metadata alone does not establish that a card grants app access.
+const APP_ACCESS_QUESTION = /^Allow Computer Use to use "([^"\r\n]+)"\?$/;
 function plainAppCard(msg, apps = []) {
-  const match = /^Allow Computer Use to use "([^"\r\n]+)"\?$/.exec(msg.params?.message ?? '');
+  const match = APP_ACCESS_QUESTION.exec(msg.params?.message ?? '');
   const app = msg.params?._meta?.tool_params?.app;
   // Real engine cards quote the display name and carry the bundle ID in tool_params.app.
   // Only an unambiguous catalog match may bridge those two identities.
@@ -830,6 +831,11 @@ export function createRelay({
   ask,
   // The launcher supplies its native dialog for clients without form elicitation.
   fallbackAsk,
+  // sleight's own panel for a host that can answer a form without a person. answersForms(clientInfo) says which hosts can.
+  panelAsk,
+  answersForms = () => false,
+  // The host shows a form to the person wherever they are, as T3 Code does in its phone app. Then nobody is away.
+  hostShowsForms = false,
   handoffUi = openNativeHandoffUi,
   handoffTimeoutMs = HANDOFF_WAIT_MS,
   onInitialize = () => {},
@@ -1103,6 +1109,15 @@ export function createRelay({
   }
   catalogReady.then(() => { catalogSettled = true; applyTyped(); });
   const remotePresent = async () => promptOrigin !== 'bridge' && isPresent(await remoteRead('presence'));
+  // The host's own form reaches the person wherever they are. Only session access to an app may rest on it (LAWS, 2026-10-19):
+  // a hook can answer a host's form, so payments, one-time confirmations and every other card keep the away rule.
+  // Claude Code's forms only, because a Codex started from a T3 shell can inherit the variable that names T3.
+  const hostAsksPerson = () => hostShowsForms && !ask && clientCanElicit === true && modHost();
+  // Set by initialize: the host can answer a form by itself. A form there carries only session access to an app, and
+  // personAsk (sleight's own panel) carries every other question.
+  let selfAnswers = false;
+  const personAsk = () => ask ?? (selfAnswers ? panelAsk : undefined);
+  const awayNotice = () => !ask && clientCanElicit === false ? noPromptNotice : physicalApprovalNotice;
   const handoffPresent = async () => promptOrigin !== 'bridge' && isPresent(await metadataRead(presence));
   const appIdentity = app => remoteCatalog.apps?.find(a => a.id === app) ?? resolveApp(app, remoteCatalog.apps);
 
@@ -1361,7 +1376,7 @@ export function createRelay({
     const meta = msg.params?._meta;
     const app = meta?.tool_params?.app, riskLevel = meta?.riskLevel ?? 'high';
     // The engine names an app by bundle ID or by name, so check both ways.
-    if (ask?.allowsAlways === false || !alwaysAllow || approvalScope !== 'session' || approvalKey(msg) === undefined) return undefined;
+    if (ask?.allowsAlways === false || selfAnswers || !alwaysAllow || approvalScope !== 'session' || approvalKey(msg) === undefined) return undefined;
     if (!['low', 'medium', 'high'].includes(riskLevel)) return undefined;
     return { app, riskLevel };
   }
@@ -1942,7 +1957,7 @@ export function createRelay({
     flowAsking = true;
     const detail = `${pending.reason}\n\nTool: ${pending.name}\nArguments:\n${JSON.stringify(pending.args, null, 2)}\n\nAllow this exact call once? The rule stays active afterward.`;
     try {
-      const answer = queueDecision(() => ask ? askPrompt([msg.id], 'Allow one flow-rule exception?', false, { kind: 'flow', detail }) : elicit(detail), [msg.id]);
+      const answer = queueDecision(() => personAsk() ? askPrompt([msg.id], 'Allow one flow-rule exception?', false, { kind: 'flow', detail }) : elicit(detail), [msg.id], { late: null });
       const action = await answer.catch(() => 'cancel');
       if (disposed) return;
       flowPermit = action === 'accept' ? { fingerprint: pending.fingerprint, revision: flowRules.revision } : undefined;
@@ -1988,8 +2003,12 @@ export function createRelay({
       for (const entry of entries) {
         if (generation !== stopGeneration || closing || disposed) { failed = true; results.push('Review stopped; changes remain pending.'); break; }
         const detail = changes.describe(entry);
-        const question = `Review\n${cardText(entry.title, { maxBytes: 256, indent: true })}`;
-        const answer = queueDecision(() => ask && ask.allowsReview !== false
+        const title = cardText(entry.title, { maxBytes: 256, indent: true }), question = `Review\n${title}`;
+        // The panel has one yes and no Keep, so there it asks about Undo alone. Any other answer leaves the change pending.
+        const askUndo = () => queueDecision(() => askPrompt([msg.id], `Undo the changes to this file?\n${title}`, false, { kind: 'flow',
+          detail: `${detail}\n\nAllow once restores the saved copy. A capped preview is shown above. Reopen the file in the app afterward.` }), [msg.id],
+        { late: null }).then(action => action === 'accept' ? 'undo' : 'later');
+        const answer = selfAnswers ? askUndo() : queueDecision(() => ask && ask.allowsReview !== false
           ? askPrompt([msg.id], question, false, { kind: 'review', detail })
           : elicitReview(`${question}\n${detail}\nChoose Keep, Undo or Later. Undo restores the saved copy. A capped preview is shown above. Reopen it in the app afterward.`), [msg.id]);
         const decision = await answer.catch(() => 'cancel');
@@ -2471,7 +2490,12 @@ export function createRelay({
   function approveSite(msg, target) {
     const site = windowSites.get(target), generation = stopGeneration, key = site.key, policy = JSON.stringify(permissions.state?.());
     running.add(msg.id);
-    askDocument(siteConsentQuestion(target), false, [msg.id]).then(answer => {
+    // A later read of the same window carries its decision over (below), so a late yes goes to the current one.
+    const allowSite = () => {
+      const now = windowSites.get(leaseWindow);
+      if (now?.key === key) { now.decision = 'accept'; now.policy = policy; } // pageLine drops a decision made under other limits
+    };
+    askDocument(siteConsentQuestion(target), false, [msg.id], lateKey('site', key), allowSite).then(answer => {
       running.delete(msg.id);
       if (generation !== stopGeneration || closing || disposed) return;
       if (leaseWindow !== target || key !== site.key || policy !== JSON.stringify(permissions.state?.())) {
@@ -2688,8 +2712,9 @@ export function createRelay({
       promptNotice('Stop actions. Read the intended window with one standalone cua.getApp call, then ask the user with document_scope.', prompt) }] } });
   }
 
-  function askDocument(message, scoped, callIds) {
-    return queueDecision(() => ask ? askPrompt(callIds, message, scoped) : elicit(message), callIds).catch(() => 'cancel');
+  // granted: what a yes on the panel does when it comes after the call was refused. Without it, such a yes isn't kept.
+  function askDocument(message, scoped, callIds, key, granted) {
+    return queueDecision(() => personAsk() ? askPrompt(callIds, message, scoped) : elicit(message), callIds, { late: granted ? { key, granted } : null }).catch(() => 'cancel');
   }
 
   async function approveDocument(msg) {
@@ -2701,12 +2726,13 @@ export function createRelay({
     const key = documentKey(target);
     if (!documentGrants.has(key)) {
       documentAsking = true;
+      const grant = risks => { documentGrants.add(key); for (const risk of risks) documentRisks.add(JSON.stringify([key, risk])); };
+      const asked = [...observedRisks];
       const action = await askDocument(`Allow Claude to use ${documentLabel(target)} for this session? ` +
-        'Scope checks read window contents. This guards mistakes, not malicious JavaScript.', true, [msg.id]);
+        'Scope checks read window contents. This guards mistakes, not malicious JavaScript.', true, [msg.id], lateKey('document', key), () => grant(asked));
       documentAsking = false;
       if (action !== 'accept') { documentStop(msg, 'the user did not approve this document'); return; }
-      documentGrants.add(key);
-      for (const risk of observedRisks) documentRisks.add(JSON.stringify([key, risk]));
+      grant(observedRisks);
     }
     toClient({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: `Approved ${documentLabel(target)} for this session.` }] } });
   }
@@ -2728,7 +2754,7 @@ export function createRelay({
       if (documentRisks.has(key)) action = 'accept';
       else {
         action = await askDocument(`Allow Claude to use ${documentLabel(observedDocument)} at risk level ` +
-          `${msg.params?._meta?.riskLevel ?? 'unspecified'} for this session?`, true, [callId]);
+          `${msg.params?._meta?.riskLevel ?? 'unspecified'} for this session?`, true, [callId], lateKey('document-risk', key), () => documentRisks.add(key));
         if (action === 'accept') documentRisks.add(key);
       }
     }
@@ -3241,7 +3267,7 @@ export function createRelay({
   // Answers an app approval through `ask`. Prompts queue, so a second request
   // for an app the user is still being asked about waits for that answer.
   async function askPrompt(callIds, ...args) {
-    try { return await ask(...args); }
+    try { return await personAsk()(...args); }
     catch (error) {
       if (error?.code === 'SLEIGHT_PROMPT_UNAVAILABLE') {
         for (const id of callIds) promptFailures.set(id, "The approval prompt couldn't be shown. The user made no decision. Stop and tell them.");
@@ -3250,23 +3276,46 @@ export function createRelay({
     }
   }
 
-  async function physicalDecision(request, callIds = [], present) {
+  // In a host that can answer forms by itself, a yes that comes after its call was refused counts only where the question
+  // offers the session (or, for a site, the page it names). A Stop voids it. A yes to one request is never kept, because
+  // the relay can't tell a retry from a different request in the same words, so no panel opens for one while nobody is there.
+  const lateKey = (...parts) => JSON.stringify([stopGeneration, ...parts]);
+  // One panel or form per pending question, so a second copy can't take a yes that goes nowhere.
+  function askLate(request, { key, granted }) {
+    if (awayCards.has(key)) return;
+    const generation = stopGeneration;
+    awayCards.set(key, true);
+    Promise.resolve().then(request).then(answer => {
+      if (answer === 'accept' && generation === stopGeneration) granted();
+    }).catch(() => {}).finally(() => awayCards.delete(key));
+  }
+  // The plain question about using an app, for this session. Payment, action and consent cards carry the same metadata, so
+  // the question itself has to match. It is the only engine card a self-answering host gets as a form.
+  const sessionAppCard = msg => approvalScope === 'session' && approvalKey(msg) !== undefined &&
+    !forbiddenTargetWarning(msg.params._meta.tool_params.app) && APP_ACCESS_QUESTION.test(msg.params.message ?? '');
+  const personCard = msg => selfAnswers && msg.method === 'elicitation/create' && !sessionAppCard(msg);
+  // The panel takes a yes or a no. It can't open a page or fill in a field.
+  const panelCantAnswer = msg => msg.params?.mode === 'url' || !!msg.params?.requestedSchema?.required?.length;
+  // late: { key, granted() }, what a yes after the refusal does. null: nothing would keep it.
+  async function physicalDecision(request, callIds = [], present, late) {
     if (remoteApprovals && !(present ?? await remotePresent())) {
-      for (const id of callIds) promptFailures.set(id, physicalApprovalNotice);
+      if (selfAnswers && late === null) { for (const id of callIds) promptFailures.set(id, notOfferedNotice); return 'cancel'; }
+      for (const id of callIds) promptFailures.set(id, awayNotice());
       // Only the card stays alive. The caller receives cancel, so a late answer cannot resume its action.
-      Promise.resolve().then(request).catch(() => {});
+      if (selfAnswers && late) askLate(request, late);
+      else Promise.resolve().then(request).catch(() => {});
       return 'cancel';
     }
     return request();
   }
 
-  function queueDecision(request, callIds = [], away = false) {
+  function queueDecision(request, callIds = [], { away = false, late } = {}) {
     const generation = stopGeneration, prior = asking;
     const answer = (async () => {
       const present = !remoteApprovals || !away && await remotePresent();
       if (present) await prior;
       if (generation !== stopGeneration || closing || disposed) return 'cancel';
-      const decision = await physicalDecision(request, callIds, present);
+      const decision = await physicalDecision(request, callIds, present, late);
       return generation === stopGeneration && !closing && !disposed ? decision : 'cancel';
     })();
     asking = answer.catch(() => 'cancel');
@@ -3279,7 +3328,6 @@ export function createRelay({
     const app = msg.params?._meta?.tool_params?.app, appKey = approvalKey(msg);
     const key = approvalScope === 'session' ? appKey : undefined;
     const plain = plainCard(msg) && appKey !== undefined;
-    const nativeCard = ask && (isAppApproval(msg) || msg.params?._meta?.connector_id === 'browser-use' || panelOnly);
     // Cards without pending typed text never wait on a catalog scan.
     if (plain && pendingTyped.size) { await waitCatalog(); applyTyped(); }
     if (disposed || closing || generation !== stopGeneration) { toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return; }
@@ -3293,7 +3341,13 @@ export function createRelay({
       if (typed) { trace('answered-by-typed-session', { app }); stderr.write(`sleight: answered ${app} from its typed session approval.\n`); }
       toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'accept', content: {}, ...(typed || key !== undefined && approved.has(key) ? { _meta: { persist: 'session' } } : {}) } }); return;
     }
-    const present = await remotePresent();
+    // A failed audit has to reach a person, so a self-answering host doesn't get that card as a form either.
+    const toPanel = personCard(msg) || selfAnswers && auditFailed;
+    const nativeCard = toPanel || ask && (isAppApproval(msg) || msg.params?._meta?.connector_id === 'browser-use' || panelOnly);
+    const unanswerable = toPanel && panelCantAnswer(msg);
+    // After a refusal only a session approval is kept, and not while its audit fails. No other card opens then.
+    const offered = !selfAnswers || plain && key !== undefined && !auditFailed;
+    const present = !unanswerable && (!toPanel && sessionAppCard(msg) && hostAsksPerson() || await remotePresent());
     if (disposed || closing || generation !== stopGeneration) { toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return; }
     if (present) {
       if (nativeCard) askUser(msg, auditFailed || !plain);
@@ -3326,13 +3380,14 @@ export function createRelay({
         k === helperSelector(JSON.stringify(app)) || identity && appIdentity(k)?.id === identity.id);
     });
     const targets = named.length ? named : pending.length === 1 ? pending : [];
-    const notice = typedEligible ? remoteApprovalNotice(label) : physicalApprovalNotice;
+    const notice = unanswerable ? panelCantAnswerNotice : !offered ? notOfferedNotice : typedEligible ? remoteApprovalNotice(label) : nativeCard ? physicalApprovalNotice : awayNotice();
     for (const id of targets) remoteRefusedCalls.add(id);
     // Unknown dynamic selectors with overlapping calls use the engine's declined reply to identify the refused parent.
     if (!targets.length) for (const id of pending) remoteUnboundNotices.set(id, notice);
     toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'decline' } });
     for (const id of targets) toClient({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: notice }] } }, undefined, true);
     trace('remote-approval-required', { app });
+    if (unanswerable || !offered) return;
     if (nativeCard) {
       // Identical pending app cards share one physical panel. Keep its late answer within this stop generation.
       const cardKey = plain && key !== undefined ? key : JSON.stringify(['physical', msg.id]);
@@ -3341,12 +3396,12 @@ export function createRelay({
         queueDecision(async () => {
           try {
             const always = plain ? alwaysChoice(msg) : undefined;
-            const action = await ask(msg.params.message, plain, panelOnly ? { app, appApproval: plain } : always ? { always: true } : undefined);
+            const action = await personAsk()(msg.params.message, plain, panelOnly ? { app, appApproval: plain } : always ? { always: true } : undefined);
             if (!plain || key === undefined || generation !== stopGeneration || disposed || closing) return;
             if (action === 'always' && always) { rememberAlways(always); approved.add(key); }
             else if (action === 'accept') approved.add(key);
           } finally { awayCards.delete(cardKey); }
-        }, [], true).catch(() => { awayCards.delete(cardKey); });
+        }, [], { away: true }).catch(() => { awayCards.delete(cardKey); });
         // Deduplicate until the physical answer without blocking later calls.
       }
     } else if (clientCanElicit !== false) {
@@ -3364,6 +3419,8 @@ export function createRelay({
           approved.add(key);
         }
       });
+      // As with requestElicitation: withdrawn after five minutes, so it can't take a yes that nothing reads.
+      if (selfAnswers) setTimeout(() => cancelElicitation(id, 'No answer came within 5 minutes.'), 300000).unref?.();
       toClient({ ...msg, id });
     }
   }
@@ -3372,7 +3429,7 @@ export function createRelay({
     const generation = stopGeneration;
     const pauseCheck = pause.checkpoint();
     const appApproval = plainCard(msg);
-    const key = approvalScope === 'session' && (!panelOnly || appApproval) ? approvalKey(msg) : undefined;
+    const key = approvalScope === 'session' && (!panelOnly && !selfAnswers || appApproval) ? approvalKey(msg) : undefined;
     // Only a repeated pending RPC ID in this engine epoch proves a retry. Equal text or metadata can describe
     // independent effects. Keep ID types and terms in the key; settled action consent is never remembered.
     const identified = typeof msg.id === 'string' || (typeof msg.id === 'number' && Number.isFinite(msg.id));
@@ -3390,7 +3447,7 @@ export function createRelay({
         let action;
         const always = alwaysChoice(msg);
         try {
-          action = await ask(msg.params?.message ?? 'Allow Computer Use?', key !== undefined,
+          action = await personAsk()(msg.params?.message ?? 'Allow Computer Use?', key !== undefined,
             panelOnly ? { app: msg.params?._meta?.tool_params?.app, appApproval } : always ? { always: true } : undefined);
         } catch (error) {
           // The engine owns the elicitation's parent call. Return its error there rather than
@@ -3427,7 +3484,8 @@ export function createRelay({
     onId?.(id);
     return new Promise(resolve => {
       const finish = msg => { clearTimeout(timer); elicitations.delete(id); resolve(msg); };
-      const timer = setTimeout(() => finish({ result: { action: 'decline' } }), 300000);
+      // A self-answering host's form is withdrawn too: left on screen, it would take a yes that nothing reads.
+      const timer = setTimeout(() => selfAnswers ? cancelElicitation(id, 'No answer came within 5 minutes.') : finish({ result: { action: 'decline' } }), 300000);
       timer.unref?.();
       elicitations.set(id, finish);
       toClient({ jsonrpc: '2.0', id, method: 'elicitation/create', params });
@@ -3435,14 +3493,14 @@ export function createRelay({
   }
 
   // Withdraws an elicitation of ours that is still open (MCP cancellation) and answers it as a decline.
-  function cancelElicitation(id) {
+  function cancelElicitation(id, reason = 'The call failed before it needed this answer.') {
     const finish = elicitations.get(id);
     if (!finish) return;
-    toClient({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id, reason: 'The call failed before it needed this answer.' } });
+    toClient({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id, reason } });
     finish({ result: { action: 'decline' } });
   }
 
-  // Asks the client's user through an elicitation of our own.
+  // Asks the client's user through an elicitation of our own. In a self-answering host only approve() may, for access to an app.
   function elicit(message, onId) {
     if (clientCanElicit === false) return Promise.resolve('cancel');
     return requestElicitation({ message, mode: 'form', requestedSchema: { type: 'object', properties: {} } }, onId)
@@ -3468,13 +3526,15 @@ export function createRelay({
     const scoped = !panelOnly && approvalScope === 'session' && !options.once;
     const preapprovable = !panelOnly && !options.once && !options.noPreapproved && keyParts.length === 2 &&
       ['drag', 'menu_bar', 'open_file'].includes(keyParts[0]);
+    // Session access to one app through the tools the saved list covers. A host's form may answer it, unless the app has a warning.
+    const sessionApp = preapprovable && scoped && !options.appWarning;
     // withdraw() declines a pending ask whose call failed first: later asks stop waiting on it, an
     // elicitation of ours is cancelled, and a later answer grants nothing. A native panel stays up.
     let withdrawn = false, elicitation, settle;
     const gone = new Promise(resolve => { settle = resolve; });
     const prior = asking;
     const decided = (async () => {
-      const present = !remoteApprovals || await remotePresent();
+      let present = !remoteApprovals || sessionApp && hostAsksPerson() || await remotePresent();
       if (present) await prior;
       if (withdrawn || generation !== stopGeneration || closing || disposed) return false;
       let auditFailed = false;
@@ -3482,13 +3542,17 @@ export function createRelay({
         if (preapprovable && userListGrant(keyParts[1], 'high', keyParts[0], [callId])) return true;
       } catch { auditFailed = true; }
       if (!auditFailed && scoped && approved.has(key)) return true;
+      // A failed audit has to reach a person, so a self-answering host's form won't do.
+      const byForm = sessionApp && !auditFailed;
+      if (auditFailed) present = !remoteApprovals || await remotePresent();
       let action;
       try {
         cursorStatus('waiting', localCursor.get(callId));
-        action = await physicalDecision(() => ask
+        action = await physicalDecision(() => ask || selfAnswers && !byForm
           ? askPrompt([callId], message, scoped, { ...options.kind ? { kind: options.kind, detail: options.detail } : {},
             ...options.appWarning ? { appWarning: options.appWarning } : {} })
-          : elicit([message, options.detail, options.appWarning].filter(Boolean).join(' '), id => { elicitation = id; }), [callId], present);
+          : elicit([message, options.detail, options.appWarning].filter(Boolean).join(' '), id => { elicitation = id; }), [callId], present,
+          scoped && !auditFailed ? { key: lateKey('ask', key), granted: () => approved.add(key) } : null);
       } catch {
         action = 'cancel';
       }
@@ -4979,6 +5043,7 @@ export function createRelay({
         !Array.isArray(elicitation) && (Object.keys(elicitation).length === 0 ||
           (elicitation.form !== null && typeof elicitation.form === 'object' && !Array.isArray(elicitation.form)));
       if (!ask && !clientCanElicit) ask = fallbackAsk;
+      selfAnswers = clientCanElicit && answersForms(msg.params?.clientInfo);
       if (ask || !clientCanElicit) {
         // The relay, rather than the client, can answer the engine's form requests.
         msg = { ...msg, params: { ...msg.params, capabilities: {
@@ -6698,7 +6763,7 @@ export function createRelay({
           msg.params?._meta?.riskLevel, 'engine', [...running].filter(id => !localRunning.has(id)));
       } catch {
         // An audit failure must reach a person, even with a remembered approval.
-        if (ask) askUser(msg, true);
+        if (personAsk()) askUser(msg, true);
         else if (clientCanElicit === false) toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } });
         else {
           const key = approvalScope === 'session' ? approvalKey(msg) : undefined;
@@ -6717,7 +6782,8 @@ export function createRelay({
       askUser(msg);
       return;
     }
-    if (clientCanElicit === false && msg.method === 'elicitation/create') {
+    if (personCard(msg) && !panelCantAnswer(msg)) { askUser(msg); return; }
+    if ((clientCanElicit === false || personCard(msg)) && msg.method === 'elicitation/create') {
       toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } });
       return;
     }

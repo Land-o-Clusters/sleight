@@ -1683,7 +1683,7 @@ compaction, so it cannot isolate wording alone. That A/B has not run live.
 - In Grok 1.0.13, marketplace add and plugin install with `--trust` succeeded in a throwaway home, but inspect still
   loaded the Claude marketplace checkout. That can differ from Claude Code's cached sleight version (1.3.1 versus 1.3.0
   on the study Mac). Check the target in `grok inspect --json` and keep one route. The direct MCP entry passed doctor.
-  Grok form answers never write Always allow. Only the user's click on sleight's panel can do that.
+  Grok form answers never write Always allow. `sleight-mcp allow add` in your terminal can.
 - Grok Bot's shell route is a preview. One live read passed on 2026-10-20 (Calculator through the shell route); image
   delivery hasn't been checked live. In 1.4.0 its approval requests don't open a card. They wait in the menu bar glove under
   Review sleight request, which macOS 27 can hide behind the menu bar's overflow chevron. Clicking it shows a plain
@@ -1738,10 +1738,27 @@ compaction, so it cannot isolate wording alone. That A/B has not run live.
 - cursor-agent's plugin loader shows that a Cursor plugin replaces the imported Claude Code plugin with the same marketplace and
   name. We haven't read or tested the Cursor app's own loader.
 - A name lookup can still launch an app that exited between the native check and `getApp`.
-- In Codex, a card without fields can be accepted without you. Codex's full-access mode and its
-  auto-review answer such cards themselves (openai/codex source at 89461ea6). sleight's app card always
-  has the Always field under the default session scope, so this applies only with
-  `SLEIGHT_APPROVAL_SCOPE=once` or `document`, and to the engine's browser cards. Not seen live.
+- In Codex's full-access mode and auto-review, and in T3 Code's Codex threads in full access, the host can allow an app for the
+  session without you. Since 1.6.8 that is the only question sleight sends them as a form
+  ([which hosts](other-hosts.md#who-answers-a-form)). Unit-tested in 12 host setups, not seen live.
+- sleight can't tell whether Cursor or a client it doesn't know shows its forms to a person, so it treats them like Codex. It can't
+  see Codex's approval mode either, so Codex gets the panel in every mode.
+- An `Elicitation` hook you wrote can answer any form in Claude Code, and sleight can't see that it did. In Claude Code's
+  terminal, `claude -p` and Remote Control, one-time confirmations are still forms, so such a hook can answer
+  them. So can a card another connector sends about a purchase, or one the engine words as a payment. We have never seen
+  the engine send one. sleight's own payment card is never a form.
+- Claude Code's VS Code extension runs on the Agent SDK, and sleight can't tell it from a program that VS Code started. It gets the
+  panel for everything but app access, which nobody has tried live.
+- A program that drives `claude -p` directly, without the Agent SDK, has the entrypoint `sdk-cli`. sleight treats it as Claude Code,
+  because we couldn't rule out that Remote Control sessions use the same name.
+- When you're away, these hosts refuse a one-time question without showing it, and the agent has to try again once you're back.
+  sleight can't tell a retry from a different request in the same words, so it doesn't keep a late yes for one.
+- An engine form that T3 Code holds open while its call waits has no five-minute limit of its own. It stays until somebody
+  answers it, or T3 Code or the engine ends it.
+- sleight's panel for these questions takes a click from any process with Accessibility access, unlike the payment card.
+  sleight's own tools refuse to touch it. It also can't collect text or open a page, so a card that needs either is refused.
+- T3 Code or the engine can end a call while its form is still open. If the Mac's app list doesn't know that app, a yes
+  after that is lost and the next call asks again. The other hosts don't show a form for such an app while you're away.
 - In Codex, an Allow lasts as long as Codex keeps sleight's server running, which can span more than one
   thread. We haven't checked how Codex shares one server process across threads.
 - In Codex, the Stop and Interrupt hooks were listed and trusted on 2026-10-19, but no log shows one
@@ -1911,7 +1928,8 @@ compaction, so it cannot isolate wording alone. That A/B has not run live.
   whether Cursor shows a sign-in or onboarding screen over an empty profile, or whether VS Code and Cursor create
   `~/.vscode/argv.json` and `~/.cursor/argv.json` outside that profile when those are missing. The Firefox tasks still quit
   Firefox with an AppleScript `quit`, which is an Apple event.
-- The sleight-in-Codex arms (`codex-sleight`, `codex-sleight-sol`) have never run live. `codex exec` can't answer an MCP form, so
+- The sleight-in-Codex arms (`codex-sleight`, `codex-sleight-sol`) have never run live. Since 1.6.8 `hover`, `select_window`,
+  notifications and one-time questions there open sleight's panel and wait for a person. `codex exec` can't answer an MCP form, so
   `bench/codex-sleight-proxy.mjs` sits between Codex and sleight-mcp and answers sleight's approval forms from the benchmark's
   allowlist, as the Claude arms' hooks do. Their rows include one extra process hop that Claude-hosted rows don't have. It added
   0.016 ms a call over 2,000 offline echo calls (0.020 ms with both guards), and we haven't measured its start-up or a live run. Codex doesn't run a Stop hook, and sleight ends a used turn after 30 idle seconds.

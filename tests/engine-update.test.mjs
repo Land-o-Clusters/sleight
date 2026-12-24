@@ -44,7 +44,8 @@ async function fixture(t, mode = 'ok', initial = {}, preapprovedText) {
   const receive = id => Promise.race([replies.has(id) ? Promise.resolve(replies.get(id)) : new Promise(resolve => waiters.set(id, resolve)),
     closed.then(() => { throw Error('launcher disconnected: ' + stderr); })]);
   const call = (id, code) => { send({ id, method: 'tools/call', params: { name: 'js', arguments: { code } } }); return receive(id); };
-  send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'test', version: '1' } } });
+  // An unknown client's one-time questions open the real panel on this Mac, even with `client` set (tests/self-answering-hosts.test.mjs).
+  send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'claude-code', version: '1' } } });
   await receive(0); send({ method: 'notifications/initialized' });
   const events = async () => (await readFile(log, 'utf8')).trim().split('\n').map(JSON.parse);
   return { call, events, configure, get approvals() { return approvals; }, replies,
