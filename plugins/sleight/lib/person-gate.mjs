@@ -41,6 +41,9 @@ export function settingsCommand(args) {
     if (omitted) words.push('and', String(omitted), 'more');
     return words.join(' ');
   }
+  // A person confirms every app named here, so each shows whole. The launcher refuses a name longer than this or a tenth app.
+  if (family === 'allow' && rest[0] === 'add')
+    return ['allow add', ...rest.slice(1).map(name => JSON.stringify(String(name).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')))].join(' ');
   const words = [family, ...rest.slice(0, family === 'turbo' && rest[0] === 'app' || family === 'permissions' && rest[0] === 'memory' ? 2 : 1)];
   return words.map(word => String(word).replace(/[^\w.:/@-]/g, '').slice(0, 40)).filter(Boolean).join(' ');
 }

@@ -16,6 +16,22 @@ const clean = (value, pattern) => typeof value === 'string' && pattern.test(valu
 // GL1 on Grok CLI 1.0.13 recorded grok-shell-computer and grok-shell-sleight: the suffix is the server key.
 export const isGrokClient = info => typeof info?.name === 'string' && info.name.startsWith('grok-shell-');
 
+// Whether the client can answer a form with no person seeing it, so only session access to an app may go out as one.
+// Codex's full-access mode and auto-review can, T3 Code does it for its Codex threads, Grok has its own auto-review, and a
+// program on the Agent SDK answers forms in code. A client or an entrypoint sleight doesn't know counts too. Known to ask the
+// person: Claude Code's own apps (a hook the user wrote can still answer there) and sleight's replay command.
+// Read in Claude Code 2.1.357, 2026-12-23: a terminal, `claude -p`, and the names its remote sessions carry.
+const CLAUDE_SESSIONS = new Set(['cli', 'sdk-cli', 'remote', 'remote_mobile', 'ssh-remote']);
+export function answersForms(info, env = process.env) {
+  const name = typeof info?.name === 'string' ? info.name.trim() : '', entry = env.CLAUDE_CODE_ENTRYPOINT;
+  if (name === 'sleight-replay') return false;
+  if (name ? name !== 'claude-code' : !entry) return true;
+  if (entry === 'claude-desktop') return false; // it declines every form, and the launcher gives it the panel
+  // The Agent SDK keeps an entrypoint it inherits, such as `cli` from the terminal that started the program, but always adds
+  // its version (SDK 0.3.248). The VS Code extension runs on the SDK, so it counts too.
+  return !!env.CLAUDE_AGENT_SDK_VERSION || !!entry && !CLAUDE_SESSIONS.has(entry);
+}
+
 // The client's display name without a version: its title ("Codex", "Claude Code"), a fixed client's own name, or the
 // name in title case ("codex-mcp-client" is "Codex Mcp Client").
 export function hostName(info) {

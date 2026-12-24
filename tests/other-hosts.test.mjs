@@ -257,7 +257,7 @@ for (const [label, env, capabilities] of [
 test('Claude Code form Always retains the persistent grant path', async t => {
   const writes = [];
   const h = harness(t, { ...approvalOptions({}), alwaysAllow: (...args) => writes.push(args) });
-  initialize(h, { elicitation: { form: {} } });
+  h.client({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'claude-code', version: '1' } } });
   h.engine(approval('form', 'high')); await tick();
   assert.deepEqual(h.toClient.at(-1).params.requestedSchema.properties.remember.enum, ['This session', 'Always']);
   h.client({ id: 'form', result: { action: 'accept', content: { remember: 'Always' } } }); await tick();
@@ -324,7 +324,8 @@ for (const forms of [false, true]) test(`dialog change review uses a client form
   const h = harness(t, { ...approvalOptions({ SLEIGHT_APPROVAL_PROMPT: 'dialog' }, async (...args) => {
     dialogs.push(args); return args[2]?.kind === 'review' ? 'undo' : 'accept';
   }), changeReview: true });
-  initialize(h, forms ? { elicitation: { form: {} } } : {});
+  // A client that takes forms and isn't known to ask the person gets no review form (tests/self-answering-hosts.test.mjs).
+  h.client({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: forms ? { elicitation: { form: {} } } : {}, clientInfo: { name: 'claude-code', version: '1' } } });
   h.engine({ id: 0, result: { capabilities: {} } });
   h.client({ id: 1, method: 'tools/call', params: { name: 'js', arguments: { code: 'var app = await cua.getApp("TextEdit")' } } });
   await tick();

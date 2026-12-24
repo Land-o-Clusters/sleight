@@ -52,7 +52,13 @@ export function predictApps(text, catalog = {}) {
 }
 // These conditional lines are inventoried separately so they add nothing to the ordinary prompt.
 export const upfrontAsk = apps => apps.length ? `sleight: Ask the user to reply: allow ${apps.map(a => a.name).join(', ')}` : undefined;
-export const physicalApprovalNotice = 'This step needs the user at the Mac. Approval requires physical input. The card remains open.';
+export const physicalApprovalNotice = 'This step needs the user at the Mac. Approval requires physical input. The card or form stays open.';
+// The host takes no forms and sleight's own panel is turned off, so nothing is open anywhere.
+export const noPromptNotice = 'This step needs the user, but no approval could be shown here and nothing is waiting. Ask the user to unset SLEIGHT_APPROVAL_PROMPT, then start a new session.';
+// Only a yes at the Mac would count, and none given later would be kept, so no card was opened.
+export const notOfferedNotice = 'This step needs the user at the Mac, and no card is open there. Ask them to go to the Mac, then try again.';
+// Only a person may answer, and the question wants more than the yes or no sleight's own panel takes.
+export const panelCantAnswerNotice = "This step asks the user for details that sleight can't collect in this app. Nothing was shown and nothing is waiting. Ask the user to do this step themselves.";
 export const remoteApprovalNotice = app => `"${app}" needs approval on the Mac. Ask the user to reply: allow ${app}`;
 
 export function createRemoteApprovals({ run }) {
