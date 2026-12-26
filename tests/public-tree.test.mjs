@@ -21,6 +21,13 @@ test('private identity checks use literal home and username values and exempt ge
   assert.deepEqual(privateMatches('~/fixture', identity), []);
 });
 
+test('the account name is found as whole words, and a one-word account label is no name', () => {
+  const identity = { home: '/home/fixture', username: 'fixture.user', name: 'Robin Fixtures' };
+  for (const text of ['menu item Log Out Robin Fixtures…', 'by robin fixtures', 'Fixtures, R.']) assert.deepEqual(privateMatches(text, identity), ['full name']);
+  for (const text of ['Log Out Robin…', 'myFixturesList', 'fixtures_dir1']) assert.deepEqual(privateMatches(text, { ...identity, name: 'Robin Fixturesly' }), []);
+  assert.deepEqual(privateMatches('the runner stopped', { home: '/home/fixture', username: 'ci', name: 'Runner' }), []);
+});
+
 test('private evidence and root reports are forbidden while nested public reports remain allowed', () => {
   assert.equal(privateTrackedPath('race-1017/private.json'), 'private evidence directory');
   assert.equal(privateTrackedPath('vp1-REPORT.md'), 'root lane report');

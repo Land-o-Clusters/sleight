@@ -1,16 +1,28 @@
+import { execFileSync } from 'node:child_process';
 import { homedir, userInfo } from 'node:os';
 
 const CI_USERS = new Set(['runner', 'root', 'gitlab-runner', 'buildkite-agent', 'circleci', 'travis',
   'jenkins', 'codespace', 'gitpod', 'vsts', 'github-actions', 'builduser']);
 
-export function privateIdentity() {
-  return { home: homedir(), username: userInfo().username };
+// The person's name comes from the account, never from this file. Menus such as Log Out print it into recordings.
+function accountName() {
+  if (process.platform !== 'darwin') return undefined;
+  try { return execFileSync('/usr/bin/id', ['-F'], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' }).trim(); } catch { return undefined; }
 }
 
-export function privateMatches(text, { home, username } = privateIdentity()) {
+export function privateIdentity() {
+  return { home: homedir(), username: userInfo().username, name: accountName() };
+}
+
+const word = text => new RegExp('(?<![\\p{L}\\p{N}])' + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu');
+
+export function privateMatches(text, { home, username, name } = privateIdentity()) {
   const matches = [];
   if (home && text.includes(home)) matches.push('home path');
   if (username?.length >= 4 && !CI_USERS.has(username.toLowerCase()) && text.includes(username)) matches.push('username');
+  // A single word such as "runner" is an account's label, not a person's name.
+  const parts = name?.split(/\s+/).filter(Boolean) ?? [];
+  if (parts.length > 1 && (word(name).test(text) || parts.at(-1).length >= 4 && word(parts.at(-1)).test(text))) matches.push('full name');
   return matches;
 }
 
