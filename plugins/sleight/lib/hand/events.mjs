@@ -1,5 +1,6 @@
 // Public cursor records are projections, never copies of tool arguments or engine replies.
 // The relay owns the session, sequence and socket clients. Workers send only projected records over IPC.
+import { characterDecision } from './character-decisions.mjs';
 import { createRunRecorder } from '../runs/store.mjs';
 import { createNarrationSink } from './narration-sink.mjs';
 import { narrationLine } from '../../hooks/narration.mjs';
@@ -102,9 +103,9 @@ export function createCursorEvents({ env = process.env, setting = handSettingRea
   const options = () => { try { return env.SLEIGHT_HAND === '0' ? {} : setting(); } catch { return {}; } };
   // The built-in host draws while the settings pick a drawn style and its client isn't dead (null: none could be created).
   const drawing = () => cursorDrawing(options()) && hostClient !== null && hostClient?.enabled !== false;
-  const toHost = event => { try { if (drawing()) hostClient?.cursor?.(event); } catch {} };
+  const toHost = (event, anchor) => { try { if (drawing()) hostClient?.cursor?.(event, anchor); } catch {} };
   // held: the host gets this record later, through forward (the relay paces native aims behind the act before them).
-  const emit = (fields, held = false) => {
+  const emit = (fields, held = false, anchor) => {
     const event = { v: CURSOR_VERSION, seq: ++seq, ts: now(), session, ...fields };
     if (event.type === 'session' && event.state === 'start') sessionStart = event;
     try {
@@ -114,7 +115,7 @@ export function createCursorEvents({ env = process.env, setting = handSettingRea
       }
     } catch {}
     try { onEvent(event); } catch {}
-    if (!held) toHost(event);
+    if (!held) toHost(event, anchor);
     try { if (options().stream === true) narrationOutput.write(event); } catch {}
     return event;
   };
@@ -141,6 +142,7 @@ export function createCursorEvents({ env = process.env, setting = handSettingRea
     setPaused(value) { if (typeof value !== 'boolean' || paused === value) return; paused = value; api.status(value ? 'paused' : 'idle'); },
     get labels() { return options().labels ?? 'off'; },
     get enabled() { return allowed(); },
+    get recordingEnabled() { return !closed && options().record_runs === true; },
     host(value) { if (!started && ['claude-code', 'codex', 'other'].includes(value)) host = value; },
     /** Emits the record and returns it. With held, the host gets it only from a later forward(record). */
     action(input, { held = false } = {}) {
@@ -158,12 +160,17 @@ export function createCursorEvents({ env = process.env, setting = handSettingRea
       } catch {}
     },
     flushRecording: () => recording?.flush(),
-    status(state, detail = {}) {
+    decision(input) {
+      if (closed || options().record_runs !== true) return;
+      start();
+      recording?.decision?.({ session, ts: now(), ...characterDecision(input) });
+    },
+    status(state, detail = {}, anchor) {
       if (!allowed() || !states.has(state)) return;
       detail ??= {};
       const turnEnd = state === 'handback' || state === 'done' && !detail.call;
       if (paused && state !== 'paused' && !turnEnd) return;
-      start(false); const record = { type: 'status', state }; if (details.has(detail.detail)) record.detail = detail.detail; if (callId(detail.call)) record.call = detail.call; put(record, 'app', text(detail.app)); if (options().narration && options().narration !== 'off') put(record, 'say', narrationLine(detail.say)); emit(record);
+      start(false); const record = { type: 'status', state }; if (details.has(detail.detail)) record.detail = detail.detail; if (callId(detail.call)) record.call = detail.call; put(record, 'app', text(detail.app)); if (options().narration && options().narration !== 'off') put(record, 'say', narrationLine(detail.say)); return emit(record, false, anchor);
     },
     close() {
       if (closed) return recordingClosed;

@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -106,7 +107,7 @@ while let line = readLine() {
 `;
       writeFileSync(join(bank, 'identity.swift'), program);
       const binary = join(bank, 'identity');
-      const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'identity.swift'), '-o', binary],
+      const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'identity.swift'), '-o', binary],
         { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
       assert.equal(build.status, 0, build.stderr);
       const cases = [

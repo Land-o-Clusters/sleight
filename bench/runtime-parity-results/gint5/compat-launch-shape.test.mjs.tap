@@ -1,0 +1,94 @@
+TAP version 13
+# Subtest: launch shape resolves the old one-script .mcp.json without starting it
+ok 1 - launch shape resolves the old one-script .mcp.json without starting it
+  ---
+  duration_ms: 69.442833
+  type: 'test'
+  ...
+# Subtest: launch shape accepts --import and preserves option order and file URLs
+ok 2 - launch shape accepts --import and preserves option order and file URLs
+  ---
+  duration_ms: 1.390208
+  type: 'test'
+  ...
+# Subtest: launch shape fails when the script file is missing
+ok 3 - launch shape fails when the script file is missing
+  ---
+  duration_ms: 1.22225
+  type: 'test'
+  ...
+# Subtest: launch shape fails when the hook file is missing
+ok 4 - launch shape fails when the hook file is missing
+  ---
+  duration_ms: 1.158834
+  type: 'test'
+  ...
+# Subtest: launch shape fails on absent script, directories and malformed file URLs
+ok 5 - launch shape fails on absent script, directories and malformed file URLs
+  ---
+  duration_ms: 1.864167
+  type: 'test'
+  ...
+# Subtest: launch shape fails on an unknown option even with an inline value
+ok 6 - launch shape fails on an unknown option even with an inline value
+  ---
+  duration_ms: 1.312125
+  type: 'test'
+  ...
+# Subtest: launch shape compares used value-taking options with EC1, including aliases
+ok 7 - launch shape compares used value-taking options with EC1, including aliases
+  ---
+  duration_ms: 1.568042
+  type: 'test'
+  ...
+# Subtest: launch shape rejects a missing option value and malformed args
+ok 8 - launch shape rejects a missing option value and malformed args
+  ---
+  duration_ms: 1.418792
+  type: 'test'
+  ...
+# Subtest: launch shape scrubs home paths and does not log arbitrary option values
+ok 9 - launch shape scrubs home paths and does not log arbitrary option values
+  ---
+  duration_ms: 1.11475
+  type: 'test'
+  ...
+# Subtest: launch shape runs only the resolved runtime --help with no preload environment
+ok 10 - launch shape runs only the resolved runtime --help with no preload environment
+  ---
+  duration_ms: 1.109083
+  type: 'test'
+  ...
+# Subtest: launch shape fails closed on unavailable help and resolver errors
+ok 11 - launch shape fails closed on unavailable help and resolver errors
+  ---
+  duration_ms: 1.274541
+  type: 'test'
+  ...
+# Subtest: --launch-shape CLI is read-only and reports the fixture config without starting it
+ok 12 - --launch-shape CLI is read-only and reports the fixture config without starting it
+  ---
+  duration_ms: 150.1395
+  type: 'test'
+  ...
+# Subtest: watch logs launch shape next to the docs result on a changed version, then skips it
+ok 13 - watch logs launch shape next to the docs result on a changed version, then skips it
+  ---
+  duration_ms: 13.877625
+  type: 'test'
+  ...
+# Subtest: watch still records launch shape when doctor fails before engine checks
+ok 14 - watch still records launch shape when doctor fails before engine checks
+  ---
+  duration_ms: 11.996667
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 307.7345

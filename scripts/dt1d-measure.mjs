@@ -1,12 +1,12 @@
 // Offline payload accounting. No benchmark runner, desktop APIs or image decoding.
 // Synthesizes heading data from recorded tree attributes; missing styles/ranges stay absent.
-import { readFile, writeFile, readdir, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
+import { macDriverSource, validateMacDriverCompilerArguments } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { recordedFixture } from '../tests/fixtures/mac-driver-recorded-tree.mjs';
 import * as currentProjection from '../plugins/sleight/lib/repl/document-read.mjs';
 import { trackTemp } from './temp-leftovers.mjs';
@@ -176,11 +176,13 @@ export async function measure(root, { version = 'current' } = {}) {
   const loaded = await loadMeasurementVersion(root, version);
   const { files, parseFailures, excludedFixtureFiles, records } = await collectRecorded(root);
   if (!records.length) throw Error('NO_RECORDED_READS');
-  const temp = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-dt1d-measure-')));
+  const temp = trackTemp(await mkdtemp(join(await realpath(tmpdir()), 'sleight-dt1d-measure-')));
   try {
     const source = join(temp, 'driver.swift'), binary = join(temp, 'driver');
-    await writeFile(source, loaded.source);
-    await run('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_DRIVER_FIXTURES', '-module-cache-path', join(temp, 'modules'), source, '-o', binary]);
+    await writeFile(source, loaded.source, { flag: 'wx', mode: 0o600 });
+    const compilerArgs = ['-D', 'SLEIGHT_DRIVER_FIXTURES', '-module-cache-path', join(temp, 'modules'), source, '-o', binary];
+    validateMacDriverCompilerArguments(compilerArgs, { fixture: true });
+    await run('/usr/bin/xcrun', ['swiftc', ...compilerArgs]);
     const cache = new Map(), rows = [];
     for (const record of records) {
       const key = hash(record.tree);

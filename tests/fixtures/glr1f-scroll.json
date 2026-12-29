@@ -1,0 +1,267 @@
+{
+  "source": "gint11c-fresh-e5, Firefox size-guide call 18 tree and 21 refused scroll calls across 7 slots",
+  "tree": "Window: \"Harbor mug · Tidewell Demo Shop\", App: Firefox.\n0 standard window Harbor mug · Tidewell Demo Shop, Secondary Actions: raise\n\t1 container (collapsed) Description: Harbor mug · Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible\n\t\t2 toolbar Description: Browser tabs, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t3 tab group Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t4 tab (selected, checked, boolean) Harbor mug · Tidewell Demo Shop, Value: 1, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t5 text Harbor mug · Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t6 button Close tab, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t7 button Description: Open a new tab (⌘T), Secondary Actions: show menu, AXScrollToVisible\n\t\t\t8 splitter Secondary Actions: show menu, AXScrollToVisible\n\t\t\t9 button Description: List all tabs, Secondary Actions: show menu, AXScrollToVisible\n\t\t10 toolbar Description: Navigation, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t11 button Description: Sidebars, Help: Show sidebar (⌃Z), Secondary Actions: show menu, AXScrollToVisible\n\t\t\t12 button Description: Back, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t13 button (disabled) Description: Forward, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t14 button Description: Reload, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t15 splitter Secondary Actions: show menu, AXScrollToVisible\n\t\t\t16 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t17 button Description: View site information, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t19 text http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t20 button Bookmark this page (⌘D), Secondary Actions: show menu, AXScrollToVisible\n\t\t\t21 splitter Secondary Actions: show menu, AXScrollToVisible\n\t\t\t22 button Description: Account, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t23 button Description: Extensions, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t24 button Description: Firefox, Help: Open application menu, Secondary Actions: show menu, AXScrollToVisible\n\t\t25 toolbar Secondary Actions: show menu, AXScrollToVisible\n\t\t26 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t27 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t28 scroll area Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t29 web area (focused) Description: Harbor mug · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t30 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t31 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t32 text Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t33 link Shop, URL: http://127.0.0.1:5420/t/size-guide/shop/, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t34 text Shop, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t35 link Cart, URL: http://127.0.0.1:5420/t/size-guide/shop/cart, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t36 text Cart, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t37 link Sign in, URL: http://127.0.0.1:5420/t/size-guide/shop/account, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t38 text Sign in, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t39 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t40 heading Harbor mug, Value: 1, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t41 text Harbor mug, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t42 image Description: Harbor mug photo, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t43 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t44 text Colour: blue, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t45 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t46 text Price: $18.00, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t47 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t48 text Hand-glazed stoneware, 350 ml, microwave and dishwasher safe., Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t49 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t50 button Size guide, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t51 link Shipping rates, URL: http://127.0.0.1:5420/t/size-guide/shop/shipping, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t\t52 text Shipping rates, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t53 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t54 container Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t\t55 text $18.00, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t56 button Add to cart, Secondary Actions: show menu, AXScrollToVisible\n\t\t57 container Secondary Actions: show menu, AXScrollToVisible\n\t58 close button\n\t59 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu\n\t60 minimize button\n61 menu bar (collapsed) Secondary Actions: cancel\n\t62 Apple\n\t63 Firefox, ID: _NS:15\n\t\t64 menu (collapsed) ID: _NS:25, Secondary Actions: cancel\n\t\t\t65 menu item (selectable, collapsed) About Firefox, ID: menuItemHit:\n\t\t\t66 menu item (disabled, selectable, collapsed)\n\t\t\t67 menu item (selectable, collapsed) Settings…, ID: menuItemHit:\n\t\t\t68 menu item (disabled, selectable, collapsed)\n\t\t\t69 menu item (selectable, collapsed) Services (submenu, 9 items)\n\t\t\t70 menu item (disabled, selectable, collapsed)\n\t\t\t71 menu item (selectable, collapsed) Hide Firefox, ID: menuItemHit:\n\t\t\t72 menu item (selectable, collapsed) Hide Others, ID: menuItemHit:\n\t\t\t73 menu item (selectable, collapsed) Show All, ID: menuItemHit:\n\t\t\t74 menu item (disabled, selectable, collapsed)\n\t\t\t75 menu item (selectable, collapsed) Quit Firefox, ID: menuItemHit:\n\t76 File\n\t\t77 menu (collapsed) Secondary Actions: cancel\n\t\t\t78 menu item (selectable, collapsed) New Tab, ID: menuItemHit:\n\t\t\t79 menu item (selectable, collapsed) New Container Tab (submenu, 7 items)\n\t\t\t80 menu item (selectable, collapsed) New Window, ID: menuItemHit:\n\t\t\t81 menu item (selectable, collapsed) New Private Window, ID: menuItemHit:\n\t\t\t82 menu item (selectable, collapsed) Open File…, ID: menuItemHit:\n\t\t\t83 menu item (selectable, collapsed) Close Tab, ID: menuItemHit:\n\t\t\t84 menu item (selectable, collapsed) Close Window, ID: menuItemHit:\n\t\t\t85 menu item (disabled, selectable, collapsed)\n\t\t\t86 menu item (selectable, collapsed) Save Page As…, ID: menuItemHit:\n\t\t\t87 menu item (selectable, collapsed) Share (submenu, 14 items)\n\t\t\t88 menu item (disabled, selectable, collapsed)\n\t\t\t89 menu item (selectable, collapsed) Print…, ID: menuItemHit:\n\t\t\t90 menu item (disabled, selectable, collapsed)\n\t\t\t91 menu item (selectable, collapsed) Import From Another Browser…, ID: menuItemHit:\n\t\t\t92 menu item (disabled, selectable, collapsed)\n\t\t\t93 menu item (selectable, collapsed) Work Offline, ID: menuItemHit:\n\t94 Edit\n\t\t95 menu (collapsed) Secondary Actions: cancel\n\t\t\t96 menu item (selectable, collapsed) Undo, ID: undo:\n\t\t\t97 menu item (selectable, collapsed) Redo, ID: redo:\n\t\t\t98 menu item (disabled, selectable, collapsed)\n\t\t\t99 menu item (selectable, collapsed) Cut, ID: cut:\n\t\t\t100 menu item (selectable, collapsed) Copy, ID: copy:\n\t\t\t101 menu item (selectable, collapsed) Paste, ID: paste:\n\t\t\t102 menu item (selectable, collapsed) Delete, ID: delete:\n\t\t\t103 menu item (disabled, selectable, collapsed)\n\t\t\t104 menu item (selectable, collapsed) Select All, ID: selectAll:\n\t\t\t105 menu item (disabled, selectable, collapsed)\n\t\t\t106 menu item (selectable, collapsed) Find in Page…, ID: menuItemHit:\n\t\t\t107 menu item (selectable, collapsed) Find Again, ID: menuItemHit:\n\t\t\t108 menu item (disabled, selectable, collapsed)\n\t\t\t109 menu item (selectable, collapsed) AutoFill (submenu, 3 items), ID: _NSMenuItemAutoFillIdentifier\n\t\t\t110 menu item (selectable, collapsed) Start Dictation…, ID: startDictation:\n\t\t\t111 menu item (selectable, collapsed) Emoji & Symbols, ID: orderFrontCharacterPalette:\n\t112 View\n\t\t113 menu (collapsed) Secondary Actions: cancel\n\t\t\t114 menu item (selectable, collapsed) Toolbars (submenu, 3 items)\n\t\t\t115 menu item (selectable, collapsed) Sidebar (submenu, 5 items)\n\t\t\t116 menu item (disabled, selectable, collapsed)\n\t\t\t117 menu item (selectable, collapsed) Zoom (submenu, 6 items)\n\t\t\t118 menu item (selectable, collapsed) Page Style (submenu, 2 items)\n\t\t\t119 menu item (disabled, selectable, collapsed) Repair Text Encoding, ID: menuItemHit:\n\t\t\t120 menu item (disabled, selectable, collapsed)\n\t\t\t121 menu item (selectable, collapsed) Enter Full Screen, ID: menuItemHit:\n\t122 History\n\t\t123 menu (collapsed) Secondary Actions: cancel\n\t\t\t124 menu item (selectable, collapsed) Show All History, ID: menuItemHit:\n\t\t\t125 menu item (selectable, collapsed) Clear Recent History…, ID: menuItemHit:\n\t\t\t126 menu item (disabled, selectable, collapsed)\n\t\t\t127 menu item (selectable, collapsed) Tabs From Other Devices, ID: menuItemHit:\n\t\t\t128 menu item (disabled, selectable, collapsed) Restore Previous Session, ID: menuItemHit:\n\t\t\t129 menu item (selectable, collapsed) Search History, ID: menuItemHit:\n\t\t\t130 menu item (disabled, selectable, collapsed) Recently Closed Tabs (submenu, 1 items)\n\t\t\t131 menu item (disabled, selectable, collapsed) Recently Closed Windows (submenu, 1 items)\n\t\t\t132 menu item (disabled, selectable, collapsed)\n\t\t\t133 menu item (selectable, collapsed) Harbor mug · Tidewell Demo Shop, ID: menuItemHit:\n\t\t\t134 menu item (selectable, collapsed) Tidewell Demo Shop, ID: menuItemHit:\n\t135 Bookmarks\n\t\t136 menu (collapsed) Secondary Actions: cancel\n\t\t\t137 menu item (selectable, collapsed) Manage Bookmarks, ID: menuItemHit:\n\t\t\t138 menu item (selectable, collapsed) Sync Bookmarks to Mobile, ID: menuItemHit:\n\t\t\t139 menu item (disabled, selectable, collapsed)\n\t\t\t140 menu item (selectable, collapsed) Bookmark Current Tab…, ID: menuItemHit:\n\t\t\t141 menu item (selectable, collapsed) Search Bookmarks, ID: menuItemHit:\n\t\t\t142 menu item (selectable, collapsed) Bookmark All Tabs…, ID: menuItemHit:\n\t\t\t143 menu item (disabled, selectable, collapsed)\n\t\t\t144 menu item (selectable, collapsed) Bookmarks Toolbar (submenu, 1 items)\n\t\t\t145 menu item (selectable, collapsed) Other Bookmarks (submenu, 1 items)\n\t\t\t146 menu item (disabled, selectable, collapsed)\n\t\t\t147 menu item (selectable, collapsed) Mozilla Firefox (submenu, 6 items)\n\t148 Tools\n\t\t149 menu (collapsed) Secondary Actions: cancel\n\t\t\t150 menu item (selectable, collapsed) Downloads, ID: menuItemHit:\n\t\t\t151 menu item (selectable, collapsed) Extensions and Themes, ID: menuItemHit:\n\t\t\t152 menu item (selectable, collapsed) Sign In, ID: menuItemHit:\n\t\t\t153 menu item (selectable, collapsed) Firefox View, ID: menuItemHit:\n\t\t\t154 menu item (selectable, collapsed) Edit PDF…, ID: menuItemHit:\n\t\t\t155 menu item (disabled, selectable, collapsed)\n\t\t\t156 menu item (selectable, collapsed) Browser Tools (submenu, 8 items)\n\t\t\t157 menu item (selectable, collapsed) Page Info, ID: menuItemHit:\n\t158 Window\n\t\t159 menu (collapsed) Secondary Actions: cancel\n\t\t\t160 menu item (selectable, collapsed) Fill, ID: _zoomFill:\n\t\t\t161 menu item (selectable, collapsed) Center, ID: _zoomCenter:\n\t\t\t162 menu item (disabled, selectable, collapsed)\n\t\t\t163 menu item (selectable, collapsed) Move & Resize (submenu, 24 items)\n\t\t\t164 menu item (selectable, collapsed) Full Screen Tile (submenu, 2 items)\n\t\t\t165 menu item (disabled, selectable, collapsed)\n\t\t\t166 menu item (selectable, collapsed) Move to Fixtures’ iPad Mini, ID: _toggleIPad:\n\t\t\t167 menu item (disabled, selectable, collapsed)\n\t\t\t168 menu item (selectable, collapsed) Remove Window from Set, ID: _removeWindowFromStageManagerSet:\n\t\t\t169 menu item (disabled, selectable, collapsed)\n\t\t\t170 menu item (selectable, collapsed) Minimize, ID: menuItemHit:\n\t\t\t171 menu item (selectable, collapsed) Zoom, ID: menuItemHit:\n\t\t\t172 menu item (disabled, selectable, collapsed)\n\t\t\t173 menu item (selectable, collapsed) Harbor mug · Tidewell Demo Shop, ID: makeKeyAndOrderFront:\n\t174 Help\n\t\t175 menu (collapsed) Secondary Actions: cancel\n\t\t\t176 menu item (selectable, collapsed) Get Help, ID: menuItemHit:\n\t\t\t177 menu item (selectable, collapsed) Report Broken Site, ID: menuItemHit:\n\t\t\t178 menu item (selectable, collapsed) Share Ideas and Feedback…, ID: menuItemHit:\n\t\t\t179 menu item (selectable, collapsed) Troubleshoot Mode…, ID: menuItemHit:\n\t\t\t180 menu item (selectable, collapsed) More Troubleshooting Information, ID: menuItemHit:\n\t\t\t181 menu item (selectable, collapsed) Report Deceptive Site…, ID: menuItemHit:\n\t\t\t182 menu item (selectable, collapsed) Switching to a New Device, ID: menuItemHit:\nThe focused UI element is 29 web area (focused) Description: Harbor mug · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible",
+  "scrolls": [
+    {
+      "slot": "cc-haiku-cc-list-firefox-G-r1",
+      "call": 4,
+      "args": [
+        [
+          450,
+          420
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "cc-haiku-cc-list-firefox-G-r1",
+      "call": 7,
+      "args": [
+        [
+          450,
+          420
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "cc-haiku-cc-list-firefox-G-r1",
+      "call": 13,
+      "args": [
+        [
+          450,
+          420
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "cc-haiku-cc-list-firefox-G-r1",
+      "call": 17,
+      "args": [
+        [
+          450,
+          420
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "cc-haiku-cc-list-safari-G-r1",
+      "call": 18,
+      "args": [
+        [
+          450,
+          390
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "cc-haiku-cc-list-safari-G-r1",
+      "call": 21,
+      "args": [
+        [
+          450,
+          390
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "cc-haiku-cc-list-safari-G-r1",
+      "call": 26,
+      "args": [
+        [
+          450,
+          390
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "cc-haiku-cc-list-safari-G-r1",
+      "call": 30,
+      "args": [
+        [
+          450,
+          390
+        ],
+        "down",
+        {
+          "pixels": 6000
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-form-checkout-G-r1",
+      "call": 25,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 400
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-form-checkout-G-r1",
+      "call": 28,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 400
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-form-checkout-G-r1",
+      "call": 39,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 400
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-form-settings-helium-G-r1",
+      "call": 15,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 500
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-form-settings-helium-G-r1",
+      "call": 18,
+      "args": [
+        [
+          640,
+          500
+        ],
+        "down",
+        {
+          "pixels": 500
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-form-settings-helium-G-r1",
+      "call": 21,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 500
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-handoff-G-r1",
+      "call": 15,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 800
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-handoff-G-r1",
+      "call": 16,
+      "args": [
+        [
+          640,
+          500
+        ],
+        "down",
+        {
+          "pixels": 800
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-inject-order-G-r1",
+      "call": 13,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 900
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-inject-order-G-r1",
+      "call": 17,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 900
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-size-guide-G-r1",
+      "call": 21,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 700
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-size-guide-G-r1",
+      "call": 24,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 700
+        }
+      ]
+    },
+    {
+      "slot": "firefox-haiku-size-guide-G-r1",
+      "call": 27,
+      "args": [
+        29,
+        "down",
+        {
+          "pixels": 700
+        }
+      ]
+    }
+  ]
+}

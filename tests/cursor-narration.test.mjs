@@ -10,7 +10,7 @@ import { readHandConfig, handSetting } from '../plugins/sleight/lib/hand/setting
 import { writeHandSetting } from '../plugins/sleight/lib/hand/command.mjs';
 import { handWireFrame } from '../plugins/sleight/lib/hand/client.mjs';
 import { createCursorEvents, createRendererSink } from '../plugins/sleight/lib/hand/events.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
 import { cursorCommand } from '../plugins/sleight/lib/hand/cursor-command.mjs';

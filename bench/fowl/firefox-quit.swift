@@ -4,7 +4,8 @@ import Darwin
 // LaunchServices parents the harness Firefox to launchd, so ownership is the exact
 // "-profile <root>" argv pair plus the start second recorded at launch. Check both
 // before asking AppKit to quit that one process.
-guard CommandLine.arguments.count == 5,
+let cloud = CommandLine.arguments.count == 6 && CommandLine.arguments.last == "--cloud"
+guard CommandLine.arguments.count == 5 || cloud,
       let pid = Int32(CommandLine.arguments[1]), pid > 0,
       let started = Int(CommandLine.arguments[4]), started > 0 else { exit(1) }
 let executable = CommandLine.arguments[2], profile = CommandLine.arguments[3]
@@ -42,4 +43,4 @@ guard let argv = arguments(pid),
 }
 guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
       app.executableURL?.resolvingSymlinksInPath().path == URL(fileURLWithPath: executable).resolvingSymlinksInPath().path,
-      app.terminate() else { refuse("BENCH_FIREFOX_QUIT_REFUSED") }
+      (cloud ? kill(pid, SIGTERM) == 0 : app.terminate()) else { refuse("BENCH_FIREFOX_QUIT_REFUSED") }

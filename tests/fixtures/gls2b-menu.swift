@@ -3,7 +3,7 @@ var data = try DriverJSON.decode(Data(readLine()!.utf8))
 let control = data["control"] as? DriverObject ?? [:]
 var sequence: UInt64 = 0, guards = 0, presses = [String]()
 let core = DriverCore(fixture: data, personProviders: DriverPersonProviders(sample: {
-    DriverPersonSample(at: 100, hidIdle: 10, frontmostPID: 99, pointerPID: nil)
+    DriverPersonSample(at: ProcessInfo.processInfo.systemUptime, quietAge: 10, frontmostPID: 99, pointerPID: nil)
 }, inputSequence: { sequence }))
 let runtime = DriverRuntime(core: core, nonce: String(repeating: "a", count: 64))
 func openPopup() {
@@ -29,7 +29,7 @@ func parent(_ node: DriverNode) -> DriverNode? {
 final class PopupSink: DriverPointerSink, DriverPointerPrepared {
     var posts = 0
     func prepare(_ steps: [DriverPointerStep], window: DriverPointerWindow) throws -> DriverPointerPrepared { self }
-    func post(_ index: Int) throws {
+    func send(_ index: Int) throws {
         posts += 1
         if control["delayedOpen"] as? Bool != true { openPopup() }
         if control["personDuringInput"] as? Bool == true { sequence += 1 }
@@ -55,6 +55,11 @@ let semantic = DriverSemantic(access: DriverSemanticAccess(attributes: { node, n
     return children
  }, focused: { _, _ in nil }),
  beforeInput: { _, _ in guards += 1 })
+// A gate-bound press reaches this fake app through the gate's fixture AX hook (SLEIGHT_DRIVER_FIXTURES), recorded the
+// same way as the access layer's press.
+DriverGateFixtureCounter.shared.setAXEffect { node, action, _ in
+    if action == kAXPressAction { presses.append(node.fake?["AXTitle"] as? String ?? "") }
+}
 runtime.register(method: "settle") { _, _ in ["settled": true, "reason": "quiet"] }
 runtime.registerRuntimeInputs(pointerSink: sink, geometry: { _ in
     DriverPointerGeometry(bounds: CGRect(x: 0, y: 0, width: 100, height: 100), pixelWidth: 100, pixelHeight: 100)
@@ -94,12 +99,8 @@ while let line = readLine() {
     catch let fault as DriverFault { result = runtime.replyEnvelope(request, error: fault) }
     catch { result = runtime.replyEnvelope(request, error: DriverFault("DRIVER_INTERNAL")) }
     result["presses"] = presses; result["posts"] = sink.posts
-    result["ownRootRecord"] = false
     result["retained"] = core.maps["7"]?.elements.keys.sorted() ?? []
-    if let map = core.maps["7"], let menu = map.elements.values.first(where: { $0.role == "AXMenu" && $0.root.same(map.root) }) {
-        result["ownRootRecord"] = core.popups.record(menu: menu.node, window: "7", root: map.root, sequence: sequence) != nil
-        result["foreignRootRecord"] = core.popups.record(menu: menu.node, window: "7",
-            root: DriverNode(fake: ["AXRole": "AXWindow"], path: "other-window"), sequence: sequence) != nil
-    }
     print(String(data: try JSONSerialization.data(withJSONObject: result), encoding: .utf8)!)
+    // The harness reads each reply before it sends the next request (its read lineage comes from the reply).
+    fflush(stdout)
 }

@@ -1,7 +1,7 @@
 // User CLI only. Character names and descriptions never enter an MCP prompt or tool result.
 import { createInterface } from 'node:readline';
 import { randomBytes } from 'node:crypto';
-import { charactersDirectory, refuseUrlSource, prepareCharacterImport, installCharacter, listCharacters, checkCharacter, removeCharacter, characterCallout, resolveCharacterStates } from './character.mjs';
+import { charactersDirectory, BUILTIN_CHARACTER_IDS, refuseUrlSource, prepareCharacterImport, installCharacter, listCharacters, checkCharacter, removeCharacter, characterCallout, resolveCharacterStates } from './character.mjs';
 import { characterFrame } from './character-frame.mjs';
 import { CURSOR_STYLES, LINES_MODES, characterSizeValid, handConfigPath, handSetting } from './settings.mjs';
 import { writeHandSetting } from './command.mjs';
@@ -54,6 +54,18 @@ export async function cursorCommand(args, { out = text => process.stdout.write(t
         `stream    ${s.stream ? 'on' : 'off'}`, `labels    ${s.labels ?? 'off'}`,
         `narration ${s.narration ?? 'off'}`, `voice     ${s.voice?.id ?? 'system default'} (rate ${s.voice?.rate ?? 0.5})`,
         `host      ${built() ? 'compiled' : 'not compiled'}`].join('\n') + '\n');
+      if (platform === 'darwin' && s.style === 'sprite' && BUILTIN_CHARACTER_IDS.includes(s.character)) {
+        const pack = checkCharacter(s.character, options);
+        if (pack.rigWarning) out('art       raster fallback (' + pack.rigWarning + ')\n');
+        else if (!pack.rigPin) out('art       raster\n');
+        else if (built()) {
+          // The existing non-drawing host check sees native parse and file failures.
+          const checked = await hostCheck(characterFrame(pack, { nonce: randomBytes(32).toString('hex'), seq: 0, resolve: resolveCharacterStates }));
+          const rejected = checked.warnings.find(w => w.startsWith('rig '));
+          out('art       ' + (!checked.loaded ? 'refused (' + checked.reason + ')' :
+            rejected ? 'raster fallback (' + rejected + ')' : 'verified rig') + '\n');
+        }
+      }
       if (!s.enabled && (s.style ?? 'glove') !== 'glove') out('The hand is off, so no style draws. Turn it on with sleight-mcp hand on.\n');
     } else if (op === 'style') {
       const style = rest[0], character = rest[1] ?? handSetting({ env: {}, path, platform }).character;
@@ -66,7 +78,8 @@ export async function cursorCommand(args, { out = text => process.stdout.write(t
       writeHandSetting({ style, ...style === 'sprite' ? { character, ...perch || before ? { perch } : {} } : {} }, { path, uid });
       const after = handSetting({ env: {}, path, platform });
       const seated = perch || after.size !== 'small';
-      out(`Cursor style: ${style}${style === 'sprite' ? seated ? ' (perched on the window)' : ' (trailing the ring)' : ''}. ${after.enabled ? 'Start a new sleight session to use it.' : 'The hand is off, so it draws nothing yet. Turn it on with sleight-mcp hand on, then start a new sleight session.'}\n`);
+      const detail = style === 'sprite' ? ` ${character} (${seated ? 'perched on the window' : 'trailing the ring'})` : '';
+      out(`Cursor style: ${style}${detail}. ${after.enabled ? 'Start a new sleight session to use it.' : 'The hand is off, so it draws nothing yet. Turn it on with sleight-mcp hand on, then start a new sleight session.'}\n`);
       if (env.SLEIGHT_CURSOR_STYLE) out('SLEIGHT_CURSOR_STYLE in this environment still wins for servers started from here.\n');
     } else if (op === 'size') {
       writeHandSetting({ size }, { path, uid });

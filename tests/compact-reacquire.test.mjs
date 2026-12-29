@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReadCompactor, dropAcquisitionTree, GUARD_MARK, GUARD_END } from '../plugins/sleight/lib/compact-reads.mjs';
@@ -102,51 +102,12 @@ test('disableDiffing and a forced full read keep the acquisition whole', () => {
   }
 });
 
-test('SLEIGHT_COMPACT_REACQUIRE=1 compacts re-acquisitions; they stay whole otherwise', () => {
-  const off = createReadCompactor({ compactReacquire: false });
-  acquire(off);
-  assert.equal(acquire(off), tree());
-  const prior = process.env.SLEIGHT_COMPACT_REACQUIRE;
-  try {
-    for (const [value, on] of [[undefined, false], ['1', true], ['0', false]]) {
-      if (value === undefined) delete process.env.SLEIGHT_COMPACT_REACQUIRE;
-      else process.env.SLEIGHT_COMPACT_REACQUIRE = value;
-      const c = createReadCompactor();
-      acquire(c);
-      assert.equal(/no change since/.test(acquire(c)), on, `SLEIGHT_COMPACT_REACQUIRE=${value}`);
-    }
-  } finally {
-    if (prior === undefined) delete process.env.SLEIGHT_COMPACT_REACQUIRE;
-    else process.env.SLEIGHT_COMPACT_REACQUIRE = prior;
-  }
-});
-
-test('only one view of a window survives a call when the head says no change', () => {
-  const header = tree().split('\n').slice(0, 2).join('\n');
-  const unchanged = [text(header + '\n' + NO_CHANGE)];
-  const diff = text(header + '\nsleight: lines changed since the last full tree you saw for this window (- removed, + added; numbers on + lines are current):\n+ \t\t3 text Value: Saved');
-  assert.deepEqual(dropAcquisitionTree(unchanged, [diff]), [], 'the call\'s diff was taken against the same lines');
-  assert.deepEqual(dropAcquisitionTree(unchanged, [text(header + '\n' + NO_CHANGE)]), []);
-  assert.deepEqual(dropAcquisitionTree(unchanged, [text(tree({ status: 'Saved' }))]), []);
-  const full = [text(tree())];
-  assert.equal(dropAcquisitionTree(full, [diff]), full, 'a diff needs the full tree it was taken against');
-  const headDiff = [text(header + '\nsleight: lines changed since the last full tree you saw for this window (- removed, + added; numbers on + lines are current):\n+ \t\t3 text Value: Done')];
-  assert.equal(dropAcquisitionTree(headDiff, [diff]), headDiff, 'a head diff\'s changes are in no later view');
-  assert.deepEqual(dropAcquisitionTree(headDiff, [text(tree())]), []);
-  const filtered = text(tree().split('\n').filter((line, i) => i < 2 || /Row 3,/.test(line)).join('\n'));
-  assert.equal(dropAcquisitionTree(full, [filtered]), full, 'a filtered print is no whole tree');
-  const prefix = text(tree().split('\n').slice(0, 10).join('\n'));
-  assert.equal(dropAcquisitionTree(full, [prefix], 'nodeRepl.write(s.slice(0, 400))'), full, 'nor is a sliced one');
-  assert.deepEqual(dropAcquisitionTree(full, [text(tree())], 'nodeRepl.write(s.slice(0, 40000))'), [], 'a sliced print with the footer is whole');
-  assert.equal(dropAcquisitionTree(unchanged, [text(tree({ title: 'Other' }))]), unchanged, 'never another window\'s');
-});
-
-test('with the flag off the duplicate-tree rule is the one from before', () => {
+test('an acquisition tree goes when the call then shows the same window as a tree', () => {
   const full = [text(tree())];
   const filtered = text(tree().split('\n').filter((line, i) => i < 2 || /Row 3,/.test(line)).join('\n'));
-  assert.deepEqual(dropAcquisitionTree(full, [filtered], undefined, false), []);
+  assert.deepEqual(dropAcquisitionTree(full, [filtered]), []);
   const header = tree().split('\n').slice(0, 2).join('\n');
-  assert.equal(dropAcquisitionTree(full, [text(header + '\n' + NO_CHANGE)], undefined, false), full);
+  assert.equal(dropAcquisitionTree(full, [text(header + '\n' + NO_CHANGE)]), full);
 });
 
 function harness(t, options = {}) {
@@ -167,50 +128,25 @@ function harness(t, options = {}) {
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
 const prefixId = h => h.sent.filter(m => String(m.id).startsWith('sleight-acquire-')).at(-1)?.id;
 
-test('relay: a call that re-acquires an unchanged window gets one short view of it', async t => {
-  for (const compactReacquire of [true, false]) {
-    const h = harness(t, { compactReacquire });
-    h.call(1, 'let app = await cua.getApp("example.fixture")'); await tick();
-    h.reply(1, tree()); await tick();
-    assert.equal(output(h.replies.find(m => m.id === 1).result.content), tree());
-    h.call(2, 'let app = await cua.getApp("example.fixture"); nodeRepl.write("done")'); await tick();
-    h.reply(prefixId(h), tree()); await tick();
-    assert.ok(h.sent.some(m => m.id === 2), 'the rest of the call went on');
-    h.reply(2, 'done'); await tick();
-    const second = output(h.replies.find(m => m.id === 2).result.content);
-    assert.equal(/Row 7,/.test(second), !compactReacquire);
-    assert.equal(second.includes(NO_CHANGE), compactReacquire);
-    h.call(3, 'let app = await cua.getApp("example.fixture"); nodeRepl.write(await app.getAXState())'); await tick();
-    h.reply(prefixId(h), tree()); await tick();
-    h.reply(3, GUARD_MARK + tree() + GUARD_END); await tick();
-    const third = output(h.replies.find(m => m.id === 3).result.content);
-    // Off, the acquisition's whole tree stays ahead of the call's "no change", as before.
-    assert.equal(third.split('Window: "Report"').length - 1, compactReacquire ? 1 : 2, third);
-    assert.equal(third.endsWith(NO_CHANGE), true);
-  }
-});
-
-test('replay: the first 4 results of excel-edit run 1 lose at least 40% of their characters', () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/excel-reacquire.json', import.meta.url), 'utf8'));
-  const items = list => list.map(value => value === null ? { type: 'image', data: '' } : text(value === '@inventory' ? fixture.inventory : value));
-  const size = content => content.reduce((n, item) => n + (item.text?.length ?? 0), 0);
-  const run = compactReacquire => {
-    const c = createReadCompactor({ compactReacquire });
-    let total = 0;
-    for (const result of fixture.results) {
-      const head = c.process(items(result.head), { acquisition: true, code: 'let app = await cua.getApp("Microsoft Excel")' });
-      const rest = items(result.rest);
-      // The rest is replayed as Claude got it; its whole trees become what Claude last saw, as in the relay.
-      for (const item of rest) for (const m of (item.text ?? '').matchAll(/^Window: [^\n]*\n0 [^\n]*\n(?:\t+\d+ [^\n]*\n?)+/gm)) {
-        const numbers = m[0].trim().split('\n').slice(1).map(line => /^\t*(\d+) /.exec(line)[1]);
-        if (numbers.every((n, i) => n === String(i))) c.process([text(m[0].trim())]);
-      }
-      total += size(items(result.before)) + size(dropAcquisitionTree(head, rest, result.code ?? undefined, compactReacquire)) + size(rest);
-    }
-    return total;
-  };
-  const before = run(false), after = run(true);
-  assert.ok(after <= before * 0.6, `${before} -> ${after} characters`);
+test('relay: a call that re-acquires an unchanged window keeps its whole tree', async t => {
+  const h = harness(t);
+  h.call(1, 'let app = await cua.getApp("example.fixture")'); await tick();
+  h.reply(1, tree()); await tick();
+  assert.equal(output(h.replies.find(m => m.id === 1).result.content), tree());
+  h.call(2, 'let app = await cua.getApp("example.fixture"); nodeRepl.write("done")'); await tick();
+  h.reply(prefixId(h), tree()); await tick();
+  assert.ok(h.sent.some(m => m.id === 2), 'the rest of the call went on');
+  h.reply(2, 'done'); await tick();
+  const second = output(h.replies.find(m => m.id === 2).result.content);
+  assert.match(second, /Row 7,/);
+  assert.equal(second.includes(NO_CHANGE), false);
+  h.call(3, 'let app = await cua.getApp("example.fixture"); nodeRepl.write(await app.getAXState())'); await tick();
+  h.reply(prefixId(h), tree()); await tick();
+  h.reply(3, GUARD_MARK + tree() + GUARD_END); await tick();
+  const third = output(h.replies.find(m => m.id === 3).result.content);
+  // The acquisition's whole tree stays ahead of the call's "no change".
+  assert.equal(third.split('Window: "Report"').length - 1, 2, third);
+  assert.equal(third.endsWith(NO_CHANGE), true);
 });
 
 test('numbersMoved compares depth, role and identity, not values, flags, Help or a titled line\'s Description', () => {
@@ -250,37 +186,35 @@ test('relay: a head that changed the window stops the rest when it has literal n
   const items = Array.from({ length: 60 }, (_, i) => `\t\t0 button Item ${i}`);
   const plain = tree({ tail: items }), popup = tree({ tail: items.toSpliced(38, 0, '\t\t0 button POPUP') });
   assert.match(plain, /^\t\t58 button Item 38$/m);
-  for (const compactReacquire of [true, false]) {
-    const h = harness(t, { compactReacquire });
-    h.call(1, 'let app = await cua.getApp("example.fixture")'); await tick();
-    h.reply(1, plain); await tick();
-    h.call(2, 'let app = await cua.getApp("example.fixture"); await app.click(58)'); await tick();
-    h.reply(prefixId(h), popup); await tick();
-    assert.equal(h.sent.some(m => m.id === 2), false, 'no input went to the engine');
-    const stopped = h.replies.find(m => m.id === 2).result;
-    assert.equal(stopped.isError, true);
-    assert.match(output(stopped.content), /^(?:\+ )?\t\t58 button POPUP$/m, 'the head shows the new numbers');
-    assert.match(output(stopped.content), /^(?:\+ )?\t\t59 button Item 38$/m);
-    assert.match(output(stopped.content), /window changed before this call's actions ran, so nothing after the acquisition was sent/);
-    const valued = items.with(38, '\t\t0 button Item 38, Value: 5'), rows = Array(60).fill('\t\t0 button Row');
-    for (const [id, code, head, runs, why] of [
-      [3, 'await app.click(59)', popup, true, 'an unchanged head'],
-      [4, 'await app.click({ label: "Item 38" })', plain, true, 'a changed head with a label'],
-      [5, 'await app.click({ id: "item-38" })', popup, true, 'a changed head with an ID'],
-      [6, 'nodeRepl.write("done")', plain, true, 'a changed head with no element numbers'],
-      [7, 'await app.click(58)', tree({ tail: valued }), true, 'a Value change at the clicked number'],
-      [8, 'await app.click(58)', tree({ status: 'Saved', tail: valued }), true, 'a Value change below it'],
-      [9, 'await app.click(58)', tree({ status: 'Saved', tail: valued.with(38, '\t\t0 button (selected) Item 38, Value: 5') }), true, 'a selected flag'],
-      [10, 'await app.click(58)', tree({ status: 'Saved', tail: valued.with(50, '\t\t0 button Item 50 renamed').slice(0, -1) }), true, 'changes only above it'],
-      [11, 'nodeRepl.write("done")', tree({ tail: rows }), true, 'a new baseline of identical rows'],
-      [12, 'await app.click(58)', tree({ tail: rows.toSpliced(10, 0, '\t\t0 button Row') }), false, 'an identical row inserted before it'],
-      [13, 'await app.click(58)', tree({ tail: items.toSpliced(38, 0, '\t\t0 button POPUP') }), false, 'the popup inserted before it again'],
-    ]) {
-      h.call(id, `let app = await cua.getApp("example.fixture"); ${code}`); await tick();
-      h.reply(prefixId(h), head); await tick();
-      assert.equal(h.sent.some(m => m.id === id), runs, `${why}: ${code} ${runs ? 'runs' : 'stops'} (compactReacquire ${compactReacquire})`);
-      if (runs) { h.reply(id, 'done'); await tick(); }
-      else assert.match(output(h.replies.find(m => m.id === id).result.content), /nothing after the acquisition was sent/);
-    }
+  const h = harness(t);
+  h.call(1, 'let app = await cua.getApp("example.fixture")'); await tick();
+  h.reply(1, plain); await tick();
+  h.call(2, 'let app = await cua.getApp("example.fixture"); await app.click(58)'); await tick();
+  h.reply(prefixId(h), popup); await tick();
+  assert.equal(h.sent.some(m => m.id === 2), false, 'no input went to the engine');
+  const stopped = h.replies.find(m => m.id === 2).result;
+  assert.equal(stopped.isError, true);
+  assert.match(output(stopped.content), /^(?:\+ )?\t\t58 button POPUP$/m, 'the head shows the new numbers');
+  assert.match(output(stopped.content), /^(?:\+ )?\t\t59 button Item 38$/m);
+  assert.match(output(stopped.content), /window changed before this call's actions ran, so nothing after the acquisition was sent/);
+  const valued = items.with(38, '\t\t0 button Item 38, Value: 5'), rows = Array(60).fill('\t\t0 button Row');
+  for (const [id, code, head, runs, why] of [
+    [3, 'await app.click(59)', popup, true, 'an unchanged head'],
+    [4, 'await app.click({ label: "Item 38" })', plain, true, 'a changed head with a label'],
+    [5, 'await app.click({ id: "item-38" })', popup, true, 'a changed head with an ID'],
+    [6, 'nodeRepl.write("done")', plain, true, 'a changed head with no element numbers'],
+    [7, 'await app.click(58)', tree({ tail: valued }), true, 'a Value change at the clicked number'],
+    [8, 'await app.click(58)', tree({ status: 'Saved', tail: valued }), true, 'a Value change below it'],
+    [9, 'await app.click(58)', tree({ status: 'Saved', tail: valued.with(38, '\t\t0 button (selected) Item 38, Value: 5') }), true, 'a selected flag'],
+    [10, 'await app.click(58)', tree({ status: 'Saved', tail: valued.with(50, '\t\t0 button Item 50 renamed').slice(0, -1) }), true, 'changes only above it'],
+    [11, 'nodeRepl.write("done")', tree({ tail: rows }), true, 'a new baseline of identical rows'],
+    [12, 'await app.click(58)', tree({ tail: rows.toSpliced(10, 0, '\t\t0 button Row') }), false, 'an identical row inserted before it'],
+    [13, 'await app.click(58)', tree({ tail: items.toSpliced(38, 0, '\t\t0 button POPUP') }), false, 'the popup inserted before it again'],
+  ]) {
+    h.call(id, `let app = await cua.getApp("example.fixture"); ${code}`); await tick();
+    h.reply(prefixId(h), head); await tick();
+    assert.equal(h.sent.some(m => m.id === id), runs, `${why}: ${code} ${runs ? 'runs' : 'stops'}`);
+    if (runs) { h.reply(id, 'done'); await tick(); }
+    else assert.match(output(h.replies.find(m => m.id === id).result.content), /nothing after the acquisition was sent/);
   }
 });

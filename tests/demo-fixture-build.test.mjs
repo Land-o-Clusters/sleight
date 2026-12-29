@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ import { makePet, privateWork } from '../bench/demo/capture.mjs';
 
 test('demo fixture compiles and exercises only arithmetic and stdin validation without windows', { skip: macCommandSkip('xcrun') }, t => {
   const dir = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-dm1-native-'))), binary = join(dir, 'fixture');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), 'bench/demo/fixture.swift', '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), 'bench/demo/fixture.swift', '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const run = input => spawnSync(binary, ['--selftest'], { input: JSON.stringify(input), encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
   const good = run({ op: 'click', index: 0 });

@@ -1,0 +1,70 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: semantic hover follows parent admission through the real tool client
+ok 1 - semantic hover follows parent admission through the real tool client
+  ---
+  duration_ms: 161.571666
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: semantic hover follows parent admission through the real handle client
+ok 2 - semantic hover follows parent admission through the real handle client
+  ---
+  duration_ms: 80.100875
+  type: 'test'
+  ...
+# Subtest: hover dwell is bounded and accepts only a closed option set
+ok 3 - hover dwell is bounded and accepts only a closed option set
+  ---
+  duration_ms: 0.234709
+  type: 'test'
+  ...
+# Subtest: runtime hover events use the existing move vocabulary
+ok 4 - runtime hover events use the existing move vocabulary
+  ---
+  duration_ms: 0.6035
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: real driver client cancels a pending hover when parent authority is revoked
+ok 5 - real driver client cancels a pending hover when parent authority is revoked
+  ---
+  duration_ms: 21.678708
+  type: 'test'
+  ...
+# Subtest: hover refuses before helper preparation when the independent Stop control is absent
+ok 6 - hover refuses before helper preparation when the independent Stop control is absent
+  ---
+  duration_ms: 0.229625
+  type: 'test'
+  ...
+# Subtest: control names cannot consume fixed hover refusal placeholders
+ok 7 - control names cannot consume fixed hover refusal placeholders
+  ---
+  duration_ms: 0.198916
+  type: 'test'
+  ...
+# Subtest: coordinate refusals name the native hit from the same admission read
+ok 8 - coordinate refusals name the native hit from the same admission read
+  ---
+  duration_ms: 0.063375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: hover cannot authorize an unseen menu number later in the same cell
+ok 9 - hover cannot authorize an unseen menu number later in the same cell
+  ---
+  duration_ms: 92.408042
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 512.308042

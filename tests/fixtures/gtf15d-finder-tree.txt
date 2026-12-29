@@ -1,0 +1,98 @@
+--- result 9 ---
+fill 99 -> not verified: the app has yet to commit the name
+Window: "Files-53441c61-414783992d0e0215", App: Finder.
+0 standard window Files-53441c61-414783992d0e0215, ID: FinderWindow, Secondary Actions: raise
+	1 split group
+		93 split group
+			94 scroll area ID: _NS:188, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+				95 outline (focused) Description: list view, ID: ListView
+					96 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+						97 cell (focused) Secondary Actions: Open Finder item
+							98 image
+							99 text field (settable) Value: renamed.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T10-16-18-458Z/sleight-finder-rename-1/Files-53441c61-414783992d0e0215/alpha.txt, Secondary Actions: Open Finder item, confirm
+						100 cell (focused)
+							101 text Today at 5:16 AM
+						102 cell (focused)
+							103 text 14 bytes
+						104 cell (focused)
+							105 text Plain Text
+					106 column ID: name
+					107 column ID: dateModified
+					108 column ID: size
+					109 column ID: kind
+					110 container ID: ListViewHeader
+						111 button (collapsed) Description: Name, Value: AXAscendingSortDirection, ID: name
+						112 button (collapsed) Description: Date Modified, ID: dateModified
+						113 button (collapsed) Description: Size, ID: size
+						114 button (collapsed) Description: Kind, ID: kind
+			115 container ID: statusBar
+				116 text Value: 1 item, 248.14 GB available, ID: statusBarText
+The focused UI element is 104 cell (focused)
+--- result 10 ---
+Error: fill 96 -> done
+Window: "Files-53441c61-414783992d0e0215", App: Finder.
+0 standard window Files-53441c61-414783992d0e0215, ID: FinderWindow, Secondary Actions: raise
+	1 split group
+		93 split group
+			94 scroll area ID: _NS:188, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+				95 outline (focused) Description: list view, ID: ListView
+					96 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+						97 cell (focused) Secondary Actions: Open Finder item
+							98 image
+							99 text field (settable) Value: renamed.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T10-16-18-458Z/sleight-finder-rename-1/Files-53441c61-414783992d0e0215/alpha.txt, Secondary Actions: Open Finder item, confirm
+						100 cell (focused)
+							101 text Today at 5:16 AM
+						102 cell (focused)
+							103 text 14 bytes
+						104 cell (focused)
+							105 text Plain Text
+					106 column ID: name
+					107 column ID: dateModified
+					108 column ID: size
+					109 column ID: kind
+					110 container ID: ListViewHeader
+						111 button (collapsed) Description: Name, Value: AXAscendingSortDirection, ID: name
+						112 button (collapsed) Description: Date Modified, ID: dateModified
+						113 button (collapsed) Description: Size, ID: size
+						114 button (collapsed) Description: Kind, ID: kind
+			115 container ID: statusBar
+				116 text Value: 1 item, 248.14 GB available, ID: statusBarText
+The focused UI element is 104 cell (focused)
+Window: "Files-53441c61-414783992d0e0215", App: Finder.
+0 standard window Files-53441c61-414783992d0e0215, ID: FinderWindow, Secondary Actions: raise
++ 					96 row (selected) Secondary Actions: Show Default UI, Show Alternate UI
++ 						97 cell (focused, selected) Secondary Actions: Open Finder item
++ 							99 text field (selected, settable) Value: renamed.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T10-16-18-458Z/sleight-finder-rename-1/Files-53441c61-414783992d0e0215/alpha.txt, Secondary Actions: Open Finder item, confirm
++ 						100 cell (focused, selected)
++ 						102 cell (focused, selected)
++ 						104 cell (focused, selected)
++ 				116 text Value: 1 of 1 selected, 248.14 GB available, ID: statusBarText
+--- result 11 ---
+Window: "Files-53441c61-414783992d0e0215", App: Finder.
+0 standard window Files-53441c61-414783992d0e0215, ID: FinderWindow, Secondary Actions: raise
+	1 split group
+		93 split group
+			94 scroll area ID: _NS:188, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+				95 outline (focused) Description: list view, ID: ListView
+					96 row (selected) Secondary Actions: Show Default UI, Show Alternate UI
+						97 cell (focused, selected) Secondary Actions: Open Finder item
+							98 image
+							99 text field (selected, settable) Value: renamed.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T10-16-18-458Z/sleight-finder-rename-1/Files-53441c61-414783992d0e0215/alpha.txt, Secondary Actions: Open Finder item, confirm
+						100 cell (focused, selected)
+							101 text Today at 5:16 AM
+						102 cell (focused, selected)
+							103 text 14 bytes
+						104 cell (focused, selected)
+							105 text Plain Text
+					106 column ID: name
+					107 column ID: dateModified
+					108 column ID: size
+					109 column ID: kind
+					110 container ID: ListViewHeader
+						111 button (collapsed) Description: Name, Value: AXAscendingSortDirection, ID: name
+						112 button (collapsed) Description: Date Modified, ID: dateModified
+						113 button (collapsed) Description: Size, ID: size
+						114 button (collapsed) Description: Kind, ID: kind
+			115 container ID: statusBar
+				116 text Value: 1 of 1 selected, 248.4 GB available, ID: statusBarText
+The focused UI element is 104 cell (focused, selected)

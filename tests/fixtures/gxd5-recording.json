@@ -1,0 +1,102 @@
+{
+  "recording": "gint18-live-textedit-window-drag-r1",
+  "trace": "gint18-live-textedit-window-drag-r1/native-haiku-textedit-window-drag-G-r1/observations/tasks/textedit-window-drag/trace-1284.jsonl",
+  "windows": {
+    "Source": {
+      "window": {
+        "app": "TextEdit",
+        "bounds": {
+          "height": 560,
+          "width": 720,
+          "x": 16,
+          "y": 49
+        },
+        "bundleId": "com.apple.TextEdit",
+        "focusedSecureField": false,
+        "focusedTextInput": true,
+        "fullScreen": false,
+        "fullScreenTile": false,
+        "hidden": false,
+        "identityCorroboration": "pid-bounds-ax-title",
+        "identityVerified": true,
+        "layer": 0,
+        "minimized": false,
+        "onScreen": true,
+        "pid": 1177,
+        "processStart": "1794896303.68638",
+        "secureInput": false,
+        "title": "Source-9bef16d7.txt",
+        "windowId": "22695",
+        "windowIdentifier": "_NS:31",
+        "windowSubrole": "AXStandardWindow"
+      },
+      "traceLine": 15
+    },
+    "Target": {
+      "window": {
+        "app": "TextEdit",
+        "bounds": {
+          "height": 560,
+          "width": 720,
+          "x": 752,
+          "y": 49
+        },
+        "bundleId": "com.apple.TextEdit",
+        "focusedSecureField": false,
+        "focusedTextInput": true,
+        "fullScreen": false,
+        "fullScreenTile": false,
+        "hidden": false,
+        "identityCorroboration": "pid-bounds-ax-title",
+        "identityVerified": true,
+        "layer": 0,
+        "minimized": false,
+        "onScreen": true,
+        "pid": 1177,
+        "processStart": "1794896303.68638",
+        "secureInput": false,
+        "title": "Target-9bef16d7.txt",
+        "windowId": "22696",
+        "windowIdentifier": "_NS:31",
+        "windowSubrole": "AXStandardWindow"
+      },
+      "traceLine": 22
+    }
+  },
+  "texts": {
+    "Source": {
+      "value": "alpha move-9bef16d7 omega\n",
+      "transcriptLine": 8
+    },
+    "Target": {
+      "value": "destination\n",
+      "transcriptLine": 10
+    }
+  },
+  "orderTranscriptLines": [
+    25,
+    33,
+    46,
+    47,
+    91,
+    97,
+    99,
+    102,
+    103
+  ],
+  "sourceFocusRefusal": {
+    "transcriptLine": 62,
+    "result": {
+      "code": "IDENTITY_CHANGED",
+      "path": "accessibility",
+      "windowId": "22695",
+      "toWindowId": "22696",
+      "outcome": "nothing changed",
+      "reason": "source-focus",
+      "rolledBack": false,
+      "textChanged": false,
+      "deliveryVerified": false,
+      "error": "IDENTITY_CHANGED: nothing changed. source-focus. Select text in window A first."
+    }
+  }
+}

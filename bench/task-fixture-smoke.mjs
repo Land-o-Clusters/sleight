@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { closeSync, fsyncSync, lstatSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, lstatSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,7 +9,7 @@ import { tasks, getTasks } from './tasks.mjs';
 import { getWorldTasks } from './world/tasks.mjs';
 import { executeRealTask } from './real-run.mjs';
 import { openFixture } from './real-fixture.mjs';
-import { acquireLiveLock } from './live-lock.mjs';
+import { acquireLiveLock, ownedLiveLockIdentity } from './live-lock.mjs';
 import { observePermission } from './real-permission.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -28,13 +28,6 @@ function sourceIdentity() {
 function holdExists() {
   try { lstatSync(holdPath); return true; }
   catch (error) { if (error.code === 'ENOENT') return false; throw error; }
-}
-
-function lockIdentity(path) {
-  const stat = lstatSync(path);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || readdirSync(path).length)
-    throw Error('Live lock identity or empty-directory ownership unconfirmed');
-  return { dev: stat.dev, ino: stat.ino, uid: stat.uid, mode: stat.mode, birthtimeMs: stat.birthtimeMs };
 }
 
 function persist(receipt, beforePersist) {
@@ -74,7 +67,7 @@ export async function runTaskFixtureSmoke({ task, ownerAway = false, plan = fals
     controller.signal.throwIfAborted(); checkHold();
     release = await (deps.lock ?? acquireLiveLock)(heldPath, { wait: false, signal: controller.signal });
     result.liveLockKept = heldPath;
-    result.lockIdentity = lockIdentity(heldPath);
+    result.lockIdentity = ownedLiveLockIdentity(heldPath);
     checkHold(); controller.signal.throwIfAborted();
     result.receiptDir = mkdtempSync(join(deps.tempRoot ?? realpathSync(tmpdir()), 'sleight-task-fixture-'));
     result.receiptPath = join(result.receiptDir, 'receipt.json');
@@ -117,7 +110,7 @@ export async function runTaskFixtureSmoke({ task, ownerAway = false, plan = fals
     // No receipt writes occur after this boundary, including if release itself fails.
     checkHold(); controller.signal.throwIfAborted();
     if (result.releaseAuthorized) {
-      if (JSON.stringify(lockIdentity(heldPath)) !== JSON.stringify(result.lockIdentity)) throw Error('Live lock identity changed; release refused');
+      if (JSON.stringify(ownedLiveLockIdentity(heldPath)) !== JSON.stringify(result.lockIdentity)) throw Error('Live lock identity changed; release refused');
       await release();
       result.lockReleased = true;
       delete result.liveLockKept;
@@ -131,7 +124,13 @@ export async function runTaskFixtureSmoke({ task, ownerAway = false, plan = fals
       result.phase = 'terminal'; result.releaseAuthorized = false;
       try { save(); } catch (failure) { result.failure += '; ' + failure.message; }
     }
-  } finally { signal?.removeEventListener('abort', cancel); }
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    if (release && !result.lockReleased) {
+      try { await release.keep?.('fixture smoke could not confirm cleanup and release'); }
+      catch (error) { result.lockRetentionFailure = error.message; }
+    }
+  }
   return result;
 }
 

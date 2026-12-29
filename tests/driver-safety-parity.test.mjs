@@ -103,7 +103,6 @@ test('the same action sequence has matching refusal codes, order and empty denie
     await attempt('first', 'pressKey', params);
     // Windows retains a stale-read check; use the acknowledged result id for the next step.
     const fresh = await h.safety.request('getAXState', h.binding(), { cell: 1 });
-    h.safety.recordReadDelivery?.(fresh);
     params.readId = fresh.readId;
     h.pause(true); await attempt('pause', 'pressKey', params); h.pause(false);
     const latest = await h.safety.request('getAXState', h.binding(), { cell: 1 });
@@ -129,7 +128,8 @@ for (const label of ['Copy', 'Cut']) test(`clipboard ${label}: production rules 
     rows.push({ platform, code, order: h.order, inputs: h.actions.length });
   }
   assert.deepEqual(rows, [
-    { platform: 'darwin', code: 'ACTION_UNSUPPORTED', order: ['policy'], inputs: 0 },
+    // Mac's parent row-class gate refuses before the runtime policy hook.
+    { platform: 'darwin', code: 'ACTION_UNSUPPORTED', order: ['pause'], inputs: 0 },
     { platform: 'win32', code: 'ACTION_UNSUPPORTED', order: ['policy'], inputs: 0 },
   ]);
 });
@@ -143,7 +143,7 @@ test('clipboard Control+C: Mac admits Control+C, Windows refuses', async t => {
     rows.push({ platform, code, order: h.order, inputs: h.actions.length });
   }
   assert.deepEqual(rows, [
-    { platform: 'darwin', code: null, order: ['policy', 'pause', 'native-admission', 'input'], inputs: 1 },
+    { platform: 'darwin', code: null, order: ['pause', 'pause', 'policy', 'pause', 'pause', 'native-admission', 'input', 'pause'], inputs: 1 },
     { platform: 'win32', code: 'ACTION_UNSUPPORTED', order: ['policy', 'pause', 'native-admission'], inputs: 0 },
   ]);
 });
@@ -164,7 +164,7 @@ test('clipboard change-count movement stops both platforms before the next input
   }
   assert.deepEqual(rows, [
     { platform: 'darwin', code: 'CLIPBOARD_CHANGED', next: 'stop-tell-user', retry: 'read-first',
-      order: ['policy', 'pause', 'native-admission', 'input', 'count-moved'], inputs: 1 },
+      order: ['pause', 'pause', 'policy', 'pause', 'pause', 'native-admission', 'input', 'count-moved'], inputs: 1 },
     { platform: 'win32', code: 'CLIPBOARD_CHANGED', next: 'stop-tell-user', retry: 'read-first',
       order: ['policy', 'pause', 'native-admission', 'input', 'count-moved'], inputs: 1 },
   ]);
@@ -197,18 +197,18 @@ const commonActions = [
   ['typeText', ['fixture']], ['pressKey', ['Home']], ['paste', ['fixture']],
   ['selectText', [1, 'fixture']], ['performSecondaryAction', [1, 'Invoke']], ['drag', [[10, 10], [20, 20]]],
 ];
-test('ten common actions retain fresh-read, policy, pause, input and observation order', async t => {
+test('ten common actions check policy and Pause, with no Mac admission walk', async t => {
   const sinks = [];
   for (const platform of ['darwin', 'win32']) {
     const h = await shared(t, platform);
     await h.safety.request('getApp', { selector: 'Fixture' });
     for (const [method, args] of commonActions) {
       const read = await h.safety.request('getAXState', h.binding());
-      h.safety.recordReadDelivery?.(read);
       h.events.length = 0;
       await h.safety.request(method, { ...h.binding(), readId: read.readId, args }, { cell: 1 });
       assert.deepEqual(h.events.filter(event => ['getAXState', 'beforeAction', 'checkPause', method].includes(event)),
-        ['getAXState', 'beforeAction', 'checkPause', method], platform + '/' + method);
+        platform === 'darwin' ? ['checkPause', 'checkPause', 'beforeAction', 'checkPause', 'checkPause', method, 'checkPause']
+          : ['beforeAction', 'checkPause', method], platform + '/' + method);
     }
     sinks.push(h.actions);
   }
@@ -221,8 +221,7 @@ for (const platform of ['darwin', 'win32']) test(`${platform}: no microtask gap 
   h.policy.checkPause = () => { queueMicrotask(() => h.events.push('next-microtask')); h.events.push('pause'); };
   h.events.length = 0;
   await h.safety.request('pressKey', { ...h.binding(), readId: first.readId, args: ['Home'] });
-  assert.ok(h.events.indexOf('pause') < h.events.indexOf('pressKey'));
-  assert.ok(h.events.indexOf('pressKey') < h.events.indexOf('next-microtask'));
+  assert.equal(h.events[h.events.indexOf('pressKey') - 1], 'pause', 'the final Pause check leads directly into input');
 });
 
 test('decline caching keeps each platform policy and never reads content', async t => {

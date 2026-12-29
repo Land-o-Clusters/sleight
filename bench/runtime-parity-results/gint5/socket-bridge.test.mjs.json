@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+  "dirty": false,
+  "testFile": "tests/socket-bridge.test.mjs",
+  "testSha256": "74c9edbc69cd6c0a3c41a4390792c58f9afa5a279497212fb7df0eeefa52feaf",
+  "exitCode": 0,
+  "output": "socket-bridge.test.mjs.tap",
+  "outputSha256": "a681e5ad55afc8302215f7e4e716ff71c781700c051b33d48d89591a0f58e765",
+  "rawOutputSha256": "a681e5ad55afc8302215f7e4e716ff71c781700c051b33d48d89591a0f58e765",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

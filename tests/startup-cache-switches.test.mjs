@@ -8,17 +8,16 @@ import { PassThrough } from 'node:stream';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createStartupCache, startupIdentity } from '../plugins/sleight/lib/startup-cache.mjs';
+import { createStartupCache, startupIdentity } from '../plugins/sleight/lib/legacy-engine/startup-cache.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
-import { INVENTORY_SENTENCE } from '../plugins/sleight/lib/engine-app-docs.mjs';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { trackTemp, removeTemp } from '../scripts/temp-leftovers.mjs';
 
 const lib = new URL('../plugins/sleight/lib/', import.meta.url).pathname;
 const root = new URL('../plugins/sleight/', import.meta.url).pathname;
 const init = { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } };
 const engineTools = { tools: [
-  { name: 'js', description: `Run code. Use cua.getState() only to find an app or browser you can't name. ${INVENTORY_SENTENCE} Then act.`,
+  { name: 'js', description: `Run code. Use cua.getState() only to find an app or browser you can't name. Then act.`,
     inputSchema: { type: 'object' } },
   { name: 'js_add_node_module_dir', inputSchema: { type: 'object' } },
   { name: 'turn_ended', inputSchema: { type: 'object' }, _meta: { ui: { visibility: [] } } }] };
@@ -70,7 +69,7 @@ test('every SLEIGHT_* switch: a warm session answers exactly as a cold session w
   t.after(() => removeTemp(primed));
   session(t, primed);
   const found = switches();
-  assert.ok(found.has('SLEIGHT_FS') && found.has('SLEIGHT_TS3') && found.size >= 60, [...found.keys()].join(' '));
+  assert.ok(found.has('SLEIGHT_FIRST_CALL_BATCH') && found.size >= 60, [...found.keys()].join(' '));
   assert.ok(found.get('SLEIGHT_APPROVAL_SCOPE').has('document'));
   for (const [name, values] of found) for (const value of values) withEnv(name, value, () => {
     const empty = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-switch-')));
@@ -86,15 +85,11 @@ test('every SLEIGHT_* switch: a warm session answers exactly as a cold session w
 // Relay settings the launcher derives from switches (launch.mjs createRelay options), with values other than their defaults.
 for (const [label, options, clientInfo] of [
   ['SLEIGHT_APPROVAL_SCOPE=document', { approvalScope: 'document' }],
-  ['SLEIGHT_FIRST_CALL_BATCH=nosavestop', { firstCallBatch: 'nosavestop' }],
   ['a Codex client without the mod', { modHost: () => false }, { name: 'codex-mcp-client', version: '9.0.0' }],
   ['SLEIGHT_FIRST_CALL_BATCH', { firstCallBatch: true }],
   ['SLEIGHT_FIRST_CALL_BATCH=merge', { firstCallBatch: 'merge' }],
   ['SLEIGHT_CHANGE_REVIEW=0', { changeReview: false }],
   ['SLEIGHT_PROMPT=lean', { prompt: 'lean' }],
-  ['SLEIGHT_LEAN_CALLS=1', { leanCalls: true }],
-  ['SLEIGHT_FS=1', { firstCallSteering: true, firstCallWindows: true }],
-  ['SLEIGHT_TS3=1', { firstCallWindows: true }],
   ['SLEIGHT_BROWSER_CORE=1', { engineBrowserOpen: true }],
   ['local tools (SLEIGHT_DRAG, SLEIGHT_HOVER and others)', { localTools: { tools: [{ name: 'drag', inputSchema: { type: 'object' } }] } }],
   ['a host without the mod', { modHost: () => false }],
@@ -119,7 +114,7 @@ test('the key covers every engine spawn input and only per-session values are le
     'CODEX_HOME', 'CODEX_CLI_PATH']) {
     assert.notDeepEqual(startupIdentity(server, root, { [name]: 'x' }), base, name);
   }
-  for (const name of ['SLEIGHT_FS', 'SLEIGHT_TRACE', 'CUA_SESSION_ID', 'BROWSER_USE_ACCESS_ID', 'NODE_REPL_AUTH_TOKEN', 'PATH', 'HOME']) {
+  for (const name of ['SLEIGHT_FIRST_CALL_BATCH', 'SLEIGHT_TRACE', 'CUA_SESSION_ID', 'BROWSER_USE_ACCESS_ID', 'NODE_REPL_AUTH_TOKEN', 'PATH', 'HOME']) {
     assert.deepEqual(startupIdentity(server, root, { [name]: 'x' }), base, name);
   }
 });
@@ -133,7 +128,7 @@ test('switches that pick the engine reach the key through the server the launche
   const identity = env => startupIdentity(resolveServer({ CODEX_HOME: home, ...env }), root, {});
   assert.notDeepEqual(identity({ SLEIGHT_SURFACES: 'browser,computer' }), identity({}), 'SLEIGHT_SURFACES');
   // The launcher keys the cache on the same server object it spawns, and adds nothing else to the engine's environment.
-  const launch = readFileSync(join(lib, 'launch.mjs'), 'utf8');
+  const launch = readFileSync(join(lib, 'legacy-engine/start.mjs'), 'utf8');
   assert.match(launch, /spawn\(activeServer\.command, activeServer\.args, \{[^}]*env: \{ \.\.\.process\.env, \.\.\.activeServer\.env \} \}\)/);
   assert.match(launch, /startupIdentity\(activeServer, /);
 });

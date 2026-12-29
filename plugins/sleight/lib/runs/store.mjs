@@ -1,4 +1,5 @@
-// Private, bounded recordings. Only projected cursor events and copies of existing screenshots enter this bank.
+// Private, bounded recordings of projected cursor events, character decisions and existing screenshots.
+import { characterDecision, createDecisionRing } from '../hand/character-decisions.mjs';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
 import { userInfo } from 'node:os';
@@ -106,7 +107,10 @@ export async function pruneRuns({ root = runRoot(), now = Date.now(), onSkip = (
  *  No retry after an unsafe path, a full file or clear. The tool result never awaits this work. */
 export function createRunRecorder({ root = runRoot(), now = Date.now, encode = downscaleScreenshot, enabled = () => true } = {}) {
   let tail = Promise.resolve(), fd, id, session, size = 0, pending = 0, images = 0, closed = false, stopped = false, dropped = 0, skippedShots = 0;
-  const windows = new Map();
+  const windows = new Map(), decisions = createDecisionRing();
+  // A replaceable JSONL tail keeps the latest decisions without displacing
+  // the append-only cursor history. Only the serial writer touches the file.
+  let trailer = 0, checkpoint;
   const enqueue = task => {
     if (closed || stopped || pending >= 256) { dropped++; return false; }
     pending++;
@@ -121,10 +125,12 @@ export function createRunRecorder({ root = runRoot(), now = Date.now, encode = d
       id = new Date(record.ts).toISOString().slice(0, 10) + '-' + record.session;
       fd = await open(join(root, id + '.jsonl'), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
     }
-    await bank(root);
-    const disk = await lstat(join(root, id + '.jsonl')), opened = await fd.stat();
-    if (!privateFile(disk) || disk.ino !== opened.ino || disk.dev !== opened.dev || disk.size !== size) throw Error('RUNS_CHANGED');
+    await verifyFile();
     const line = Buffer.from(JSON.stringify(record) + '\n');
+    if (trailer) {
+      await fd.truncate(size); trailer = 0;
+      scheduleCheckpoint();
+    }
     if (size + line.length > RUN_BYTES - 512) {
       const stop = Buffer.from(JSON.stringify({ v: 'sleight.run/1', type: 'recording', state: 'stopped', session, ts: now(), reason: 'file size limit reached' }) + '\n');
       if (size + stop.length <= RUN_BYTES) await writeLine(stop);
@@ -134,12 +140,44 @@ export function createRunRecorder({ root = runRoot(), now = Date.now, encode = d
     await pruneRuns({ root, now: now(), reserveBytes: line.length, keep: id });
     await writeLine(line);
   }
-  async function writeLine(line) {
+  async function verifyFile() {
+    await bank(root);
+    const disk = await lstat(join(root, id + '.jsonl')), opened = await fd.stat();
+    if (!privateFile(disk) || disk.ino !== opened.ino || disk.dev !== opened.dev || disk.size !== size + trailer) throw Error('RUNS_CHANGED');
+  }
+  async function writeLine(line, snapshot = false) {
     let offset = 0;
-    while (offset < line.length) { const { bytesWritten } = await fd.write(line, offset, line.length - offset); if (!bytesWritten) throw Error('RUN_WRITE_FAILED'); offset += bytesWritten; }
-    size += line.length;
+    while (offset < line.length) {
+      const { bytesWritten } = await fd.write(line, offset, line.length - offset, size + offset);
+      if (!bytesWritten) throw Error('RUN_WRITE_FAILED');
+      offset += bytesWritten;
+    }
+    if (snapshot) trailer = line.length;
+    else size += line.length;
+  }
+  async function saveDecisions() {
+    if (!fd || stopped || !enabled() || !decisions.length) return;
+    await verifyFile();
+    const rows = decisions.rows();
+    let bytes = 0, first = rows.length;
+    while (first && size + bytes + rows[first - 1].length <= RUN_BYTES - 512) bytes += rows[--first].length;
+    await pruneRuns({ root, now: now(), reserveBytes: Math.max(0, bytes - trailer), keep: id });
+    if (trailer) { await fd.truncate(size); trailer = 0; }
+    if (bytes) await writeLine(Buffer.concat(rows.slice(first), bytes), true);
+  }
+  function scheduleCheckpoint() {
+    if (checkpoint || closed || stopped) return;
+    checkpoint = setTimeout(() => { checkpoint = undefined; enqueue(saveDecisions); }, 1000);
+    checkpoint.unref();
   }
   return {
+    decision(input) {
+      if (closed || stopped || !enabled() || !session || input.session !== session || !Number.isFinite(input.ts)) return;
+      const row = { v: 'sleight.run/1', type: 'character', session, ts: input.ts, ...characterDecision(input) };
+      if (!row.disposition) return;
+      decisions.push(Buffer.from(JSON.stringify(row) + '\n'));
+      scheduleCheckpoint();
+    },
     write(event) {
       if (!event || event.v !== 'sleight.cursor/1' || !sessionValid(event.session) || !Number.isFinite(event.ts)) return;
       session ??= event.session;
@@ -170,13 +208,20 @@ export function createRunRecorder({ root = runRoot(), now = Date.now, encode = d
         } finally { images--; }
       })) images--;
     },
-    flush: () => tail,
-    stats: () => ({ id, bytes: size, pending, dropped, skippedShots, stopped }),
+    flush() {
+      if (!closed && decisions.length) {
+        clearTimeout(checkpoint); checkpoint = undefined;
+        tail = tail.then(saveDecisions).catch(async () => { stopped = true; await fd?.close().catch(() => {}); fd = undefined; });
+      }
+      return tail;
+    },
+    stats: () => ({ id, bytes: size + trailer, pending, dropped, skippedShots, stopped }),
     close() {
       if (closed) return tail;
-      closed = true;
+      closed = true; clearTimeout(checkpoint);
       tail = tail.then(async () => {
         if (fd && !stopped && (dropped || skippedShots)) await append({ v: 'sleight.run/1', type: 'gap', session, ts: now(), events: dropped, screenshots: skippedShots });
+        await saveDecisions();
       }).catch(() => { stopped = true; }).finally(async () => { if (fd) { await fd.close(); fd = undefined; } });
       return tail;
     },

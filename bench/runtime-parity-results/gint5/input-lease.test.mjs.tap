@@ -1,0 +1,262 @@
+TAP version 13
+# Subtest: standalone read passes: app = await cua.getApp("Chess")
+ok 1 - standalone read passes: app = await cua.getApp("Chess")
+  ---
+  duration_ms: 0.855208
+  type: 'test'
+  ...
+# Subtest: standalone read passes: let app2 = await cua.getApp("TextEdit")
+ok 2 - standalone read passes: let app2 = await cua.getApp("TextEdit")
+  ---
+  duration_ms: 0.13725
+  type: 'test'
+  ...
+# Subtest: standalone read passes: let te = await cua.getApp("com.apple.TextEdit")
+ok 3 - standalone read passes: let te = await cua.getApp("com.apple.TextEdit")
+  ---
+  duration_ms: 0.033125
+  type: 'test'
+  ...
+# Subtest: standalone read passes: const te = await cua.getApp("TextEdit")
+ok 4 - standalone read passes: const te = await cua.getApp("TextEdit")
+  ---
+  duration_ms: 0.030958
+  type: 'test'
+  ...
+# Subtest: standalone read passes: var chess = await cua.getApp("Chess")
+ok 5 - standalone read passes: var chess = await cua.getApp("Chess")
+  ---
+  duration_ms: 0.031666
+  type: 'test'
+  ...
+# Subtest: standalone read passes: await cua.getApp("Chess")
+ok 6 - standalone read passes: await cua.getApp("Chess")
+  ---
+  duration_ms: 0.024041
+  type: 'test'
+  ...
+# Subtest: standalone read passes: JSON.stringify((await cua.listApps()).filter(a => a.name === "TextEdit"))
+ok 7 - standalone read passes: JSON.stringify((await cua.listApps()).filter(a => a.name === "TextEdit"))
+  ---
+  duration_ms: 0.298291
+  type: 'test'
+  ...
+# Subtest: standalone read passes: JSON.stringify((await cua.listApps()).filter(a=>/calc/i.test(a.id+a.displayName)))
+ok 8 - standalone read passes: JSON.stringify((await cua.listApps()).filter(a=>/calc/i.test(a.id+a.displayName)))
+  ---
+  duration_ms: 0.071583
+  type: 'test'
+  ...
+# Subtest: standalone read passes: await cua.listWindows()
+ok 9 - standalone read passes: await cua.listWindows()
+  ---
+  duration_ms: 0.035375
+  type: 'test'
+  ...
+# Subtest: standalone read passes: await cua.getState()
+ok 10 - standalone read passes: await cua.getState()
+  ---
+  duration_ms: 0.060291
+  type: 'test'
+  ...
+# Subtest: standalone read passes: await te.getAXState({disableDiffing:true})
+ok 11 - standalone read passes: await te.getAXState({disableDiffing:true})
+  ---
+  duration_ms: 0.18325
+  type: 'test'
+  ...
+# Subtest: standalone read passes: let app = await cua.getApp("TextEdit"); app
+ok 12 - standalone read passes: let app = await cua.getApp("TextEdit"); app
+  ---
+  duration_ms: 0.035708
+  type: 'test'
+  ...
+# Subtest: standalone read passes: const te = await cua.getApp("TextEdit"); console.log(te);
+ok 13 - standalone read passes: const te = await cua.getApp("TextEdit"); console.log(te);
+  ---
+  duration_ms: 0.031084
+  type: 'test'
+  ...
+# Subtest: standalone read passes: let app = await cua.getApp("Calculator"); nodeRepl.write(app)
+ok 14 - standalone read passes: let app = await cua.getApp("Calculator"); nodeRepl.write(app)
+  ---
+  duration_ms: 0.016
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: app = await cua.getApp("Chess"); await app.click(1)
+ok 15 - read/action mixture stays an action: app = await cua.getApp("Chess"); await app.click(1)
+  ---
+  duration_ms: 0.209542
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: let te = await cua.getApp(await app.typeText("oops"))
+ok 16 - read/action mixture stays an action: let te = await cua.getApp(await app.typeText("oops"))
+  ---
+  duration_ms: 0.078208
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: (await cua.listApps()).filter(a => app.typeText("oops"))
+ok 17 - read/action mixture stays an action: (await cua.listApps()).filter(a => app.typeText("oops"))
+  ---
+  duration_ms: 0.032459
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: JSON.stringify((await cua.listApps()).filter(a => (a.name = "oops")))
+ok 18 - read/action mixture stays an action: JSON.stringify((await cua.listApps()).filter(a => (a.name = "oops")))
+  ---
+  duration_ms: 0.01675
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: (await cua.listApps()).filter(a => { app.click(1); return true })
+ok 19 - read/action mixture stays an action: (await cua.listApps()).filter(a => { app.click(1); return true })
+  ---
+  duration_ms: 0.022333
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: cua.listApps = () => []
+ok 20 - read/action mixture stays an action: cua.listApps = () => []
+  ---
+  duration_ms: 0.016292
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: await cua.listApps(); await app.click(1)
+ok 21 - read/action mixture stays an action: await cua.listApps(); await app.click(1)
+  ---
+  duration_ms: 0.018584
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: (await cua.listApps()).forEach(a => app.click(1))
+ok 22 - read/action mixture stays an action: (await cua.listApps()).forEach(a => app.click(1))
+  ---
+  duration_ms: 0.021083
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: let app = await cua.getApp("TextEdit"); other
+ok 23 - read/action mixture stays an action: let app = await cua.getApp("TextEdit"); other
+  ---
+  duration_ms: 0.02525
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: let app = await cua.getApp("TextEdit"); console.log(app.click(1))
+ok 24 - read/action mixture stays an action: let app = await cua.getApp("TextEdit"); console.log(app.click(1))
+  ---
+  duration_ms: 0.014334
+  type: 'test'
+  ...
+# Subtest: read/action mixture stays an action: let app = await cua.getApp("TextEdit"); app; await app.click(1)
+ok 25 - read/action mixture stays an action: let app = await cua.getApp("TextEdit"); app; await app.click(1)
+  ---
+  duration_ms: 0.013375
+  type: 'test'
+  ...
+# Subtest: second holder is refused with its name and remaining time; reads have a narrow grammar
+ok 26 - second holder is refused with its name and remaining time; reads have a narrow grammar
+  ---
+  duration_ms: 2.324792
+  type: 'test'
+  ...
+# Subtest: checked release accepts an unused missing bank and verifies owned records are gone
+ok 27 - checked release accepts an unused missing bank and verifies owned records are gone
+  ---
+  duration_ms: 1.186333
+  type: 'test'
+  ...
+# Subtest: renewal, expiry at 30 s, and stale owner release never erase a successor
+ok 28 - renewal, expiry at 30 s, and stale owner release never erase a successor
+  ---
+  duration_ms: 2.745375
+  type: 'test'
+  ...
+# Subtest: bundle identity and URL stay stable on title changes; distinct windows are independent
+ok 29 - bundle identity and URL stay stable on title changes; distinct windows are independent
+  ---
+  duration_ms: 1.728916
+  type: 'test'
+  ...
+# Subtest: corrupt lease fails closed and a busy coordinator refuses without waiting
+ok 30 - corrupt lease fails closed and a busy coordinator refuses without waiting
+  ---
+  duration_ms: 1.184292
+  type: 'test'
+  ...
+# Subtest: a removed lease directory is recreated and its new coordinator excludes another holder
+ok 31 - a removed lease directory is recreated and its new coordinator excludes another holder
+  ---
+  duration_ms: 1.802416
+  type: 'test'
+  ...
+# Subtest: a coordinator unlink reopens the connection before another lease operation
+ok 32 - a coordinator unlink reopens the connection before another lease operation
+  ---
+  duration_ms: 1.988417
+  type: 'test'
+  ...
+# Subtest: a coordinator rename reopens the connection before another lease operation
+ok 33 - a coordinator rename reopens the connection before another lease operation
+  ---
+  duration_ms: 1.806208
+  type: 'test'
+  ...
+# Subtest: a failed rollback disposes its lock and the next operation reopens a connection
+ok 34 - a failed rollback disposes its lock and the next operation reopens a connection
+  ---
+  duration_ms: 1.863083
+  type: 'test'
+  ...
+# Subtest: failed close after rollback blocks transactions until cleanup releases the real lock
+ok 35 - failed close after rollback blocks transactions until cleanup releases the real lock
+  ---
+  duration_ms: 69.970125
+  type: 'test'
+  ...
+# Subtest: failed close during coordinator replacement never admits work on the stale connection
+ok 36 - failed close during coordinator replacement never admits work on the stale connection
+  ---
+  duration_ms: 2.331
+  type: 'test'
+  ...
+# Subtest: failed close of a reopened coordinator recovers after cleanup without retaining either connection
+ok 37 - failed close of a reopened coordinator recovers after cleanup without retaining either connection
+  ---
+  duration_ms: 26.444375
+  type: 'test'
+  ...
+# Subtest: replacement after BEGIN refuses before the lease callback changes its record
+ok 38 - replacement after BEGIN refuses before the lease callback changes its record
+  ---
+  duration_ms: 1.426792
+  type: 'test'
+  ...
+# Subtest: a cached and then replaced coordinator both retain kernel exclusion against another process
+ok 39 - a cached and then replaced coordinator both retain kernel exclusion against another process
+  ---
+  duration_ms: 46.773584
+  type: 'test'
+  ...
+# Subtest: independent processes racing one file admit exactly one action owner
+ok 40 - independent processes racing one file admit exactly one action owner
+  ---
+  duration_ms: 58.903042
+  type: 'test'
+  ...
+# Subtest: app and desktop leases conflict with window leases in both acquisition orders
+ok 41 - app and desktop leases conflict with window leases in both acquisition orders
+  ---
+  duration_ms: 3.396208
+  type: 'test'
+  ...
+# Subtest: engine guard checks the token again before the next action after takeover
+ok 42 - engine guard checks the token again before the next action after takeover
+  ---
+  duration_ms: 12.784541
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 283.1945

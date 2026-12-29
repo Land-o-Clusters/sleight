@@ -1,0 +1,125 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: ad hoc claimed id in Applications asks once and decline sends no launch
+ok 1 - ad hoc claimed id in Applications asks once and decline sends no launch
+  ---
+  duration_ms: 84.486667
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: forged team on ad hoc bundle asks once and decline sends no launch
+ok 2 - forged team on ad hoc bundle asks once and decline sends no launch
+  ---
+  duration_ms: 52.815583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: unsigned bundle asks once and decline sends no launch
+ok 3 - unsigned bundle asks once and decline sends no launch
+  ---
+  duration_ms: 58.527375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: untrusted signing certificate asks once and decline sends no launch
+ok 4 - untrusted signing certificate asks once and decline sends no launch
+  ---
+  duration_ms: 53.643542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: replaced signing team asks once and decline sends no launch
+ok 5 - replaced signing team asks once and decline sends no launch
+  ---
+  duration_ms: 51.465208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: old grant without signing team asks once and decline sends no launch
+ok 6 - old grant without signing team asks once and decline sends no launch
+  ---
+  duration_ms: 49.904042
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a matching verified team retains the saved launch shortcut
+ok 7 - a matching verified team retains the saved launch shortcut
+  ---
+  duration_ms: 60.946625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a person upgrades a legacy grant with its signing team on Always
+ok 8 - a person upgrades a legacy grant with its signing team on Always
+  ---
+  duration_ms: 66.432833
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a new running-app Always grant records its measured launch team
+ok 9 - a new running-app Always grant records its measured launch team
+  ---
+  duration_ms: 79.2865
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: outside-folder card is session-only: accept
+ok 10 - outside-folder card is session-only: accept
+  ---
+  duration_ms: 57.237958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: outside-folder card is session-only: always
+ok 11 - outside-folder card is session-only: always
+  ---
+  duration_ms: 48.780792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: typed launch grant checks the recorded signer: developer-id
+ok 12 - typed launch grant checks the recorded signer: developer-id
+  ---
+  duration_ms: 54.624625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: typed launch grant checks the recorded signer: ad-hoc
+ok 13 - typed launch grant checks the recorded signer: ad-hoc
+  ---
+  duration_ms: 53.480042
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: replacing a bundle after the typed grant cannot enroll a new signer
+ok 14 - replacing a bundle after the typed grant cannot enroll a new signer
+  ---
+  duration_ms: 71.317709
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 976.907125

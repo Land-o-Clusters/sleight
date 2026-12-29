@@ -60,8 +60,9 @@ for (const platform of ['darwin', 'win32']) for (const args of forms)
         });
         Object.defineProperty(process, 'platform', {value:${JSON.stringify(platform)}});
         process.argv = [process.execPath, ${JSON.stringify(launch.pathname)}, ...${JSON.stringify(argv)}];
+        // The launcher's commands run after it evaluates (main()), so the events print when the process is done.
+        process.once('beforeExit', () => process.stdout.write('\\nEVENTS:' + JSON.stringify(events) + '\\n'));
         await import(${JSON.stringify(launch.href)});
-        process.stdout.write('\\nEVENTS:' + JSON.stringify(events) + '\\n');
       `], { encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
       assertChildStatus(child, result === 'ok' ? 0 : 3, child.stderr);
       const events = JSON.parse(/EVENTS:(.*)/.exec(child.stdout)?.[1] ?? 'null');

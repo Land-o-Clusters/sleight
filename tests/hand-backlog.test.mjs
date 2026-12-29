@@ -75,21 +75,6 @@ test('pause ready and applied acknowledgements cross the art backlog in order', 
   assert.deepEqual(host.lines.filter(row => row.hand === 'pause-ack').map(row => row.phase), ['ready', 'applied']);
 });
 
-
-test('a stale action cannot increment the current sprite chip', async t => {
-  const host = child(), client = api.createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'pet' }),
-    loadSprite: async () => sprite(), watch: () => undefined, built: () => true, permissions: null, usage: null,
-    prepare: async () => ({ status: 'ready', spawn: () => host }) });
-  t.after(() => client.close()); client.send(target); await settle();
-  client.cursor({ type: 'session', state: 'start', session: 'e'.repeat(32), ts: 1793016000000 });
-  api.privateHandGeometry(client).beginTurn('a'.repeat(32));
-  const action = { type: 'action', phase: 'done', call: 'b'.repeat(32), index: 0, seq: 1, kind: 'click', window: { pid: 42, id: 7 } };
-  client.cursor({ ...action, turn: 'c'.repeat(32) });
-  assert.equal(host.lines.filter(row => row.hand === 'edge' && row.op === 'put').length, 0, 'stale completion must not count');
-  client.cursor({ ...action, turn: 'a'.repeat(32) });
-  assert.equal(host.lines.filter(row => row.hand === 'edge' && row.op === 'put').length, 1, 'current completion still counts');
-});
-
 function mutationCounts(stdout) {
   return Object.fromEntries(['tests', 'pass', 'fail', 'skipped'].map(key =>
     [key, Number(new RegExp('#\\s+' + key + '\\s+(\\d+)').exec(stdout)?.[1])]));

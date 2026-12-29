@@ -10,11 +10,12 @@ import { windowsClipboardFixture as fixture, usKey, serializeFixtureTree } from 
 import * as rule from '../plugins/sleight/lib/windows-driver/clipboard.mjs';
 import { guardWindowsAction } from '../plugins/sleight/lib/windows-driver/guard.mjs';
 import { parseChord, validateActionParams } from '../plugins/sleight/lib/windows-driver/actions.mjs';
-import { assertWindowsClipboardSources, assertWindowsClipboardParentSources } from '../plugins/sleight/lib/windows-driver/clipboard-source.mjs';
+import { assertWindowsClipboardSources, assertWindowsClipboardParentSources } from './fixtures/windows-clipboard-source.mjs';
 import { clipboardWriteLabels, normalizeActionLabel, clipboardLabelWrites } from '../plugins/sleight/lib/action-labels.mjs';
 import * as macLabels from '../plugins/sleight/lib/mac-driver/diff.mjs';
 
 const base = new URL('../plugins/sleight/lib/', import.meta.url);
+const clipboardSource = new URL('./fixtures/windows-clipboard-source.mjs', import.meta.url);
 const native = name => readFileSync(new URL('direct-browser/native/win/' + name, base), 'utf8');
 const params = args => ({ windowId: '101', processStart: '1', readId: 1, args });
 const menuNodes = (name = 'Copy', accelerator = 'Ctrl+C', extras = {}) => [
@@ -284,11 +285,11 @@ test('native integration guards all targets before settle, routing and input, an
   const run = actions.slice(actions.indexOf('    object RunAction('));
   for (const check of ['RefuseClipboardTarget(node, plan)', 'RefuseClipboardTarget(destination, plan)',
     'RefuseClipboardTarget(acceleratorTarget, plan)', 'RefuseClipboardTarget(item, plan)', 'DriverClipboardRule.RefuseKey(plan.ResolvedKey)'])
-    assert.ok(run.indexOf(check) > 0 && run.indexOf(check) < run.indexOf('settle.Begin()'), check);
+    assert.ok(run.indexOf(check) > 0 && run.indexOf(check) < run.indexOf('if (plan.Method == "performSecondaryAction")'), check);
   assert.ok(run.indexOf('DriverInput.EnsureBudget()') < run.indexOf('clipboardWatch.Admit()'));
-  assert.ok(run.indexOf('clipboardWatch.Admit()') < run.indexOf('settle.Begin()'));
+  assert.ok(run.indexOf('clipboardWatch.Admit()') < run.indexOf('if (plan.Method == "performSecondaryAction")'));
   assert.ok(run.indexOf('clipboardWatch.Finish(') > run.indexOf('Json.Object(Read('));
-  assert.match(run, /DriverInput.Keys\(node.Host, FocusHandle\(node\), plan.Chord, plan.StuckEscape, plan.ResolvedKey\)/);
+  assert.match(run, /DriverInput.Keys\(node.Host, focus, plan.Chord, plan.StuckEscape, plan.ResolvedKey\)/);
   assert.match(actions, /catch \(Exception error\)[\s\S]*clipboardWatch.Finish/);
   assert.match(actions, /Clean\(currentName\) != Clean\(node.Name\)/);
   const targetCheck = actions.slice(actions.indexOf('    void RefuseClipboardTarget('), actions.indexOf('    object RunAction('));
@@ -348,13 +349,13 @@ test('M10 access probes: native and parent scans reject every clipboard-access A
       const source = sources(); source[path] += '\n' + token + '();';
       const witness = scan => assert.throws(() => scan(source), /clipboard/);
       witness(assertWindowsClipboardSources);
-      const broken = await mutate('windows-driver/clipboard-source.mjs', s => s.replace('export function assertWindowsClipboardSources(sources) {', `export function assertWindowsClipboardSources(sources) { sources = Object.fromEntries(Object.entries(sources).map(([p, s]) => [p, s.replaceAll('${token}', 'erased')]));`));
+      const broken = await mutate(clipboardSource, s => s.replace('export function assertWindowsClipboardSources(sources) {', `export function assertWindowsClipboardSources(sources) { sources = Object.fromEntries(Object.entries(sources).map(([p, s]) => [p, s.replaceAll('${token}', 'erased')]));`));
       assert.throws(() => witness(broken.assertWindowsClipboardSources), { code: 'ERR_ASSERTION' });
     }
     const source = { 'windows-driver/probe.mjs': token + '();' };
     const witness = scan => assert.throws(() => scan(source), /clipboard/);
     witness(assertWindowsClipboardParentSources);
-    const broken = await mutate('windows-driver/clipboard-source.mjs', s => s.replace('export function assertWindowsClipboardParentSources(sources) {',
+    const broken = await mutate(clipboardSource, s => s.replace('export function assertWindowsClipboardParentSources(sources) {',
       `export function assertWindowsClipboardParentSources(sources) { sources = Object.fromEntries(Object.entries(sources).map(([p, s]) => [p, s.replaceAll('${token}', 'erased')]));`));
     assert.throws(() => witness(broken.assertWindowsClipboardParentSources), { code: 'ERR_ASSERTION' });
   }
@@ -423,7 +424,7 @@ for (const kind of ['API', 'second-site']) test(`M10 ${kind}: the source-scan wi
   source['native/win/DriverClipboard.cs'] += kind === 'API' ? '\nGetClipboardData(1);' : '\n' + boundary;
   const witness = scan => assert.throws(() => scan(source), /clipboard/);
   witness(assertWindowsClipboardSources);
-  const broken = await mutate('windows-driver/clipboard-source.mjs', kind === 'API'
+  const broken = await mutate(clipboardSource, kind === 'API'
     ? s => s.replace("checked = source.replace(sequenceBoundary, '');", "checked = source.replace(sequenceBoundary, '').replaceAll('GetClipboardData', '');")
     : s => s.replace('source.replace(sequenceBoundary,', 'source.replaceAll(sequenceBoundary,').replace('sequenceReferences !== 2', 'false'));
   assert.throws(() => witness(broken.assertWindowsClipboardSources), { code: 'ERR_ASSERTION' });
@@ -440,7 +441,7 @@ test('M11: the C0 witness fails when parser validation is removed', async t => {
 test('Windows parent sources name no clipboard API or managed Clipboard class', () => {
   const parents = {};
   for (const directory of ['windows-driver/', 'windows-repl/'])
-    for (const name of readdirSync(new URL(directory, base)).filter(name => name.endsWith('.mjs') && name !== 'clipboard-source.mjs'))
+    for (const name of readdirSync(new URL(directory, base)).filter(name => name.endsWith('.mjs')))
       parents[directory + name] = readFileSync(new URL(directory + name, base), 'utf8');
   for (const name of readdirSync(base).filter(name => /^windows-.*\.mjs$/.test(name)))
     parents[name] = readFileSync(new URL(name, base), 'utf8');

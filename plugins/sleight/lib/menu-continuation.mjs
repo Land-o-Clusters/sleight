@@ -1,3 +1,4 @@
+import { unescapeTreeValue } from './repl/tree-value.mjs';
 import { randomUUID } from 'node:crypto';
 import { memberCall, literalValue, arrowRegexTest, UNKNOWN } from './code-ast.mjs';
 import { statementSpans } from './text-save.mjs';
@@ -249,28 +250,12 @@ const stopTree = (receipt, content) => {
   return window && root && receipt.root === root[0] ? { window, tree, line: root[1] } : undefined;
 };
 
-// `palette` (SLEIGHT_WB1=1): a gallery or palette window the call's own label or ID click opened continues the call too.
-// Word's Styles button opened "0 window Styles" and stopped the gallery pick after it in 5 of 107 saved word-edit runs
-// (2026-10-17 and 18), each costing one to three calls. Only a URL-less window, floating window or popover of the same
-// app, titled exactly as the clicked control and holding no document area. The relay then checks that it is the app's
-// focused window in the same process with no user input since the call (paletteRefusal).
-export function menuRemainder(plan, receipt, expected, content, { palette = false } = {}) {
+export function menuRemainder(plan, receipt, expected, content) {
   const n = stoppedAfter(plan, receipt), prev = receipt?.prev;
   if (n === undefined) return;
   const stopped = stopTree(receipt, content);
   if (!stopped || stopped.window.app !== expected.app) return;
   const { window, tree, line } = stopped;
-  // Only label or ID clicks may follow (review F1, 2026-10-18): a "Sign In" or "Share" button can open a window with an
-  // account field, and keys or text after the click would land in it. A window with a secure field never takes the rest.
-  if (palette && ['label', 'id'].includes(prev.kind) && plan.actions.slice(n).every(action => ['label', 'id'].includes(action.selector?.kind))) {
-    const role = PALETTE_ROLES.find(role => line.startsWith(role + ' '));
-    const title = role && line.slice(role.length + 1).split(/, (?:Secondary Actions|ID|Description|Help|URL): /)[0];
-    const named = !!title && window.title === title && (prev.kind === 'label' ? title === prev.value
-      : typeof prev.line === 'string' && hasIdentifier(prev.line, prev.value) && hasLabel(prev.line, title));
-    if (named && !window.url && !/(?:^|, )URL: /.test(line) && !/^\t*\d+ (?:text area|text entry area|web area|HTML content|secure text field)\b/im.test(tree)) {
-      return { code: plan.code.slice(plan.actions[n].start).trim(), window, tree, palette: true };
-    }
-  }
   if (/^standard window(?: |,|$)/.test(line)) {
     if (window.title === expected.title || /^\s*\d+ (?:sheet|dialog)\b/m.test(tree)) return;
     // Only windows without editable document content: nothing proves this call's key caused the retitle, and a
@@ -370,7 +355,9 @@ function oneMoreTab(was, now) {
 // plain label. A tab switch adds no tab, and another window that merely lists the title has other tabs, so both stay false.
 export function oneTabAdded(before, after, title) {
   const was = windowTabs(before), now = windowTabs(after);
-  if (!was || !now || !title || !was.some(({ label }) => [title, `Value: ${title}, ${title}`].includes(label))) return false;
+  const namesTitle = label => label === title || label === `Value: ${title}, ${title}` ||
+    label.startsWith('Value: ') && unescapeTreeValue(label.slice(7)) === `${title}, ${title}`;
+  if (!was || !now || !title || !was.some(({ label }) => namesTitle(label))) return false;
   return oneMoreTab(was, now);
 }
 // Whether a tree's standard window shows tabs outside any page with exactly one marked selected: the earlier tree a Cmd+T
@@ -411,9 +398,9 @@ function tabStripButton(entries, line) {
 }
 const DOCUMENT_ROLE = /^(?:web area|HTML content|text area|text entry area)(?: |,|$)/i;
 const APP_FIELD = /^(?:text field|combo box|search field|search text field)(?: |,|$)/i;
-// `hiddenStrip` (SLEIGHT_TABC, on by default): Safari's tabs count by `Value: on`, and a window that showed no strip before
+// Safari's tabs count by `Value: on`, and a window that showed no strip before
 // may show two (hiddenStripOpened). Safari's Cmd+T stopped 36 of 36 runs inside Codex and 7 of 7 in Claude Code (race-1017).
-export function tabRefusal(plan, receipt, expected, content, before, { hiddenStrip = false } = {}) {
+export function tabRefusal(plan, receipt, expected, content, before) {
   if (!receipt) return 'no-receipt';
   if (receipt.windowStop !== true) return 'not-a-window-stop';
   if (!plan) return 'unsplit-call';
@@ -429,14 +416,14 @@ export function tabRefusal(plan, receipt, expected, content, before, { hiddenStr
   if (/^\s*\d+ (?:sheet|dialog|system dialog)\b/m.test(stopped.tree)) return 'sheet';
   if (!before || typeof before !== 'object') return 'no-earlier-tree';
   const entries = [...stopped.tree.matchAll(/^(\t*)(\d+) (.*)$/gm)].map(([, depth, number, line]) => ({ depth: depth.length, number: Number(number), line }));
-  const was = tabsOf(earlierEntries(before), { valueOn: hiddenStrip }), now = tabsOf(entries, { valueOn: hiddenStrip });
+  const was = tabsOf(earlierEntries(before), { valueOn: true }), now = tabsOf(entries, { valueOn: true });
   // The hidden strip needs the earlier tree to be this window's whole tree: its root line, under the title Claude saw, and
   // every number from 0 up with none left out. A result that folded or trimmed lines (a toolbar holding a strip) leaves a gap,
   // and a strip Claude never saw can't count as none (review: a tab switch would then look like a tab opening).
   const numbers = Object.keys(before).map(Number).sort((a, b) => a - b);
   const whole = numbers.every((number, i) => number === i) && typeof before[0] === 'string' &&
     before[0].replace(/^\t*/, '').startsWith(`standard window ${expected.title}`);
-  const hidden = hiddenStrip && button === undefined && whole && hiddenStripOpened(was, now, expected.title);
+  const hidden = button === undefined && whole && hiddenStripOpened(was, now, expected.title);
   if (!oneMoreTab(was, now) && !hidden) return 'no-new-tab';
   const selected = now.filter(tab => tab.selected);
   if (button !== undefined) {
@@ -452,8 +439,8 @@ export function tabRefusal(plan, receipt, expected, content, before, { hiddenStr
   if (at < 0 || !APP_FIELD.test(entries[at].line)) return 'focus-not-app-field';
   if (underDocument(entries, at)) return 'focus-in-document';
 }
-export function tabRemainder(plan, receipt, expected, content, before, options) {
-  if (tabRefusal(plan, receipt, expected, content, before, options)) return;
+export function tabRemainder(plan, receipt, expected, content, before) {
+  if (tabRefusal(plan, receipt, expected, content, before)) return;
   const stopped = stopTree(receipt, content);
   return { code: plan.code.slice(plan.actions[stoppedAfter(plan, receipt)].start).trim(), window: stopped.window, tree: stopped.tree,
     navigation: true, tab: true };
@@ -545,7 +532,7 @@ export function dialogRefusal(plan, receipt, covered, content) {
   if (PALETTE_ROLES.includes(covered.over) && !(receipt.prev?.kind === 'key' && /^(?:escape|esc)$/i.test(receipt.prev.value))) return 'palette-needs-close-check';
 }
 // Roots that cover a standard window without being a dialog: a palette, Word's Styles gallery or Table grid (plain
-// `window`), Excel's Sort panel (`floating window`), and an AXPopover. SLEIGHT_POPOVER_CONTINUATION=0 leaves out popover only.
+// `window`), Excel's Sort panel (`floating window`), and an AXPopover.
 export const PALETTE_ROLES = ['window', 'floating window', 'popover'];
 export const COVER_ROLES = ['sheet', 'dialog', 'system dialog', ...PALETTE_ROLES];
 
@@ -564,7 +551,7 @@ export function shownStandardWindows(text) {
   return keys;
 }
 
-// SLEIGHT_PARENT_LEASE: the dialog or palette the lease last held closed between calls, the lease dropped on a degraded
+// The parent lease: the dialog or palette the lease last held closed between calls, the lease dropped on a degraded
 // read, and the next call's re-acquisition shows the standard window it covered. That stopped 7 calls as stale in the
 // 2026-10-17 office runs ("it was Insert Table", Word's alert, Styles). The covered window becomes the lease only when
 // every check holds; LA1's in-call adoption failed review for typing into a window it hadn't verified, so this one needs
@@ -572,11 +559,10 @@ export function shownStandardWindows(text) {
 // the dialog gone and that exact window focused, standard, in the process it was seen in, with no HID input since.
 // `stale` is the dialog lease (with .parent), `shown` the last result's shownStandardWindows, `reply` this call's read,
 // `gone` whether the helper found no window with the dialog's title and URL, `observed` the helper's look at the parent.
-// Which relay states never take the parent lease: the flag off, a stale window that isn't the recovery re-acquisition's,
+// Which relay states never take the parent lease: a stale window that isn't the recovery re-acquisition's,
 // an active select_window selection, document scope, change review, no helper, element numbers in the rest (they may be
 // the dialog's), or a read showing anything but the covered window with its bundle.
-export function parentLeaseGate({ enabled, recovered, selected, documentMode, changeReview, helper, numbers = [], browser, stale, window }) {
-  if (!enabled) return 'off';
+export function parentLeaseGate({ recovered, selected, documentMode, changeReview, helper, numbers = [], browser, stale, window }) {
   if (!recovered) return 'not-recovered';
   if (selected) return 'selected-window';
   if (documentMode) return 'document-scope';
@@ -615,8 +601,8 @@ export function parentLeaseRefusal({ stale, shown, reply, gone, observed, now = 
   if (!Number.isSafeInteger(observed.windowNumber) || observed.windowNumber <= 0) return 'no-window-number';
   if (observed.windowSubrole !== 'AXStandardWindow') return 'not-standard-native';
   if (observed.focus?.sheets !== 0) return 'native-sheet';
-  // HID idle since the parent was last seen standard and since the dialog was leased, as in the in-call path.
-  if (!idle(observed, Math.min(parent.at, parent.seenAt), now)) return 'hid-input';
+  // Target quiet since the parent was last seen standard and since the dialog was leased, as in the in-call path.
+  if (!idle(observed, Math.min(parent.at, parent.seenAt), now)) return 'person-active';
   if (typeof parent.seen?.process !== 'string' || parent.seen.process !== `${observed.pid}:${observed.processStart}`) return 'covered-process-changed';
   if (!certified && observed.headerMatches !== 1) return `header-matches-${observed.headerMatches ?? 'missing'}`;
   try {
@@ -634,8 +620,8 @@ export async function windowGone(identity, window, timeoutMs = 600) {
   finally { clearTimeout(timer); }
 }
 
-const idle = (observed, since, now = performance.now()) => Number.isFinite(observed.hidIdleSeconds) && Number.isFinite(since) &&
-  observed.hidIdleSeconds >= (now - since) / 1000 + 0.05;
+const idle = (observed, since, now = performance.now()) => Number.isFinite(observed.targetQuietSeconds) && Number.isFinite(since) &&
+  observed.targetQuietSeconds >= (now - since) / 1000 + 0.05;
 
 // The covered window is the app's focused one again: its certified native window, or else the only window with its
 // title and URL before focus narrows them (a second same-title window would take the rest otherwise), the process
@@ -647,7 +633,7 @@ export function returnRefusal(covered, baseline, observed, since, now = performa
   // The dialog's own identity from before the call ties the returned window to the same process.
   if (!baseline) return 'no-baseline';
   if (!Number.isSafeInteger(observed.windowNumber) || observed.windowNumber <= 0) return 'no-window-number';
-  if (!idle(observed, since, now)) return 'hid-input';
+  if (!idle(observed, since, now)) return 'person-active';
   if (['epoch', 'pid', 'processStart'].some(key => observed[key] !== baseline[key])) return 'process-changed';
   const certified = covered.nativeIdentity;
   if (!certified && observed.headerMatches !== 1) return `header-matches-${observed.headerMatches ?? 'missing'}`;
@@ -655,23 +641,6 @@ export function returnRefusal(covered, baseline, observed, since, now = performa
     verifyWindowIdentity({ appId: covered.appId, title: covered.title, url: covered.url,
       ...(certified ? { windowNumber: certified.windowNumber, nativeIdentity: certified } : {}) }, observed);
   } catch { return 'identity-mismatch'; }
-}
-
-// Why a palette the call's own click opened (menuRemainder's `palette`) can't take the rest of the call, or undefined when
-// it can: the helper must see it as the app's focused window, the only one with its title and no URL, in the process the
-// call's baseline had, with a window number of its own, and no user input since the call was sampled. `expected` is the
-// palette ({ appId, title, url: null }) and `baseline` the leased window's identity from before the call.
-export function paletteRefusal(expected, baseline, observed, since, now = performance.now()) {
-  if (!observed) return 'identity-unavailable';
-  if (!baseline) return 'no-baseline';
-  // A dialog, system dialog or sheet asks for a decision; only a panel-like window takes the rest (review F1).
-  if (['AXDialog', 'AXSystemDialog', 'AXSheet'].includes(observed.windowSubrole)) return 'dialog-subrole';
-  if (!Number.isSafeInteger(observed.windowNumber) || observed.windowNumber <= 0) return 'no-window-number';
-  if (observed.windowNumber === baseline.windowNumber) return 'same-window';
-  if (!idle(observed, since, now)) return 'hid-input';
-  if (['epoch', 'pid', 'processStart'].some(key => observed[key] !== baseline[key])) return 'process-changed';
-  if (observed.headerMatches !== 1) return `header-matches-${observed.headerMatches ?? 'missing'}`;
-  try { verifyWindowIdentity({ appId: expected.appId, title: expected.title, url: null }, observed); } catch { return 'identity-mismatch'; }
 }
 
 // A key that types nothing: a named key, or a shortcut with a modifier other than Shift.
@@ -740,7 +709,7 @@ export function failedActionText(receipt) {
 // it no longer was in 6 of 6 such Office calls (2026-10-17), and 4 cost a turn redoing or checking an action that had run.
 // `n` actions ran before the window changed, `over` is the root the lease held (sheet, dialog, window), `title` the
 // window the rest went to, and `failed` whether the rest's result is an error. Names as in stopNote.
-const CHANGED = { menu: 'opened a menu', palette: 'opened a panel', tab: 'opened a tab', navigation: 'changed the window' };
+const CHANGED = { menu: 'opened a menu', tab: 'opened a tab', navigation: 'changed the window' };
 export function continuedNote(plan, n, kind, { over, title, failed } = {}) {
   if (!plan || !Number.isSafeInteger(n) || n < 1 || n >= plan.actions.length) return;
   const list = actionList(plan);
@@ -810,16 +779,16 @@ export function menuWindowRefusal(expected, baseline, observed, forwardedAt, now
   if (!baseline || !Number.isSafeInteger(baseline.windowNumber) || baseline.windowNumber <= 0) return 'no-window-number';
   if (!observed) return 'identity-unavailable';
   if (observed.windowNumber !== baseline.windowNumber) return 'window-number-changed';
-  if (!idle(observed, forwardedAt, now)) return 'hid-input';
+  if (!idle(observed, forwardedAt, now)) return 'person-active';
   try { verifyWindowIdentity({ ...expected, nativeIdentity: baseline }, observed); } catch { return 'identity-mismatch'; }
 }
 export const unchangedMenuWindow = (expected, baseline, observed, forwardedAt, now = performance.now()) =>
   !menuWindowRefusal(expected, baseline, observed, forwardedAt, now);
-// What the HID-idle test saw, for the relay's trace. A tab continuation asks for idle since its stop result arrived (`stopAt`):
+// What the Target-quiet test saw, for the relay's trace. A tab continuation asks for idle since its stop result arrived (`stopAt`):
 // the engine's own key presses all came before it, and the user's input after it could interleave with the rest's typing.
 // `callAt` adds whether idle also covered the whole call, which the 2026-10-18 Firefox stops (0 of 9) never did.
 export const idleSample = (observed, stopAt, now = performance.now(), callAt) => ({
-  hidIdleSeconds: Number.isFinite(observed?.hidIdleSeconds) ? observed.hidIdleSeconds : null,
+  targetQuietSeconds: Number.isFinite(observed?.targetQuietSeconds) ? observed.targetQuietSeconds : null,
   sinceStopSeconds: Number.isFinite(stopAt) ? Math.round(now - stopAt) / 1000 : null,
   idleSinceStop: !!observed && idle(observed, stopAt, now),
   ...(Number.isFinite(callAt) ? { idleCoversCall: !!observed && idle(observed, callAt, now) } : {}) });

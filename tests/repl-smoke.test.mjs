@@ -3,14 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 test('traced smoke needs explicit Calculator approval before constructing a client', async () => {
-  const { runTracedSmoke } = await import('../plugins/sleight/lib/repl/smoke.mjs');
+  const { runTracedSmoke } = await import('../scripts/repl-smoke.mjs');
   let made = 0;
   await assert.rejects(() => runTracedSmoke({ approvedCalculator: false, createClient: () => { made++; } }), /CALCULATOR_APPROVAL_REQUIRED/);
   assert.equal(made, 0);
 });
 
 test('traced smoke runs the fixed acquisition through the real worker and closes its client', { skip: replWorkerSkip }, async () => {
-  const { runTracedSmoke } = await import('../plugins/sleight/lib/repl/smoke.mjs');
+  const { runTracedSmoke } = await import('../scripts/repl-smoke.mjs');
   const requests = [], traces = [];
   let closes = 0;
   const window = { windowId: '101', processStart: 'opaque:start', pid: 120, bundleId: 'com.apple.calculator',
@@ -34,7 +34,7 @@ test('traced smoke runs the fixed acquisition through the real worker and closes
 });
 
 test('traced smoke refuses a different app identity and still closes', { skip: replWorkerSkip }, async () => {
-  const { runTracedSmoke } = await import('../plugins/sleight/lib/repl/smoke.mjs');
+  const { runTracedSmoke } = await import('../scripts/repl-smoke.mjs');
   let closes = 0;
   const driver = { request: async () => ({ window: { bundleId: 'com.example.Other' }, text: 'private fixture', readId: 1 }),
     async restart() {}, async close() { closes++; } };

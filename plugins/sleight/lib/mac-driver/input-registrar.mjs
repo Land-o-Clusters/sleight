@@ -1,6 +1,7 @@
 // This module lives in the trusted parent. The worker has neither imports nor
 // access to these capabilities. A JSON lookalike cannot enable registration.
 import { DRIVER_ACTION_METHODS } from './protocol.mjs';
+import { withLauncher } from '../launcher-command.mjs';
 
 export const MAC_INPUT_GATE_NOTICES = Object.freeze({ otherSpace: 'The window is minimized or on another Space.' });
 export const MAC_PREPARING_NOTICE = 'DRIVER_PREPARING: Building Glide. No cell code ran. Remaining: <s> s. The next call waits by itself.';
@@ -25,6 +26,7 @@ export function deferMacInputRegistrar(driver, expectedBuild, failure = () => un
     async prepare() {
       return state.promise ??= Promise.resolve().then(async () => {
         state.started = performance.now();
+        state.finished = undefined;
         state.backoff = undefined;
         try {
           await prepareMacInputRegistrar(driver, expectedBuild);
@@ -41,7 +43,7 @@ export function deferMacInputRegistrar(driver, expectedBuild, failure = () => un
               const message = Number.isFinite(seconds) && seconds > 0
                 ? MAC_COMPILE_BACKOFF_NOTICE.replace('<s>', String(seconds))
                 : MAC_COMPILE_BACKOFF_NOTICE.replace('Next automatic try in <s> s.', 'Automatic retry is pending.');
-              throw Object.assign(Error(message), { code: 'HOST_COMPILE_BACKOFF', delivery: 'not-sent', retry: 'safe' });
+              throw Object.assign(Error(withLauncher(message)), { code: 'HOST_COMPILE_BACKOFF', delivery: 'not-sent', retry: 'safe' });
             }
             throw preparing();
           }
@@ -82,6 +84,8 @@ export const ownsMacInputRegistrar = (value, driver) => hasMacInputRegistrar(val
 export function macInputState(value, driver) {
   if (hasMacInputRegistrar(value, driver)) return 'Input is on. Stop and Escape end the action.';
   const preparation = preparations.get(value);
+  if (preparation && preparation.driver === driver && preparation.state.started !== undefined && preparation.state.finished === undefined)
+    return macPreparingError().message;
   return preparation?.driver === driver && preparation?.state.error
     ? `Input is unavailable (${preparation.state.error.causeCode}).` : 'Input is unavailable (helper not prepared).';
 }

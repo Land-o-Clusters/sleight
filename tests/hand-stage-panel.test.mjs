@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -14,7 +15,7 @@ import { swiftModuleCache } from '../bench/swift-cache.mjs';
 test('stage hide receipts follow production release and detect a skipped release or a fabricated false', {
   skip: macCommandSkip('xcrun'), timeout: 900000,
 }, t => {
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   function region(name) {
     const start = source.indexOf('// BEGIN ' + name + '\n'), end = source.indexOf('// END ' + name + '\n', start);
     assert.ok(start >= 0 && end > start, 'missing production region: ' + name);
@@ -79,7 +80,7 @@ test('stage hide receipts follow production release and detect a skipped release
     let result: [String: Any] = ["baseline": Baseline.run(), "skipped": Skipped.run(), "fabricated": Fabricated.run()]
     print(String(data: try! JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), encoding: .utf8)!)
   `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], {
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], {
     encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL',
   });
   assertChildStatus(built, 0, built.stderr);

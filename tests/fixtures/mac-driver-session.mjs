@@ -20,7 +20,7 @@ if (['--exit-runtime', '--signal-runtime'].includes(process.argv[2])) {
   };
   const input = new PassThrough(), output = new PassThrough();
   const runtime = await runOwnRuntime({ input, output,
-    lease,
+    lease, browserLookup: async () => ({ ok: true, ids: ['org.fixture.Browser'] }),
     driverOptions: { platform: 'darwin', prepare: signalMode ? ({ signal }) => {
       signal.addEventListener('abort', () => { aborted = true; process.stderr.write('ABORTED\n'); }, { once: true });
       process.stderr.write('PREPARING\n');
@@ -58,7 +58,7 @@ if (['--exit-runtime', '--signal-runtime'].includes(process.argv[2])) {
   const index = Number(process.argv[2]), owner = `session-${index}`, nonce = process.env.SLEIGHT_DRIVER_NONCE;
   if (process.argv[3]) process.on('SIGTERM', () => { writeFileSync(process.argv[3], 'SIGTERM'); process.exit(0); });
   let previous = 0, readId = 0;
-  const windowFor = id => ({ windowId: String(id), pid: 120, processStart: '134059077770000001',
+  const windowFor = id => ({ windowId: String(id), pid: 5_000_120, processStart: '134059077770000001',
     bundleId: 'com.example.Editor', app: 'Editor', title: `Draft ${id}`, identityVerified: true,
     bounds: { x: 0, y: 0, width: 800, height: 600 }, onScreen: true, minimized: false });
   for await (const line of createInterface({ input: process.stdin })) {

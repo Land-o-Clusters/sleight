@@ -10,7 +10,7 @@ import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { checkReportPath, integer, runChild, writeReport } from '../bench/windows/kit.mjs';
 import { PROBE_SCHEMA, main as probeMain, parseProbeArgs, pipeName, probeArguments, probeEngine } from '../bench/windows/probe-engine.mjs';
 import { FIXTURE, compareHost, comparePlans, discoverSuites, main as checksMain, parseCheckArgs, readFixture, runChecks, tapCounts, validateFixture } from '../bench/windows/run-checks.mjs';
-import { cases } from '../bench/windows/plan-cases.mjs';
+import { cases, SOURCE } from '../bench/windows/plan-cases.mjs';
 import { captureSwiftPlans } from '../bench/windows/capture-swift-plans.mjs';
 
 const temp = () => trackTemp(mkdtempSync(join(tmpdir(), 'sleight-win0-test-')));
@@ -377,6 +377,24 @@ test('guest source hash accepts CRLF and still rejects substantive source change
   await assert.rejects(runChecks({ ...h, execute: async () => assert.fail('must not spawn') }), /source changed.*line endings/i);
 });
 
+test('guest checks hash both captured Swift inputs and reject a changed stage before spawning', async () => {
+  const h = harness(); delete h.host;
+  h.fixture = readFixture(FIXTURE);
+  assert.equal(h.fixture.source, SOURCE);
+  const stage = `${dirname(SOURCE)}/character-stage.swift`;
+  mkdirSync(join(h.root, dirname(SOURCE)), { recursive: true });
+  for (const input of [SOURCE, stage]) {
+    const text = readFileSync(new URL('../' + input, import.meta.url), 'utf8');
+    writeFileSync(join(h.root, input), text.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'));
+  }
+  const report = await runChecks({ ...h, execute: async () => ok(tap()) });
+  assert.ok(report.suites.every(s => s.verdict === 'pass'));
+  writeFileSync(join(h.root, stage), '// changed stage\r\n');
+  let calls = 0;
+  await assert.rejects(runChecks({ ...h, execute: async () => { calls++; } }), /source changed.*line endings/i);
+  assert.equal(calls, 0);
+});
+
 test('guest checks refuse an external host executable', async () => {
   const h = harness(), other = harness();
   await assert.rejects(runChecks({ ...h, host: other.host, execute: async () => ok(tap()) }), /reviewed regular/);
@@ -421,8 +439,10 @@ test('Swift capture removes its build directory on compiler failure and refuses 
 
 test('committed Swift fixture has the captured source hash and all 12 reviewed inputs', () => {
   const fixture = readFixture(FIXTURE); validateFixture(fixture);
-  const source = readFileSync(new URL('../' + fixture.source, import.meta.url));
-  assert.equal(createHash('sha256').update(source.toString('utf8').replaceAll('\r\n', '\n')).digest('hex'), fixture.sourceSha256);
+  assert.equal(fixture.source, SOURCE);
+  const inputs = [SOURCE, `${dirname(SOURCE)}/character-stage.swift`].map(input =>
+    readFileSync(new URL('../' + input, import.meta.url), 'utf8').replaceAll('\r\n', '\n'));
+  assert.equal(createHash('sha256').update(JSON.stringify(inputs)).digest('hex'), fixture.sourceSha256);
   assert.equal(fixture.cases.length, cases.length);
   fixture.cases.forEach((entry, index) => {
     assert.deepEqual(entry.frames, cases[index].frames); assert.deepEqual(entry.flags, cases[index].flags);

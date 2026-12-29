@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: missing windowId refuses before input when drag.js selects a different source
+ok 1 - missing windowId refuses before input when drag.js selects a different source
+  ---
+  duration_ms: 4.133125
+  type: 'test'
+  ...
+# Subtest: missing windowId still refuses ambiguity before input
+ok 2 - missing windowId still refuses ambiguity before input
+  ---
+  duration_ms: 0.661791
+  type: 'test'
+  ...
+# Subtest: missing windowId allows the sole matching bound source
+ok 3 - missing windowId allows the sole matching bound source
+  ---
+  duration_ms: 2.374083
+  type: 'test'
+  ...
+# Subtest: driver and JXA resolving different instances refuse before input
+ok 4 - driver and JXA resolving different instances refuse before input
+  ---
+  duration_ms: 1.447459
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at create, down=true
+ok 5 - runtime Shift releases after a throw at create, down=true
+  ---
+  duration_ms: 1.272375
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at create, down=false
+ok 6 - runtime Shift releases after a throw at create, down=false
+  ---
+  duration_ms: 0.920667
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at flags, down=true
+ok 7 - runtime Shift releases after a throw at flags, down=true
+  ---
+  duration_ms: 0.797042
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at flags, down=false
+ok 8 - runtime Shift releases after a throw at flags, down=false
+  ---
+  duration_ms: 0.771125
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at type, down=true
+ok 9 - runtime Shift releases after a throw at type, down=true
+  ---
+  duration_ms: 0.710042
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at type, down=false
+ok 10 - runtime Shift releases after a throw at type, down=false
+  ---
+  duration_ms: 1.218958
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at post, down=true
+ok 11 - runtime Shift releases after a throw at post, down=true
+  ---
+  duration_ms: 0.632291
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at post, down=false
+ok 12 - runtime Shift releases after a throw at post, down=false
+  ---
+  duration_ms: 0.594792
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at delay, down=true
+ok 13 - runtime Shift releases after a throw at delay, down=true
+  ---
+  duration_ms: 0.584084
+  type: 'test'
+  ...
+# Subtest: runtime Shift releases after a throw at delay, down=false
+ok 14 - runtime Shift releases after a throw at delay, down=false
+  ---
+  duration_ms: 0.584834
+  type: 'test'
+  ...
+# Subtest: Shift-up delivery errors get one release retry and never replay the text move
+ok 15 - Shift-up delivery errors get one release retry and never replay the text move
+  ---
+  duration_ms: 0.639375
+  type: 'test'
+  ...
+# Subtest: an unguarded engine settle releases Shift after an interrupted down post
+ok 16 - an unguarded engine settle releases Shift after an interrupted down post
+  ---
+  duration_ms: 0.312375
+  type: 'test'
+  ...
+# Subtest: runtime adapter reports a persistent release failure after an interrupted down post
+ok 17 - runtime adapter reports a persistent release failure after an interrupted down post
+  ---
+  duration_ms: 0.6505
+  type: 'test'
+  ...
+# Subtest: runtime settle refuses a different pid before creating a Shift event
+ok 18 - runtime settle refuses a different pid before creating a Shift event
+  ---
+  duration_ms: 0.619833
+  type: 'test'
+  ...
+# Subtest: runtime settle retains DS1 null-event checks and persistent failure marker
+ok 19 - runtime settle retains DS1 null-event checks and persistent failure marker
+  ---
+  duration_ms: 0.62875
+  type: 'test'
+  ...
+# Subtest: a plain revocation after delivery is USER_STOPPED with unknown delivery
+ok 20 - a plain revocation after delivery is USER_STOPPED with unknown delivery
+  ---
+  duration_ms: 0.739541
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 147.55625

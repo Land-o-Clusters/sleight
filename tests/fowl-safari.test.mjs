@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import { realBrowserPlan, checkBrowserOwner, launchRealBrowser, resetRealBrowser, observeRealBrowser } from '../bench/fowl/real-browser.mjs';
 import { realGatePlan, runRealGate } from '../bench/fowl/real-gate.mjs';
+import { launchSafari, prepareSafariBridge } from '../bench/fowl/safari-browser.mjs';
 import { taskSupport } from '../bench/fowl/support.mjs';
 import { answer } from '../bench/fowl/origin-hook.mjs';
 import { macCommandSkip } from './requirements.mjs';
@@ -23,13 +25,16 @@ const task = { name: 'fixture', browser: 'chrome', prompt: 'Visit {browser}.', r
 const profile = 'sleight benchmark';
 const window = (id, title = 'Start Page', url = 'about:blank') => ({ id, title,
   toolbar: [{ id: id + '-profile', role: 'AXMenuButton', description: profile }], tabs: [{ id: id + '-tab', title, url }] });
-function fixture(t) {
-  const plan = realBrowserPlan({ browser: 'safari', round: 'test-' + randomUUID() });
+function fixture(t, { launch, home } = {}) {
+  const plan = realBrowserPlan({ browser: 'safari', round: 'test-' + randomUUID(), home });
   t.after(() => rmSync(dirname(plan.profileRoot), { recursive: true, force: true }));
   const calls = []; let running = false, windows = [], serial = 0, pid = 4100;
   const bridge = { request: async (op, input = {}) => {
     calls.push([op, input]);
-    if (op === 'launch') { running = true; pid += 1; return { pid, executable: plan.executable, launchDate: Date.now() / 1000 }; }
+    if (op === 'launch') {
+      running = true; pid = launch?.pid ?? pid + 1;
+      return { pid, executable: plan.executable, launchDate: launch?.launchDate ?? Date.now() / 1000 };
+    }
     if (op === 'snapshot') return { windows: structuredClone(windows) };
     if (op === 'close-launch-window') { windows = windows.filter(w => w.id !== input.window); return {}; }
     if (op === 'new-profile') { windows.push(window('fresh-' + ++serial)); return { menuEscapePosted: true, menuCleared: true, menuEscapes: 1 }; }
@@ -37,7 +42,8 @@ function fixture(t) {
     if (op === 'close-window') { windows = windows.filter(w => w.id !== input.window); return {}; }
     if (op === 'quit') { running = false; windows = []; return { browserClosed: true }; }
     throw Error('unexpected operation ' + op);
-  }, close: async () => calls.push(['bridge-closed']) };
+  }, close: async () => calls.push(['bridge-closed']),
+  proveExit: async launch => ({ ...launch, processExited: !running, windowsGone: windows.length === 0 }) };
   const options = { safariBridge: async () => bridge, timeoutMs: 50,
     restoreWait: async ms => { assert.equal(ms, 2000); calls.push(['restore-wait', { ms }]); },
     listProcesses: async () => running ? [{ pid, ppid: 1, executable: plan.executable }] : [] };
@@ -440,6 +446,159 @@ test('Safari stop is idempotent after proven collection', { skip: launchSkip }, 
   assert.equal(f.calls.filter(([op]) => op === 'bridge-closed').length, 1);
 });
 
+const timeoutReceipts = JSON.parse(readFileSync(new URL('./fixtures/gharn2-safari-collections.json', import.meta.url)));
+const slowExitReceipt = JSON.parse(readFileSync(new URL('./fixtures/gharn3-safari-collections.json', import.meta.url)));
+test('a timed-out replacement launch cannot reuse the previous Safari exit proof', { skip: launchSkip }, async t => {
+  const f = fixture(t), request = f.bridge.request;
+  const browser = await launchRealBrowser(f.plan, f.options);
+  await browser.reset(); // Use the first launch before attempting a replacement.
+  f.bridge.request = async (op, input) => {
+    if (op === 'launch' || (op === 'quit' && browser.collections.length > 1))
+      throw Error(timeoutReceipts[0].observation.reason);
+    return request(op, input);
+  };
+  const proveExit = f.bridge.proveExit;
+  let inspections = 0;
+  f.bridge.proveExit = async launch => {
+    assert.equal(++inspections, 1, 'the previous launch cannot vouch for its replacement');
+    return proveExit(launch);
+  };
+  await assert.rejects(browser.reset(), /BENCH_SAFARI_HELPER_TIMEOUT/);
+  await assert.rejects(browser.stop(), /BENCH_BROWSER_CLEANUP_UNPROVED/);
+  assert.equal(browser.collections.at(-1).pid, undefined);
+  assert.equal(browser.collections.at(-1).exitProofError, undefined);
+  assert.equal(inspections, 1);
+  assert.equal(existsSync(dirname(f.plan.profileRoot)), true);
+});
+
+for (const recorded of [...timeoutReceipts, slowExitReceipt]) {
+  const scenarios = [['collected', {}], ['bounded snapshot', {}]];
+  if (recorded === slowExitReceipt) scenarios.push(
+    ['bounded snapshot, window remains', { windowsGone: false }],
+    ['bounded snapshot, process remains', { processExited: false }],
+  );
+  if (recorded === timeoutReceipts.at(-1)) scenarios.push(
+    ['closed before stop', {}],
+    ['still running', { processExited: false }],
+    ['window remains', { windowsGone: false }],
+    ['identity changed', { launchDate: recorded.launch.launchDate + 1 }],
+    ['unknown census', null],
+    ['helper still running', {}],
+  );
+  for (const [scenario, proof] of scenarios) {
+    test(`recorded Safari snapshot timeout (${recorded.bank}): ${scenario}`, { skip: launchSkip }, async t => {
+      const priorExitCode = process.exitCode;
+      t.after(() => { process.exitCode = priorExitCode; });
+      t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(recorded.phases[0].startedAt) });
+      const root = mkdtempSync(join(tmpdir(), 'gharn2-clock-'));
+      t.after(() => rmSync(root, { recursive: true, force: true }));
+      const f = fixture(t, { launch: recorded.launch, home: root });
+      t.mock.timers.setTime(recorded.launch.launchDate * 1000);
+      const child = new EventEmitter(), sent = [], signals = [];
+      let closed = false, armed = false;
+      const inspections = [];
+      const bounded = scenario.startsWith('bounded snapshot');
+      const incomplete = { reason: 'BENCH_SAFARI_SNAPSHOT_AX_CANNOT_COMPLETE', attribute: 'AXChildren' };
+      const childClosed = new Promise(resolve => child.once('close', resolve));
+      child.stdout = new PassThrough(); child.stderr = new PassThrough();
+      child.stdin = new Writable({
+        write(chunk, _encoding, callback) {
+          const request = JSON.parse(chunk);
+          sent.push(request.op);
+          if (bounded && request.op === 'snapshot' && request.grading === true) {
+            t.mock.timers.tick(250);
+            // Even plausible tabs from a partial traversal cannot grade retention.
+            child.stdout.write(JSON.stringify({ incomplete, windows: [window('fresh-1')] }) + '\n');
+          } else if (bounded && request.op === 'quit') {
+            child.stdout.write('{"browserClosed":true}\n');
+          } else t.mock.timers.tick(40000);
+          callback();
+        },
+        final(callback) {
+          callback();
+          if (scenario !== 'helper still running')
+            setImmediate(() => { closed = true; child.stdout.end(); child.emit('close', 0); });
+        },
+      });
+      child.kill = signal => { signals.push(signal); return true; };
+      const transport = await prepareSafariBridge(root, {
+        compile: async () => {}, spawnBrowser: () => child,
+        inspect: async (executable, args, options) => {
+          inspections.push({ closed, executable, args, timeout: options.timeout });
+          if (recorded === slowExitReceipt) {
+            const syntheticExitProofMs = 13000;
+            t.mock.timers.tick(Math.min(syntheticExitProofMs, options.timeout));
+            if (options.timeout < syntheticExitProofMs) throw Error('the probe watchdog interrupted the pending proof');
+          }
+          if (proof === null) throw Error('unavailable census');
+          return { stdout: JSON.stringify({ ...recorded.launch, processExited: true, windowsGone: true, ...proof }) };
+        },
+      });
+      f.options.safariBridge = async () => ({
+        request: (op, input) => armed ? transport.request(op, input) : f.bridge.request(op, input),
+        close: async () => {
+          if (scenario === 'helper still running') throw Error('BENCH_BROWSER_CLEANUP_UNPROVED');
+          return transport.close();
+        },
+        proveExit: (...args) => transport.proveExit(...args),
+      });
+      const lockPath = join(root, 'lock'), out = join(root, 'out');
+      const rows = await runRealGate({
+        args: { surface: 'codex', 'real-browser': 'safari', out }, tasks: [{ ...task, ...(bounded ? { keepMin: 1 } : {}) }],
+        runner: {
+          gradeOutcome: ({ observed, after }) => {
+            if (bounded) { assert.equal(observed, false); assert.deepEqual(after, {}); }
+            return { problems: [] };
+          },
+          gradeSite: () => ({ problems: [] }),
+        },
+        runtime: {
+          lockPath, admit: async () => {}, startSites: async () => ({ close: async () => {} }),
+          readEngine: () => ({}), commits: () => ({}), checkOwner: async () => ({ ok: true }),
+          launchBrowser: () => launchSafari(f.plan, { ...f.options, quitMs: 25000 }),
+          observeBrowser: async browser => {
+            const observation = await browser.observe();
+            if (scenario === 'closed before stop') await childClosed;
+            return observation;
+          },
+          runAgent: async arm => {
+            mkdirSync(arm.dir); armed = true; t.mock.timers.setTime(Date.parse(recorded.phases[0].startedAt));
+            return { groupClean: true, exitCode: 0, result: { result: 'RESULT: fixture' } };
+          },
+        },
+      });
+      assert.deepEqual(rows[0].observation, bounded ? {
+        ...recorded.observation, reason: incomplete.reason, partial: true, snapshotFailure: incomplete,
+      } : recorded.observation);
+      if (bounded) assert.match(rows[0].outcome.cell, /Tab inventory unobserved/);
+      assert.deepEqual(sent, bounded ? ['snapshot', 'quit'] : ['snapshot']);
+      const browser = JSON.parse(readFileSync(join(out, 'browser.json')));
+      const collection = browser.collections.at(-1);
+      const recovered = scenario === 'collected' || scenario === 'closed before stop' || scenario === 'bounded snapshot';
+      assert.equal(existsSync(lockPath), !recovered, 'release only after exact exit and window proof');
+      assert.equal(existsSync(dirname(f.plan.profileRoot)), !recovered);
+      const unproved = bounded && scenario !== 'bounded snapshot';
+      assert.equal(collection.error, bounded ? (unproved ? 'BENCH_SAFARI_EXIT_UNPROVED' : undefined) : recorded.collection.error);
+      assert.equal(collection.pid, recorded.collection.pid);
+      assert.deepEqual(inspections, scenario === 'helper still running' ? [] : [{
+        closed: !bounded,
+        executable: join(root, 'gate-helper'),
+        args: ['--wait-for-exit', String(recorded.launch.pid), String(recorded.launch.launchDate)],
+        timeout: 32000,
+      }]);
+      if (inspections.length) assert.equal(collection.exitProofMs, recorded === slowExitReceipt ? 13000 : 0);
+      if (recovered) {
+        assert.deepEqual(collection.exitProof, { ...recorded.launch, processExited: true, windowsGone: true });
+        assert.equal(collection.browserClosed, true);
+      } else {
+        assert.equal(collection.browserClosed, undefined);
+        assert.equal(existsSync(join(out, 'cleanup.json')), false);
+      }
+      assert.deepEqual(signals, []);
+    });
+  }
+}
+
 test('Safari gate uses structured observation and stable AX tab IDs for retention', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'br2s-gate-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const lockPath = join(dir, 'lock'); let browser;
@@ -493,6 +652,43 @@ test('ambiguous shared WebContent is refused rather than silently attributed to 
 
 const webkit = name => `/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/${name}.xpc/Contents/MacOS/${name}`;
 
+const ownerPlan = realBrowserPlan({ browser: 'safari', round: 'owner-recheck' });
+const safari = { pid: 40, ppid: 1, executable: ownerPlan.executable };
+const helper = { pid: 41, ppid: 1, executable: webkit('com.apple.WebKit.WebContent') };
+const secondSafari = { ...safari, pid: 42 };
+function ownerSnapshots(...snapshots) {
+  const listProcesses = test.mock.fn(async () => snapshots.shift());
+  const check = checkBrowserOwner(ownerPlan, { ownedPid: safari.pid, listProcesses, responsibleFor: async () => new Map() });
+  return { check, reads: () => listProcesses.mock.callCount() };
+}
+
+test('Safari owner check clears an unresolved WebKit helper that vanished during lookup', async () => {
+  const { check, reads } = ownerSnapshots([safari, helper], [safari]);
+  const receipt = await check;
+  assert.equal(receipt.ok, true);
+  assert.deepEqual(receipt.otherPids, []);
+  assert.equal(reads(), 2);
+});
+
+test('Safari owner check still blocks an unresolved helper after exactly one new list', async () => {
+  const { check, reads } = ownerSnapshots([safari, helper], [safari, helper], [safari]);
+  await assert.rejects(check, /PID 41/);
+  assert.equal(reads(), 2);
+});
+
+test('Safari owner check refuses a second Safari immediately even alongside an unresolved helper', async () => {
+  for (const rows of [[safari, secondSafari], [safari, helper, secondSafari]]) {
+    const { check, reads } = ownerSnapshots(rows, [safari]);
+    await assert.rejects(check, /42\)/);
+    assert.equal(reads(), 1);
+  }
+});
+
+test('Safari owner recheck validates the fresh list and catches a newly arrived Safari', async () => {
+  await assert.rejects(ownerSnapshots([safari, helper], [safari, secondSafari]).check, /PID 42/);
+  await assert.rejects(ownerSnapshots([safari, helper], []).check, /BENCH_PROCESS_LIST_INVALID/);
+});
+
 test('WebKit services count for Safari only when a Safari process is responsible for them', async () => {
   const plan = realBrowserPlan({ browser: 'safari', round: 'responsible-webkit' });
   const asked = [];
@@ -530,9 +726,15 @@ test('the live responsibility lookup answers for this process and leaves pid 1 u
 test('native Safari helper compiles and rejects unowned requests before any app lookup or input', { skip: macCommandSkip('xcrun') }, t => {
   const root = mkdtempSync(join(tmpdir(), 'br2s-native-')); t.after(() => rmSync(root, { recursive: true, force: true }));
   const executable = join(root, 'helper');
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
     fileURLToPath(new URL('../bench/fowl/safari-helper.swift', import.meta.url)), '-o', executable], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(build, 0, build.stderr);
+  for (const args of [['--cloud-private'], ['--cloud-seeded'], ['--cloud-private', 'extra'], ['--unknown']]) {
+    const probe = spawnSync(executable, args, { input: '{"op":"snapshot"}\n', encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL' });
+    const accepted = args.length === 1 && args[0] !== '--unknown';
+    assertChildStatus(probe, accepted ? 0 : 64, probe.stderr);
+    if (accepted) assert.equal(JSON.parse(probe.stdout).error, 'BENCH_SAFARI_IDENTITY_UNPROVED:nil');
+  }
   const run = spawnSync(executable, [], { encoding: 'utf8', timeout: 1000,
     input: '{"op":"snapshot"}\n{"op":"navigate","window":"fake","url":"https://wrong.test"}\n{"op":"close-window","window":"fake"}\n', killSignal: 'SIGKILL' });
   assertChildStatus(run, 0, run.stderr);
@@ -596,6 +798,17 @@ test('native Safari helper compiles and rejects unowned requests before any app 
   const quitSafety = spawnSync(executable, ['--self-test-quit-safety'], { encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL' });
   assertChildStatus(quitSafety, 0, quitSafety.stderr);
   assert.deepEqual(JSON.parse(quitSafety.stdout), { passed: true });
+  const exitProof = spawnSync(executable, ['--self-test-exit-proof'], { encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL' });
+  assertChildStatus(exitProof, 0, exitProof.stderr);
+  assert.deepEqual(JSON.parse(exitProof.stdout), { passed: true });
+  const snapshotBudget = spawnSync(executable, ['--self-test-snapshot-budget'], { encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL' });
+  assertChildStatus(snapshotBudget, 0, snapshotBudget.stderr);
+  assert.deepEqual(JSON.parse(snapshotBudget.stdout), {
+    unresponsive: { windows: [], incomplete: { reason: 'BENCH_SAFARI_SNAPSHOT_AX_CANNOT_COMPLETE', attribute: 'AXChildren' } },
+    deadline: { windows: [], incomplete: { reason: 'BENCH_SAFARI_SNAPSHOT_DEADLINE', attribute: 'AXTitle' } },
+    unavailable: { windows: [], incomplete: { reason: 'BENCH_SAFARI_SNAPSHOT_TIMEOUT_UNAVAILABLE', attribute: 'AXWindows' } },
+    complete: { windows: [{ id: 'observed' }] },
+  });
   const setup = spawnSync(executable, ['--self-test-window-setup'], { encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL' });
   assertChildStatus(setup, 0, setup.stderr);
   assert.deepEqual(JSON.parse(setup.stdout), { passed: true });

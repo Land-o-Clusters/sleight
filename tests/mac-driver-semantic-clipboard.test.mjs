@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, writeFile, rm, chmod, realpath, copyFile, readdir } from 'node:fs/promises';
@@ -134,7 +135,7 @@ test('native clipboard validation and shared SQLite reservations need no pastebo
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, 'clipboard.swift'), binary = join(root, 'clipboard');
   await writeFile(source, await readFile(new URL('./fixtures/legacy-semantic-clipboard.swift', import.meta.url), 'utf8') + '\n' + entry);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 240000 });
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 240000 });
   assert.equal(compile.status, 0, compile.stderr);
   const run = command => {
     const row = spawnSync(binary, [], { input: JSON.stringify(command) + '\n', killSignal: 'SIGKILL', encoding: 'utf8', timeout: 15000 });

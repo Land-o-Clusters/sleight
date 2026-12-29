@@ -12,13 +12,23 @@ const bound = { timeout: 30000, killSignal: 'SIGKILL' };
 // The pinned revisions exist only in the private history. A squashed release or shallow clone skips their baselines.
 const present = Object.values(revisions).every(sha => spawnSync('/usr/bin/git', ['cat-file', '-e', `${sha}^{commit}`],
   { cwd: fileURLToPath(root), stdio: 'ignore', ...bound }).status === 0);
+// Those snapshots import APIs retired from the working tree by D35.
+const pinnedDependencies = new Set(['browser-discovery.mjs', 'engine-app-docs.mjs', 'lean-calls.mjs', 'menu-continuation.mjs',
+  'no-output.mjs', 'read-completeness.mjs', 'repl-warmup.mjs', 'rule-delivery.mjs', 'tool-description.mjs']);
 const snapshots = {};
 if (present) for (const [label, sha] of Object.entries(revisions)) {
   const read = path => execFileSync('/usr/bin/git', ['show', `${sha}:${path}`], { cwd: fileURLToPath(root), encoding: 'utf8', ...bound });
-  const relayPath = 'plugins/sleight/lib/relay.mjs';
-  const relaySource = read(relayPath).replace(/(from\s+['"])(\.{1,2}\/[^'"]+)(['"])/g,
-    (_match, before, path, after) => before + new URL(path, new URL(relayPath, root)).href + after);
-  const { createRelay } = await import('data:text/javascript;base64,' + Buffer.from(relaySource).toString('base64'));
+  function moduleURL(name) {
+    const path = 'plugins/sleight/lib/' + name;
+    const source = read(path).replace(/(from\s+['"])(\.{1,2}\/[^'"]+)(['"])/g, (_match, before, specifier, after) => {
+      const dependency = specifier.slice(2);
+      const url = specifier.startsWith('./') && pinnedDependencies.has(dependency)
+        ? moduleURL(dependency) : new URL(specifier, new URL(path, root)).href;
+      return before + url + after;
+    });
+    return 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
+  }
+  const { createRelay } = await import(moduleURL('relay.mjs'));
   snapshots[label] = { relayFactory: createRelay, sources: { source: read('plugins/sleight/lib/window-identity.js'),
     healthSource: read('plugins/sleight/lib/app-health.js') } };
 }

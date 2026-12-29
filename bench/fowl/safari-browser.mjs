@@ -1,10 +1,13 @@
+import { trackApp } from '../h2h/ownership.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { compileSwiftHelper } from '../swift-cache.mjs';
 import { checkBrowserOwner } from './real-browser.mjs';
+import { ccArrivalTitle } from './site/cc-held-out.mjs';
 // /Applications/Safari.app links into the Safari cryptex, and the helper reports the resolved path (adcebef9).
 const sameExecutable = (a, b) => { try { return typeof a === 'string' && realpathSync(a) === realpathSync(b); } catch { return false; } };
 
@@ -18,7 +21,12 @@ export function identifierProfile(identifier) {
   if (pairs.length !== 1 || !pairs[0].startsWith('Profile=')) return null;
   try { return decodeURIComponent(pairs[0].slice('Profile='.length)); } catch { return null; }
 }
-export function safariProfileEvidence(window) {
+export function safariProfileEvidence(window, mode) {
+  if (mode === 'private') {
+    const proof = window.profileEvidence;
+    return proof?.attribute === 'AXMenuItem' && proof.value === 'New Private Window' &&
+      typeof window.id === 'string' && window.id && proof.element === window.id ? proof : null;
+  }
   if (window.profileEvidence) {
     const evidence = window.profileEvidence;
     if (String(evidence.identifier ?? '').startsWith('TabGroupPickerButton?') && identifierProfile(evidence.identifier) !== profile) return null;
@@ -42,17 +50,21 @@ export function safariProfileEvidence(window) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-export async function prepareSafariBridge(root, { spawnBrowser = spawn, timeoutMs = 15000, compile = execute } = {}) {
-  const executable = join(root, 'gate-helper'), cache = join(root, 'module-cache');
-  try {
+export const cloudSafariHelper = options => compileSwiftHelper(fileURLToPath(new URL('./safari-helper.swift', import.meta.url)),
+  { timeoutMs: 180000, ...options });
+
+export async function prepareSafariBridge(root, { cloud = false, spawnBrowser = spawn, timeoutMs = 15000, compile = execute, inspect = execute } = {}) {
+  const executable = cloud ? await cloudSafariHelper() : join(root, 'gate-helper'), cache = join(root, 'module-cache');
+  if (!cloud) try {
     await compile('/usr/bin/xcrun', ['swiftc', '-module-cache-path', cache,
       fileURLToPath(new URL('./safari-helper.swift', import.meta.url)), '-o', executable], { timeout: 60000 });
   } finally { rmSync(cache, { recursive: true, force: true }); }
-  const child = spawnBrowser(executable, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawnBrowser(executable, cloud ? [cloud === 'seeded' ? '--cloud-seeded' : '--cloud-private'] : [], { stdio: ['pipe', 'pipe', 'pipe'] });
   let pending, failure, stderr = '', exited = false;
   child.once('close', () => { exited = true; });
   const closed = new Promise(resolve => child.once('close', resolve));
-  const fail = error => { failure = error; pending?.reject(error); child.stdin.end(); };
+  // A close event after timeout must not hide the failure that ended the transport.
+  const fail = error => { failure ??= error; pending?.reject(failure); child.stdin.end(); };
   child.once('error', fail);
   child.stdin.on('error', fail);
   child.once('close', code => fail(Error(`BENCH_SAFARI_HELPER_EXIT ${code}: ${stderr}`)));
@@ -94,6 +106,19 @@ export async function prepareSafariBridge(root, { spawnBrowser = spawn, timeoutM
         if (!await collected()) throw Error('BENCH_BROWSER_CLEANUP_UNPROVED');
       } finally { lines.close(); }
     },
+    async proveExit({ pid, launchDate }) {
+      let proof;
+      try {
+        // The read-only helper uses a 30 s monotonic deadline. Leave time for process startup and reply.
+        const { stdout } = await inspect(executable, ['--wait-for-exit', String(pid), String(launchDate)],
+          { timeout: 32000, killSignal: 'SIGKILL', maxBuffer: 4096 });
+        proof = JSON.parse(stdout);
+      } catch { throw Error('BENCH_SAFARI_EXIT_PROBE_FAILED'); }
+      if (/^BENCH_SAFARI_EXIT_[A-Z_]+$/.test(proof?.error)) throw Error(proof.error);
+      if (proof?.pid !== pid || proof.launchDate !== launchDate || proof.processExited !== true || proof.windowsGone !== true)
+        throw Error('BENCH_SAFARI_EXIT_UNPROVED');
+      return { pid, launchDate, processExited: true, windowsGone: true };
+    },
   };
 }
 
@@ -115,7 +140,8 @@ function tabs(window, known = {}, acquisitionPage) {
   const result = {};
   for (const tab of window.tabs) {
     // Safari omits http:// in the address field. Only the planned fixture and its exact title may use that form.
-    const expected = acquisitionPage?.title === tab.title ? acquisitionPage.url : undefined;
+    const expected = acquisitionPage?.title === tab.title ? acquisitionPage.url :
+      Object.hasOwn(known, tab.title) ? known[tab.title] : undefined;
     const url = tab.url === '' && Object.hasOwn(known, tab.title) ? known[tab.title] :
       expected?.startsWith('http://') && tab.url === expected.slice(7) ? expected : tab.url;
     if (typeof tab.id !== 'string' || !tab.id || typeof tab.title !== 'string' ||
@@ -129,13 +155,17 @@ function tabs(window, known = {}, acquisitionPage) {
 // The named profile is owner-created and persistent. Each task gets its own Safari: launched here with its own pid, a verified
 // profile window, and quit (by that pid) before the next task, so no window, popup or sheet carries over between tasks. Launch
 // and quit happen inside reset() and stop(), outside the agent's timed span (real-gate.mjs times only runGateAgent).
-export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutMs, quitMs, ownerCheck,
+export async function launchSafari(plan, { cloud = false, spawnBrowser, listProcesses, timeoutMs, quitMs, ownerCheck,
   safariBridge = prepareSafariBridge, restoreWait = ms => new Promise(resolve => setTimeout(resolve, ms)), settleMs = 10000 }) {
   const root = dirname(plan.profileRoot);
   mkdirSync(dirname(root), { recursive: true, mode: 0o700 });
   mkdirSync(root, { mode: 0o700 });
-  let bridge, running = false, stopped, windowId, fresh = null, acquiring, lastSnapshot;
-  const browser = { ...plan, ownerCheck, collections: [], launches: [], acquisition: [] };
+  let bridge, running = false, currentLaunch, stopped, windowId, fresh = null, acquiring, lastSnapshot;
+  const mode = cloud && cloud !== 'seeded' ? 'private' : 'named';
+  const proof = window => safariProfileEvidence(window, mode);
+  const browser = { ...plan, ...(cloud && { quitMode: 'SIGTERM-owned-pid-and-launch-date' }),
+    ...(mode === 'private' && { profileName: 'New Private Window', profileMode: 'private', profileOwned: true }),
+    ownerCheck, collections: [], launches: [], acquisition: [] };
   // Fixtures navigate directly to the plan's destination; ordinary races prove the data marker itself.
   const acquisitionPage = plan.acquisitionPage ?? { title: plan.marker, url: plan.markerUrl };
   const fixture = plan.acquisitionPage && new URL(plan.acquisitionPage.url);
@@ -150,7 +180,7 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
     return value;
   };
   const lastObserved = list => {
-    const owned = list?.find(window => window.id === windowId && safariProfileEvidence(window));
+    const owned = list?.find(window => window.id === windowId && proof(window));
     return { windowCount: list?.length ?? null, tabCount: Array.isArray(owned?.tabs) ? owned.tabs.length : null,
       ownedTabs: Array.isArray(owned?.tabs) ? owned.tabs.map(tab => ({ title: normalize(tab.title), url: normalize(tab.url) })) : [] };
   };
@@ -169,15 +199,22 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
       catch (error) { if (!error.ownerCheck || !browser.pid || Date.now() >= deadline) throw error; await pause(250); }
     }
   };
-  const snapshot = async () => {
-    const list = windows(await bridge.request('snapshot'));
+  const snapshot = async ({ grading = false } = {}) => {
+    const reply = await bridge.request('snapshot', grading ? { grading } : undefined);
+    if (grading && reply && Object.hasOwn(reply, 'incomplete')) {
+      const { reason, attribute } = reply.incomplete ?? {};
+      if (typeof reason !== 'string' || !/^BENCH_SAFARI_SNAPSHOT_(DEADLINE|AX_CANNOT_COMPLETE|AX_UNOBSERVED|TIMEOUT_UNAVAILABLE)$/.test(reason) ||
+          typeof attribute !== 'string' || !/^AX[A-Za-z]+$/.test(attribute)) throw Error('BENCH_SAFARI_AX_INVALID');
+      throw Object.assign(Error(reason), { snapshotFailure: { reason, attribute } });
+    }
+    const list = windows(reply);
     lastSnapshot = list;
     if (acquiring) acquiring.lastObserved = lastObserved(list);
     return list;
   };
   const ownedWindow = list => {
     const window = list.find(w => w.id === windowId);
-    const evidence = window && safariProfileEvidence(window);
+    const evidence = window && proof(window);
     if (!evidence) throw Error('BENCH_SAFARI_PROFILE_WINDOW_UNPROVED');
     browser.profileEvidence = evidence;
     return window;
@@ -191,7 +228,7 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
     let before = await snapshot();
     // Safari opens a Start Page window of its own at launch (in whichever profile was used last). It belongs to the process
     // this harness launched and holds no navigation, so the helper may close it; any other window stops the round.
-    if (before.some(window => window.startPage !== true && !safariProfileEvidence(window))) throw Error('BENCH_SAFARI_RESTORED_WINDOWS: Safari restored windows from another profile; close your Safari windows or turn off window restore, then retry');
+    if (before.some(window => window.startPage !== true && !proof(window))) throw Error('BENCH_SAFARI_RESTORED_WINDOWS: Safari restored windows from another profile; close your Safari windows or turn off window restore, then retry');
     if (before.some(window => window.startPage !== true)) throw Error('BENCH_SAFARI_EXTRA_WINDOWS');
     if (before.length) {
       stage('close-launch-window');
@@ -214,14 +251,14 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
     for (;;) {
       const added = (await snapshot()).filter(w => !previous.has(w.id));
       const seen = () => JSON.stringify(added.map(w => ({ title: String(w.title ?? '').slice(0, 80), tabs: Object.keys(w.tabs ?? {}).length,
-        profile: Boolean(safariProfileEvidence(w)) })));
+        profile: Boolean(proof(w)) })));
       if (added.length > 1) throw Error(`BENCH_SAFARI_PROFILE_WINDOW_UNPROVED: ${added.length} new windows ${seen()}`);
-      if (added.length === 1 && safariProfileEvidence(added[0])) { created = added[0]; break; }
+      if (added.length === 1 && proof(added[0])) { created = added[0]; break; }
       if (Date.now() >= deadline) throw Error(`BENCH_SAFARI_PROFILE_WINDOW_UNPROVED: ${added.length} new windows ${seen()}, ${before.length} before`);
       await pause(25);
     }
     windowId = created.id; browser.profileWindow = windowId;
-    browser.profileEvidence = safariProfileEvidence(created);
+    browser.profileEvidence = proof(created);
     acquiring.lastObserved = lastObserved(lastSnapshot);
     await census();
     const navigation = plan.acquisitionPage ? 'navigate-fixture' : 'navigate';
@@ -239,14 +276,22 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
       await pause(250);
     }
   };
+  const proveExit = async receipt => {
+    const began = Date.now();
+    try { receipt.exitProof = await bridge.proveExit(currentLaunch); }
+    catch (error) { receipt.exitProofError = error.message; throw error; }
+    finally { receipt.exitProofMs = Date.now() - began; }
+  };
   // Quits the Safari launched here (the helper checks pid, executable and launch date, answers its own unsubmitted-form
   // alert and force-terminates only that process if it ignores the quit).
   const quitCurrent = async () => {
-    const receipt = { pid: browser.pid, requestedAt: new Date().toISOString() }, began = Date.now(); browser.collections.push(receipt);
+    const receipt = { pid: currentLaunch?.pid, requestedAt: new Date().toISOString() }, began = Date.now(); browser.collections.push(receipt);
     try {
       const result = await bridge.request('quit', { quitMs });
       if (result.browserClosed !== true) throw Error('normal quit unproved');
-      receipt.browserClosed = true; receipt.quitMs = Date.now() - began; running = false; windowId = undefined;
+      receipt.quitMs = Date.now() - began;
+      if (currentLaunch) await proveExit(receipt);
+      receipt.browserClosed = true; running = false; windowId = undefined;
       if (result.unsubmittedFormQuitConfirmed === true) receipt.unsubmittedFormQuitConfirmed = true;
       if (result.forceTerminated === true) receipt.forceTerminated = true;
       if (result.menuCleanup) receipt.menuCleanup = result.menuCleanup;
@@ -258,11 +303,13 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
       await censusClear();
       stage('launch');
       // Set before the request: a launch whose reply never arrives still has to be collected.
-      running = true;
+      running = true; currentLaunch = undefined;
       const requestedAt = Date.now(), launched = await bridge.request('launch');
       // A process that predates this request is not ours; its windows are never touched.
       if (!Number.isSafeInteger(launched.pid) || launched.pid <= 0 || !sameExecutable(launched.executable, plan.executable) ||
           !Number.isFinite(launched.launchDate) || launched.launchDate * 1000 < requestedAt - 1000) throw Error('BENCH_SAFARI_LAUNCH_UNPROVED');
+      currentLaunch = { pid: launched.pid, launchDate: launched.launchDate };
+      trackApp({ pid: launched.pid, bundle: 'com.apple.Safari', launched: true, running: false, processStartedAtMs: launched.launchDate * 1000 });
       Object.assign(browser, launched);
       browser.launches.push({ pid: launched.pid, launchDate: launched.launchDate, launchMs: Date.now() - requestedAt });
       return await openWindow();
@@ -286,20 +333,25 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
     let auxiliaryWindows = [];
     try {
       await census();
-      const list = await snapshot();
+      const list = await snapshot({ grading: true });
       // A window with no profile evidence and a non-standard subrole (a floating panel or system dialog, never a document window)
       // holds no tabs of the round; it is recorded and skipped. A profile window or an unproven standard window still counts.
-      const auxiliary = list.filter(w => !safariProfileEvidence(w) && typeof w.subrole === 'string' && w.subrole && w.subrole !== 'AXStandardWindow');
+      const auxiliary = list.filter(w => !proof(w) && typeof w.subrole === 'string' && w.subrole && w.subrole !== 'AXStandardWindow');
       auxiliaryWindows = auxiliary.map(windowShape);
       const counted = list.filter(w => !auxiliary.includes(w));
       if (counted.length !== 1) {
         throw Object.assign(Error('BENCH_SAFARI_EXTRA_WINDOWS'), { extraWindows: counted.filter(w => w.id !== windowId).map(windowShape) });
       }
+      const known = { [acquisitionPage.title]: acquisitionPage.url };
+      // Either tab can be in the background. Their nonce-bound titles are distinct.
+      if (fixture?.pathname === `/held-out/new-tab/${nonce}/`)
+        known[ccArrivalTitle(nonce)] = acquisitionPage.url + 'arrival';
       return { observed: true, source: 'AX-tab-bar', profileEvidence: browser.profileEvidence,
-        tabs: tabs(ownedWindow(counted), { [acquisitionPage.title]: acquisitionPage.url }, plan.acquisitionPage),
+        tabs: tabs(ownedWindow(counted), known, plan.acquisitionPage),
         ...(auxiliaryWindows.length ? { auxiliaryWindows } : {}), unavailableGraders: ['completed downloads', 'device viewport'] };
     } catch (error) {
       return { observed: false, tabs: {}, reason: error.message, ...(error.ownerCheck ? { ownerCheck: error.ownerCheck } : {}),
+        ...(error.snapshotFailure ? { partial: true, snapshotFailure: error.snapshotFailure } : {}),
         ...(error.extraWindows ? { extraWindows: error.extraWindows } : {}), ...(auxiliaryWindows.length ? { auxiliaryWindows } : {}),
         unavailableGraders: ['retention', 'handoff', 'completed downloads', 'device viewport'] };
     }
@@ -314,6 +366,14 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
     // fixture root stay available, and callers retain the live lock in that case.
     try { await bridge?.close(); }
     catch (error) { throw Error('BENCH_BROWSER_CLEANUP_UNPROVED', { cause: error }); }
+    if (running && currentLaunch && collectionError?.cause?.message === 'BENCH_SAFARI_HELPER_TIMEOUT') {
+      const receipt = browser.collections.at(-1);
+      try {
+        await proveExit(receipt);
+        receipt.browserClosed = true;
+        running = false; windowId = undefined; collectionError = undefined;
+      } catch (error) { throw Error('BENCH_BROWSER_CLEANUP_UNPROVED', { cause: error }); }
+    }
     if (running) throw collectionError ?? Error('BENCH_BROWSER_CLEANUP_UNPROVED');
     rmSync(root, { recursive: true });
     stopped = { browserClosed: true, profileDeleted: false, harnessDeleted: true };
@@ -322,7 +382,7 @@ export async function launchSafari(plan, { spawnBrowser, listProcesses, timeoutM
   };
   try {
     acquiring = { stage: 'prepare-helper', lastObserved: lastObserved() };
-    bridge = await safariBridge(root, { spawnBrowser, timeoutMs });
+    bridge = await safariBridge(root, { spawnBrowser, timeoutMs, ...(cloud && { cloud }) });
     if (plan.acquisitionPage) {
       stage('fixture-plan');
       await bridge.request('fixture-plan', { url: plan.acquisitionPage.url });

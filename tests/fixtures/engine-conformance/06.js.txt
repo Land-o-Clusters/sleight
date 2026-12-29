@@ -1,0 +1,3 @@
+await app.click({ id: "NewTabButton" });
+await app.setValue({ id: "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }, "http://127.0.0.1:5413/survey");
+await app.pressKey("Return");

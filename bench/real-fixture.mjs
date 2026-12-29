@@ -1,20 +1,27 @@
+import { trackApp } from './h2h/ownership.mjs';
 import { execFile } from 'node:child_process';
-import { renameSync, writeFileSync } from 'node:fs';
+import { realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { prepareWordRecovery } from './word-recovery.mjs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { runOwned } from './preapproved-process.mjs';
 import { heliumHelper } from './real-helium.mjs';
+import { compileSwiftHelper } from './swift-cache.mjs';
 
 const execute = promisify(execFile);
 const script = fileURLToPath(new URL('./real-fixture.js', import.meta.url));
+const nativeAppHost = fileURLToPath(new URL('./live-jobs/host.swift', import.meta.url));
 
 // Finder receipts contain only fixed identifiers, numeric evidence and flags.
 // Titles, paths, dialog text and raw helper output never enter this schema.
 const finderEnums = {
-  stage: ['identified', 'identified-process', 'armed', 'ready', 'closed', 'setup-failure', 'untouched', 'action', 'retry',
-    'finder-creation-start', 'finder-creation-poll', 'finder-creation-recorded',
-    'finder-relaunch', 'finder-recovered', 'finder-window-retained', 'finder-folder-submitted', 'finder-folder-dismiss', 'finder-failure', 'finder-baseline-changed', 'finder-cleanup', 'finder-panel-retained', 'finder-panel-cleanup', 'menu-items', 'menu-cancel', 'readiness'],
+  endState: ['unobserved', 'gone', 'retained', 'changed'],
+  stage: ['identified', 'identified-process', 'armed', 'ready', 'grade', 'closed', 'setup-failure', 'untouched', 'action', 'retry',
+    'finder-creation-start', 'finder-creation-poll', 'finder-creation-recorded', 'finder-leftovers',
+    'finder-relaunch', 'finder-recovered', 'finder-window-retained', 'finder-folder-submitted', 'finder-folder-dismiss', 'finder-failure', 'finder-baseline-changed', 'finder-cleanup', 'finder-panel-retained', 'finder-panel-cleanup', 'menu-items', 'menu-cancel', 'readiness', 'observation-failure'],
   app: ['Finder'], bundle: ['com.apple.finder'], observedBundle: ['com.apple.finder'],
   cleanup: ['nothing created', 'closed retained fixture', 'unconfirmed'],
   setupCase: ['already-running', 'cold-launch'], attribute: ['AXWindows', 'AXRole', 'AXValue', 'AXFocusedWindow'],
@@ -49,7 +56,7 @@ const finderCounts = new Set(['baselineCount', 'currentCount', 'missingIndex', '
 const finderFlags = new Set(['running', 'launched', 'fresh', 'actionTaken', 'referenceExported', 'originalExitConfirmed', 'appAbsent',
   'windowCleanupConfirmed', 'helperCollectionConfirmed', 'menuCancelled', 'finished', 'titleMatches', 'appQuit', 'stop', 'panelParentConfirmed', 'panelDismissed', 'late']);
 const finderObjects = new Set(['finderRelaunch', 'finderRecovery', 'finderAXError', 'finderFailure', 'finderCleanupFailure',
-  'finderMenuCleanupFailure', 'finderBaselineChange', 'finderFolderWait', 'readiness', 'appDialog', 'diagnostic']);
+  'finderMenuCleanupFailure', 'finderBaselineChange', 'finderFolderWait', 'readiness', 'appDialog', 'diagnostic', 'observationFailure']);
 const finderLists = new Set(['menuCommands', 'retries', 'cleanupRetries', 'observationRetries']);
 const finderBirths = new Set(['pidBirth', 'fromPidBirth', 'toPidBirth']);
 export function finderDiagnostic(value, depth = 0) {
@@ -65,6 +72,10 @@ export function finderDiagnostic(value, depth = 0) {
     else if (['cleanupError', 'menuCleanupError', 'closeFailure'].includes(key) && item) safe[key] = true;
     else if (finderObjects.has(key) && item && typeof item === 'object') safe[key] = finderDiagnostic(item, depth + 1);
     else if (finderLists.has(key) && Array.isArray(item)) safe[key] = item.slice(0, 128).map(value => finderDiagnostic(value, depth + 1));
+    else if (key === 'finderLeftovers' && Array.isArray(item)) safe[key] = item
+      .filter(row => typeof row?.title === 'string' && row.title.length === 31 && /^Files-[0-9a-f]{8}-[0-9a-f]{16}$/.test(row.title) &&
+        ['closed', 'remaining'].includes(row.status))
+      .slice(0, 128).map(({ title, status }) => ({ title, status }));
   }
   return safe;
 }
@@ -132,6 +143,8 @@ async function processState(pid) {
   return { zombie: match[1].startsWith('Z'), startedAtMs: new Date(match[2]).getTime() };
 }
 
+const bundleIsOffice = bundle => /^com\.microsoft\.(Word|Excel|Powerpoint)$/.test(bundle);
+
 async function fixtureHelper(request, signal) {
   return webBrowsers.find(browser => browser.bundle === request.bundle)?.fixtureHelper === 'created-window'
     ? { command: await heliumHelper(signal), args: [] }
@@ -145,7 +158,9 @@ async function fixtureHelper(request, signal) {
 // and then can't quit cleanly. The other bench launchers pass the same flags (bench/tasks.mjs).
 const DOCUMENT_LAUNCH = ['--args', '-ApplePersistenceIgnoreState', 'YES', '-NSShowAppCentricOpenPanelInsteadOfUntitledFile', 'NO',
   '-NSDocumentSaveNewDocumentsToCloud', 'NO'];
-export async function openFixture(ctx, request, { run = runOwned, open = execute, launch, helper = fixtureHelper, exited = processExitConfirmed, log = console.error } = {}) {
+export async function openFixture(ctx, request, { run = runOwned, open = execute, launch, helper = fixtureHelper, exited = processExitConfirmed, log = console.error, wordNoticeHost, wordRecoveryDir } = {}) {
+  const word = request.bundle === 'com.microsoft.Word' && request.mode === 'document' && !!ctx.fixtureRoot;
+  if (word && (!ctx.officePath || request.target !== ctx.officePath)) throw Error('Word fixture path unconfirmed');
   const finderFolder = request.bundle === 'com.apple.finder' && request.mode === 'folder';
   const fixtureLaunch = webBrowsers.find(browser => browser.bundle === request.bundle)?.fixtureLaunch;
   const createdWindow = ['retained-url', 'new-instance'].includes(fixtureLaunch);
@@ -154,10 +169,26 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
     throw Object.assign(new Error('Browser blank-window setup requires an explicit owner-away boundary'), { noMutation: true });
   }
   request = { ...request, runToken: ctx.nonce || request.runToken, fixtureLaunch,
-    ...(finderFolder && { fixtureRoot: ctx.dir, finderAdoption: typeof ctx.finderObservation === 'function' }),
+    ...(word && { wordFixtureDir: realpathSync(ctx.dir), stopOnLiveHold: true }),
+    ...(finderFolder && { fixtureRoot: ctx.dir, finderLeftoverSweep: ctx.ownerAway === true, finderAdoption: typeof ctx.finderObservation === 'function',
+      ...(ctx.ownerAway === true && ctx.fixtureOwnerAwayFile && { ownerAwayFile: ctx.fixtureOwnerAwayFile }) }),
+    ...(ctx.ownerAway === true && ctx.fixtureOwnerAwayFile && { menuAwayFile: ctx.fixtureOwnerAwayFile }),
     stopOnAppDialog: ctx.stopOnAppDialog || request.stopOnAppDialog, ownerAway: ctx.ownerAway === true };
   ctx.signal?.throwIfAborted();
   ctx.cleanupSignal?.throwIfAborted();
+  if (ctx.refuseLeftoverFixtures && ['com.apple.TextEdit', 'com.microsoft.Word', 'com.microsoft.Excel'].includes(request.bundle) &&
+      !ctx.windowLeases?.some(lease => lease.bundle === request.bundle)) {
+    try {
+      const { stdout, exit, groupClean } = await run('/usr/bin/osascript', ['-l', 'JavaScript', script,
+        JSON.stringify({ mode: 'leftover-fixture-check', bundle: request.bundle, stopOnLiveHold: true })],
+      { signal: AbortSignal.any([ctx.signal, ctx.cleanupSignal].filter(Boolean)), timeoutMs: 15000 });
+      if (!groupClean || exit?.code !== 0) throw new Error('window inventory unavailable');
+      const { dirty } = JSON.parse(stdout);
+      if (dirty !== false) throw new Error(dirty === true ? 'leftover document under /private/tmp/sleight-*' : 'window inventory unavailable');
+    } catch (error) {
+      throw Object.assign(new Error(`DIRTY_FIXTURE_APP: ${request.bundle}: ${error.message}`), { noMutation: true });
+    }
+  }
   const startedAtMs = Date.now();
   ctx.windowLeases ??= [];
   const launchedProcesses = ctx.windowLeases.filter(lease => lease.launched && lease.running === false &&
@@ -171,6 +202,41 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
   const helperSignal = AbortSignal.any([controller.signal, ctx.cleanupSignal].filter(Boolean));
   const stages = new Map();
   const diagnostics = { app: request.app, bundle: request.bundle, retries: [], totalWaitMs: 0, actionTaken: false };
+  function recordDialogEvent(event) {
+    if (event.dialogInspection) diagnostics.lastDialogInspection = event.dialogInspection;
+    if (event.stage === 'word-dialog-deadline') diagnostics.wordDialogDeadline = event.wordDialogDeadline;
+    if (event.dialogCancel) (diagnostics.dialogCancelAttempts ??= []).push({ ...event.dialogCancel, confirmed: false });
+    if (event.cancelledDialog) {
+      (diagnostics.cancelledDialogs ??= []).push(event.cancelledDialog);
+      const pending = diagnostics.dialogCancelAttempts?.findLast(item => !item.confirmed &&
+        item.app === event.cancelledDialog.app && item.window === event.cancelledDialog.window);
+      if (pending) pending.confirmed = true;
+    }
+    if (event.dialogReadFailure) (diagnostics.dialogReadFailures ??= []).push(event.dialogReadFailure);
+  }
+  // Stream receipts before a helper can time out and lose its final stdout result.
+  function dialogCapture() {
+    let buffer = '', streamed = false;
+    const consume = chunk => {
+      buffer += chunk;
+      let end;
+      while ((end = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
+        try {
+          const event = JSON.parse(line);
+          recordDialogEvent(event);
+          if (event.stage === 'quit' && event.quitWait) diagnostics.quitWait = event.quitWait;
+          if (event.fixtureSheet) (diagnostics.fixtureSheets ??= []).push(event.fixtureSheet);
+          if (event.appDialog) {
+            (diagnostics.appDialogs ??= []).push(event.appDialog);
+            if (event.appDialog.stop !== false) diagnostics.appDialog = event.appDialog;
+            ctx.onAppDialog?.(event.appDialog);
+          }
+        } catch {}
+      }
+    };
+    return { onStdout(chunk) { streamed = true; consume(chunk); }, finish(stdout) { if (!streamed) consume(stdout ?? ''); } };
+  }
   if (finderFolder) diagnostics.launched = false;
   (ctx.fixtureDiagnostics ??= []).push(diagnostics);
   const stage = name => {
@@ -190,13 +256,23 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
         `${failure ? `and the independent check failed (${failure})` : 'but the process is still running'}; live lock kept`);
     }
   };
-  let buffer = '', response, completed;
+  async function wordCleanupRequest(operation, identity, fields = {}, binary) {
+    return run(binary ?? '/usr/bin/swift', binary ? ['--request'] : [nativeAppHost, '--request'], {
+      input: Readable.from([JSON.stringify({ ...identity, operation, ownerAwayFile: ctx.fixtureOwnerAwayFile, ...fields })]),
+      timeoutMs: 25000, signal: AbortSignal.any([ctx.signal, ctx.cleanupSignal].filter(Boolean)),
+    });
+  }
+  function recordWordNotice(receipt) {
+    if (receipt.wordForceQuitNoticeClosed === true) diagnostics.wordForceQuitNoticeClosed = true;
+    if (receipt.wordForceQuitNoticeSkip) diagnostics.wordForceQuitNoticeSkip = receipt.wordForceQuitNoticeSkip;
+  }
+  let buffer = '', response, completed, retireWordRecovery;
   const untouched = result => result.groupClean === true && result.stdout?.split('\n').some(line => {
     try {
       const event = JSON.parse(line);
       return event.stage === 'untouched' || (event.stage === 'setup-failure' &&
         ['nothing created', 'closed retained fixture', 'unconfirmed'].includes(event.cleanup) &&
-        (!(createdWindow || finderFolder) || event.cleanup !== 'unconfirmed') && !event.cleanupError);
+        (!(createdWindow || finderFolder || word) || event.cleanup !== 'unconfirmed') && !event.cleanupError);
     } catch { return false; }
   });
   const lease = {
@@ -204,6 +280,16 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
     pids: [],
     launched: false,
     diagnostics,
+    async observeEnd() {
+      if (completed || controlCommand !== 'opened' || signal?.aborted || helperSignal.aborted) return 'unobserved';
+      writeControl('grade');
+      let timer;
+      try {
+        const event = await Promise.race([stage('grade').promise, response.then(() => null),
+          new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
+        return event?.endState ?? 'unobserved';
+      } finally { clearTimeout(timer); }
+    },
     // The cold-launch lease of this run whose exact process (pid, bundle, start time) this lease attached to, if any.
     ownerLease() {
       if (lease.running !== true || !(lease.pid > 0) || !(lease.processStartedAtMs > 0) || lease.bundle !== request.bundle) return undefined;
@@ -214,35 +300,94 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
     },
     async quit({ final = false } = {}) {
       if (lease.running !== false || !lease.launched || request.app === 'Finder' || diagnostics.appQuit) return;
-      if (createdWindow && diagnostics.windowCleanupConfirmed !== true) {
+      if ((createdWindow || word) && diagnostics.windowCleanupConfirmed !== true) {
         throw new Error(`Owned ${request.app} window cleanup unconfirmed; app quit refused`);
       }
       const collected = await lease.dispose();
       diagnostics.helperCollectionConfirmed = collected;
       if (!collected && !final) throw new Error('Fixture helper collection unconfirmed; app quit refused');
+      let noticeBinary;
+      if (!final && request.ownerAway && request.bundle === 'com.microsoft.Word' && ctx.fixtureOwnerAwayFile) {
+        try {
+          // Build before the JXA helper can force quit Word. The recorded force
+          // timestamp still bounds both reporter launch and the AX press.
+          noticeBinary = await (wordNoticeHost ?? compileSwiftHelper)(nativeAppHost, {
+            signal: AbortSignal.any([ctx.signal, ctx.cleanupSignal].filter(Boolean)), timeoutMs: 30000,
+          });
+        } catch (error) {
+          if (error.uncollected) throw error;
+          diagnostics.wordForceQuitNoticeSkip = 'host preparation failed';
+        }
+      }
       // Office may answer only the exact owned file's Don't Save sheet, after
       // checking the launched PID, bundle and start time again.
       if (!final) { await ctx.beforeFixtureCleanup?.(); ctx.cleanupSignal?.throwIfAborted(); }
       if (!lease.pid) throw new Error('Launched app identity unconfirmed; quit refused');
+      const capture = dialogCapture();
       const result = await run('/usr/bin/osascript', ['-l', 'JavaScript', script,
-        JSON.stringify({ bundle: lease.bundle || request.bundle, mode: 'quit', pid: Number(lease.pid),
+        JSON.stringify({ app: request.app, bundle: lease.bundle || request.bundle, mode: 'quit', pid: Number(lease.pid),
+          launched: lease.launched, running: lease.running, runToken: request.runToken, startedAtMs, ownerAway: request.ownerAway,
+          refuseDialogs: request.refuseDialogs, stopOnAppDialog: request.stopOnAppDialog,
+          fixtureWindows: ctx.windowLeases.filter(other => other.pid === lease.pid && other.bundle === lease.bundle &&
+            other.processStartedAtMs === lease.processStartedAtMs).map(other => other.diagnostics.fixtureWindow).filter(Boolean),
           ...(lease.processStartedAtMs > 0 && { processStartedAtMs: lease.processStartedAtMs }),
-          ...(/^com\.microsoft\.(Word|Excel)$/.test(request.bundle) && request.mode === 'document' && {
+          ...(word && { wordFixtureDir: request.wordFixtureDir, menuAwayFile: request.menuAwayFile }),
+          ...(!word && /^com\.microsoft\.(Word|Excel)$/.test(request.bundle) && request.mode === 'document' && {
             fixture: { mode: request.mode, target: request.target, token: request.token, runToken: request.runToken,
               ...(diagnostics.fixtureWindow && { fixtureWindow: diagnostics.fixtureWindow }) } }),
           ...(request.fixtureKind && { fixtureKind: request.fixtureKind, target: request.target }), ...(request.stopOnLiveHold && { stopOnLiveHold: true }) })], {
-        signal: final ? undefined : ctx.cleanupSignal, timeoutMs: 35000,
+        // Past the helper's own limit: 90 s for Office, 30 s and a forced end for the rest.
+        signal: final ? undefined : ctx.cleanupSignal, timeoutMs: bundleIsOffice(request.bundle) ? 95000 : 35000, onStdout: capture.onStdout,
       });
-      for (const line of result.stdout?.split('\n') ?? []) {
-        try {
-          const event = JSON.parse(line);
-          if (event.stage === 'quit' && event.quitWait) diagnostics.quitWait = event.quitWait;
-          if (event.fixtureSheet) (diagnostics.fixtureSheets ??= []).push(event.fixtureSheet);
-        } catch {}
-      }
+      capture.finish(result.stdout);
       if (!result.groupClean || result.exit?.code !== 0) throw new Error(`Launched ${request.app} quit unconfirmed${result.stderr?.trim() ? ': ' + result.stderr.trim() : ''}`);
       await confirmExit([{ pid: Number(lease.pid), processStartedAtMs: lease.processStartedAtMs }], 'quit');
+      retireWordRecovery?.();
       diagnostics.appQuit = true;
+      const forcedAtMs = diagnostics.quitWait?.wordForceQuitAtMs;
+      if (!final && request.ownerAway && Number.isFinite(forcedAtMs) && !ctx.fixtureOwnerAwayFile)
+        diagnostics.wordForceQuitNoticeSkip = 'owner-away file missing';
+      if (noticeBinary && Number.isFinite(forcedAtMs)) {
+        try {
+          await ctx.beforeFixtureCleanup?.();
+          ctx.signal?.throwIfAborted();
+          ctx.cleanupSignal?.throwIfAborted();
+          const notice = await wordCleanupRequest('word-notice', {
+            pid: Number(lease.pid), bundle: request.bundle, processStartedAtMs: lease.processStartedAtMs,
+          }, { forcedAtMs }, noticeBinary);
+          if (notice.groupClean && notice.exit?.code === 0) recordWordNotice(JSON.parse(notice.stdout));
+        } catch {
+          // The app already exited. An unread or blocked notice remains a cover.
+        }
+      }
+    },
+    async quitTimedOutWord() {
+      if (word) return false;
+      const proof = diagnostics.wordDialogDeadline;
+      if (!proof || ctx.ownerAway !== true || request.bundle !== 'com.microsoft.Word' || lease.running !== false ||
+          lease.launched !== true || lease.setupCase !== 'cold-launch' || ctx.pendingAcquisitions?.size ||
+          !Number.isInteger(lease.pid) || lease.pid <= 0 || !Number.isFinite(lease.processStartedAtMs) || lease.processStartedAtMs <= 0 ||
+          proof.pid !== lease.pid || proof.bundle !== lease.bundle || proof.bundle !== request.bundle ||
+          proof.processStartedAtMs !== lease.processStartedAtMs) return false;
+      await ctx.beforeFixtureCleanup?.();
+      ctx.signal?.throwIfAborted();
+      ctx.cleanupSignal?.throwIfAborted();
+      const identity = { pid: lease.pid, bundle: lease.bundle, processStartedAtMs: lease.processStartedAtMs };
+      const result = await wordCleanupRequest('force', identity);
+      if (!result.groupClean || result.exit?.code !== 0) throw Error('Word dialog timeout: owned process termination unconfirmed');
+      const receipt = JSON.parse(result.stdout);
+      if (receipt.alive !== false && receipt.requested !== true) throw Error('Word dialog timeout: owned process termination refused');
+      recordWordNotice(receipt);
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline && !await exited(identity.pid, identity.processStartedAtMs)) {
+        await sleep(100, undefined, { signal: ctx.cleanupSignal });
+      }
+      await confirmExit([identity], 'Word dialog deadline');
+      diagnostics.cleanup = 'closed retained fixture';
+      diagnostics.appQuit = true;
+      diagnostics.windowCleanupConfirmed = true;
+      ctx.wordDialogCleanupSkip = 'Word dialog inspection deadline';
+      return true;
     },
     async close() {
       if (completed && untouched(completed)) { diagnostics.windowCleanupConfirmed = true; return; }
@@ -264,6 +409,7 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
       diagnostics.windowCleanupConfirmed = true;
     },
     async recover() {
+      if (word) throw Error('Word fixture requires its original retained window for cleanup');
       if (request.mode !== 'document') throw new Error('Fixture recovery requires a document fixture');
       // A second document opened in the app an earlier lease of this run launched (textedit-two-windows and
       // textedit-window-drag). That lease recovers first and quits the app, which takes this window with it, so this one
@@ -286,14 +432,19 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
       if (!diagnostics.helperCollectionConfirmed) throw new Error('Fixture helper collection unconfirmed; recovery refused');
       await ctx.beforeFixtureCleanup?.();
       ctx.cleanupSignal?.throwIfAborted();
+      const capture = dialogCapture();
       const result = await run('/usr/bin/osascript', ['-l', 'JavaScript', script, JSON.stringify({
         ...request, mode: 'recover', fixtureMode: request.mode, running: lease.running, launched: lease.launched,
         fixtureDir: ctx.dir, runToken: ctx.nonce || request.token, startedAtMs,
         fixtureWindows: ctx.windowLeases.filter(other => other.pid === lease.pid &&
           other.processStartedAtMs === lease.processStartedAtMs && other.bundle === lease.bundle)
           .map(other => other.diagnostics.fixtureWindow).filter(Boolean),
+        processes: ctx.windowLeases.filter(other => other.pid > 0 && other.processStartedAtMs > 0 && other.bundle === lease.bundle &&
+          (other.running === false && other.launched || other.ownerLease?.()))
+          .map(other => ({ pid: other.pid, processStartedAtMs: other.processStartedAtMs })),
         pids: [...new Set([...lease.pids, lease.pid].filter(pid => Number.isInteger(pid) && pid > 0))],
-      })], { signal: ctx.cleanupSignal, timeoutMs: 90000 });
+      })], { signal: ctx.cleanupSignal, timeoutMs: 90000, onStdout: capture.onStdout });
+      capture.finish(result.stdout);
       const receipt = result.stdout?.split('\n').map(line => { try { return JSON.parse(line); } catch { return undefined; } }).find(event => event?.stage === 'recovered');
       if (!result.groupClean || result.exit?.code !== 0 || !receipt) throw new Error(`Owned ${request.app} fixture recovery unconfirmed${result.stderr?.trim() ? ': ' + result.stderr.trim() : ''}`);
       const starts = new Map((Array.isArray(receipt.processes) ? receipt.processes : []).map(item => [item.pid, item.processStartedAtMs]));
@@ -374,6 +525,7 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
         if (event.processHandoff) diagnostics.processHandoff = event.processHandoff;
         // A fixture save prompt the helper answered at cleanup: which button, on which window, from where.
         if (event.fixtureSheet) (diagnostics.fixtureSheets ??= []).push(event.fixtureSheet);
+        recordDialogEvent(event);
         if (request.reportDocument === true && request.bundle === 'com.apple.iWork.Numbers' && event.numbersDocument)
           diagnostics.numbersDocument = event.numbersDocument;
         if (event.appDialog) {
@@ -390,9 +542,10 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
             diagnostics[event.phase + 'TotalWaitMs'] = event.totalWaitMs;
           } else diagnostics.retries.push(retry);
         }
-        for (const key of ['finderRelaunch', 'finderRecovery', 'finderAXError', 'finderFailure', 'finderCleanupFailure', 'finderMenuCleanupFailure', 'finderBaselineChange', 'finderFolderWait', 'scrollAreasBaseline', 'scrollAreasMatched', 'fixtureWindow', 'menuCleanup', 'menuCleanupError', 'menuCleared', 'menuEscapePid', 'windows', 'fresh', 'totalWaitMs', 'actionTaken', 'cleanup', 'cleanupError', 'menuCancelled', 'menuCancelMethod', 'menuItems', 'menuCommands', 'readiness', 'navigation', 'creation', 'foregroundFallback', 'launchWait', 'readWait', 'cleanupReadWait', 'observationReadWait', 'setupCase', 'inheritReady', 'placement']) {
+        for (const key of ['finderRelaunch', 'finderRecovery', 'finderAXError', 'finderFailure', 'finderCleanupFailure', 'finderMenuCleanupFailure', 'observationFailure', 'finderBaselineChange', 'finderFolderWait', 'finderLeftovers', 'scrollAreasBaseline', 'scrollAreasMatched', 'fixtureWindow', 'menuCleanup', 'menuCleanupError', 'menuCleared', 'menuEscapePid', 'windows', 'fresh', 'totalWaitMs', 'actionTaken', 'cleanup', 'cleanupError', 'menuCancelled', 'menuCancelMethod', 'menuItems', 'menuCommands', 'readiness', 'navigation', 'creation', 'foregroundFallback', 'launchWait', 'readWait', 'cleanupReadWait', 'observationReadWait', 'setupCase', 'inheritReady', 'placement']) {
           if (event[key] !== undefined) diagnostics[key] = event[key];
         }
+        trackApp(diagnostics);
         ctx.onFixtureDiagnostics?.(diagnostics);
         if (event.stage) stage(event.stage).resolve(event);
       }
@@ -416,8 +569,12 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
     });
     try {
       return await Promise.race([aborted, stage(name).promise, response.then(result => {
-        throw Object.assign(new Error(`Fixture setup failed: ${result.stderr?.trim() || result.error || 'helper exited before readiness'}`),
-          { noMutation: untouched(result) });
+        const failure = result.stderr?.trim() || result.error || 'helper exited before readiness';
+        const leftovers = finderFolder && finderFailureDiagnostic(failure).reason === 'non-window-or-stale'
+          ? [...new Set(diagnostics.finderLeftovers?.filter(row => row.status === 'remaining').map(row => row.title))]
+          : [];
+        const reason = leftovers.length ? leftovers.map(title => `leftover fixture window ${title}`).join(', ') + `: ${failure}` : failure;
+        throw Object.assign(new Error(`Fixture setup failed: ${reason}`), { noMutation: untouched(result) });
       }), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Fixture setup readiness timed out')), finderFolder ? 75000 : 40000); })]);
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
   };
@@ -430,6 +587,13 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
   }
   await waitStage('armed');
   signal?.throwIfAborted();
+  if (word) {
+    if (lease.running !== false) throw Error('Word cold launch required');
+    await ctx.beforeFixtureCleanup?.();
+    signal?.throwIfAborted();
+    ctx.cleanupSignal?.throwIfAborted();
+    retireWordRecovery = prepareWordRecovery(ctx, wordRecoveryDir);
+  }
   if (finderFolder) beginLaunch(false); // The AX helper creates the window, with no open-document Apple Event.
   else if (launch) await launch(beginLaunch);
   else if (request.fixtureKind === 'web-page' && fixtureLaunch !== 'retained-url' && fixtureLaunch !== 'new-instance') {
@@ -459,13 +623,21 @@ export async function openFixture(ctx, request, { run = runOwned, open = execute
 export async function closeFixtures(ctx) {
   const errors = [];
   for (const lease of [...ctx.windowLeases ?? []].reverse()) {
-    try { await lease.close(); } catch (error) { errors.push(error.message); }
+    let closeError, quitError;
+    try { await lease.close(); } catch (error) { closeError = error.message; }
     try {
       if (lease.running === false && lease.launched) {
         if (!await lease.dispose()) throw new Error('Fixture helper collection unconfirmed; app quit refused');
-        await lease.quit();
+        if (closeError && await lease.quitTimedOutWord?.()) continue;
+        try { await lease.quit(); }
+        catch (error) {
+          if (await lease.quitTimedOutWord?.()) continue;
+          throw error;
+        }
       }
-    } catch (error) { errors.push(error.message); }
+    } catch (error) { quitError = error.message; }
+    if (closeError) errors.push(closeError);
+    if (quitError) errors.push(quitError);
   }
   if (errors.length) throw new Error(errors.join('; '));
 }
@@ -479,6 +651,9 @@ export async function retryFixtureCleanup(ctx) {
   // Skip only leases whose cleanup already proved both the window and helper gone.
   const ordered = [...leases].reverse().filter(lease => !(lease.cleaned === true &&
     lease.diagnostics?.windowCleanupConfirmed === true && lease.diagnostics?.helperCollectionConfirmed === true));
-  for (const lease of ordered.filter(lease => !adopted(lease))) await lease.recover();
+  for (const lease of ordered.filter(lease => !adopted(lease))) {
+    try { await lease.recover(); }
+    catch (error) { if (!await lease.quitTimedOutWord?.()) throw error; }
+  }
   for (const lease of ordered.filter(adopted)) await lease.recover();
 }

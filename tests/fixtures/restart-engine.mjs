@@ -17,7 +17,7 @@ createInterface({ input: process.stdin }).on('line', line => {
       log('warm'); send({ id: msg.id, result: { content: [{ type: 'text', text: GUARD_READY + '\n' }] } }); return;
     }
     pending = msg.id;
-    send({ id: 'approval', method: 'elicitation/create', params: { message: 'Allow TextEdit?',
+    send({ id: 'approval', method: 'elicitation/create', params: { message: 'Allow Computer Use to use "TextEdit"?',
       _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app: 'TextEdit' }, riskLevel: 'low' } } });
   } else if (msg.id === 'approval') {
     log(msg.result.action);

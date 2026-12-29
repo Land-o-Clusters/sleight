@@ -21,8 +21,8 @@ export function createMacDeliveryTransport({ output, session, transform = messag
   let closed = false;
   const clientOut = new EventEmitter();
   const nativeSession = Object.create(session);
-  nativeSession.displayResult = (id, result) => {
-    const displayed = session.displayResult(id, result);
+  nativeSession.displayResult = (id, result, saveRead) => {
+    const displayed = session.displayResult(id, result, saveRead);
     if (!closed) pending.set(id, { result: displayed, snapshot: snapshotJSON(displayed) });
     return displayed;
   };
@@ -32,6 +32,7 @@ export function createMacDeliveryTransport({ output, session, transform = messag
   });
   const onError = error => clientOut.emit('error', error);
   output.on('error', onError);
+  if (session.replayFrames) output.on('replay', session.replayFrames);
   clientOut.write = (bytes, callback) => {
     let delivery, wire = bytes;
     try {
@@ -57,6 +58,9 @@ export function createMacDeliveryTransport({ output, session, transform = messag
     catch (error) { complete(error); return false; }
   };
   return { clientOut, nativeSession,
-    close() { closed = true; pending.clear(); output.off('error', onError); },
+    close() {
+      closed = true; pending.clear(); output.off('error', onError);
+      if (session.replayFrames) output.off('replay', session.replayFrames);
+    },
   };
 }

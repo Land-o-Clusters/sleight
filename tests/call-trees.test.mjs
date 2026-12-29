@@ -47,20 +47,8 @@ test('a 41-read scroll loop shows only its last tree, with Claude\'s output and 
   const baseline = createReadCompactor({ callTrees: false });
   baseline.process([text(travel(0))]);
   const all = loopCall(baseline, trees);
-  assert.equal(roots(all), 41, 'SLEIGHT_CALL_TREES=all keeps every tree');
+  assert.equal(roots(all), 41, 'callTrees: false keeps every tree');
   assert.ok(output.length < all.length / 20, `${output.length} against ${all.length}`);
-});
-
-test('SLEIGHT_CALL_TREES=all is the baseline', () => {
-  const saved = process.env.SLEIGHT_CALL_TREES;
-  try {
-    delete process.env.SLEIGHT_CALL_TREES;
-    assert.equal(roots(loopCall(createReadCompactor(), [travel(0), travel(9), travel(18)])), 1, 'on by default');
-    process.env.SLEIGHT_CALL_TREES = 'all';
-    assert.equal(roots(loopCall(createReadCompactor(), [travel(0), travel(9), travel(18)])), 3);
-  } finally {
-    if (saved === undefined) delete process.env.SLEIGHT_CALL_TREES; else process.env.SLEIGHT_CALL_TREES = saved;
-  }
 });
 
 test('two reads of a window stay; a third leaves the first two out', () => {
@@ -240,21 +228,3 @@ test('a failed or forceFull call is never compacted', () => {
   assert.equal(roots(output), 5, 'a failure notice in the result');
 });
 
-test('SLEIGHT_SCROLL_NOTE=0 leaves the note out', () => {
-  const saved = process.env.SLEIGHT_SCROLL_NOTE;
-  const third = () => {
-    const c = createReadCompactor();
-    let last;
-    for (const first of [9, 18, 27]) last = join_(c.process([text(GUARD_MARK + travel(first) + GUARD_END)],
-      { code: 'await ff.scroll(49, "down", 3);', action: c.beginAction('await ff.scroll(49, "down", 3);') }));
-    return last;
-  };
-  try {
-    delete process.env.SLEIGHT_SCROLL_NOTE;
-    assert.ok(third().includes(SCROLL_LOOP_NOTE), 'on by default');
-    process.env.SLEIGHT_SCROLL_NOTE = '0';
-    assert.doesNotMatch(third(), /3 calls in a row/);
-  } finally {
-    if (saved === undefined) delete process.env.SLEIGHT_SCROLL_NOTE; else process.env.SLEIGHT_SCROLL_NOTE = saved;
-  }
-});

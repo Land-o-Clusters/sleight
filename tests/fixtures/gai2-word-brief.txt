@@ -1,0 +1,131 @@
+Window: "Brief-0f5f1a96  -  Compatibility Mode", App: Microsoft Word.
+0 standard window (focused) Brief-0f5f1a96  -  Compatibility Mode, ID: _NS:13, URL: file:///var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-11-14T19-31-11-179Z/sleight-word-brief-1/Brief-0f5f1a96.docx, Secondary Actions: raise
+	1 split group
+		2 container
+			3 button Description: Copilot Chat, Help: Copilot Chat (⌃⌘I), Secondary Actions: show menu, Expand
+			4 split group
+				5 split group ID: Document Pane
+					6 container
+						7 scroll area (collapsed) Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+							8 layout area (disabled, collapsed) Description: Brief-0f5f1a96  -  Compatibility Mode
+							9 scroll bar (disabled, collapsed, settable, float) Value: 0
+								10 value indicator (disabled, collapsed, settable, float) Value: 0
+								11 button (disabled, collapsed)
+								12 button (disabled, collapsed)
+								13 button (disabled, collapsed)
+								14 button (disabled, collapsed)
+							15 scroll bar (disabled, collapsed, settable, float) Value: 0
+								16 value indicator (disabled, collapsed, settable, float) Value: 0
+								17 button (disabled, collapsed)
+								18 button (disabled, collapsed)
+								19 button (disabled, collapsed)
+								20 button (disabled, collapsed)
+		21 splitter (disabled, collapsed, settable, float) Value: 1120
+	22 tab group (expanded) Description: ribbon
+		23 scroll area Description: Home Tab Commands, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+			24 container
+				25 menu button (disabled) Paste, Help: For more options, press Control-Option-Shift-M., Secondary Actions: show menu
+				26 button (disabled) Cut, Help: Cut
+				27 button (disabled) Copy, Help: Copy
+				28 checkbox Format, Help: Copy formatting from one location and apply it to another, Value: 0
+			29 container
+				30 combo box (collapsed, settable) Description: Font:, Value: Aptos (Body), Secondary Actions: show menu, confirm
+					31 button Secondary Actions: show menu
+				32 combo box (collapsed, settable) Description: Font Size:, Value: 12, Secondary Actions: show menu, confirm
+					33 button Secondary Actions: show menu
+				34 button Grow Font, Help: Increase Font Size
+				35 button Shrink Font, Help: Decrease Font Size
+				36 menu button Change Case, Help: Change Case, Value: 0, Secondary Actions: show menu
+				37 button Clear Formatting, Help: Clear All Formatting
+				38 checkbox Bold, Help: Bold, Value: 0
+				39 checkbox Italic, Help: Italic, Value: 0
+				40 menu button Underline, Help: For more options, press Control-Option-Shift-M., Secondary Actions: show menu
+				41 checkbox Strikethrough, Help: Strikethrough, Value: 0
+				42 checkbox Subscript, Help: Subscript, Value: 0
+				43 checkbox Superscript, Help: Superscript, Value: 0
+				44 menu button (disabled) Text Effects, Help: Text Effects, Value: 0, Secondary Actions: show menu
+				45 menu button Text Highlight Color, Help: For more options, press Control-Option-Shift-M., Value: Yellow, Secondary Actions: show menu
+				46 menu button Font Color, Help: For more options, press Control-Option-Shift-M., Value: RGB(255, 0, 0), Secondary Actions: show menu
+			47 container
+				48 menu button Bullets, Help: For more options, press Control-Option-Shift-M., Secondary Actions: show menu
+				49 menu button Numbering, Help: For more options, press Control-Option-Shift-M., Secondary Actions: show menu
+				50 menu button Multilevel List, Help: Multilevel List, Value: 0, Secondary Actions: show menu
+				51 button Decrease Indent, Help: Decrease Indent
+				52 button Increase Indent, Help: Increase Indent
+				53 button Sort, Help: Sort
+				54 checkbox (checked) Show formatting marks, Help: Show/Hide ¶, Value: 1
+				55 checkbox (checked) Align Left, Help: Align Left, Value: 1
+				56 checkbox Center, Help: Center Text, Value: 0
+				57 checkbox Align Right, Help: Align Right, Value: 0
+				58 checkbox Justify, Help: Justify, Value: 0
+				59 menu button Line and Paragraph Spacing, Help: Line and Paragraph Spacing, Value: 0, Secondary Actions: show menu
+				60 menu button Shading, Help: For more options, press Control-Option-Shift-M., Value: RGB(0, 0, 0), Secondary Actions: show menu
+				61 menu button Borders, Help: For more options, press Control-Option-Shift-M., Secondary Actions: show menu
+			62 container
+				63 menu button Styles, Help: Styles, Value: 0, Secondary Actions: show menu
+				64 checkbox Styles Pane, Help: Styles Pane, Value: 0
+			65 container
+				66 checkbox Dictate, Help: Office Dictation, Value: 0
+			67 container
+				68 button Add‑ins, Help: Add‑ins
+			69 container
+				70 button Editor, Help: Editor. Check for Spelling, Grammar, and Writing Issues
+		71 container
+		72 radio button (checked) Home, Help: Collapse ribbon, Value: 1
+		73 radio button Insert
+		74 radio button Draw
+		75 radio button Design
+		76 radio button Layout
+		77 radio button References
+		78 radio button Mailings
+		79 radio button Review
+		80 radio button View
+	81 container Description: Status Bar, Secondary Actions: show menu
+		82 button 16 words, Description: 16 words, Help: The number of words in the document. Click or tap to open the Word Count dialog box., Secondary Actions: show menu
+		83 button Description: Coauthoring in compatibility mode., Help: Coauthoring in compatibility mode., Secondary Actions: show menu
+		84 button Description: No proofing errors., Help: No proofing errors., Secondary Actions: show menu
+		85 button English (United States), Description: English (United States), Help: Language, Secondary Actions: show menu
+		86 checkbox Accessibility: Unavailable, Description: Accessibility: Unavailable, Help: Accessibility check unavailable for this document type. Learn more., Value: 0, Secondary Actions: show menu
+		87 checkbox  Focus, Description:  Focus, Help: Focus Mode, Value: 0, Secondary Actions: show menu
+		88 container Secondary Actions: show menu
+			89 radio button Print Layout, Help: Print Layout, Value: 0
+			90 radio button (checked) Web Layout, Help: Web Layout, Value: 1
+			91 radio button Outline, Help: Outline, Value: 0
+			92 radio button Draft, Help: Draft, Value: 0
+		93 button Zoom Out, Help: Zoom Out, Secondary Actions: show menu
+		94 button Zoom In, Help: Zoom In, Secondary Actions: show menu
+		95 slider (settable, float) Help: Zoom, Value: 1000, Secondary Actions: show menu, increment, decrement
+			96 value indicator (settable, float) Value: 1000
+		97 button 100%, Description: 100%, Help: Zoom level. Click to open the Zoom dialog box., Secondary Actions: show menu
+	98 toolbar Secondary Actions: show menu
+		99 container Secondary Actions: Remove from toolbar
+			100 switch AutoSave, Help: Turn on AutoSave to save changes as they happen., Value: 0
+			101 button Home, Help: Home
+			102 button Save, Help: Save
+			103 menu button (disabled) Can't Undo, Help: For more options, press Control-Option-Shift-M., Secondary Actions: show menu
+			104 button (disabled) Can't Repeat, Help: Can't Repeat
+			105 button Print, Help: Print
+			106 menu button Customize Quick Access Toolbar, Help: Customize Quick Access Toolbar, Value: 0, Secondary Actions: show menu
+			107 button Search (Cmd + Ctrl + U), Help: Search (Cmd + Ctrl + U)
+			108 checkbox Comments, Help: Comments, Value: 0
+			109 button Editing, Help: Document access mode
+			110 button Share, Help: Share
+			111 text Description: AutoSave, Value: Brief-0f5f1a96  -  Compatibility Mode, ID: CUIDocumentShellWindowTitleLabel
+			112 text Saved to my Mac
+			113 button document actions, ID: CUIDocumentShellWindowAutosaveWidgetAutoID
+	114 close button
+	115 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	116 minimize button
+117 menu bar (collapsed) ID: _NS:128, Secondary Actions: cancel
+	118 Apple
+	119 Word, ID: AppMenu_MenuItem
+	120 File
+	121 Edit, ID: EditMenu_MenuItem
+	122 View, ID: ViewMenu_MenuItem
+	123 Insert
+	124 Format
+	125 Tools
+	126 Table
+	127 Window, ID: WindowMenu_MenuItem
+	128 Help, ID: HelpMenu_MenuItem
+The focused UI element is 0 standard window (focused) Brief-0f5f1a96  -  Compatibility Mode, ID: _NS:13, URL: file:///var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-11-14T19-31-11-179Z/sleight-word-brief-1/Brief-0f5f1a96.docx, Secondary Actions: raise

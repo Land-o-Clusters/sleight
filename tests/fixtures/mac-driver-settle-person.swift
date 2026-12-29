@@ -11,6 +11,7 @@ final class SettleFixture {
     var now = 0.0
     var events: [(Double, DriverSettleNotification)] = []
     var changes: [(Double, String?)] = [(0, "initial")]
+    var hasWebArea = false
     var busy: [(Double, Int)] = [(0, 0)]
     var windows: [(Double, String?)] = [(0, nil)]
     var images: [(Double, String)] = [(0, "pixels")]
@@ -21,6 +22,7 @@ final class SettleFixture {
     var personFault = false, personDelay = 0.0
     var personProvider: (() throws -> String?)?
     var inputAdmitted = false
+    var browserWindow = false
     var deadline = Double.infinity, personAt = Double.infinity
     var treeProvider: ((Double) throws -> DriverSettleTree)?
     var treeFault: String?
@@ -38,7 +40,8 @@ final class SettleFixture {
         func deliver() {
             for (index, event) in self.events.enumerated() where event.0 <= self.now && self.delivered.insert(index).inserted { receive?(event.1) }
         }
-        return try DriverSettle.run(options, baseline: baseline, inputAdmitted: inputAdmitted, providers: DriverSettleProviders(
+        return try DriverSettle.run(options, baseline: baseline, inputAdmitted: inputAdmitted,
+            browserWindow: browserWindow, providers: DriverSettleProviders(
             now: { self.now }, wait: { ms in
                 self.now += ms; deliver()
             }, check: { if self.now >= self.deadline { throw DriverFault("DEADLINE_EXCEEDED", unhealthy: true) } },
@@ -54,12 +57,14 @@ final class SettleFixture {
                 receive = callback
                 if self.startupEvent { self.now += 100; callback(.change) }
                 return { self.stopped += 1; receive = nil }
-            }, tree: {
+            }, tree: { _ in
                 self.digestTimes.append(self.now); self.now += self.delayedTree
                 if let provider = self.treeProvider { return try provider(self.now) }
                 if let code = self.treeFault { throw DriverFault(code) }
                 if self.failTree { throw DriverFault("IDENTITY_CHANGED") }
-                return DriverSettleTree(digest: self.latest(self.changes), busyElements: self.latest(self.busy), complete: self.complete || self.now >= self.completeAt, limited: self.limited)
+                return DriverSettleTree(digest: self.latest(self.changes), busyElements: self.latest(self.busy),
+                    complete: self.complete || self.now >= self.completeAt, limited: self.limited, hasWebArea: self.hasWebArea,
+                    webDocument: self.hasWebArea ? "fixture-page" : nil)
             }, capture: {
                 self.captureTimes.append(self.now); self.now += self.delayedCapture
                 if let code = self.captureFault { throw DriverFault(code) }
@@ -127,6 +132,14 @@ settle("changed partial prefix resets notification quiet without a capture grant
 settle("budget-limited digest without an observer cannot claim quiet", { f in
     f.complete = false; f.limited = true; f.failObserve = true
 }, ["capMs": 250]) { v, f in v["reason"] as? String == "cap" && f.now == 250 }
+settle("a bound browser cannot use native notification fallback even when the walk misses the web area", { f in
+    f.browserWindow = true; f.complete = false; f.limited = true; f.events = [(100, .change)]
+}, ["capMs": 250]) { v, f in v["settled"] as? Bool == false && f.now == 250 && f.captureTimes.isEmpty }
+settle("native post-input wait keeps the matching captures fallback", { f in
+    f.inputAdmitted = true; f.complete = false; f.limited = true; f.hasWebArea = true
+}, ["capMs": 250]) { v, f in
+    v["reason"] as? String == "matching-captures" && v["settled"] as? Bool == true && f.captureTimes == [120, 220]
+}
 settle("read-time digest sees action completed before the first poll without captures", { f in
     f.baseline = DriverSettleTree(digest: "before", busyElements: 0, complete: true)
     f.failCapture = true
@@ -218,7 +231,7 @@ check("reject boolean cap duration", faultCode { _ = try DriverSettleOptions(["c
 
 let personWindow: DriverObject = ["windowId": "42", "pid": 321, "processStart": "start"]
 func sample(_ at: Double = 10, _ idle: Double = 10, _ front: Int? = 321, _ pointer: Int? = nil) -> DriverPersonSample {
-    DriverPersonSample(at: at, hidIdle: idle, frontmostPID: front, pointerPID: pointer)
+    DriverPersonSample(at: at, quietAge: idle, frontmostPID: front, pointerPID: pointer)
 }
 func personCase(_ name: String, _ before: DriverPersonSample, _ after: DriverPersonSample, _ reason: String?) {
     var current = before
@@ -229,41 +242,26 @@ func personCase(_ name: String, _ before: DriverPersonSample, _ after: DriverPer
         check(name, try watch.check() == reason)
     } catch { check(name, false) }
 }
-personCase("two ms sample jitter does not invent takeover", sample(), sample(10.202, 10.2), nil)
-personCase("five ms HID change still detects takeover", sample(), sample(10.205, 10.2), "person-took-over")
-personCase("private-source posts do not change the HID last-event time", sample(), sample(10.2, 10.2), nil)
-personCase("new HID input in foreground target is takeover", sample(), sample(10.2, 0), "person-took-over")
-personCase("HID input under pointer is takeover with target background", sample(10, 10, 999, 321), sample(10.2, 0, 999, 321), "person-took-over")
-personCase("HID input in unrelated foreground app does not claim target takeover", sample(10, 10, 999, nil), sample(10.2, 0, 999, nil), nil)
-personCase("HID input remains detected after idle exceeds earlier sample", sample(10, 1), sample(12, 1.5), "person-took-over")
-personCase("frontmost change alone does not invent HID input", sample(), sample(10.2, 10.2, 999, nil), nil)
-personCase("HID plus frontmost change retains the earlier target relevance", sample(), sample(10.2, 0, 999, nil), "person-took-over")
-var current = sample(10, 0.1)
+personCase("legacy idle changes never invent takeover", sample(), sample(10.205, 0), nil)
+personCase("pointer motion and an app switch do not invent input", sample(), sample(10.2, 0, 999, nil), nil)
+var current = sample()
 let person = DriverPerson(providers: DriverPersonProviders(sample: { current }))
-let activeWatch = try! person.begin(window: personWindow)
-check("recent person activity returns person-active without waiting", try! activeWatch.check() == "person-active")
-current = sample(20, 20)
-check("takeover remains sticky for the whole call", try! activeWatch.check() == "person-active")
 let state = try! person.state(window: personWindow)
 let token = state["token"] as! String
 check("person state produces an opaque token", !token.isEmpty && state["personTookOver"] as? Bool == false)
 check("same-incarnation token can guard input", faultCode { _ = try person.begin(window: personWindow, token: token) } == "none")
-current = sample(20.2, 0)
-let tokenWatch = try! person.begin(window: personWindow, token: token)
-check("HID change since token is detected before input", try! tokenWatch.check() == "person-took-over")
-check("another incarnation refuses old tokens", faultCode { _ = try DriverPerson(providers: DriverPersonProviders(sample: { current })).begin(window: personWindow, token: token) } == "PERSON_TOOK_OVER")
-check("token cannot move to another binding", faultCode { _ = try person.begin(window: ["windowId": "43", "pid": 321, "processStart": "start"], token: token) } == "PERSON_TOOK_OVER")
-check("token cannot survive process replacement", faultCode { _ = try person.begin(window: ["windowId": "42", "pid": 321, "processStart": "other"], token: token) } == "PERSON_TOOK_OVER")
-let tookOverTokenState = try! person.state(window: personWindow)
-check("a token preserves takeover since the preceding state read", tookOverTokenState["reason"] as? String == "person-took-over" &&
-    faultCode { _ = try person.begin(window: personWindow, token: tookOverTokenState["token"] as? String) } == "PERSON_TOOK_OVER")
-let freshActivePerson = DriverPerson(providers: DriverPersonProviders(sample: { current }))
-let activeTokenState = try! freshActivePerson.state(window: personWindow)
-let activeTokenWatch = try! freshActivePerson.begin(window: personWindow, token: activeTokenState["token"] as? String)
-check("a fresh token cannot bypass person-active refusal", try! activeTokenWatch.check() == "person-active")
+current.held = true
+let heldWatch = try! person.begin(window: personWindow, token: token)
+check("held target input closes the watch", try! heldWatch.check() == "person-active")
+check("fresh person sample replaces obsolete token 256", faultCode { _ = try DriverPerson(providers: DriverPersonProviders(sample: { current })).begin(window: personWindow, token: token) } == "none")
+check("fresh person sample replaces obsolete token 257", faultCode { _ = try person.begin(window: ["windowId": "43", "pid": 321, "processStart": "start"], token: token) } == "none")
+check("fresh person sample replaces obsolete token 258", faultCode { _ = try person.begin(window: ["windowId": "42", "pid": 321, "processStart": "other"], token: token) } == "none")
 for _ in 0..<65 { _ = try! person.state(window: personWindow) }
-check("old tokens expire after the bounded 64-token bank fills", faultCode { _ = try person.begin(window: personWindow, token: token) } == "PERSON_TOOK_OVER")
-for bad in [sample(10, .nan), sample(10, -1), sample(.infinity, 1), sample(10, 1, nil)] {
+check("fresh person sample replaces obsolete token 260", faultCode { _ = try person.begin(window: personWindow, token: token) } == "none")
+// GPX2: a missing frontmost pid is unknown scope (which counts), not an invalid sample.
+check("a sample without a frontmost pid is unknown scope, not invalid",
+    faultCode { _ = try DriverPerson(providers: DriverPersonProviders(sample: { sample(10, 1, nil) })).begin(window: personWindow) } == "none")
+for bad in [sample(10, .nan), sample(10, -1), sample(.infinity, 1)] {
     let p = DriverPerson(providers: DriverPersonProviders(sample: { bad }))
     check("unavailable person sample fails closed", faultCode { _ = try p.begin(window: personWindow) } == "DRIVER_INTERNAL")
 }
@@ -277,7 +275,7 @@ let bounds: DriverObject = ["x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0]
 let window: DriverObject = ["windowId": "42", "pid": 321, "processStart": "start", "bounds": bounds,
                             "onScreen": true, "layer": 0, "hidden": false]
 func coreFixture(_ locked: Bool) -> DriverObject {
-    ["apps": [], "windows": [window], "session": ["kCGSSessionOnConsoleKey": true,
+    ["apps": [["pid": 321, "processStart": "start"]], "windows": [window], "session": ["kCGSSessionOnConsoleKey": true,
      "kCGSessionLoginDoneKey": true, "CGSSessionScreenIsLocked": locked],
      "trees": ["42": ["AXRole": "AXWindow", "AXMinimized": false, "AXFullScreen": false,
                        "pid": 321, "frame": bounds, "children": []]]]
@@ -293,37 +291,74 @@ let lockedCore = DriverCore(fixture: coreFixture(true), personProviders: DriverP
 check("locked fixture refuses before person sampling or input", faultCode { try lockedCore.checkPerson(action) } == "SCREEN_LOCKED" && lockedSamples == 0)
 var inputSample = sample()
 let guardedCore = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: { inputSample }))
+do {
+    var replaced = window
+    replaced["bundleId"] = "test.replaced"
+    var changed = coreFixture(false)
+    changed["windows"] = [replaced]
+    changed["apps"] = [["pid": 321, "processStart": "start", "id": "test.replaced"]]
+    let core = DriverCore(fixture: changed, personProviders: .fixture)
+    var acquired = window
+    acquired["bundleId"] = "test.acquired"
+    let click = try request("click", ["windowId": "42", "processStart": "start", "args": [0]])
+    check("inline person watch rejects another bundle before sending",
+          faultCode { _ = try core.personWatch(click, window: acquired) } == "IDENTITY_CHANGED")
+    changed["windows"] = []
+    changed["apps"] = [["pid": 321, "processStart": "start", "id": "test.acquired"]]
+    let same = DriverCore(fixture: changed, personProviders: .fixture)
+    let retained = try request("click", ["windowId": "42", "processStart": "start", "args": [0]])
+    check("inline person watch admits the approved process without window metadata",
+          faultCode { _ = try same.personWatch(retained, window: acquired).check() } == "none")
+    let bound = DriverBoundWindow(window: acquired, root: DriverNode(fake: ["AXRole": "AXWindow"], path: "42"), menu: nil)
+    let input = try request("click", ["windowId": "42", "processStart": "start", "args": [0]])
+    let history = same.person.startRequestHistory()
+    input.startGatePersonHistory(history)
+    defer { input.personWatch?.finish() }
+    check("retained binding reaches effect entry with missing window metadata", faultCode {
+        try same.checkActionProcess(bound, request: input)
+        try same.checkPersonBeforeInput(input, checkedBound: bound)
+    } == "none" && history.recordEffectStart())
+}
 check("pre-input guard accepts quiet identity-bound fixture", faultCode { try guardedCore.checkPerson(action) } == "none")
 inputSample = sample(10.2, 0)
-try action.admitInput()
-check("post-input guard detects takeover without a real post", faultCode { try guardedCore.checkPerson(action) } == "PERSON_TOOK_OVER")
-do {
-    try guardedCore.checkPerson(action); check("post-admission takeover preserves unknown/read-first disposition", false)
-} catch let fault as DriverFault {
-    check("post-admission takeover preserves unknown/read-first disposition", fault.disposition["delivery"] as? String == "unknown" && fault.disposition["retry"] as? String == "read-first" && fault.disposition["personTookOver"] as? Bool == true)
-}
+check("legacy idle changes cannot stop an input request", faultCode { try guardedCore.checkPerson(action) } == "none")
 for copyFirst in [true, false] {
-    var value = sample()
-    var samples = 0
-    let core = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: { samples += 1; return value }))
+    let core = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: { sample() }))
     let original = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1, "args": [0]])
     let copy = DriverRequest(copying: original, method: "settle", params: original.params)
     let first = copyFirst ? copy : original, second = copyFirst ? original : copy
-    try! core.checkPerson(first)
-    value = sample(10.2, 0)
-    check("request copies retain the first baseline regardless of initialization order \(copyFirst)",
-        faultCode { try core.checkPerson(second) } == "PERSON_TOOK_OVER")
-    value = sample(20, 20)
-    let before = samples
-    check("request copies share sticky takeover without resampling \(copyFirst)",
-        faultCode { try core.checkPerson(first) } == "PERSON_TOOK_OVER" && samples == before)
+    try! core.checkPerson(first); try! core.checkPerson(second)
+    check("request copies share the person watch regardless of initialization order \(copyFirst)", original.personWatch === copy.personWatch)
 }
-let activeRequest = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1, "args": [0]])
-do {
-    try guardedCore.checkPerson(activeRequest); check("pre-admission activity returns not-sent/safe disposition", false)
-} catch let fault as DriverFault {
-    check("pre-admission activity returns not-sent/safe disposition", fault.disposition["delivery"] as? String == "not-sent" && fault.disposition["retry"] as? String == "safe" && fault.disposition["reason"] as? String == "person-active")
+
+// Drive the same request, registry and watch through a touch after admission.
+func interruptedInput(_ activation: Bool, stop: Bool = false) throws -> Bool {
+    var now = 10.0, releases = 0, posts = [Int]()
+    let registry = DriverInputRelease()
+    let core = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(
+        sample: { sample(now) }, now: { now }, wait: { delay in
+            now += delay
+            if stop { _ = registry.stop() }
+        }))
+    let input = try request("click", ["windowId": "42", "processStart": "start", "args": [0]])
+    input.inputRelease = registry
+    input.stopCheck = { if registry.revoked { throw DriverFault("USER_STOPPED") } }
+    try core.checkPersonBeforeInput(input)
+    defer { input.personWatch?.finish() }
+    if !activation { try input.beginPersonUnit() }
+    input.focusBeliefActive = activation
+    try registry.runLegacyDispatch(activation ? "belief" : "keyboard", release: { releases += 1 }) { posts.append(1) }
+    input.personWatch?.touch()
+    registry.yieldForPerson()
+    try input.resumePersonInput()
+    try registry.runLegacyDispatch("keyboard", release: nil) { posts.append(2) }
+    registry.endUnit()
+    return posts == [1, 2] && releases == 1 && now >= 10.5 && input.personPauseCount == 1 &&
+        !input.focusBeliefActive && !registry.isYielding && !registry.personInterruptedUnit
 }
+check("mid-unit touch releases once and continues with the next edge after quiet", try interruptedInput(false))
+check("touch during activation clears belief and continues after quiet", try interruptedInput(true))
+check("Stop interrupts a mid-unit quiet wait", faultCode { _ = try interruptedInput(false, stop: true) } == "USER_STOPPED")
 
 // Digest never reads values or descendants of secure controls.
 let secure = DriverNode(fake: ["AXRole": "AXSecureTextField", "frame": bounds, "forbidReads": ["AXValue", "AXTitle", "AXChildren"],
@@ -438,6 +473,36 @@ let slowRoot = DriverNode(fake: ["AXRole": "AXWindow", "delayMs": 25, "frame": b
 let beforeWalkDeadline = digestRequest.walkDeadline
 let slowTree = try! DriverSettleTree.read(slowRoot, request: digestRequest, includeScroll: false)
 check("40 ms walk budget marks an incomplete digest for notification fallback", !slowTree.complete && slowTree.limited)
+let actionTree = try! DriverSettleTree.read(slowRoot, request: digestRequest, includeScroll: false,
+    actionDeadline: ProcessInfo.processInfo.systemUptime + 0.120)
+check("action walk finishes a tree that exceeds the ordinary 40 ms slice", actionTree.complete && !actionTree.faulted)
+let shortActionTree = try! DriverSettleTree.read(slowRoot, request: digestRequest, includeScroll: false,
+    actionDeadline: ProcessInfo.processInfo.systemUptime + 0.020)
+check("action walk does not cross a shorter caller deadline", !shortActionTree.complete)
+for attribute in ["AXChildren", "AXElementBusy", "AXIdentifier", "AXURL"] {
+    let faulty = DriverNode(fake: ["AXRole": "AXWebArea", "frame": bounds,
+        attribute: ["axError": Int(AXError.cannotComplete.rawValue)]], path: "faulty-web")
+    let tree = try! DriverSettleTree.read(faulty, request: digestRequest, includeScroll: false,
+        actionDeadline: ProcessInfo.processInfo.systemUptime + 0.120)
+    check("action walk with a failed \(attribute) slot cannot prove quiet", !tree.complete && tree.faulted)
+}
+for (attribute, invalid) in [("AXChildren", "invalid list"), ("AXElementBusy", "invalid flag")] {
+    let faulty = DriverNode(fake: ["AXRole": "AXWebArea", "frame": bounds, attribute: invalid], path: "malformed-web")
+    let tree = try! DriverSettleTree.read(faulty, request: digestRequest, includeScroll: false,
+        actionDeadline: ProcessInfo.processInfo.systemUptime + 0.120)
+    check("action walk with a malformed \(attribute) slot cannot prove quiet", !tree.complete && tree.faulted)
+}
+check("page identity cannot use a shortened URL",
+    driverSettleDocumentIdentity("https://example.test/" + String(repeating: "a", count: 17000)) == nil)
+let urlAfterAbsent = DriverNode(fake: ["AXRole": "AXWindow", "frame": bounds, "children": [
+    ["AXRole": "AXWebArea", "frame": bounds],
+    ["AXRole": "AXWebArea", "frame": bounds, "AXURL": "https://example.test/page"]
+]], path: "url-after-absent")
+let urlAfterAbsentTree = try! DriverSettleTree.read(urlAfterAbsent, request: digestRequest, includeScroll: false,
+    actionDeadline: ProcessInfo.processInfo.systemUptime + 0.120)
+check("an earlier URL-less web area cannot hide the first known document URL",
+    urlAfterAbsentTree.complete && urlAfterAbsentTree.webDocument == driverSettleDocumentIdentity("https://example.test/page") &&
+    !urlAfterAbsentTree.webAreaURLAbsent)
 check("bounded digest restores the request walk deadline", digestRequest.walkDeadline == beforeWalkDeadline)
 let deadlineNonce = String(repeating: "a", count: 64)
 let deadlineWalk = try! DriverRequest(["protocol": driverProtocol, "platform": "darwin", "nonce": deadlineNonce,
@@ -447,6 +512,11 @@ check("request deadline during a slow digest remains a fault", faultCode {
     _ = try DriverSettleTree.read(slowRoot, request: deadlineWalk, includeScroll: false)
 } == "DEADLINE_EXCEEDED" && deadlineWalk.walkDeadline == nil)
 for children in [2998, 2999, 3000] {
+    // This case measures the node limit. Slow-walk and expired-request cases
+    // above still exercise the unchanged 40 ms production deadline.
+    let oldBudget = fixtureDigestBudget
+    fixtureDigestBudget = 10
+    defer { fixtureDigestBudget = oldBudget }
     let root = DriverNode(fake: ["AXRole": "AXWindow", "frame": bounds,
         "children": (0..<children).map { _ in ["AXRole": "AXSecureTextField"] as DriverObject }], path: "large")
     let tree = try! DriverSettleTree.read(root, request: digestRequest, includeScroll: false)
@@ -547,14 +617,13 @@ for pid in [nil, 0, -1] as [Int?] {
 }
 var queuedRead: (() -> Void)?, lateReads = 0
 let beforeTimeout = ProcessInfo.processInfo.systemUptime
-do {
-    _ = try DriverPersonProviders.frontmostPID(isMainThread: false, enqueue: { queuedRead = $0 }, read: { lateReads += 1; return 321 })
-    check("unserviced main queue refuses person-unknown without making the helper unhealthy", false)
-} catch let fault as DriverFault {
-    check("unserviced main queue refuses person-unknown without making the helper unhealthy",
-        !fault.unhealthy && fault.disposition["reason"] as? String == "person-unknown" &&
-        fault.disposition["personTookOver"] as? Bool == false && ProcessInfo.processInfo.systemUptime - beforeTimeout < 0.5)
-}
+// strip2 F6: an unserviced main queue leaves scope unknown. That is a nil sample,
+// which the watch treats as the target's (it pauses and continues), never a fault.
+var timedOut: Int?? = .none
+do { timedOut = .some(try DriverPersonProviders.frontmostPID(isMainThread: false, enqueue: { queuedRead = $0 }, read: { lateReads += 1; return 321 })) }
+catch { timedOut = .none }
+check("unserviced main queue gives an unknown sample without a fault", timedOut == .some(nil) &&
+    ProcessInfo.processInfo.systemUptime - beforeTimeout < 0.5)
 queuedRead?()
 check("timed-out queued sample is discarded before reading", lateReads == 0)
 for admitted in [false, true] {
@@ -568,20 +637,11 @@ for admitted in [false, true] {
             return sample(10, 10, pid)
         }), fresh: false)
         f.personProvider = { try watch.check() }
-        do {
-            _ = try f.run()
-            check("settle watch timeout check=\(timeoutCheck) admitted=\(admitted) preserves disposition and cleanup", false)
-        } catch let fault as DriverFault {
-            check("settle watch timeout check=\(timeoutCheck) admitted=\(admitted) preserves disposition and cleanup",
-                fault.code == "PERSON_TOOK_OVER" && !fault.unhealthy &&
-                fault.disposition["reason"] as? String == "person-unknown" && fault.disposition["personTookOver"] as? Bool == false &&
-                fault.disposition["delivery"] as? String == (admitted ? "unknown" : "not-sent") &&
-                fault.disposition["retry"] as? String == (admitted ? "read-first" : "safe") &&
-                fault.message.contains("No input was sent") == !admitted && f.started == 1 && f.stopped == 1 && checks == timeoutCheck)
-        }
+        check("settle watch timeout check=\(timeoutCheck) admitted=\(admitted) continues without a fault",
+            faultCode { _ = try f.run() } == "none" && f.started == 1 && f.stopped == 1)
         check("settle watch remains usable after timeout check=\(timeoutCheck) admitted=\(admitted)", try watch.check() == nil)
     }
-    // The real registrar must forward the shared request's admission state.
+    // The real registrar keeps the shared request's admission state.
     for timeoutSample in [1, 2] {
         var samples = 0
         let core = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: {
@@ -593,103 +653,38 @@ for admitted in [false, true] {
         let runtime = DriverRuntime(core: core, nonce: String(repeating: "a", count: 64))
         runtime.registerSettleAndPerson()
         let req = try! request("settle", ["windowId": "42", "processStart": "start"])
-        if admitted { try req.admitInput() }
-        do {
-            _ = try runtime.fixtureInvoke(req)
-            check("settle registrar timeout sample=\(timeoutSample) admitted=\(admitted) preserves admission state", false)
-        } catch let fault as DriverFault {
-            check("settle registrar timeout sample=\(timeoutSample) admitted=\(admitted) preserves admission state",
-                fault.disposition["reason"] as? String == "person-unknown" &&
-                fault.disposition["delivery"] as? String == (admitted ? "unknown" : "not-sent") &&
-                fault.disposition["retry"] as? String == (admitted ? "read-first" : "safe") &&
-                fault.message.contains("No input was sent") == !admitted && !fault.unhealthy && samples == timeoutSample)
+        if admitted {
+            let ingress = DriverPerson(providers: DriverPersonProviders(sample: { sample() }))
+            req.startGatePersonHistory(ingress.startRequestHistory())
+            try req.admitInput()
         }
+        // The settle itself may still need a retained read; only a person fault would come from the timeout.
+        let code = faultCode { _ = try runtime.fixtureInvoke(req) }
+        check("settle registrar timeout sample=\(timeoutSample) admitted=\(admitted) settles without a person fault",
+            code != "PERSON_TOOK_OVER" && code != "unexpected" && req.inputAdmitted == admitted)
     }
 }
-final class AdmittedPointerSink: DriverPointerSink, DriverPointerPrepared {
-    let request: DriverRequest
-    var posts = 0, admittedBeforeEveryPost = true
-    init(_ request: DriverRequest) { self.request = request }
-    func prepare(_ steps: [DriverPointerStep], window: DriverPointerWindow) throws -> DriverPointerPrepared { self }
-    func post(_ index: Int) throws {
-        admittedBeforeEveryPost = admittedBeforeEveryPost && request.inputAdmitted
-        posts += 1
+// A timed-out sample during the person check before input is unknown scope: the
+// check passes on quiet samples and the token stays usable.
+var timeoutNext = false
+let timeoutCore = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: {
+    let pid = try DriverPersonProviders.frontmostPID(isMainThread: false,
+        enqueue: { if !timeoutNext { $0() } }, read: { 321 })
+    return sample(10, 10, pid)
+}))
+let timeoutToken = try! timeoutCore.person.state(window: window)["token"] as! String
+for admitted in [false, true] {
+    let req = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1, "args": [0], "personToken": timeoutToken])
+    if admitted {
+        req.startGatePersonHistory(timeoutCore.person.startRequestHistory(parentToken: timeoutToken))
+        try req.admitInput()
     }
-    func release(_ index: Int) throws {}
-}
-// Use the production context, pointer dispatch and action wrapper with a recording sink.
-for timeoutSample in [1, 2] {
-    var samples = 0
-    let core = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: {
-        samples += 1
-        let pid = try DriverPersonProviders.frontmostPID(isMainThread: false,
-            enqueue: { if samples != timeoutSample { $0() } }, read: { 321 })
-        return sample(10, 10, pid)
-    }))
-    let binding: DriverObject = ["windowId": "42", "processStart": "start"]
-    _ = try! core.readTree(binding, request: request("getAXState", binding))
-    let runtime = DriverRuntime(core: core, nonce: String(repeating: "a", count: 64))
-    runtime.registerSettleAndPerson()
-    let original = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1,
-        "args": [0], "read": "full"])
-    let earlyCopy = DriverRequest(copying: original, method: "settle", params: binding)
-    let sink = AdmittedPointerSink(original)
-    runtime.registerAction(method: "click", handler: { action, core in
-        let context = try DriverPointer.context(request: action, core: core, geometry: nil, checkPerson: {})
-        return try DriverPointer.perform(method: action.method, args: action.params["args"] as! [Any], context: context, sink: sink)
-    })
-    do {
-        _ = try runtime.fixtureInvoke(original)
-        check("pointer click then settle timeout sample=\(timeoutSample) cannot authorize retry", false)
-    } catch let fault as DriverFault {
-        check("pointer click then settle timeout sample=\(timeoutSample) cannot authorize retry",
-            sink.posts == 2 && sink.admittedBeforeEveryPost && original.inputAdmitted && earlyCopy.inputAdmitted &&
-            fault.json["reason"] as? String == "person-unknown" && fault.json["personTookOver"] as? Bool == false &&
-            fault.json["delivery"] as? String == "unknown" && fault.json["retry"] as? String == "read-first" &&
-            !fault.message.contains("No input was sent") && !fault.unhealthy && samples == timeoutSample)
-    }
-}
-// The real action wrapper admits on the original, then creates the settle copy.
-for timeoutSample in [1, 2] {
-    var samples = 0
-    let core = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: {
-        samples += 1
-        let pid = try DriverPersonProviders.frontmostPID(isMainThread: false,
-            enqueue: { if samples != timeoutSample { $0() } }, read: { 321 })
-        return sample(10, 10, pid)
-    }))
-    let read = try! request("getAXState", ["windowId": "42", "processStart": "start"])
-    _ = try! core.readTree(read.params, request: read)
-    let runtime = DriverRuntime(core: core, nonce: String(repeating: "a", count: 64))
-    runtime.registerSettleAndPerson()
-    var handled: DriverRequest?
-    runtime.registerAction(method: "typeText", handler: { original, _ in
-        handled = original; try original.admitInput()
-        return ["delivery": "sent-unverified", "retry": "read-first"]
-    })
-    let original = try! request("typeText", ["windowId": "42", "processStart": "start", "readId": 1,
-        "args": ["fixture"], "read": "full"])
-    let earlyCopy = DriverRequest(copying: original, method: "settle", params: read.params)
-    do {
-        _ = try runtime.fixtureInvoke(original)
-        check("action wrapper settle copy preserves admitted input on timeout sample=\(timeoutSample)", false)
-    } catch let fault as DriverFault {
-        check("action wrapper settle copy preserves admitted input on timeout sample=\(timeoutSample)",
-            handled === original && original.inputAdmitted && earlyCopy.inputAdmitted &&
-            fault.json["reason"] as? String == "person-unknown" && fault.json["personTookOver"] as? Bool == false &&
-            fault.json["delivery"] as? String == "unknown" && fault.json["retry"] as? String == "read-first" &&
-            !fault.message.contains("No input was sent") && !fault.unhealthy && samples == timeoutSample)
-    }
-}
-do {
-    let _: Int = try DriverPointer.fromCore {
-        try DriverPersonProviders.frontmostPID(isMainThread: false, enqueue: { _ in }, read: { 321 })
-    }
-    check("pointer core mapping preserves person-unknown as no takeover", false)
-} catch let fault as DriverPointerFault {
-    check("pointer core mapping preserves person-unknown as no takeover",
-        fault.code == "PERSON_TOOK_OVER" && fault.personTookOver == false && !fault.unhealthy && fault.message.contains("unknown") &&
-        fault.json["reason"] as? String == "person-unknown")
+    timeoutNext = true
+    check("frontmost timeout before input is not a refusal admitted=\(admitted)",
+        faultCode { try timeoutCore.checkPersonBeforeInput(req) } == "none")
+    timeoutNext = false
+    check("person token and watch remain usable after frontmost timeout admitted=\(admitted)",
+        faultCode { try timeoutCore.checkPersonBeforeInput(req) } == "none")
 }
 for explicit in [nil, false, true] as [Bool?] {
     do {
@@ -703,30 +698,6 @@ for explicit in [nil, false, true] as [Bool?] {
         check("pointer core mapping honors explicit person flag \(String(describing: explicit))", fault.personTookOver == (explicit ?? true))
     }
 }
-var timeoutNext = false
-let timeoutCore = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: {
-    let pid = try DriverPersonProviders.frontmostPID(isMainThread: false,
-        enqueue: { if !timeoutNext { $0() } }, read: { 321 })
-    return sample(10, 10, pid)
-}))
-let timeoutToken = try! timeoutCore.person.state(window: window)["token"] as! String
-for admitted in [false, true] {
-    let req = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1, "args": [0], "personToken": timeoutToken])
-    if admitted { try req.admitInput() }
-    timeoutNext = true
-    do {
-        try timeoutCore.checkPersonBeforeInput(req)
-        check("frontmost timeout preserves input disposition admitted=\(admitted)", false)
-    } catch let fault as DriverFault {
-        check("frontmost timeout preserves input disposition admitted=\(admitted)", !fault.unhealthy &&
-            fault.disposition["reason"] as? String == "person-unknown" &&
-            fault.disposition["delivery"] as? String == (admitted ? "unknown" : "not-sent") &&
-            fault.disposition["retry"] as? String == (admitted ? "read-first" : "safe"))
-    }
-    timeoutNext = false
-    check("person token and watch remain usable after frontmost timeout admitted=\(admitted)",
-        faultCode { try timeoutCore.checkPersonBeforeInput(req) } == "none")
-}
 
 var sharedSample = sample(), sharedSamples = 0
 let sharedCore = DriverCore(fixture: coreFixture(false), personProviders: DriverPersonProviders(sample: { sharedSamples += 1; return sharedSample }))
@@ -737,12 +708,9 @@ let beforeSettleCopy = DriverRequest(copying: settleRequest, method: "click", pa
 _ = try! sharedRuntime.fixtureInvoke(settleRequest)
 check("settle stores its watch in the shared request holder", settleRequest.personWatch != nil && settleRequest.personWatch === beforeSettleCopy.personWatch)
 sharedSample = sample(10.2, 0)
-check("guard after settle uses settle's earlier baseline", faultCode { try sharedCore.checkPerson(beforeSettleCopy) } == "PERSON_TOOK_OVER")
-let beforeMissingToken = sharedSamples
-var missingTokenMessage = "", missingTokenCode = ""
-do { try sharedCore.checkPersonBeforeInput(beforeSettleCopy) } catch let fault as DriverFault { missingTokenMessage = fault.message; missingTokenCode = fault.code }
-check("input preflight requires personToken even with an existing watch", missingTokenCode == "INVALID_PARAMS" && missingTokenMessage.contains("personToken") && sharedSamples == beforeMissingToken)
-for badToken in ["", 7, false] as [Any] {
+check("guard after settle ignores legacy idle changes", faultCode { try sharedCore.checkPerson(beforeSettleCopy) } == "none")
+check("input preflight keeps an existing person watch without a token", faultCode { try sharedCore.checkPersonBeforeInput(beforeSettleCopy) } == "none" && beforeSettleCopy.personWatch != nil)
+for badToken in [7, false] as [Any] {
     let bad = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1, "args": [0], "personToken": badToken])
     check("input preflight refuses malformed personToken \(String(describing: badToken))", faultCode { try sharedCore.checkPersonBeforeInput(bad) } == "INVALID_PARAMS")
 }
@@ -752,8 +720,8 @@ let tokenRequest = try! request("click", ["windowId": "42", "processStart": "sta
 let tokenSettle = DriverRequest(copying: tokenRequest, method: "settle", params: settleRequest.params)
 sharedSample = sample(12, 1.5)
 let tokenResult = try! sharedRuntime.fixtureInvoke(tokenSettle)
-check("settle-first copy uses the original input token baseline", tokenResult["reason"] as? String == "person-took-over" && tokenRequest.personWatch === tokenSettle.personWatch)
-check("input preflight shares settle-first sticky takeover", faultCode { try sharedCore.checkPersonBeforeInput(tokenRequest) } == "PERSON_TOOK_OVER")
+check("settle-first copy shares the original input watch", tokenRequest.personWatch === tokenSettle.personWatch)
+check("input preflight shares settle-first quiet watch", faultCode { try sharedCore.checkPersonBeforeInput(tokenRequest) } == "none")
 sharedSample = sample()
 let quietToken = try! sharedCore.person.state(window: window)["token"] as! String
 let quietInput = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1, "args": [0], "personToken": quietToken])
@@ -795,6 +763,427 @@ check("deadline spent in person sampling propagates before a settle result", fau
 
 let tokenlessInput = try! request("click", ["windowId": "42", "processStart": "start", "readId": 1, "args": [0]])
 let samplesBeforeTokenlessInput = sharedSamples
-check("tokenless input fails before constructing a watch or sampling", faultCode {
+check("tokenless input samples the target and arms a person watch", faultCode {
     try sharedCore.checkPersonBeforeInput(tokenlessInput)
-} == "INVALID_PARAMS" && tokenlessInput.personWatch == nil && sharedSamples == samplesBeforeTokenlessInput)
+} == "none" && tokenlessInput.personWatch != nil && sharedSamples > samplesBeforeTokenlessInput)
+
+let repeatedEffect: DriverObject = ["priorEffect": true]
+settle("a witnessed effect with an unchanged complete digest needs no capture", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true)
+    f.failCapture = true
+}, repeatedEffect) { v, f in
+    v["quietBasis"] as? String == "stable-digest" && v["capMs"] as? Double == 1500 &&
+        v["digestComplete"] as? Bool == true && v["currentBusyElements"] as? Int == 0 &&
+        f.now == 420 && f.captureTimes.isEmpty
+}
+settle("a change inside the observation interval restarts digest quiet", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true)
+    f.changes.append((380, "changed"))
+}, repeatedEffect) { v, f in
+    v["quietBasis"] as? String == "digest" && f.now == 520 && f.captureTimes.isEmpty
+}
+settle("a busy complete digest keeps the wait open across 420 ms", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true)
+    f.busy = [(0, 1), (510, 0)]
+}, repeatedEffect) { v, f in
+    v["busyElements"] as? Int == 1 && v["currentBusyElements"] as? Int == 0 &&
+        v["quietBasis"] as? String == "digest" && f.now == 670
+}
+settle("an incomplete observation cannot take the repeated-effect exit", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true)
+    f.complete = false
+}, repeatedEffect) { v, f in
+    v["reason"] as? String == "cap" && v["settled"] as? Bool == false &&
+        v["digestComplete"] as? Bool == false && f.now == 1500
+}
+settle("a reduced deadline preserves the ordinary capture path", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true)
+    f.images = [(0, "a"), (200, "b"), (300, "c"), (400, "d")]
+}, ["priorEffect": true, "capMs": 420]) { v, f in
+    v["reason"] as? String == "cap" && v["settled"] as? Bool == false &&
+        v["capMs"] as? Double == 420 && f.now == 420 && !f.captureTimes.isEmpty
+}
+settle("person takeover interrupts a repeated effect wait", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true)
+    f.personAt = 300
+}, repeatedEffect) { v, f in
+    v["reason"] as? String == "person-took-over" && v["settled"] as? Bool == false && f.now == 300
+}
+
+let stoppedRepeatedEffect = SettleFixture()
+stoppedRepeatedEffect.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true)
+stoppedRepeatedEffect.deadline = 340
+check("the request check aborts a repeated effect wait", faultCode { _ = try stoppedRepeatedEffect.run(repeatedEffect) } == "DEADLINE_EXCEEDED" &&
+    stoppedRepeatedEffect.stopped == 1 && stoppedRepeatedEffect.captureTimes.isEmpty)
+
+// Event times exercise the observed changes independently of provider speed.
+for at in [30.0, 200, 420, 1400] {
+    settle("action waits for the notification at \(at) ms", { f in
+        f.events = [(at, .change)]
+        if at > 180 {
+            f.hasWebArea = true
+            f.busy = [(0, 1), (at, 0)]
+        }
+    }, ["actionObservation": true]) { v, f in
+        v["reason"] as? String == "quiet" && v["quietBasis"] as? String == (at > 180 ? "digest" : "notification") &&
+            (at + 60...at + 80).contains(f.now) && f.captureTimes.isEmpty
+    }
+}
+settle("silent action without complete evidence hits its short cap", { f in
+    f.complete = false
+}, ["actionObservation": true]) { v, f in
+    v["settled"] as? Bool == false && f.now == 180 && f.captureTimes.isEmpty
+}
+settle("a browser action's notification cannot settle an incomplete walk", { f in
+    f.browserWindow = true; f.complete = false; f.limited = true; f.events = [(10, .change)]
+}, ["actionObservation": true]) { v, f in
+    v["settled"] as? Bool == false && f.now == 180 && f.captureTimes.isEmpty
+}
+settle("a native action's notification still settles a budget-limited walk", { f in
+    f.inputAdmitted = true; f.complete = false; f.limited = true; f.hasWebArea = true; f.events = [(10, .change)]
+}, ["actionObservation": true]) { v, f in
+    v["settled"] as? Bool == true && v["quietBasis"] as? String == "notification" &&
+        v["digestComplete"] as? Bool == false && (70...90).contains(f.now)
+}
+
+settle("a complete URL-less page settles once its retained web area and digest stabilize", { f in
+    let page = DriverNode(fake: ["AXRole": "AXWebArea", "pid": 42], path: "fixture-page")
+    f.browserWindow = true
+    f.treeProvider = { now in
+        DriverSettleTree(digest: now < 250 ? "loading" : "ready", busyElements: now < 250 ? 1 : 0,
+            complete: true, hasWebArea: true, webAreaNode: page, webAreaURLAbsent: true)
+    }
+}, ["actionObservation": true]) { v, f in
+    v["settled"] as? Bool == true && f.now >= 310 && f.now < 1000
+}
+settle("a URL-less page with no stable web area stops at the native cap without claiming quiet", { f in
+    f.browserWindow = true
+    f.treeProvider = { now in
+        let page = DriverNode(fake: ["AXRole": "AXWebArea", "pid": 42], path: "page-\(now)")
+        return DriverSettleTree(digest: "page", busyElements: now < 250 ? 1 : 0,
+            complete: true, hasWebArea: true, webAreaNode: page, webAreaURLAbsent: true)
+    }
+}, ["actionObservation": true]) { v, f in
+    v["settled"] as? Bool == false && v["reason"] as? String == "busy-cap" && f.now == 1200
+}
+
+for obstruction in ["incomplete", "busy", "loading", "sheet", "unknown-document", "changed-document"] {
+    settle("navigation waits through \(obstruction) and settles the same complete document", { f in
+        f.browserWindow = true
+        f.baseline = DriverSettleTree(digest: "before", busyElements: 0, complete: true,
+            hasWebArea: true, webDocument: "before", pageLoading: 1)
+        f.treeProvider = { now in
+            let blocked = now >= 120 && now < 420
+            let document: String? = blocked && obstruction == "unknown-document" ? nil :
+                blocked && obstruction == "changed-document" && now < 240 ? "redirect" :
+                blocked && obstruction == "changed-document" ? "redirect-again" : "after"
+            let sheet = blocked && obstruction == "sheet"
+            return DriverSettleTree(digest: document, busyElements: blocked && obstruction == "busy" ? 1 : 0,
+                complete: !(blocked && obstruction == "incomplete"), hasSheet: sheet,
+                hasWebArea: true, webDocument: document, pageLoading: blocked && obstruction == "loading" ? 1 : 0)
+        }
+    }, ["actionObservation": true]) { v, f in
+        v["settled"] as? Bool == true && v["digestComplete"] as? Bool == true &&
+            f.now >= 480 && f.now < 1000 && f.captureTimes.isEmpty
+    }
+}
+settle("loading stays open for two seconds", { f in
+    f.hasWebArea = true
+    f.busy = [(0, 1), (2000, 0)]
+    f.events = [(2000, .change)]
+}, ["actionObservation": true]) { v, f in
+    v["settled"] as? Bool == true && f.now >= 2060 && f.now <= 2080 && f.captureTimes.isEmpty
+}
+settle("physical input interrupts a loading action", { f in
+    f.busy = [(0, 1)]
+    f.personAt = 25
+}, ["actionObservation": true]) { v, f in
+    v["personTookOver"] as? Bool == true && f.now < 100 && f.captureTimes.isEmpty
+}
+
+settle("busy web area reports page loading at the page deadline", { f in
+    f.hasWebArea = true; f.busy = [(0, 1)]
+}, ["actionObservation": true]) { v, f in
+    v["reason"] as? String == "busy-cap" && v["pageLoading"] as? Bool == true && f.now == 5000
+}
+settle("busy native window caps at its shorter deadline", { f in
+    f.busy = [(0, 1)]
+}, ["actionObservation": true]) { v, f in
+    v["reason"] as? String == "busy-cap" && v["pageLoading"] == nil && f.now == 1200
+}
+
+// gint26 port of gdl1-opus's page-load rules onto the action observation.
+// Recorded Safari shapes: gint23-e5c as3-safari-smoke-red ("BrowserView?IsPageLoaded=false&WebViewProcessID=47277")
+// and tests/fixtures/gbr3-safari-checkout.txt (IsPageLoaded=true).
+func safariTree(_ loaded: Bool) -> DriverSettleTree {
+    try! DriverSettleTree.read(DriverNode(fake: ["AXRole": "AXWindow", "frame": bounds, "children": [
+        ["AXRole": "AXGroup", "AXIdentifier": "BrowserView?IsPageLoaded=\(loaded)&WebViewProcessID=47277", "frame": bounds]]],
+        path: "safari"), request: digestRequest, includeScroll: false)
+}
+check("GDL1 Safari's IsPageLoaded=false browser view counts as one loading page, apart from busy elements",
+    safariTree(false).pageLoading == 1 && safariTree(false).busyElements == 0 && safariTree(false).hasWebArea)
+check("GDL1 Safari's IsPageLoaded=true browser view is a web window with no loading page",
+    safariTree(true).pageLoading == 0 && safariTree(true).busyElements == 0 && safariTree(true).hasWebArea)
+check("GDL1 the page flag parser ignores other identifiers",
+    driverSafariPageLoading("BrowserView?IsPageLoaded=false") == true && driverSafariPageLoading("BrowserView?IsPageLoaded=true") == false &&
+    driverSafariPageLoading("NotBrowserView?IsPageLoaded=false") == nil &&
+    driverSafariPageLoading("BrowserView?IsPageLoaded=falsey") == nil && driverSafariPageLoading(nil) == nil)
+func safariLoad(_ f: SettleFixture, before: Int, loadingUntil: Double) {
+    f.browserWindow = true
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 0, complete: true,
+        hasWebArea: true, webDocument: "safari-page", pageLoading: before)
+    f.treeProvider = { now in
+        let loading = now < loadingUntil
+        return DriverSettleTree(digest: loading ? "initial" : "loaded", busyElements: 0, complete: true,
+            hasWebArea: true, webDocument: "safari-page", pageLoading: loading ? 1 : 0)
+    }
+}
+settle("GDL1 a Safari page that started loading after the action is waited for past the native cap", {
+    safariLoad($0, before: 0, loadingUntil: 2000)
+}, ["actionObservation": true]) { v, f in
+    v["reason"] as? String == "quiet" && v["settled"] as? Bool == true && v["quietBasis"] as? String == "digest" &&
+        v["pageLoading"] == nil && v["capMs"] as? Double == 5000 && f.now > 2000 && f.now <= 2200 && f.captureTimes.isEmpty
+}
+settle("GDL1 a Safari page still loading at 5 s says so", { safariLoad($0, before: 0, loadingUntil: .infinity) }, ["actionObservation": true]) { v, f in
+    v["reason"] as? String == "busy-cap" && v["settled"] as? Bool == false && v["pageLoading"] as? Bool == true && f.now == 5000
+}
+settle("GDL1 a Safari page already loading before the action is not waited for", {
+    safariLoad($0, before: 1, loadingUntil: .infinity)
+}, ["actionObservation": true]) { v, f in
+    v["reason"] as? String != "busy-cap" && v["pageLoading"] == nil && f.now <= 180
+}
+settle("GDL1 a web window busy before the action keeps the native 1.2 s cap", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 1, complete: true, hasWebArea: true)
+    f.treeProvider = { _ in DriverSettleTree(digest: "initial", busyElements: 1, complete: true, hasWebArea: true) }
+}, ["actionObservation": true]) { v, f in
+    v["reason"] as? String == "busy-cap" && v["pageLoading"] == nil && f.now == 1200
+}
+settle("GDL1 a web window whose busy count rose after the action waits up to 5 s", { f in
+    f.baseline = DriverSettleTree(digest: "initial", busyElements: 1, complete: true, hasWebArea: true)
+    f.treeProvider = { _ in DriverSettleTree(digest: "initial", busyElements: 2, complete: true, hasWebArea: true) }
+}, ["actionObservation": true]) { v, f in
+    v["reason"] as? String == "busy-cap" && v["pageLoading"] as? Bool == true && f.now == 5000
+}
+
+// gsettle1: a browser navigation ends its wait once the new document is usable. Shapes follow gbusy2's live
+// Firefox polls: the URL changes on the first sample, every walk is complete and ready, and AX notifies
+// throughout (revision rose by two per poll), so the ordinary quiet window never closed before the 5 s cap.
+func navTree(_ document: String, digest: String? = nil, content: Int = 12, complete: Bool = true, sheet: Bool = false,
+             busy: Int = 0, loading: Int = 0) -> DriverSettleTree {
+    DriverSettleTree(digest: complete ? digest ?? document : nil, busyElements: busy, complete: complete, hasSheet: sheet,
+        hasWebArea: true, webDocument: document, pageLoading: loading, webContentNodes: content)
+}
+func firefoxNavigation(_ f: SettleFixture, walkMs: Double = 40, notify: Bool = true, browser: Bool = true,
+                       tree: @escaping (Double) -> DriverSettleTree) {
+    f.browserWindow = browser; f.delayedTree = walkMs
+    f.baseline = navTree("shop")
+    if notify { f.events = stride(from: 10.0, to: 6000, by: 25).map { ($0, DriverSettleNotification.change) } }
+    f.treeProvider = tree
+}
+let nav: DriverObject = ["actionObservation": true]
+settle("GSETTLE1 a navigation still notifying ends after two ready samples of the new document", { f in
+    firefoxNavigation(f, walkMs: 70) { _ in navTree("product") }
+}, nav) { v, f in
+    v["reason"] as? String == "navigation-ready" && v["settled"] as? Bool == true && v["stillChanging"] as? Bool == true &&
+        v["quietBasis"] as? String == "navigation-ready" && v["pageLoading"] == nil &&
+        f.digestTimes.starts(with: [0, 70]) && f.now >= 270 && f.now < 400 && f.captureTimes.isEmpty
+}
+settle("GSETTLE1 the ready samples must leave time between walks", { f in
+    firefoxNavigation(f, walkMs: 10) { _ in navTree("product") }
+}, nav) { v, f in
+    v["reason"] as? String == "navigation-ready" && f.now >= 70 && f.now < 200
+}
+settle("GSETTLE1 a changing digest during the hold is reported as still changing", { f in
+    firefoxNavigation(f, walkMs: 40, notify: false) { now in navTree("product", digest: "product-\(Int(now / 40))") }
+}, nav) { v, f in
+    v["reason"] as? String == "navigation-ready" && v["stillChanging"] as? Bool == true && f.now < 400
+}
+settle("GSETTLE1 a navigation that goes quiet keeps the ordinary quiet result", { f in
+    firefoxNavigation(f, walkMs: 40, notify: false) { _ in navTree("product") }
+}, nav) { v, f in
+    v["reason"] as? String == "quiet" && v["quietBasis"] as? String == "digest" && v["stillChanging"] == nil && f.now < 400
+}
+for (name, shape) in [("an empty new document", { (now: Double) in navTree("product", content: 0) }),
+                      ("a sheet on every sample", { (now: Double) in navTree("product", sheet: true) }),
+                      ("busy rows", { (now: Double) in navTree("product", busy: 1) }),
+                      ("a loading page", { (now: Double) in navTree("product", loading: 1) }),
+                      ("incomplete walks", { (now: Double) in navTree("product", complete: false) })] {
+    settle("GSETTLE1 \(name) never ends a navigation early", { f in firefoxNavigation(f, tree: shape) }, nav) { v, f in
+        v["reason"] as? String != "navigation-ready" && v["settled"] as? Bool == false && f.now >= 5000
+    }
+}
+settle("GSETTLE1 a sheet arriving during the hold stops the early end", { f in
+    firefoxNavigation(f) { now in navTree("product", sheet: now >= 100) }
+}, nav) { v, f in
+    v["reason"] as? String != "navigation-ready" && v["settled"] as? Bool == false && f.now >= 5000
+}
+settle("GSETTLE1 a redirect during the hold restarts it on the final document", { f in
+    firefoxNavigation(f) { now in navTree(now < 100 ? "product" : "product-final") }
+}, nav) { v, f in
+    v["reason"] as? String == "navigation-ready" && f.digestTimes.count >= 5 && f.now >= 200 && f.now < 400
+}
+settle("GSETTLE1 an incomplete sample during the hold restarts it", { f in
+    firefoxNavigation(f) { now in navTree("product", complete: !(now >= 100 && now < 130)) }
+}, nav) { v, f in
+    v["reason"] as? String == "navigation-ready" && f.digestTimes.count >= 5 && f.now >= 200 && f.now < 400
+}
+settle("GSETTLE1 person input during the hold still stops the wait", { f in
+    firefoxNavigation(f) { _ in navTree("product") }; f.personAt = 90
+}, nav) { v, f in
+    v["personTookOver"] as? Bool == true && v["reason"] as? String != "navigation-ready" && f.now < 200
+}
+settle("GSETTLE1 a non-browser window's navigation keeps its existing wait", { f in
+    firefoxNavigation(f, browser: false) { _ in navTree("product") }
+}, nav) { v, f in
+    v["reason"] as? String != "navigation-ready" && f.now >= 1200
+}
+settle("GSETTLE1 a browser action without navigation keeps its 180 ms cap", { f in
+    firefoxNavigation(f) { _ in navTree("shop") }
+}, nav) { v, f in
+    v["reason"] as? String == "cap" && v["settled"] as? Bool == false && f.now >= 180 && f.now < 300
+}
+settle("GSETTLE1 a wait for a new window never ends early on navigation", { f in
+    firefoxNavigation(f) { _ in navTree("product") }
+}, ["actionObservation": true, "waitForWindow": true]) { v, f in
+    v["reason"] as? String != "navigation-ready" && v["settled"] as? Bool == false && f.now >= 5000
+}
+
+func walkedNavigationTree(_ url: String, content: [DriverObject], otherAreas: [DriverObject] = [],
+                          blockers: [DriverObject] = [], includeScroll: Bool = false) throws -> DriverSettleTree {
+    let web: DriverObject = ["AXRole": "AXWebArea", "AXURL": url, "frame": bounds, "children": content]
+    let root = DriverNode(fake: ["AXRole": "AXWindow", "frame": bounds, "children": [web] + otherAreas + blockers],
+                          path: "navigation")
+    return try DriverSettleTree.read(root, request: request("settle", [:]), includeScroll: includeScroll,
+        watchForSheets: true, actionDeadline: ProcessInfo.processInfo.systemUptime + 0.120)
+}
+let heading: DriverObject = ["AXRole": "AXHeading", "AXTitle": "New page", "frame": bounds]
+let otherArea: DriverObject = ["AXRole": "AXWebArea", "AXURL": "https://example.test/side",
+                              "frame": bounds, "children": [heading]]
+let startURL = "https://example.test/start"
+let landingURL = "https://example.test/landing"
+let walkedStart = try! walkedNavigationTree(startURL, content: [heading])
+func walkedNavigation(_ f: SettleFixture, tree: @escaping (Double) -> DriverSettleTree) {
+    firefoxNavigation(f, tree: tree)
+    f.baseline = walkedStart
+}
+for (name, url, content, otherAreas, scroll) in [
+    ("hidden content", landingURL, [["AXRole": "AXHeading", "AXHidden": true, "frame": bounds] as DriverObject], [], false),
+    ("zero-frame content", landingURL, [["AXRole": "AXGroup", "frame": ["x": 0.0, "y": 0.0, "width": 0.0, "height": 0.0]] as DriverObject], [], false),
+    ("excluded scrollbar", landingURL, [["AXRole": "AXScrollBar", "frame": bounds] as DriverObject], [], false),
+    ("included scrollbar", landingURL, [["AXRole": "AXScrollBar", "frame": bounds] as DriverObject], [], true),
+    ("sibling web area", landingURL, [], [otherArea], false),
+    ("nested web area", landingURL, [otherArea], [], false),
+    ("blank destination", "about:blank#fragment", [heading], [], false),
+] {
+    let tree = try! walkedNavigationTree(url, content: content, otherAreas: otherAreas, includeScroll: scroll)
+    settle("GSETTLE2 \(name) cannot supply navigation content", { f in
+        walkedNavigation(f) { _ in tree }
+    }, nav) { v, _ in
+        tree.complete && v["reason"] as? String != "navigation-ready" && v["settled"] as? Bool == false
+    }
+}
+let walkedLanding = try! walkedNavigationTree(landingURL, content: [heading])
+
+// G3 trace-3985:116 and gtr2b-cart.txt rows 42–59. Firefox enumerates
+// six cells by row, then enumerates the same proxies again by column.
+// wt1: "header" adds Safari's header group, which lists the first row's cells
+// a third time (int5pair r4 shipping-link: 12 column and 3 group repeats).
+// "column-fault" gives each column an AXHidden read that faults, and
+// "foreign-header" names another process's proxy in the header group.
+func cartWalk(_ fault: String = "", action: Bool = true) throws -> DriverSettleTree {
+    func node(_ role: String, _ children: [DriverObject] = []) -> DriverObject {
+        ["AXRole": role, "pid": 42, "frame": bounds, "children": children]
+    }
+    var rows = [DriverObject](), columns = [[DriverObject](), [DriverObject]()]
+    for row in 0..<3 {
+        var cells = [DriverObject]()
+        for column in 0..<2 {
+            let first = row == 0 && column == 0
+            let path = "cart/0/0/\(row)"
+            var cell = node(first && fault == "role" ? "AXGroup" : "AXCell")
+            if first && fault == "busy" { cell["AXElementBusy"] = true }
+            if first && fault == "hidden" { cell["AXHidden"] = true }
+            cells.append(cell)
+            cell["fixturePath"] = path + "/\(column)"
+            cell["AXParent"] = ["pid": first && fault == "parent-pid" ? 43 : 42]
+            cell["fixtureParentPath"] = first && fault == "parent" ? "cart/0/0/3" : path
+            if first && fault == "missing" { cell.removeValue(forKey: "AXParent") }
+            if first && fault == "foreign" { cell["pid"] = 43 }
+            if first && fault == "secure" { cell["AXSubrole"] = "AXSecureTextField" }
+            columns[column].append(cell)
+            if first && fault == "third" { columns[column].append(cell) }
+        }
+        rows.append(node(fault == "row" ? "AXGroup" : "AXRow", cells))
+    }
+    var lists = columns.map { node(fault == "column" ? "AXGroup" : "AXColumn", $0) }
+    if fault == "column-fault" { for i in lists.indices { lists[i]["AXHidden"] = ["axError": -25200] } }
+    if fault == "header" { lists.append(node("AXGroup", [columns[0][0], columns[1][0]])) }
+    if fault == "foreign-header" { var copy = columns[0][0]; copy["pid"] = 43; lists.append(node("AXGroup", [copy, columns[1][0]])) }
+    let tables = fault == "table" ? [node("AXTable", rows), node("AXTable", lists)] : [node("AXTable", rows + lists)]
+    var web = node("AXWebArea", tables)
+    web["AXURL"] = "https://example.test/cart"
+    let root = DriverNode(fake: node("AXWindow", [web]), path: "cart")
+    return try DriverSettleTree.read(root, request: request("settle", [:]), includeScroll: false,
+        watchForSheets: true, actionDeadline: action ? ProcessInfo.processInfo.systemUptime + 0.120 : nil)
+}
+let cartSample = try! cartWalk()
+// wt1: the table, three rows and six cells count; the two skipped columns don't.
+check("GX2-4 column listings cover the cart once", cartSample.complete && cartSample.webContentNodes == 10)
+check("GX2-4 ordinary digest still rejects repeats", try !cartWalk(action: false).complete)
+settle("GX2-4 notifying cart reaches navigation-ready after the hold", { f in
+    walkedNavigation(f) { _ in cartSample }
+}, nav) { v, f in
+    v["settled"] as? Bool == true && v["reason"] as? String == "navigation-ready" && f.now < 400
+}
+// wt1: any second listing in an action walk is covered, so these shapes are ready pages now.
+for shape in ["header", "column-fault", "foreign", "role", "row", "column", "table", "parent-pid", "parent", "missing", "third", "hidden", "secure"] {
+    let shown = try! cartWalk(shape)
+    settle("wt1 cart \(shape) reaches navigation-ready", { f in
+        walkedNavigation(f) { _ in shown }
+    }, nav) { v, f in
+        shown.complete && v["settled"] as? Bool == true && v["reason"] as? String == "navigation-ready" && f.now < 400
+    }
+}
+for fault in ["foreign-header", "busy"] {
+    let badCart = try! cartWalk(fault)
+    settle("GX2-4 cart \(fault) cannot settle", { f in
+        walkedNavigation(f) { _ in badCart }
+    }, nav) { v, _ in
+        (!badCart.complete || badCart.busyElements > 0) && v["settled"] as? Bool == false && v["reason"] as? String == "busy-cap"
+    }
+}
+settle("GX2-4 expired confirmation cannot turn a cap into success", { f in
+    firefoxNavigation(f, walkMs: 70) { _ in navTree("cart") }
+}, ["actionObservation": true, "capMs": 180, "busyCapMs": 250]) { v, _ in
+    v["settled"] as? Bool == false && v["reason"] as? String == "cap"
+}
+settle("GSETTLE2 visible content in the bound web area still qualifies", { f in
+    walkedNavigation(f) { _ in walkedLanding }
+}, nav) { v, f in v["reason"] as? String == "navigation-ready" && f.now < 400 }
+
+for (name, oldURL, newURL) in [
+    ("scroll-spy", startURL, startURL + "#section"),
+    ("replaceState", startURL + "#previous", startURL + "#replacement"),
+] {
+    let before = try! walkedNavigationTree(oldURL, content: [heading])
+    let after = try! walkedNavigationTree(newURL, content: [heading])
+    settle("GSETTLE2 \(name) fragment changes keep the ordinary settle", { f in
+        walkedNavigation(f) { _ in after }
+        f.baseline = before
+    }, nav) { v, f in v["reason"] as? String == "cap" && v["settled"] as? Bool == false && f.now < 300 }
+}
+settle("GSETTLE2 a navigation bounce cannot end early on the starting document", { f in
+    walkedNavigation(f) { now in now < 60 ? walkedLanding : walkedStart }
+}, nav) { v, _ in v["reason"] as? String != "navigation-ready" && v["settled"] as? Bool == false }
+
+settle("GSETTLE2 slow notifying walks leave a quiet window between the qualifying samples", { f in
+    firefoxNavigation(f, walkMs: 70) { _ in navTree("product") }
+}, nav) { v, f in
+    v["reason"] as? String == "navigation-ready" &&
+        (f.digestTimes.last ?? 0) - (f.digestTimes.dropFirst().first ?? .infinity) - f.delayedTree >= 60 && f.now < 450
+}
+let withPopover = try! walkedNavigationTree(landingURL, content: [heading],
+    blockers: [["AXRole": "AXPopover", "frame": bounds]])
+settle("GSETTLE2 a popover appearing during the hold blocks the early end", { f in
+    walkedNavigation(f) { now in now < 100 ? walkedLanding : withPopover }
+}, nav) { v, _ in withPopover.complete && v["reason"] as? String != "navigation-ready" && v["settled"] as? Bool == false }

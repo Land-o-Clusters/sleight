@@ -68,7 +68,7 @@ test('routine add and remove refuse non-terminal confirmation and reject the rem
   const home = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-confirm-test-'))));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const script = { sleightReplay: 1, steps: [{ tool: 'js', args: { code: 'let app = await cua.getApp("Calculator");' } }] };
-  const store = new RoutineStore({ home, preapproved: () => ({ allows: () => true }),
+  const store = new RoutineStore({ home, launcher: () => '/fixture/bin/sleight-mcp', preapproved: () => ({ allows: () => true }),
     confirm: word => terminalConfirm(word, { input: { isTTY: false } }) });
   const plan = routinePlan(script, '1m', store);
   await assert.rejects(store.add(script, '1m'), /terminal/);
@@ -83,7 +83,7 @@ test('active runs log a skip, stay unpaused, and retry on the next idle interval
   t.after(() => rmSync(home, { recursive: true, force: true }));
   let idleSeconds = 119, replays = 0, finish;
   const notices = [], script = { sleightReplay: 1, steps: [{ tool: 'js', args: { code: 'let app = await cua.getApp("Calculator");' } }] };
-  const store = new RoutineStore({ home, confirm: async () => true, preapproved: () => ({ allows: () => true }),
+  const store = new RoutineStore({ home, launcher: () => '/fixture/bin/sleight-mcp', confirm: async () => true, preapproved: () => ({ allows: () => true }),
     launchctl: async () => {}, notify: async value => notices.push(value), idle: async () => idleSeconds,
     host: async () => ({ state: async () => ({ idleSeconds, apps: [{ name: 'Calculator', bundle: 'com.apple.calculator', pid: 123, windows: [{ title: 'Calculator' }] }] }) }),
     replay: async () => { replays++; return new Promise(resolve => { finish = resolve; }); } });
@@ -102,7 +102,7 @@ test('an active skip never compiles the observer', async t => {
   t.after(() => rmSync(home, { recursive: true, force: true }));
   let hosts = 0;
   const script = { sleightReplay: 1, steps: [{ tool: 'js', args: { code: 'let app = await cua.getApp("Calculator");' } }] };
-  const store = new RoutineStore({ home, confirm: async () => true, preapproved: () => ({ allows: () => true }),
+  const store = new RoutineStore({ home, launcher: () => '/fixture/bin/sleight-mcp', confirm: async () => true, preapproved: () => ({ allows: () => true }),
     launchctl: async () => {}, idle: async () => 0, host: async () => { hosts++; throw new Error('observer must stay uncompiled'); },
     replay: async () => { throw new Error('replay must not start'); } });
   const plan = await store.add(script, '1m');

@@ -56,3 +56,49 @@ export function identityRelay(t, { relayFactory = createRelay, sources, health =
   };
   return { state, requests, observations, events, forwarded, received, relay, call, send, reply, read };
 }
+
+// Peer factory for engine-path semantic cases run over Glide's real driver client.
+export async function glideIdentityRelay(t, options = {}) {
+  const { fixture } = await import('../fixtures/gls2-runtime.mjs');
+  return fixture(t, { wireClient: true, ...options });
+}
+
+// Same tree/action contract as an in-realm native fixture. The peer uses the
+// production relay, own runtime, worker and real protocol client. Only AX and
+// the event sink are replaced. A test supplies the same snapshots to both peers.
+export function glideTreePeer(t, { before, snapshots, code, clicked, output }) {
+  return { async run() {
+    // Adapt the engine fixture's app header to this peer's native identity.
+    const nativeHeader = value => {
+      const lines = value.split('\n'), rows = new Map(lines.slice(1).filter(line => /^\t*\d+ /.test(line)).map(line => [Number(line.trim().split(' ')[0]), line]));
+      const max = Math.max(...rows.keys());
+      // Native trees number densely. Inert gap rows adapt the engine fixture's
+      // sparse IDs without changing any target number or requested action.
+      return 'Window: "Calculator", App: Calculator.\n' + Array.from({length:max + 1}, (_, n) =>
+        rows.get(n) ?? '\t' + n + ' text Adapter gap ' + n).join('\n') + '\n' + lines.filter(line => /^The focused UI element/.test(line)).join('\n');
+    };
+    before = nativeHeader(before); snapshots = snapshots.map(nativeHeader);
+    let read = -1, readId = 0, current = before;
+    const header = /^Window: "(.*)", App: (.*)\.$/.exec(before.split('\n')[0]);
+    const f = await glideIdentityRelay(t, {initial: before, windowPatch:{title:header[1], app:header[2]}, plainAction: true, freshAdmission: true, onRequest(method, params, state) {
+      if (method === 'getAXState') {
+        current = read < 0 ? before : snapshots[Math.min(read, snapshots.length - 1)]; read++;
+        return {window:state.window, text:current, readId:++readId, truncated:false};
+      }
+      if (method === 'click') {
+        let target = params.args[0];
+        if (target && typeof target === 'object' && target.line) {
+          const row = current.split('\n').find(line => line.trim().replace(/^\d+ /, '') === target.line);
+          assert.ok(row, 'remapped line exists in native map'); target = Number(row.trim().split(' ')[0]);
+        }
+        clicked.push(target);
+        return {window:state.window, readId, delivery:'sent-verified'};
+      }
+    }});
+    const acquired = await f.js('let app=await cua.getApp("Calculator");');
+    assert.equal(acquired.isError, false, JSON.stringify(acquired));
+    const result = await f.js(code);
+    output.push(...result.content.map(item => item.text ?? ''));
+    if (result.isError) throw Error('sleight stopped before: ' + output.join('\n'));
+  }};
+}

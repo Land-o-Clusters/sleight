@@ -10,7 +10,7 @@ final class ParityPointerSink: DriverPointerSink, DriverPointerPrepared {
         beforePosts()
         return self
     }
-    func post(_ index: Int) throws {
+    func send(_ index: Int) throws {
         let event = steps[index].event
         events.append(["pid": Int(window!.pid), "windowID": Int(window!.windowID),
             "x": event.point.x, "y": event.point.y, "type": event.type.rawValue])
@@ -53,8 +53,12 @@ guard args.count == 1,
 let session = NSMutableDictionary(dictionary: ["kCGSSessionOnConsoleKey": true,
     "kCGSessionLoginDoneKey": true, "CGSSessionScreenIsLocked": false])
 fixture["session"] = session
-var sample = DriverPersonSample(at: 100, hidIdle: 10, frontmostPID: 777, pointerPID: nil)
-let core = DriverCore(fixture: fixture, personProviders: DriverPersonProviders(sample: { sample }))
+var parityClock = 100.0
+var sample = DriverPersonSample(at: 100, quietAge: 10, frontmostPID: 777, pointerPID: nil)
+let core = DriverCore(fixture: fixture, personProviders: DriverPersonProviders(sample: {
+    DriverPersonSample(at: parityClock, quietAge: sample.quietAge, frontmostPID: sample.frontmostPID,
+        pointerPID: sample.pointerPID, held: sample.held, keyboardHeld: sample.keyboardHeld, pointerHeld: sample.pointerHeld)
+}, now: { parityClock }, wait: { parityClock += $0 }))
 let runtime = DriverRuntime(core: core, nonce: nonce), capture = ParityCapture()
 var disturbance = "none", beforeAdmission = false, afterRelease = false, crashNextRead = false
 var attempts = 0, posts = 0, reads = 0
@@ -74,10 +78,11 @@ runtime.register(method: "health") { request, core in
     if let value = request.params["beforeAdmission"] as? Bool { beforeAdmission = value }
     if let value = request.params["afterRelease"] as? Bool { afterRelease = value }
     if request.params["targetWasFront"] as? Bool == true {
-        sample = DriverPersonSample(at: sample.at, hidIdle: sample.hidIdle, frontmostPID: 321, pointerPID: nil)
+        sample = DriverPersonSample(at: sample.at, quietAge: sample.quietAge, frontmostPID: 321, pointerPID: nil)
     }
     if request.params["quiet"] as? Bool == true {
-        sample = DriverPersonSample(at: sample.at + 20, hidIdle: sample.hidIdle + 20, frontmostPID: 777, pointerPID: nil)
+        parityClock += 20
+        sample = DriverPersonSample(at: sample.at + 20, quietAge: sample.quietAge + 20, frontmostPID: 777, pointerPID: nil)
     }
     if let value = request.params["scale"] as? Int { capture.scale = value }
     if let value = request.params["resizedWidth"] as? Int { capture.resizedWidth = value }
@@ -129,23 +134,30 @@ runtime.registerCapture(backend: capture)
 let renderer = DriverRendererService(store: nil)
 runtime.register(method: "rendererRestore") { request, _ in try renderer.restore(request) }
 let rendererCapture = DriverCaptureService(backend: capture)
+runtime.register(method: "getScreenshot") { request, core in
+    let clean = try parityReadRequest(request)
+    return try rendererCapture.read(request: clean, combined: false,
+        bind: { try core.boundWindow(clean.params, request: clean).window }, tree: { [:] })
+}
 runtime.register(method: "getAXStateAndScreenshot") { request, core in
     try renderer.read(parityReadRequest(request), core: core, capture: rendererCapture)
 }
 runtime.registerSettleAndPerson()
 
 func disturb() {
+    parityClock += 1
     if disturbance == "front-only" {
-        sample = DriverPersonSample(at: sample.at + 1, hidIdle: sample.hidIdle + 1,
+        sample = DriverPersonSample(at: sample.at + 1, quietAge: sample.quietAge + 1,
             frontmostPID: 321, pointerPID: nil)
     } else if disturbance == "unrelated" || disturbance == "agent-foreground" {
-        sample = DriverPersonSample(at: sample.at + 1, hidIdle: 0.01, frontmostPID: 900, pointerPID: 900)
+        sample = DriverPersonSample(at: sample.at + 1, quietAge: 0.01, frontmostPID: 900, pointerPID: 900)
     } else if disturbance != "none" {
-        // HID samples have no human/agent identity or key/pointer event type.
-        // Foreground keys and pointer activity in a covered target use the same guard.
-        sample = DriverPersonSample(at: sample.at + 1, hidIdle: 0.01,
+        // The no-grant path sees target-scoped held state, independent of
+        // event counters or labels that claim to identify the event producer.
+        sample = DriverPersonSample(at: sample.at + 1, quietAge: 0.01,
             frontmostPID: disturbance == "key" ? 321 : 900,
-            pointerPID: disturbance == "key" ? nil : 321)
+            pointerPID: disturbance == "key" ? nil : 321, held: true,
+            keyboardHeld: disturbance == "key", pointerHeld: disturbance != "key")
     }
 }
 runtime.register(method: "click") { request, core in
@@ -169,9 +181,7 @@ runtime.register(method: "click") { request, core in
             checkPerson: { try core.checkPerson(posting) })
         return try DriverPointer.perform(method: "click", args: params["args"] as! [Any], context: context, sink: pointer)
     } catch let error as DriverPointerFault {
-        var fault = DriverFault(error.code, error.message, unhealthy: error.unhealthy)
-        fault.disposition = error.json
-        throw fault
+        throw driverInputFault(error.json, origin: error.refusalOrigin)
     }
 }
 // No run loop, NSApplication, notification subscription or window is started.

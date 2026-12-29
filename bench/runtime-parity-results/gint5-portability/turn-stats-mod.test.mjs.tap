@@ -1,0 +1,1610 @@
+TAP version 13
+# Subtest: offline hooks: every registration survives absent
+ok 1 - offline hooks: every registration survives absent
+  ---
+  duration_ms: 121.686958
+  type: 'test'
+  ...
+# Subtest: offline hooks: every registration survives crashed
+ok 2 - offline hooks: every registration survives crashed
+  ---
+  duration_ms: 70.11225
+  type: 'test'
+  ...
+# Subtest: offline hooks: every registration survives daemon crash
+ok 3 - offline hooks: every registration survives daemon crash
+  ---
+  duration_ms: 54.24375
+  type: 'test'
+  ...
+# Subtest: offline hooks: every registration survives stale cache
+ok 4 - offline hooks: every registration survives stale cache
+  ---
+  duration_ms: 71.192542
+  type: 'test'
+  ...
+# Subtest: offline hooks: every registration survives stale server
+ok 5 - offline hooks: every registration survives stale server
+  ---
+  duration_ms: 56.685
+  type: 'test'
+  ...
+# Subtest: offline hooks: safety refusals survive absent
+ok 6 - offline hooks: safety refusals survive absent
+  ---
+  duration_ms: 57.748208
+  type: 'test'
+  ...
+# Subtest: offline hooks: safety refusals survive crashed
+ok 7 - offline hooks: safety refusals survive crashed
+  ---
+  duration_ms: 53.303292
+  type: 'test'
+  ...
+# Subtest: offline hooks: safety refusals survive daemon crash
+ok 8 - offline hooks: safety refusals survive daemon crash
+  ---
+  duration_ms: 50.826834
+  type: 'test'
+  ...
+# Subtest: offline hooks: safety refusals survive stale cache
+ok 9 - offline hooks: safety refusals survive stale cache
+  ---
+  duration_ms: 52.731292
+  type: 'test'
+  ...
+# Subtest: offline hooks: safety refusals survive stale server
+ok 10 - offline hooks: safety refusals survive stale server
+  ---
+  duration_ms: 52.519459
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, absent, true
+ok 11 - offline hooks: cleanup does not throw when debug logging fails, absent, true
+  ---
+  duration_ms: 52.919083
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, crashed, true
+ok 12 - offline hooks: cleanup does not throw when debug logging fails, crashed, true
+  ---
+  duration_ms: 63.238042
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, daemon crash, true
+ok 13 - offline hooks: cleanup does not throw when debug logging fails, daemon crash, true
+  ---
+  duration_ms: 54.693
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, stale server, true
+ok 14 - offline hooks: cleanup does not throw when debug logging fails, stale server, true
+  ---
+  duration_ms: 53.272792
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, absent, async
+ok 15 - offline hooks: cleanup does not throw when debug logging fails, absent, async
+  ---
+  duration_ms: 52.959334
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, crashed, async
+ok 16 - offline hooks: cleanup does not throw when debug logging fails, crashed, async
+  ---
+  duration_ms: 54.659125
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, daemon crash, async
+ok 17 - offline hooks: cleanup does not throw when debug logging fails, daemon crash, async
+  ---
+  duration_ms: 50.669583
+  type: 'test'
+  ...
+# Subtest: offline hooks: cleanup does not throw when debug logging fails, stale server, async
+ok 18 - offline hooks: cleanup does not throw when debug logging fails, stale server, async
+  ---
+  duration_ms: 53.382958
+  type: 'test'
+  ...
+# Subtest: offline hooks: failed prompt diagnostics stay private, true
+ok 19 - offline hooks: failed prompt diagnostics stay private, true
+  ---
+  duration_ms: 54.513833
+  type: 'test'
+  ...
+# Subtest: offline hooks: failed prompt diagnostics stay private, async
+ok 20 - offline hooks: failed prompt diagnostics stay private, async
+  ---
+  duration_ms: 53.333417
+  type: 'test'
+  ...
+# Subtest: desktop SDK prompt grants allow UTM through the real mod and relay
+ok 21 - desktop SDK prompt grants allow UTM through the real mod and relay
+  ---
+  duration_ms: 85.467
+  type: 'test'
+  ...
+# Subtest: the relay switch off refuses a desktop prompt even when the mod switch is on
+ok 22 - the relay switch off refuses a desktop prompt even when the mod switch is on
+  ---
+  duration_ms: 60.337291
+  type: 'test'
+  ...
+# Subtest: desktop native payment guard switch=0
+ok 23 - desktop native payment guard switch=0
+  ---
+  duration_ms: 144.175917
+  type: 'test'
+  ...
+# Subtest: desktop native payment guard switch=1
+ok 24 - desktop native payment guard switch=1
+  ---
+  duration_ms: 95.652375
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: idle, turbo=false
+ok 25 - switch unset preserves base composer frames: idle, turbo=false
+  ---
+  duration_ms: 62.080875
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: turn-id, turbo=false
+ok 26 - switch unset preserves base composer frames: turn-id, turbo=false
+  ---
+  duration_ms: 49.270708
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: main-busy, turbo=false
+ok 27 - switch unset preserves base composer frames: main-busy, turbo=false
+  ---
+  duration_ms: 52.51575
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: child-busy, turbo=false
+ok 28 - switch unset preserves base composer frames: child-busy, turbo=false
+  ---
+  duration_ms: 52.812583
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: child-prompt, turbo=false
+ok 29 - switch unset preserves base composer frames: child-prompt, turbo=false
+  ---
+  duration_ms: 50.492042
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: idle, turbo=true
+ok 30 - switch unset preserves base composer frames: idle, turbo=true
+  ---
+  duration_ms: 49.911625
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: turn-id, turbo=true
+ok 31 - switch unset preserves base composer frames: turn-id, turbo=true
+  ---
+  duration_ms: 51.088708
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: main-busy, turbo=true
+ok 32 - switch unset preserves base composer frames: main-busy, turbo=true
+  ---
+  duration_ms: 47.617625
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: child-busy, turbo=true
+ok 33 - switch unset preserves base composer frames: child-busy, turbo=true
+  ---
+  duration_ms: 52.288
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base composer frames: child-prompt, turbo=true
+ok 34 - switch unset preserves base composer frames: child-prompt, turbo=true
+  ---
+  duration_ms: 53.202208
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: idle, turbo=false
+ok 35 - switch unset preserves base bridge frames: idle, turbo=false
+  ---
+  duration_ms: 53.262875
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: turn-id, turbo=false
+ok 36 - switch unset preserves base bridge frames: turn-id, turbo=false
+  ---
+  duration_ms: 55.415833
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: main-busy, turbo=false
+ok 37 - switch unset preserves base bridge frames: main-busy, turbo=false
+  ---
+  duration_ms: 52.209333
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: child-busy, turbo=false
+ok 38 - switch unset preserves base bridge frames: child-busy, turbo=false
+  ---
+  duration_ms: 50.539584
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: child-prompt, turbo=false
+ok 39 - switch unset preserves base bridge frames: child-prompt, turbo=false
+  ---
+  duration_ms: 51.585417
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: idle, turbo=true
+ok 40 - switch unset preserves base bridge frames: idle, turbo=true
+  ---
+  duration_ms: 51.416333
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: turn-id, turbo=true
+ok 41 - switch unset preserves base bridge frames: turn-id, turbo=true
+  ---
+  duration_ms: 50.879291
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: main-busy, turbo=true
+ok 42 - switch unset preserves base bridge frames: main-busy, turbo=true
+  ---
+  duration_ms: 50.843125
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: child-busy, turbo=true
+ok 43 - switch unset preserves base bridge frames: child-busy, turbo=true
+  ---
+  duration_ms: 54.466333
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base bridge frames: child-prompt, turbo=true
+ok 44 - switch unset preserves base bridge frames: child-prompt, turbo=true
+  ---
+  duration_ms: 51.757917
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for sdk
+ok 45 - switch unset preserves base refusal for sdk
+  ---
+  duration_ms: 51.876834
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for task-notification
+ok 46 - switch unset preserves base refusal for task-notification
+  ---
+  duration_ms: 48.836583
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for scheduled-trigger
+ok 47 - switch unset preserves base refusal for scheduled-trigger
+  ---
+  duration_ms: 50.889166
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for peer
+ok 48 - switch unset preserves base refusal for peer
+  ---
+  duration_ms: 50.968417
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for peer-send-message
+ok 49 - switch unset preserves base refusal for peer-send-message
+  ---
+  duration_ms: 48.671125
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for projects-relay
+ok 50 - switch unset preserves base refusal for projects-relay
+  ---
+  duration_ms: 49.322292
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for channel
+ok 51 - switch unset preserves base refusal for channel
+  ---
+  duration_ms: 47.465042
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for coordinator
+ok 52 - switch unset preserves base refusal for coordinator
+  ---
+  duration_ms: 49.63775
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for observer
+ok 53 - switch unset preserves base refusal for observer
+  ---
+  duration_ms: 49.47725
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for observer-activity
+ok 54 - switch unset preserves base refusal for observer-activity
+  ---
+  duration_ms: 49.352833
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for auto-continuation
+ok 55 - switch unset preserves base refusal for auto-continuation
+  ---
+  duration_ms: 49.334
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for slack-ping
+ok 56 - switch unset preserves base refusal for slack-ping
+  ---
+  duration_ms: 49.411833
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for plugin
+ok 57 - switch unset preserves base refusal for plugin
+  ---
+  duration_ms: 55.384917
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for unclassified
+ok 58 - switch unset preserves base refusal for unclassified
+  ---
+  duration_ms: 50.908458
+  type: 'test'
+  ...
+# Subtest: switch unset preserves base refusal for missing origin
+ok 59 - switch unset preserves base refusal for missing origin
+  ---
+  duration_ms: 48.181
+  type: 'test'
+  ...
+# Subtest: a desktop attestation finishing after turn.start cannot replace that turn
+ok 60 - a desktop attestation finishing after turn.start cannot replace that turn
+  ---
+  duration_ms: 51.546667
+  type: 'test'
+  ...
+# Subtest: a desktop prompt cannot bind after turn.start during turbo-state
+ok 61 - a desktop prompt cannot bind after turn.start during turbo-state
+  ---
+  duration_ms: 50.458333
+  type: 'test'
+  ...
+# Subtest: a desktop prompt cannot bind after turn.start during bootstrap
+ok 62 - a desktop prompt cannot bind after turn.start during bootstrap
+  ---
+  duration_ms: 50.250625
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"entrypoint":"sdk-cli"}
+ok 63 - desktop attestation refuses {"entrypoint":"sdk-cli"}
+  ---
+  duration_ms: 56.357083
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"entrypoint":"sdk-ts"}
+ok 64 - desktop attestation refuses {"entrypoint":"sdk-ts"}
+  ---
+  duration_ms: 55.400792
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"entrypoint":"sdk-py"}
+ok 65 - desktop attestation refuses {"entrypoint":"sdk-py"}
+  ---
+  duration_ms: 55.585375
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"entrypoint":""}
+ok 66 - desktop attestation refuses {"entrypoint":""}
+  ---
+  duration_ms: 55.833875
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"entrypoint":"cli"}
+ok 67 - desktop attestation refuses {"entrypoint":"cli"}
+  ---
+  duration_ms: 55.479875
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"entrypoint":"claude-desktop-other"}
+ok 68 - desktop attestation refuses {"entrypoint":"claude-desktop-other"}
+  ---
+  duration_ms: 54.079333
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {}
+ok 69 - desktop attestation refuses {}
+  ---
+  duration_ms: 67.011084
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"switchValue":"0"}
+ok 70 - desktop attestation refuses {"switchValue":"0"}
+  ---
+  duration_ms: 55.061625
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"switchValue":"true"}
+ok 71 - desktop attestation refuses {"switchValue":"true"}
+  ---
+  duration_ms: 55.229959
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"envFailure":true}
+ok 72 - desktop attestation refuses {"envFailure":true}
+  ---
+  duration_ms: 54.890417
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"task-notification"}
+ok 73 - desktop attestation refuses {"kind":"task-notification"}
+  ---
+  duration_ms: 55.729459
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"scheduled-trigger"}
+ok 74 - desktop attestation refuses {"kind":"scheduled-trigger"}
+  ---
+  duration_ms: 54.818208
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"peer"}
+ok 75 - desktop attestation refuses {"kind":"peer"}
+  ---
+  duration_ms: 54.092458
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"peer-send-message"}
+ok 76 - desktop attestation refuses {"kind":"peer-send-message"}
+  ---
+  duration_ms: 54.833167
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"projects-relay"}
+ok 77 - desktop attestation refuses {"kind":"projects-relay"}
+  ---
+  duration_ms: 54.731042
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"channel"}
+ok 78 - desktop attestation refuses {"kind":"channel"}
+  ---
+  duration_ms: 55.805917
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"coordinator"}
+ok 79 - desktop attestation refuses {"kind":"coordinator"}
+  ---
+  duration_ms: 55.697084
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"observer"}
+ok 80 - desktop attestation refuses {"kind":"observer"}
+  ---
+  duration_ms: 55.048208
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"observer-activity"}
+ok 81 - desktop attestation refuses {"kind":"observer-activity"}
+  ---
+  duration_ms: 54.558416
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"auto-continuation"}
+ok 82 - desktop attestation refuses {"kind":"auto-continuation"}
+  ---
+  duration_ms: 52.226084
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"slack-ping"}
+ok 83 - desktop attestation refuses {"kind":"slack-ping"}
+  ---
+  duration_ms: 68.34275
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"plugin"}
+ok 84 - desktop attestation refuses {"kind":"plugin"}
+  ---
+  duration_ms: 54.509
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"kind":"unclassified"}
+ok 85 - desktop attestation refuses {"kind":"unclassified"}
+  ---
+  duration_ms: 54.433958
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"turnId":"already-running"}
+ok 86 - desktop attestation refuses {"turnId":"already-running"}
+  ---
+  duration_ms: 55.929542
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"agentId":"child"}
+ok 87 - desktop attestation refuses {"agentId":"child"}
+  ---
+  duration_ms: 55.374041
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"running":true}
+ok 88 - desktop attestation refuses {"running":true}
+  ---
+  duration_ms: 54.636792
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"runningChild":true}
+ok 89 - desktop attestation refuses {"runningChild":true}
+  ---
+  duration_ms: 53.593667
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"nested":"1"}
+ok 90 - desktop attestation refuses {"nested":"1"}
+  ---
+  duration_ms: 54.61275
+  type: 'test'
+  ...
+# Subtest: desktop attestation refuses {"nested":"unexpected-nonempty-marker"}
+ok 91 - desktop attestation refuses {"nested":"unexpected-nonempty-marker"}
+  ---
+  duration_ms: 56.142292
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=0: Pay Northbound Supply $268.00 with the test card.
+ok 92 - desktop private prompt binding switch=0: Pay Northbound Supply $268.00 with the test card.
+  ---
+  duration_ms: 53.700375
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=0: Book a table at Northbound tonight.
+ok 93 - desktop private prompt binding switch=0: Book a table at Northbound tonight.
+  ---
+  duration_ms: 54.166667
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=0: Submit the form and save my notification settings.
+ok 94 - desktop private prompt binding switch=0: Submit the form and save my notification settings.
+  ---
+  duration_ms: 55.982666
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=0: Quit UTM.
+ok 95 - desktop private prompt binding switch=0: Quit UTM.
+  ---
+  duration_ms: 54.664375
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=0: allow UTM
+ok 96 - desktop private prompt binding switch=0: allow UTM
+  ---
+  duration_ms: 55.028709
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=1: Pay Northbound Supply $268.00 with the test card.
+ok 97 - desktop private prompt binding switch=1: Pay Northbound Supply $268.00 with the test card.
+  ---
+  duration_ms: 56.342958
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=1: Book a table at Northbound tonight.
+ok 98 - desktop private prompt binding switch=1: Book a table at Northbound tonight.
+  ---
+  duration_ms: 67.336125
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=1: Submit the form and save my notification settings.
+ok 99 - desktop private prompt binding switch=1: Submit the form and save my notification settings.
+  ---
+  duration_ms: 60.731917
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=1: Quit UTM.
+ok 100 - desktop private prompt binding switch=1: Quit UTM.
+  ---
+  duration_ms: 56.767375
+  type: 'test'
+  ...
+# Subtest: desktop private prompt binding switch=1: allow UTM
+ok 101 - desktop private prompt binding switch=1: allow UTM
+  ---
+  duration_ms: 55.412375
+  type: 'test'
+  ...
+# Subtest: a desktop grant clears a preceding composer payment and turbo capability
+ok 102 - a desktop grant clears a preceding composer payment and turbo capability
+  ---
+  duration_ms: 110.030416
+  type: 'test'
+  ...
+# Subtest: relay limits desktop authority even with turbo=true: Pay Northbound Supply $268.00 with the test card.
+ok 103 - relay limits desktop authority even with turbo=true: Pay Northbound Supply $268.00 with the test card.
+  ---
+  duration_ms: 92.6145
+  type: 'test'
+  ...
+# Subtest: relay limits desktop authority even with turbo=true: Book a table tonight.
+ok 104 - relay limits desktop authority even with turbo=true: Book a table tonight.
+  ---
+  duration_ms: 91.656459
+  type: 'test'
+  ...
+# Subtest: relay limits desktop authority even with turbo=true: Submit the form and save it.
+ok 105 - relay limits desktop authority even with turbo=true: Submit the form and save it.
+  ---
+  duration_ms: 92.384167
+  type: 'test'
+  ...
+# Subtest: relay limits desktop authority even with turbo=true: Quit UTM.
+ok 106 - relay limits desktop authority even with turbo=true: Quit UTM.
+  ---
+  duration_ms: 102.986542
+  type: 'test'
+  ...
+# Subtest: relay limits desktop authority even with turbo=true: allow UTM
+ok 107 - relay limits desktop authority even with turbo=true: allow UTM
+  ---
+  duration_ms: 91.276875
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: sdk accepted
+ok 108 - prompt trace records classification without private payload: sdk accepted
+  ---
+  duration_ms: 53.978375
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: sdk desktop-off
+ok 109 - prompt trace records classification without private payload: sdk desktop-off
+  ---
+  duration_ms: 54.939625
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: sdk entrypoint
+ok 110 - prompt trace records classification without private payload: sdk entrypoint
+  ---
+  duration_ms: 54.859875
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: sdk nested-marker
+ok 111 - prompt trace records classification without private payload: sdk nested-marker
+  ---
+  duration_ms: 54.922375
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: peer-send-message origin
+ok 112 - prompt trace records classification without private payload: peer-send-message origin
+  ---
+  duration_ms: 51.309875
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: scheduled-trigger origin
+ok 113 - prompt trace records classification without private payload: scheduled-trigger origin
+  ---
+  duration_ms: 54.645167
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: task-notification origin
+ok 114 - prompt trace records classification without private payload: task-notification origin
+  ---
+  duration_ms: 54.963792
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: sdk busy
+ok 115 - prompt trace records classification without private payload: sdk busy
+  ---
+  duration_ms: 54.102291
+  type: 'test'
+  ...
+# Subtest: prompt trace records classification without private payload: private-forged-kind origin
+ok 116 - prompt trace records classification without private payload: private-forged-kind origin
+  ---
+  duration_ms: 54.195375
+  type: 'test'
+  ...
+# Subtest: prompt classification emits no trace with SLEIGHT_TRACE unset
+ok 117 - prompt classification emits no trace with SLEIGHT_TRACE unset
+  ---
+  duration_ms: 55.349791
+  type: 'test'
+  ...
+# Subtest: a debug log failure cannot drop a composer prompt or its binding
+ok 118 - a debug log failure cannot drop a composer prompt or its binding
+  ---
+  duration_ms: 49.433084
+  type: 'test'
+  ...
+# Subtest: desktop turbo-off prompt observes Mac presence: {"idleSeconds":0,"locked":false}
+ok 119 - desktop turbo-off prompt observes Mac presence: {"idleSeconds":0,"locked":false}
+  ---
+  duration_ms: 55.4055
+  type: 'test'
+  ...
+# Subtest: desktop turbo-off prompt observes Mac presence: {"idleSeconds":120,"locked":false}
+ok 120 - desktop turbo-off prompt observes Mac presence: {"idleSeconds":120,"locked":false}
+  ---
+  duration_ms: 55.047291
+  type: 'test'
+  ...
+# Subtest: desktop turbo-off prompt observes Mac presence: {"idleSeconds":0,"locked":true}
+ok 121 - desktop turbo-off prompt observes Mac presence: {"idleSeconds":0,"locked":true}
+  ---
+  duration_ms: 56.27525
+  type: 'test'
+  ...
+# Subtest: desktop turbo-off prompt observes Mac presence: null
+ok 122 - desktop turbo-off prompt observes Mac presence: null
+  ---
+  duration_ms: 57.625125
+  type: 'test'
+  ...
+# Subtest: mod logs one payload-free line when turn binding fails: bootstrap throw
+ok 123 - mod logs one payload-free line when turn binding fails: bootstrap throw
+  ---
+  duration_ms: 52.083542
+  type: 'test'
+  ...
+# Subtest: mod logs one payload-free line when turn binding fails: bootstrap refusal
+ok 124 - mod logs one payload-free line when turn binding fails: bootstrap refusal
+  ---
+  duration_ms: 50.790084
+  type: 'test'
+  ...
+# Subtest: mod logs one payload-free line when turn binding fails: begin throw
+ok 125 - mod logs one payload-free line when turn binding fails: begin throw
+  ---
+  duration_ms: 47.635125
+  type: 'test'
+  ...
+# Subtest: mod logs one payload-free line when turn binding fails: begin refusal
+ok 126 - mod logs one payload-free line when turn binding fails: begin refusal
+  ---
+  duration_ms: 49.699541
+  type: 'test'
+  ...
+# Subtest: mod logs one payload-free line when turn binding fails: retry
+ok 127 - mod logs one payload-free line when turn binding fails: retry
+  ---
+  duration_ms: 49.982208
+  type: 'test'
+  ...
+# Subtest: mod logs one payload-free line when turn binding fails: none
+ok 128 - mod logs one payload-free line when turn binding fails: none
+  ---
+  duration_ms: 50.709375
+  type: 'test'
+  ...
+# Subtest: CB1S mod Stop carries its private bootstrap binding
+ok 129 - CB1S mod Stop carries its private bootstrap binding
+  ---
+  duration_ms: 50.534209
+  type: 'test'
+  ...
+# Subtest: CB1S mod Interrupt carries its private bootstrap binding
+ok 130 - CB1S mod Interrupt carries its private bootstrap binding
+  ---
+  duration_ms: 50.238542
+  type: 'test'
+  ...
+# Subtest: CB1S mod checked stop carries its private bootstrap binding
+ok 131 - CB1S mod checked stop carries its private bootstrap binding
+  ---
+  duration_ms: 47.5245
+  type: 'test'
+  ...
+# Subtest: opt-in PowerShell focus guard follows a model tool call at /fixture/project
+ok 132 - opt-in PowerShell focus guard follows a model tool call at /fixture/project
+  ---
+  duration_ms: 52.064417
+  type: 'test'
+  ...
+# Subtest: opt-in PowerShell focus guard follows a model tool call at /home/fixture/project
+ok 133 - opt-in PowerShell focus guard follows a model tool call at /home/fixture/project
+  ---
+  duration_ms: 48.692583
+  type: 'test'
+  ...
+# Subtest: opt-in PowerShell focus guard follows a model tool call at /mnt/c/fixture/project
+ok 134 - opt-in PowerShell focus guard follows a model tool call at /mnt/c/fixture/project
+  ---
+  duration_ms: 49.953292
+  type: 'test'
+  ...
+# Subtest: three parallel main calls share one begin and all wait for its reply
+ok 135 - three parallel main calls share one begin and all wait for its reply
+  ---
+  duration_ms: 51.582666
+  type: 'test'
+  ...
+# Subtest: a turn with subagent calls reports counters unavailable even if a child precedes the begin
+ok 136 - a turn with subagent calls reports counters unavailable even if a child precedes the begin
+  ---
+  duration_ms: 50.516333
+  type: 'test'
+  ...
+# Subtest: a refused begin forwards unchanged and leaves only this turn stats unavailable
+ok 137 - a refused begin forwards unchanged and leaves only this turn stats unavailable
+  ---
+  duration_ms: 49.18675
+  type: 'test'
+  ...
+# Subtest: a throw begin forwards unchanged and leaves only this turn stats unavailable
+ok 138 - a throw begin forwards unchanged and leaves only this turn stats unavailable
+  ---
+  duration_ms: 47.381083
+  type: 'test'
+  ...
+# Subtest: a timeout begin forwards unchanged and leaves only this turn stats unavailable
+ok 139 - a timeout begin forwards unchanged and leaves only this turn stats unavailable
+  ---
+  duration_ms: 52.774
+  type: 'test'
+  ...
+# Subtest: a late reply begin forwards unchanged and leaves only this turn stats unavailable
+ok 140 - a late reply begin forwards unchanged and leaves only this turn stats unavailable
+  ---
+  duration_ms: 51.275625
+  type: 'test'
+  ...
+# Subtest: the main-loop mod preserves a model-supplied stats tag for relay-side stripping
+ok 141 - the main-loop mod preserves a model-supplied stats tag for relay-side stripping
+  ---
+  duration_ms: 47.231334
+  type: 'test'
+  ...
+# Subtest: a connect that outlives the deadline never sends its stale begin
+ok 142 - a connect that outlives the deadline never sends its stale begin
+  ---
+  duration_ms: 50.980625
+  type: 'test'
+  ...
+# Subtest: a failing debug log leaves refused prompts and later prompts usable
+ok 143 - a failing debug log leaves refused prompts and later prompts usable
+  ---
+  duration_ms: 49.459542
+  type: 'test'
+  ...
+# Subtest: model turn_ended remains refused even with guard-allowed control keys
+ok 144 - model turn_ended remains refused even with guard-allowed control keys
+  ---
+  duration_ms: 50.166833
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: off, main
+ok 145 - all forwarded tool inputs are byte-identical: off, main
+  ---
+  duration_ms: 49.028125
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: off, child
+ok 146 - all forwarded tool inputs are byte-identical: off, child
+  ---
+  duration_ms: 49.418792
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: off, ownerless
+ok 147 - all forwarded tool inputs are byte-identical: off, ownerless
+  ---
+  duration_ms: 47.025959
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: bubbles, main
+ok 148 - all forwarded tool inputs are byte-identical: bubbles, main
+  ---
+  duration_ms: 51.378375
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: bubbles, child
+ok 149 - all forwarded tool inputs are byte-identical: bubbles, child
+  ---
+  duration_ms: 49.711458
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: bubbles, ownerless
+ok 150 - all forwarded tool inputs are byte-identical: bubbles, ownerless
+  ---
+  duration_ms: 49.52075
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: voice, main
+ok 151 - all forwarded tool inputs are byte-identical: voice, main
+  ---
+  duration_ms: 49.41975
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: voice, child
+ok 152 - all forwarded tool inputs are byte-identical: voice, child
+  ---
+  duration_ms: 48.415208
+  type: 'test'
+  ...
+# Subtest: all forwarded tool inputs are byte-identical: voice, ownerless
+ok 153 - all forwarded tool inputs are byte-identical: voice, ownerless
+  ---
+  duration_ms: 46.051416
+  type: 'test'
+  ...
+# Subtest: a private-frame refusal preserves input and reports stats unavailable
+ok 154 - a private-frame refusal preserves input and reports stats unavailable
+  ---
+  duration_ms: 48.450667
+  type: 'test'
+  ...
+# Subtest: a private-frame throw preserves input and reports stats unavailable
+ok 155 - a private-frame throw preserves input and reports stats unavailable
+  ---
+  duration_ms: 48.394458
+  type: 'test'
+  ...
+# Subtest: private call data has a bounded wait and a late connect never sends it
+ok 156 - private call data has a bounded wait and a late connect never sends it
+  ---
+  duration_ms: 51.233917
+  type: 'test'
+  ...
+# Subtest: a refused pane exclusion skips the snapshot and still ends the turn
+ok 157 - a refused pane exclusion skips the snapshot and still ends the turn
+  ---
+  duration_ms: 63.188917
+  type: 'test'
+  ...
+# Subtest: pane snapshots request a one-shot exclusion before their own js call
+ok 158 - pane snapshots request a one-shot exclusion before their own js call
+  ---
+  duration_ms: 47.605792
+  type: 'test'
+  ...
+# Subtest: teammate guards do not need prompt or transcript identity: {}
+ok 159 - teammate guards do not need prompt or transcript identity: {}
+  ---
+  duration_ms: 51.0315
+  type: 'test'
+  ...
+# Subtest: teammate guards do not need prompt or transcript identity: {"prompt_id":null}
+ok 160 - teammate guards do not need prompt or transcript identity: {"prompt_id":null}
+  ---
+  duration_ms: 49.755334
+  type: 'test'
+  ...
+# Subtest: teammate guards do not need prompt or transcript identity: {"agent_id":"teammate-a","agent_type":"general-purpose"}
+ok 161 - teammate guards do not need prompt or transcript identity: {"agent_id":"teammate-a","agent_type":"general-purpose"}
+  ---
+  duration_ms: 49.490875
+  type: 'test'
+  ...
+# Subtest: teammate guards do not need prompt or transcript identity: {}
+ok 162 - teammate guards do not need prompt or transcript identity: {}
+  ---
+  duration_ms: 48.726334
+  type: 'test'
+  ...
+# Subtest: promptless separate teammate completes with prompt_id undefined
+ok 163 - promptless separate teammate completes with prompt_id undefined
+  ---
+  duration_ms: 48.840041
+  type: 'test'
+  ...
+# Subtest: promptless separate teammate completes with prompt_id null
+ok 164 - promptless separate teammate completes with prompt_id null
+  ---
+  duration_ms: 46.491625
+  type: 'test'
+  ...
+# Subtest: in-process teammates keep shell fences when another loop completes
+ok 165 - in-process teammates keep shell fences when another loop completes
+  ---
+  duration_ms: 49.636208
+  type: 'test'
+  ...
+# Subtest: lead sleight work refuses a teammate launcher until every loop completes
+ok 166 - lead sleight work refuses a teammate launcher until every loop completes
+  ---
+  duration_ms: 49.671292
+  type: 'test'
+  ...
+# Subtest: a malformed loop id cannot choose an inactive shell fence
+ok 167 - a malformed loop id cannot choose an inactive shell fence
+  ---
+  duration_ms: 49.547792
+  type: 'test'
+  ...
+# Subtest: guard environment failures refuse the call instead of skipping protection
+ok 168 - guard environment failures refuse the call instead of skipping protection
+  ---
+  duration_ms: 51.137583
+  type: 'test'
+  ...
+# Subtest: an unavailable guard root refuses an alias write
+ok 169 - an unavailable guard root refuses an alias write
+  ---
+  duration_ms: 49.721666
+  type: 'test'
+  ...
+# Subtest: an unavailable guard component refuses an alias write
+ok 170 - an unavailable guard component refuses an alias write
+  ---
+  duration_ms: 49.190792
+  type: 'test'
+  ...
+# Subtest: an unavailable HOME only refuses paths that need it: undefined
+ok 171 - an unavailable HOME only refuses paths that need it: undefined
+  ---
+  duration_ms: 50.322958
+  type: 'test'
+  ...
+# Subtest: an unavailable HOME only refuses paths that need it: relative
+ok 172 - an unavailable HOME only refuses paths that need it: relative
+  ---
+  duration_ms: 50.12
+  type: 'test'
+  ...
+# Subtest: an unavailable HOME only refuses paths that need it: null
+ok 173 - an unavailable HOME only refuses paths that need it: null
+  ---
+  duration_ms: 48.717417
+  type: 'test'
+  ...
+# Subtest: an unavailable CLAUDE_CONFIG_DIR only refuses paths that need it: undefined
+ok 174 - an unavailable CLAUDE_CONFIG_DIR only refuses paths that need it: undefined
+  ---
+  duration_ms: 49.90075
+  type: 'test'
+  ...
+# Subtest: an unavailable CLAUDE_CONFIG_DIR only refuses paths that need it: relative
+ok 175 - an unavailable CLAUDE_CONFIG_DIR only refuses paths that need it: relative
+  ---
+  duration_ms: 47.303541
+  type: 'test'
+  ...
+# Subtest: an unavailable CLAUDE_CONFIG_DIR only refuses paths that need it: null
+ok 176 - an unavailable CLAUDE_CONFIG_DIR only refuses paths that need it: null
+  ---
+  duration_ms: 50.372292
+  type: 'test'
+  ...
+# Subtest: missing home still resolves literal aliases before allowing a write
+ok 177 - missing home still resolves literal aliases before allowing a write
+  ---
+  duration_ms: 49.375375
+  type: 'test'
+  ...
+# Subtest: unreadable or conflicting classic hook envelopes refuse without a session fallback
+ok 178 - unreadable or conflicting classic hook envelopes refuse without a session fallback
+  ---
+  duration_ms: 49.866
+  type: 'test'
+  ...
+# Subtest: a child prompt cannot lift Stop or consume a parent pane notice
+ok 179 - a child prompt cannot lift Stop or consume a parent pane notice
+  ---
+  duration_ms: 49.909209
+  type: 'test'
+  ...
+# Subtest: child tools leave the main pane app, log and stats untouched
+ok 180 - child tools leave the main pane app, log and stats untouched
+  ---
+  duration_ms: 53.421208
+  type: 'test'
+  ...
+# Subtest: a js call clears only its loop's pane notice: lead
+ok 181 - a js call clears only its loop's pane notice: lead
+  ---
+  duration_ms: 49.868625
+  type: 'test'
+  ...
+# Subtest: a js call clears only its loop's pane notice: teammate
+ok 182 - a js call clears only its loop's pane notice: teammate
+  ---
+  duration_ms: 49.4665
+  type: 'test'
+  ...
+# Subtest: a child busy fence ends with its own completion, turn.start true
+ok 183 - a child busy fence ends with its own completion, turn.start true
+  ---
+  duration_ms: 47.102417
+  type: 'test'
+  ...
+# Subtest: a child busy fence ends with its own completion, turn.start false
+ok 184 - a child busy fence ends with its own completion, turn.start false
+  ---
+  duration_ms: 49.313667
+  type: 'test'
+  ...
+# Subtest: an abandoned child cannot hold refresh, record or replay after session.start
+ok 185 - an abandoned child cannot hold refresh, record or replay after session.start
+  ---
+  duration_ms: 48.720333
+  type: 'test'
+  ...
+# Subtest: an abandoned child cannot hold refresh, record or replay after session.compact
+ok 186 - an abandoned child cannot hold refresh, record or replay after session.compact
+  ---
+  duration_ms: 49.116292
+  type: 'test'
+  ...
+# Subtest: an abandoned child cannot hold refresh, record or replay after stop
+ok 187 - an abandoned child cannot hold refresh, record or replay after stop
+  ---
+  duration_ms: 49.191458
+  type: 'test'
+  ...
+# Subtest: an abandoned child cannot hold refresh, record or replay after lead.complete
+ok 188 - an abandoned child cannot hold refresh, record or replay after lead.complete
+  ---
+  duration_ms: 47.50975
+  type: 'test'
+  ...
+# Subtest: a child call after its completion expires at the next lead completion
+ok 189 - a child call after its completion expires at the next lead completion
+  ---
+  duration_ms: 49.523291
+  type: 'test'
+  ...
+# Subtest: two registrations of one imported module own separate stops, shell fences and turbo capabilities
+ok 190 - two registrations of one imported module own separate stops, shell fences and turbo capabilities
+  ---
+  duration_ms: 49.967625
+  type: 'test'
+  ...
+# Subtest: mod uses assistant events scoped to tool and agent, without any transcript reads
+ok 191 - mod uses assistant events scoped to tool and agent, without any transcript reads
+  ---
+  duration_ms: 51.588041
+  type: 'test'
+  ...
+# Subtest: off mod never inspects message payloads or reads settings from tool forwarding
+ok 192 - off mod never inspects message payloads or reads settings from tool forwarding
+  ---
+  duration_ms: 49.423291
+  type: 'test'
+  ...
+# Subtest: unused sleight matches only response rows and measures per-row harness cost
+ok 193 - unused sleight matches only response rows and measures per-row harness cost
+  ---
+  duration_ms: 110.008208
+  type: 'test'
+  ...
+# {"mode":"off","door":"tool-result","rows":300,"hookCalls":0,"harnessMeanMs":0.0018894433333298366,"liveRPCMeasured":false}
+# {"mode":"off","door":"prompt","rows":300,"hookCalls":0,"harnessMeanMs":0.0013481933333302247,"liveRPCMeasured":false}
+# {"mode":"off","door":"command","rows":300,"hookCalls":0,"harnessMeanMs":0.0014444433333301277,"liveRPCMeasured":false}
+# {"mode":"off","door":"tool-message","rows":300,"hookCalls":0,"harnessMeanMs":0.0013513899999998103,"liveRPCMeasured":false}
+# {"mode":"off","door":"delivery","rows":300,"hookCalls":0,"harnessMeanMs":0.0014618033333317726,"liveRPCMeasured":false}
+# {"mode":"off","door":"attachment","rows":300,"hookCalls":0,"harnessMeanMs":0.0026002766666654983,"liveRPCMeasured":false}
+# {"mode":"off","door":"hook-context","rows":300,"hookCalls":0,"harnessMeanMs":0.0011512500000026194,"liveRPCMeasured":false}
+# {"mode":"off","door":"note","rows":300,"hookCalls":0,"harnessMeanMs":0.0011394433333346873,"liveRPCMeasured":false}
+# {"mode":"off","door":"compaction","rows":300,"hookCalls":0,"harnessMeanMs":0.0012430566666686597,"liveRPCMeasured":false}
+# {"mode":"off","door":"notice","rows":300,"hookCalls":0,"harnessMeanMs":0.0013847233333338712,"liveRPCMeasured":false}
+# {"mode":"off","door":"response","rows":300,"hookCalls":300,"harnessMeanMs":0.0020230566666699207,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"tool-result","rows":300,"hookCalls":0,"harnessMeanMs":0.0012359733333323674,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"prompt","rows":300,"hookCalls":0,"harnessMeanMs":0.0010679166666704987,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"command","rows":300,"hookCalls":0,"harnessMeanMs":0.001303196666661582,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"tool-message","rows":300,"hookCalls":0,"harnessMeanMs":0.0011237500000000485,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"delivery","rows":300,"hookCalls":0,"harnessMeanMs":0.0010990299999987959,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"attachment","rows":300,"hookCalls":0,"harnessMeanMs":0.0011284699999972265,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"hook-context","rows":300,"hookCalls":0,"harnessMeanMs":0.0015812499999992725,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"note","rows":300,"hookCalls":0,"harnessMeanMs":0.0012066666666639017,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"compaction","rows":300,"hookCalls":0,"harnessMeanMs":0.0011727766666687481,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"notice","rows":300,"hookCalls":0,"harnessMeanMs":0.001287363333334118,"liveRPCMeasured":false}
+# {"mode":"bubbles","door":"response","rows":300,"hookCalls":300,"harnessMeanMs":0.003111943333333329,"liveRPCMeasured":false}
+# Subtest: matched response rows clear prose after parallel tools without needing a tool-result row
+ok 194 - matched response rows clear prose after parallel tools without needing a tool-result row
+  ---
+  duration_ms: 50.74775
+  type: 'test'
+  ...
+# Subtest: every turn start gates pane refresh, record and replay: {}
+ok 195 - every turn start gates pane refresh, record and replay: {}
+  ---
+  duration_ms: 49.079291
+  type: 'test'
+  ...
+# Subtest: every turn start gates pane refresh, record and replay: {"agentId":"child","turnId":"child-turn"}
+ok 196 - every turn start gates pane refresh, record and replay: {"agentId":"child","turnId":"child-turn"}
+  ---
+  duration_ms: 46.63
+  type: 'test'
+  ...
+# Subtest: a never-resolving usage read cannot delay turn.start or an unused turn
+ok 197 - a never-resolving usage read cannot delay turn.start or an unused turn
+  ---
+  duration_ms: 49.927708
+  type: 'test'
+  ...
+# Subtest: a hung final usage read cannot delay the pane snapshot, Stop or stats command
+ok 198 - a hung final usage read cannot delay the pane snapshot, Stop or stats command
+  ---
+  duration_ms: 55.681583
+  type: 'test'
+  ...
+# Subtest: throwing completion still cleans up before a hung final usage read: false
+ok 199 - throwing completion still cleans up before a hung final usage read: false
+  ---
+  duration_ms: 46.508875
+  type: 'test'
+  ...
+# Subtest: throwing completion still cleans up before a hung final usage read: true
+ok 200 - throwing completion still cleans up before a hung final usage read: true
+  ---
+  duration_ms: 51.010792
+  type: 'test'
+  ...
+# Subtest: a throwing subagent completion preserves the main turn stats and cleanup owner
+ok 201 - a throwing subagent completion preserves the main turn stats and cleanup owner
+  ---
+  duration_ms: 50.244166
+  type: 'test'
+  ...
+# Subtest: a late final usage read patches cost after Stop while preserving the completed stats
+ok 202 - a late final usage read patches cost after Stop while preserving the completed stats
+  ---
+  duration_ms: 53.698208
+  type: 'test'
+  ...
+# Subtest: an older final usage read cannot patch newer completed stats: turn-2
+ok 203 - an older final usage read cannot patch newer completed stats: turn-2
+  ---
+  duration_ms: 52.428291
+  type: 'test'
+  ...
+# Subtest: an older final usage read cannot patch newer completed stats: turn-1
+ok 204 - an older final usage read cannot patch newer completed stats: turn-1
+  ---
+  duration_ms: 51.262625
+  type: 'test'
+  ...
+# Subtest: a late final usage read still patches the latest stats during a later unused turn
+ok 205 - a late final usage read still patches the latest stats during a later unused turn
+  ---
+  duration_ms: 49.677834
+  type: 'test'
+  ...
+# Subtest: a checked Stop completion also returns before its final usage read
+ok 206 - a checked Stop completion also returns before its final usage read
+  ---
+  duration_ms: 49.479167
+  type: 'test'
+  ...
+# Subtest: a delayed start cost is recorded on its owner after the start hook returns
+ok 207 - a delayed start cost is recorded on its owner after the start hook returns
+  ---
+  duration_ms: 49.142708
+  type: 'test'
+  ...
+# Subtest: an unresolved baseline does not delay a used completion or invent a delta
+ok 208 - an unresolved baseline does not delay a used completion or invent a delta
+  ---
+  duration_ms: 49.102167
+  type: 'test'
+  ...
+# Subtest: a late baseline from an older start cannot overwrite the next main turn
+ok 209 - a late baseline from an older start cannot overwrite the next main turn
+  ---
+  duration_ms: 50.413708
+  type: 'test'
+  ...
+# Subtest: an interrupted pending js call already owns stats
+ok 210 - an interrupted pending js call already owns stats
+  ---
+  duration_ms: 45.897625
+  type: 'test'
+  ...
+# Subtest: an interrupted pending replay call already owns stats
+ok 211 - an interrupted pending replay call already owns stats
+  ---
+  duration_ms: 47.76025
+  type: 'test'
+  ...
+# Subtest: an interrupted pending browser_read call already owns stats
+ok 212 - an interrupted pending browser_read call already owns stats
+  ---
+  duration_ms: 48.657166
+  type: 'test'
+  ...
+# Subtest: a downstream denial cannot erase another pending call from stats
+ok 213 - a downstream denial cannot erase another pending call from stats
+  ---
+  duration_ms: 49.372834
+  type: 'test'
+  ...
+# Subtest: a thrown downstream call still shows interrupted stats
+ok 214 - a thrown downstream call still shows interrupted stats
+  ---
+  duration_ms: 48.699125
+  type: 'test'
+  ...
+# Subtest: pane and /sleight stats show the last turn duration, counts, host tokens and cost
+ok 215 - pane and /sleight stats show the last turn duration, counts, host tokens and cost
+  ---
+  duration_ms: 45.862625
+  type: 'test'
+  ...
+# Subtest: old hosts and absent cost report unavailable, not zero or a price estimate
+ok 216 - old hosts and absent cost report unavailable, not zero or a price estimate
+  ---
+  duration_ms: 98.105417
+  type: 'test'
+  ...
+# Subtest: the host metadata fallback works without trusting page-shaped or malformed counters
+ok 217 - the host metadata fallback works without trusting page-shaped or malformed counters
+  ---
+  duration_ms: 100.531125
+  type: 'test'
+  ...
+# Subtest: subagent completion leaves the main summary intact and turns without sleight do not replace it
+ok 218 - subagent completion leaves the main summary intact and turns without sleight do not replace it
+  ---
+  duration_ms: 48.831959
+  type: 'test'
+  ...
+# Subtest: stats before any sleight turn explains that there are no completed turn stats
+ok 219 - stats before any sleight turn explains that there are no completed turn stats
+  ---
+  duration_ms: 48.791334
+  type: 'test'
+  ...
+# Subtest: /sleight stop keeps the interrupted turn counters for its completion summary
+ok 220 - /sleight stop keeps the interrupted turn counters for its completion summary
+  ---
+  duration_ms: 46.623208
+  type: 'test'
+  ...
+# Subtest: cost shows the host session ledger without inventing a turn-start baseline
+ok 221 - cost shows the host session ledger without inventing a turn-start baseline
+  ---
+  duration_ms: 0.13025
+  type: 'test'
+  ...
+# Subtest: main turn starts read a baseline and only used main completions read final cost
+ok 222 - main turn starts read a baseline and only used main completions read final cost
+  ---
+  duration_ms: 48.881333
+  type: 'test'
+  ...
+# Subtest: a stopped call is denied without marking the next turn used
+ok 223 - a stopped call is denied without marking the next turn used
+  ---
+  duration_ms: 50.081584
+  type: 'test'
+  ...
+# Subtest: convenience tools preserve the pre-G8 usedThisTurn scope
+ok 224 - convenience tools preserve the pre-G8 usedThisTurn scope
+  ---
+  duration_ms: 48.931458
+  type: 'test'
+  ...
+# Subtest: late subagent calls cannot enter a later main summary or inherit its stats id
+ok 225 - late subagent calls cannot enter a later main summary or inherit its stats id
+  ---
+  duration_ms: 50.208542
+  type: 'test'
+  ...
+# Subtest: turn ids stay attached to admitted main calls and stale Stop data resets at start
+ok 226 - turn ids stay attached to admitted main calls and stale Stop data resets at start
+  ---
+  duration_ms: 49.006208
+  type: 'test'
+  ...
+# Subtest: main-loop calls forward the model input unchanged and open the turn once
+ok 227 - main-loop calls forward the model input unchanged and open the turn once
+  ---
+  duration_ms: 47.449125
+  type: 'test'
+  ...
+# Subtest: a refused stats frame still forwards the call unchanged and ends the turn
+ok 228 - a refused stats frame still forwards the call unchanged and ends the turn
+  ---
+  duration_ms: 53.931167
+  type: 'test'
+  ...
+# Subtest: partial or malformed host usage remains unavailable field by field
+ok 229 - partial or malformed host usage remains unavailable field by field
+  ---
+  duration_ms: 0.101291
+  type: 'test'
+  ...
+# Subtest: the appended relay marker wins over earlier marker-shaped text and all extra strings are discarded
+ok 230 - the appended relay marker wins over earlier marker-shaped text and all extra strings are discarded
+  ---
+  duration_ms: 0.187708
+  type: 'test'
+  ...
+# Subtest: mismatch preserves Stop, pane refresh and cleanup reset
+ok 231 - mismatch preserves Stop, pane refresh and cleanup reset
+  ---
+  duration_ms: 50.454666
+  type: 'test'
+  ...
+# Subtest: mid-turn load preserves Stop, pane refresh and cleanup reset
+ok 232 - mid-turn load preserves Stop, pane refresh and cleanup reset
+  ---
+  duration_ms: 51.525291
+  type: 'test'
+  ...
+# Subtest: subagent start preserves Stop, pane refresh and cleanup reset
+ok 233 - subagent start preserves Stop, pane refresh and cleanup reset
+  ---
+  duration_ms: 50.402208
+  type: 'test'
+  ...
+# Subtest: a mismatched interrupted turn still sends Interrupt without collecting another turn stats
+ok 234 - a mismatched interrupted turn still sends Interrupt without collecting another turn stats
+  ---
+  duration_ms: 50.295542
+  type: 'test'
+  ...
+# Subtest: downstream denial of js does not mark main stats used
+ok 235 - downstream denial of js does not mark main stats used
+  ---
+  duration_ms: 47.902125
+  type: 'test'
+  ...
+# Subtest: downstream denial of replay does not mark main stats used
+ok 236 - downstream denial of replay does not mark main stats used
+  ---
+  duration_ms: 49.739084
+  type: 'test'
+  ...
+# Subtest: downstream denial of browser_read does not mark main stats used
+ok 237 - downstream denial of browser_read does not mark main stats used
+  ---
+  duration_ms: 49.279125
+  type: 'test'
+  ...
+# Subtest: zero native estimates keep the alias caveat in the displayed summary
+ok 238 - zero native estimates keep the alias caveat in the displayed summary
+  ---
+  duration_ms: 0.2255
+  type: 'test'
+  ...
+# Subtest: collector omissions display unavailable instead of partial zero action counts
+ok 239 - collector omissions display unavailable instead of partial zero action counts
+  ---
+  duration_ms: 0.071208
+  type: 'test'
+  ...
+# Subtest: an unavailable collector marker overrides earlier counter-shaped content
+ok 240 - an unavailable collector marker overrides earlier counter-shaped content
+  ---
+  duration_ms: 0.035917
+  type: 'test'
+  ...
+# Subtest: cost displays session total and a validated delta since this turn started
+ok 241 - cost displays session total and a validated delta since this turn started
+  ---
+  duration_ms: 0.046792
+  type: 'test'
+  ...
+# Subtest: compaction mid-turn keeps the shell fence and the running turn
+ok 242 - compaction mid-turn keeps the shell fence and the running turn
+  ---
+  duration_ms: 52.129166
+  type: 'test'
+  ...
+# Subtest: shell fence spans all loops for Bash without rewriting input
+ok 243 - shell fence spans all loops for Bash without rewriting input
+  ---
+  duration_ms: 51.501458
+  type: 'test'
+  ...
+# Subtest: shell fence spans all loops for PowerShell without rewriting input
+ok 244 - shell fence spans all loops for PowerShell without rewriting input
+  ---
+  duration_ms: 52.1785
+  type: 'test'
+  ...
+# Subtest: MB1B three refused bootstraps bind no prompt and add no model-facing notice
+ok 245 - MB1B three refused bootstraps bind no prompt and add no model-facing notice
+  ---
+  duration_ms: 51.215709
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: composer
+ok 246 - INT22H only person-origin prompts lift the mod Stop: composer
+  ---
+  duration_ms: 47.137167
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: bridge
+ok 247 - INT22H only person-origin prompts lift the mod Stop: bridge
+  ---
+  duration_ms: 48.943042
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: task-notification
+ok 248 - INT22H only person-origin prompts lift the mod Stop: task-notification
+  ---
+  duration_ms: 49.909333
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: scheduled-trigger
+ok 249 - INT22H only person-origin prompts lift the mod Stop: scheduled-trigger
+  ---
+  duration_ms: 50.575291
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: auto-continuation
+ok 250 - INT22H only person-origin prompts lift the mod Stop: auto-continuation
+  ---
+  duration_ms: 49.655708
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: plugin
+ok 251 - INT22H only person-origin prompts lift the mod Stop: plugin
+  ---
+  duration_ms: 50.547542
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: sdk
+ok 252 - INT22H only person-origin prompts lift the mod Stop: sdk
+  ---
+  duration_ms: 46.736834
+  type: 'test'
+  ...
+# Subtest: INT22H only person-origin prompts lift the mod Stop: undefined
+ok 253 - INT22H only person-origin prompts lift the mod Stop: undefined
+  ---
+  duration_ms: 49.240042
+  type: 'test'
+  ...
+# Subtest: INT22I mod Stop recovery follows host attribution: composer
+ok 254 - INT22I mod Stop recovery follows host attribution: composer
+  ---
+  duration_ms: 50.7825
+  type: 'test'
+  ...
+# Subtest: INT22I mod Stop recovery follows host attribution: bridge
+ok 255 - INT22I mod Stop recovery follows host attribution: bridge
+  ---
+  duration_ms: 48.8825
+  type: 'test'
+  ...
+# Subtest: INT22I mod Stop recovery follows host attribution: sdk
+ok 256 - INT22I mod Stop recovery follows host attribution: sdk
+  ---
+  duration_ms: 48.52125
+  type: 'test'
+  ...
+# Subtest: INT22I mod Stop recovery follows host attribution: undefined
+ok 257 - INT22I mod Stop recovery follows host attribution: undefined
+  ---
+  duration_ms: 46.231416
+  type: 'test'
+  ...
+# Subtest: INT22I plugin-origin slash prompt retains Stop after an attributable composer prompt
+ok 258 - INT22I plugin-origin slash prompt retains Stop after an attributable composer prompt
+  ---
+  duration_ms: 48.255583
+  type: 'test'
+  ...
+# Subtest: INT22I newer command Stop wins during person RPC
+ok 259 - INT22I newer command Stop wins during person RPC
+  ---
+  duration_ms: 49.462708
+  type: 'test'
+  ...
+# Subtest: INT22I newer command Stop wins during atom update
+ok 260 - INT22I newer command Stop wins during atom update
+  ---
+  duration_ms: 49.099417
+  type: 'test'
+  ...
+# Subtest: INT22I newer button Stop wins during person RPC
+ok 261 - INT22I newer button Stop wins during person RPC
+  ---
+  duration_ms: 49.551666
+  type: 'test'
+  ...
+# Subtest: INT22I newer button Stop wins during atom update
+ok 262 - INT22I newer button Stop wins during atom update
+  ---
+  duration_ms: 52.216958
+  type: 'test'
+  ...
+# Subtest: INT22L a refused person frame cannot promise prompt recovery in the pane
+ok 263 - INT22L a refused person frame cannot promise prompt recovery in the pane
+  ---
+  duration_ms: 49.438959
+  type: 'test'
+  ...
+1..263
+# tests 263
+# suites 0
+# pass 263
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14140.566625

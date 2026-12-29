@@ -8,7 +8,8 @@ const methods = new Set(['spawnSync', 'execFileSync', 'execSync']);
 const key = node => node?.type === 'Identifier' ? node.name : node?.value;
 const children = node => Object.values(node).flatMap(value => Array.isArray(value) ? value : [value])
   .filter(value => value && typeof value.type === 'string');
-const childModule = node => ['child_process', 'node:child_process'].includes(node?.value);
+const childModule = node => ['child_process', 'node:child_process'].includes(node?.value) ||
+  (typeof node?.value === 'string' && node.value.endsWith('/helpers/native-launch.mjs'));
 const unknown = Symbol('unresolved expression');
 
 // Follow lexical bindings, including injected defaults and CommonJS/ESM aliases.

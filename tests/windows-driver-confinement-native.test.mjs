@@ -19,22 +19,20 @@ const variants = [
     'static extern bool PostMessageW(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam);\n    [DllImport("user32.dll")] internal static extern bool SetCursorPos(int x, int y);'],
   ['INT23B-inventory-write', 'DriverInventory.cs', 'var candidate = metadata(hwnd);',
     'var candidate = metadata(hwnd); DriverInput.Post(candidate, hwnd, 0x102, 0, IntPtr.Zero);'],
-  ['INT23B-foreign-child', 'DriverInventory.cs', 'if (!(retained || descendant(root, hwnd))) continue;',
-    'if (!(pid == known.Pid && (retained || descendant(root, hwnd)) || pid == 0 && kind == 0x8001 && retained)) continue;'],
-  ['INT23B-overflow-global', 'DriverInventory.cs', 'if (known.Members.Count > 4096) { known.Unavailable = true; known.Members = new HashSet<IntPtr>(); }',
-    'if (known.Members.Count > 4096) { roots.Remove(root); throw new DriverFault("TARGET_UNAVAILABLE"); }'],
+  ['WCU2-ignore-focus', 'DriverInventory.cs', 'hwnd == root || known.Members.Contains(hwnd)', 'hwnd == root'],
+  ['WCU2-retain-old-focus', 'DriverInventory.cs', 'known.Members = path;', 'known.Members.UnionWith(path);'],
   ['H4-name-includes-popup', 'DriverInventory.cs', 'w.Refused == null && !w.Popup && new[]', 'w.Refused == null && new[]'],
-  ['H4-topology-scope', 'DriverInventory.cs', 'if (!(retained || descendant(root, hwnd))) continue;', ''],
-  ['H4-destroy-prune', 'DriverInventory.cs', 'if (hwnd == root) roots.Remove(root);', ''],
+  ['H4-topology-scope', 'DriverInventory.cs', 'if (!retained) continue;', ''],
+  ['H4-destroy-prune', 'DriverInventory.cs', 'if (kind == 0x8001 && hwnd == root) roots.Remove(root);', ''],
   ['H4-post-final-person', 'DriverInput.cs', 'if (!cleanup) api.Person(window);', ''],
   ['H4-effect-person-order', 'DriverActions.cs', 'observe();\n        person();', 'person();\n        observe();'],
   ['B1-frame-policy', 'DriverInventory.cs', 'String.Equals(window.ClassName, "ApplicationFrameWindow", StringComparison.OrdinalIgnoreCase) && (!PackagedFramesOpen() || window.CoreHandle == IntPtr.Zero)', 'false'],
   ['B3-native-read-entry', 'DriverInventory.cs', 'return DriverIdentity.Verify(admitted, observe(hwnd));', 'return observe(hwnd);'],
   ['H4-thread-birth-proof', 'DriverInventory.cs', 'ThreadBirth + ":" + ClassAtom', '0 + ":" + ClassAtom'],
   ['B3-ignore-topology-events', 'DriverInventory.cs', 'known.Value = ++next;', 'known.Value = known.Value;'],
-  ['B3-ignore-client-topology', 'DriverInventory.cs', 'objectId != 0 && objectId != -4', 'objectId != 0'],
-  ['B3-drop-grandchildren', 'DriverInventory.cs', 'parents.Push(child);', ''],
-  ['B3-accept-incomplete-topology', 'DriverInventory.cs', 'if (!enumerated.SetEquals(walked)) throw new DriverFault("TARGET_UNAVAILABLE", "window topology enumeration is incomplete");', ''],
+  ['WCU2-revoke-client', 'DriverInventory.cs', 'childId != 0 || objectId != 0', 'childId != 0'],
+  ['WCU2-revoke-reorder', 'DriverInventory.cs', '!(kind == 0x8001 || kind == 0x800f)', '!(kind == 0x8001 || kind == 0x800f || kind == 0x8004)'],
+  ['WCU2-allow-credential', 'DriverIdentity.cs', '"credentialuibroker.exe"', '"other.exe"'],
   ['B3-skip-native-final-lifetime', 'DriverInventory.cs', 'if (!before.SequenceEqual(lifetime(hwnd))) throw new DriverFault("IDENTITY_CHANGED");', ''],
   ['B3-mutable-admission', 'DriverInventory.cs', 'var admitted = window.Copy();', 'var admitted = window;'],
   ['B3-revive-revoked-map', 'DriverInventory.cs', '(BindingId == null || other.BindingId == null || BindingId == other.BindingId)', 'true'],
@@ -119,7 +117,8 @@ test('UC3H4 production native resolver, read and dispatch seams run without UIA 
     { cwd: root, encoding: 'utf8', timeout: 60000, windowsHide: true, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stdout + built.stderr);
     const result = spawnSync(binary, [], { cwd: root, encoding: 'utf8', timeout: 20000, windowsHide: true, killSignal: 'SIGKILL' });
-    assertChildStatus(result, variant ? 1 : 0, result.stdout + result.stderr);
+    assertChildStatus(result, variant ? 1 : 0,
+      (variant ? 'wrong failure witness: ' + variant[0] + '\n' : '') + result.stdout + result.stderr);
     const checks = JSON.parse(result.stdout);
     assert.equal(checks.drawing, false); assert.equal(checks.nativeCalls, 0);
     assert.equal(checks.auditNamespace, 'Sleight.Driver');
@@ -135,7 +134,12 @@ test('UC3H4 production native resolver, read and dispatch seams run without UIA 
       assert.match(checks.auditWriteLines[0], /DriverInput\.SetCursorPos$/);
       assert.equal(checks.failed, 1);
     } else if (String(variant[0]).startsWith('INT23D-')) {
-      assert.equal(checks.auditWrites, 42, JSON.stringify(checks.auditWriteLines));
+      // Check now passes Bindings.Bound directly. There is one fewer
+      // DriverInput.<Check>... delegate in the compiled Post call graph.
+      assert.equal(checks.auditWrites, 41, JSON.stringify(checks.auditWriteLines));
+      assert.ok(checks.auditWriteLines.includes('Sleight.Driver.' +
+        (variant[0] === 'INT23D-topology-write' ? 'DriverTopologyEpoch.Record' : 'WindowRecord.Copy') +
+        ' -> Sleight.Driver.DriverInput.Post'));
       assert.ok(checks.auditWriteLines.some(line => line.includes('PostMessageW')), JSON.stringify(checks.auditWriteLines));
       assert.equal(checks.failed, 1);
     } else { assert.ok(checks.failed > 0); t.diagnostic(variant[0] + ': exit 1, failed cases=' + checks.failed); }

@@ -146,7 +146,7 @@ function validate(method, params) {
   } else if (['getAXState', 'getScreenshot', 'getAXStateAndScreenshot'].includes(method)) {
     keys(params, 'processStart windowId'); windowBinding(params);
   } else if (ACTION_METHODS.includes(method)) {
-    // Private label verdicts are built after the fresh parent read, never by the worker.
+    // Private label verdicts are built from the retained parent map, never by the worker.
     keys(params, 'args processStart readId windowId');
     validateActionParams(method, params);
   }
@@ -170,23 +170,11 @@ function windowsSafetyAdapter({ driver, lease, approve, allowForbidden = process
     if (refusal) fail(refusal.code, refusal.code + ': ' + refusal.message);
     return w;
   };
-  async function foregroundResult(result, active) {
+  // The driver can report a change without disclosing another app's name.
+  function foregroundResult(result) {
     if (!Object.hasOwn(result, 'foregroundChanged') && !Object.hasOwn(result, 'foregroundExecutable')) return result;
-    const name = result.foregroundExecutable;
-    let executable = null;
-    if (typeof name === 'string' && name.length > 0 && name.length <= 260 && name.isWellFormed() &&
-        name === name.trim() && !/^[.]+$|[.]$|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>:"/\\|?*]/u.test(name)) {
-      // Basenames alone cannot identify renamed forbidden apps or native refusals.
-      // Inspect fresh metadata after input, and withhold unknown or ambiguous names.
-      let state;
-      try { state = await driver.request('getState', {}); } catch { /* Observation failure does not retry completed input. */ }
-      active();
-      const matches = Array.isArray(state?.windows) ? state.windows.filter(w =>
-        typeof w?.image === 'string' && win32.basename(w.image).toLowerCase() === name.toLowerCase()) : [];
-      if (matches.length && matches.every(w => { try { check(w); return true; } catch { return false; } })) executable = name;
-    }
     return { ...result, foregroundChanged: typeof result.foregroundChanged === 'boolean' ? result.foregroundChanged : null,
-      foregroundExecutable: executable };
+      foregroundExecutable: null };
   }
   async function dispatch(method, params, context) {
     validate(method, params);
@@ -264,37 +252,38 @@ function windowsSafetyAdapter({ driver, lease, approve, allowForbidden = process
       }
       active();
       await lease.ready?.(); active();
-      const key = lease.acquire(windowsLeaseTarget(w), 'app');
+      const target = windowsLeaseTarget(w);
+      const key = lease.acquireApp ? await lease.acquireApp(target) : lease.acquire(target, 'app');
+      active();
       entry = { window: { ...w }, key, readId: undefined, text: undefined };
       acquired.set(w.windowId, entry);
     } else {
       entry = acquired.get(params.windowId);
       if (!entry) fail('APP_NOT_ACQUIRED');
       if (params.processStart !== entry.window.processStart) fail('IDENTITY_CHANGED');
-      if (ACTION_METHODS.includes(method) && params.readId !== entry.readId) fail('STALE_READ');
     }
-    // Renewal proves the secret token, holder and expiry from the private store each time.
-    lease.renew([entry.key]); active();
+    if (lease.maintain) lease.maintain(entry.key);
+    else lease.renew([entry.key]);
+    active();
     const binding = windowBinding(entry.window);
-    const observation = await driver.request('verifyWindowIdentity', binding); active();
-    check(observation?.window, entry.window);
-    lease.renew([entry.key]); active();
     if (ACTION_METHODS.includes(method)) {
-      const before = entry.text;
+      if (params.readId !== entry.readId) {
+        // Only a deferred Escape can advance the native ID behind the worker's back.
+        if (params.readId !== entry.beforeEscape) fail('STALE_READ');
+        params = { ...params, readId: entry.readId };
+      }
+      menus.delete(binding.windowId);
+      // Bind both the policy and the native labels to one parent-owned map.
+      const { window, text, focusedElement } = entry;
       return dispatchDriverAction({
-        read: async next => {
-          const read = await driver.request('getAXState', binding); active();
-          check(read?.window, entry.window);
-          if (typeof read.text !== 'string' || !Number.isSafeInteger(read.readId) || read.readId < 1) fail('DRIVER_PROTOCOL');
-          entry.readId = read.readId; entry.text = read.text;
-          context.observe?.(read); policy.observe?.(read);
-          return next(read);
-        },
-        admit: async (read, commit) => {
-          const args = await policy.beforeAction({ method, args: params.args, window: read.window, text: read.text, focusedElement: read.focusedElement, before, cell: context.cell }); active();
-          // The fresh parent read owns the native element map. Never reuse the worker's read id.
-          params = { ...params, readId: read.readId, args, clipboardBlocked: windowsClipboardBlockedRows(read.text) };
+        read: next => next(entry),
+        admit: async (_, commit) => {
+          const args = await policy.beforeAction({ method, args: params.args, window: { ...window }, text,
+            focusedElement, before: text, cell: context.cell }); active();
+          params = { ...params, args, clipboardBlocked: windowsClipboardBlockedRows(text) };
           validateActionParams(method, params);
+          // A payment card can outlast the grant. A warm Windows lease needs no I/O.
+          lease.maintain?.(entry.key);
           return commit();
         },
         checkPause: () => { active(); requests.checkUserStop(method); policy.checkPause(context.cell); },
@@ -305,11 +294,11 @@ function windowsSafetyAdapter({ driver, lease, approve, allowForbidden = process
     async function observeResult(result) {
       active();
       check(result?.window, entry.window);
-      if (Object.hasOwn(result, 'foregroundChanged') || Object.hasOwn(result, 'foregroundExecutable'))
-        result = await foregroundResult(result, active);
+      result = foregroundResult(result);
       if (typeof result.text === 'string') {
         if (!Number.isSafeInteger(result.readId) || result.readId < 1) fail('DRIVER_PROTOCOL');
-        entry.readId = result.readId; entry.text = result.text;
+        entry.beforeEscape = undefined;
+        entry.readId = result.readId; entry.text = result.text; entry.focusedElement = result.focusedElement;
         policy?.observe?.(result);
         const menuAt = result.text.search(/^\t*\d+ menu(?! (?:bar|item)(?:\s|$))(?:\s|$)/m);
         const menu = menuAt < 0 ? undefined : result.text.slice(menuAt);
@@ -322,7 +311,6 @@ function windowsSafetyAdapter({ driver, lease, approve, allowForbidden = process
           if (stuckEscape && episode === previous && previous.cell !== context.cell && !episode.attempted) {
             pendingEscapes.set(context.cell, async () => {
               episode.attempted = true;
-              const workerReadId = entry.readId;
               lease.renew([entry.key]); active();
               if (typeof policy?.checkPause !== 'function') fail('WINDOWS_SAFETY_UNAVAILABLE');
               requests.checkUserStop('stuckMenuEscape'); policy.checkPause(context.cell);
@@ -334,19 +322,18 @@ function windowsSafetyAdapter({ driver, lease, approve, allowForbidden = process
                 let final = escaped;
                 if (method === 'getAXStateAndScreenshot') {
                   lease.renew([entry.key]); active();
-                  check((await driver.request('verifyWindowIdentity', binding))?.window, entry.window); active();
                   final = await driver.request('getAXStateAndScreenshot', binding); active();
                   check(final?.window, entry.window); entry.readId = final.readId;
                 }
                 if (!Number.isSafeInteger(entry.readId) || entry.readId < 1 || typeof final.text !== 'string') fail('DRIVER_PROTOCOL');
-                // The worker already received its read. Keep that acknowledged id
-                // until its next reply; action admission binds a fresh parent read.
-                entry.readId = workerReadId; entry.text = final.text;
+                if (final.text === result.text && final.focusedElement === result.focusedElement)
+                  entry.beforeEscape = result.readId;
+                entry.text = final.text; entry.focusedElement = final.focusedElement;
                 const actionFields = Object.fromEntries(['action', 'route', 'limits', 'confirmation', 'settle', 'typed', 'valueChanged', 'escapeStops', 'counters']
                   .filter(key => Object.hasOwn(result, key)).map(key => [key, result[key]]));
                 const foreground = Object.fromEntries(['foregroundChanged', 'foregroundExecutable']
                   .filter(key => Object.hasOwn(escaped, key)).map(key => [key, escaped[key]]));
-                const observed = await foregroundResult({ ...final, ...actionFields, ...foreground, notices: [WINDOWS_STUCK_ESCAPE_NOTE] }, active);
+                const observed = foregroundResult({ ...final, ...actionFields, ...foreground, notices: [WINDOWS_STUCK_ESCAPE_NOTE] });
                 policy?.observe?.(observed);
                 return observed;
               } catch (error) {

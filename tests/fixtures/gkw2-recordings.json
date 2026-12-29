@@ -1,0 +1,56 @@
+[
+  {
+    "file": "gkw2-gcp1b-live-word-memo-r1-word-memo-T8.txt",
+    "recording": "gcp1b-live-word-memo-r1/native-haiku-word-memo-G-r1/transcript.jsonl:8",
+    "areas": 0,
+    "bytes": 9525
+  },
+  {
+    "file": "gkw2-gcp1b-live-word-memo-r3-word-memo-T43.txt",
+    "recording": "gcp1b-live-word-memo-r3/native-haiku-word-memo-G-r1/transcript.jsonl:43",
+    "areas": 1,
+    "bytes": 3898
+  },
+  {
+    "file": "gkw2-gkb1d-live-word-memo-T34.txt",
+    "recording": "gkb1d-live/native-haiku-word-memo-G-r1/transcript.jsonl:34",
+    "areas": 1,
+    "bytes": 3900
+  },
+  {
+    "file": "gkw2-gkb1d-live-word-brief-T8.txt",
+    "recording": "gkb1d-live/native-haiku-word-brief-G-r1/transcript.jsonl:8",
+    "areas": 0,
+    "bytes": 9540
+  },
+  {
+    "file": "gkw2-gfx3-live-word-memo-T44.txt",
+    "recording": "gfx3-live/native-haiku-word-memo-G-r1/transcript.jsonl:44",
+    "areas": 1,
+    "bytes": 3949
+  },
+  {
+    "file": "gkw2-gfx3-live-word-memo-T59.txt",
+    "recording": "gfx3-live/native-haiku-word-memo-G-r1/transcript.jsonl:59",
+    "areas": 1,
+    "bytes": 10065
+  },
+  {
+    "file": "gkw2-gfx3-live-word-memo-T67.txt",
+    "recording": "gfx3-live/native-haiku-word-memo-G-r1/transcript.jsonl:67",
+    "areas": 1,
+    "bytes": 3949
+  },
+  {
+    "file": "gkw2-gfx3-live-word-brief-T52.txt",
+    "recording": "gfx3-live/native-haiku-word-brief-G-r1/transcript.jsonl:52",
+    "areas": 1,
+    "bytes": 3950
+  },
+  {
+    "file": "gkw2-gcp1b-live-word-memo-r2-word-memo-row23.txt",
+    "recording": "gcp1b-live-word-memo-r2/native-haiku-word-memo-G-r1/observations/tasks/word-memo/trace-23610.jsonl:23",
+    "areas": 0,
+    "bytes": 203
+  }
+]

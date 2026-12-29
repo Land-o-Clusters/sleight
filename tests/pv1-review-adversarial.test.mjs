@@ -13,7 +13,7 @@ import { createPackageInventory, packageFiles } from '../plugins/sleight/lib/dir
 function fixture(t) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'pv1-review-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const content = { 'host.mjs': 'export const value = 1;', 'native/peer-host.c': 'peer', 'native/consent-host.swift': 'consent',
+  const content = { 'host.mjs': 'export const value = 1;', 'native/peer-host.c': 'peer', 'native/consent-host.swift': 'consent', 'native/character-stage.swift': 'stage',
     'playwright-files.json': '{}', 'lib/act.mjs': 'export const act = 1;', 'characters/a.webp': 'art-a' };
   for (const [path, bytes] of Object.entries(content)) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); }
   const receipt = { accepted: true, protocol: 1, node: process.version, helperMode: 'source',

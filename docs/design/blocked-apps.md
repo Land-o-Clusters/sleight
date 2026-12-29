@@ -1,4 +1,18 @@
-# Apps the engine refuses
+# Apps sleight refuses
+
+## Glide
+
+Glide refuses password managers (Passwords, 1Password, Bitwarden, Dashlane, LastPass, KeePassXC, Enpass and
+Proton Pass) and Keychain Access to protect passwords. It leaves System Settings and macOS
+permission and password prompts to you. The prompt processes are SecurityAgent, coreautha, UserNotificationCenter,
+loginwindow, CoreServicesUIAgent and UniversalAccessControl.
+
+Glide refuses Terminal, iTerm2, Ghostty, Warp, WezTerm, kitty, Alacritty, Hyper and Tabby by default.
+You can turn them on with `ComputerUseAllowForbiddenTargets`. Each then needs your approval.
+Apps that host agents, including the current host, get the ordinary app card. Window titles,
+accessibility identifiers and subroles do not decide whether Glide refuses an app.
+
+## ChatGPT engine
 
 The engine's helper refuses terminals (Terminal, iTerm2) and OpenAI's own apps
 (ChatGPT, Codex, Atlas, with their beta builds) before any approval prompt. The

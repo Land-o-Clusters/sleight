@@ -10,7 +10,7 @@ function shot() {
   const bytes = Buffer.alloc(40);
   bytes.writeUInt32BE(0x89504e47, 0); bytes.writeUInt32BE(400, 16); bytes.writeUInt32BE(1000, 20);
   return { window: structuredClone(window), text: tree,
-    capture: { note: 'Screenshot frame: 400x1000 pixels; window bounds (50, 80, 400, 1000) points; scale 1x1 pixels per point; origin top-left; window-only, overlays excluded.' },
+    capture: { note: 'Screenshot frame: click positions in this 400x1000 window picture as they are, top left 0,0. Not for clicks: window on screen 50,80 400x1000, scale 1x1.' },
     screenshot: { data: bytes.toString('base64'), mimeType: 'image/png' } };
 }
 
@@ -55,7 +55,7 @@ test('Retina swipe coordinates use encoded pixels rather than window points', ()
   const bytes = Buffer.from(capture.screenshot.data, 'base64');
   bytes.writeUInt32BE(800, 16); bytes.writeUInt32BE(2000, 20);
   capture.screenshot.data = bytes.toString('base64');
-  capture.capture.note = 'Screenshot frame: 800x2000 pixels; window bounds (50, 80, 400, 1000) points; scale 2x2 pixels per point; origin top-left; window-only, overlays excluded.';
+  capture.capture.note = 'Screenshot frame: click positions in this 800x2000 window picture as they are, top left 0,0. Not for clicks: window on screen 50,80 400x1000, scale 2x2.';
   mobile.observe(capture);
   const request = mobile.request('scroll', params, window, tree);
   assert.equal(request.method, 'drag');

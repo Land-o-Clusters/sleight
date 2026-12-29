@@ -116,6 +116,8 @@ async function latchWitness(t, factory = createDriverSafety) {
   const firstStop = assert.rejects(input('click'), { code: 'USER_STOPPED', reason: 'escape' });
   const queued = assert.rejects(input('click'), { code: 'USER_STOPPED', delivery: 'not-sent' });
   await Promise.all([firstStop, queued]);
+  assert.equal(h.events.filter(event => event === 'beforeAction').length, 1,
+    'the queued input must stop before policy or payment admission');
   const before = h.calls.length;
   for (const method of ACTION_METHODS) await assert.rejects(input(method), { code: 'USER_STOPPED', reason: 'escape',
     delivery: 'not-sent', retry: 'safe', unhealthy: false, ...['typeText', 'paste'].includes(method) ? { typed: 0 } : {} });

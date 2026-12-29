@@ -52,9 +52,9 @@ for (const mode of ['1', '0']) for (const enabled of [false, true])
         on: ['7b4622a6eb2b28bc611a999a123063884745297d027638b5453ea6ec1c041c03', 6520],
       } : {
         // HO1 pins the MT catalog without point input.
-        off: ['e86f834fcbd2925113c94378bcd721363aee5f683799550249831f60e0bf8465', 6242],
+        off: ['315b84ea1915cc48659a61590f6adc387c46a08e837681c6a5af6a6c1e424f9b', 6099],
         // HO1 pins the MT catalog with point input.
-        on: ['048abe61536e210452d61e66535d5be927dcc78ee2ca67395c3db96181d8c432', 6661],
+        on: ['ebe76e6bf6b653e89bb23afa2095223446b54022f4df827a49efcf06a5491092', 6518],
       };
     const [hash, length] = pins[enabled ? 'on' : 'off'];
     assert.equal(json.length, length);

@@ -96,7 +96,7 @@ test('launcher follows the current plugin registry and reports missing installs'
   const registry = join(home, '.claude/plugins/installed_plugins.json');
   for (const version of ['1', '2']) {
     const installPath = join(home, 'cache', version); mkdirSync(join(installPath, 'bin'), { recursive: true });
-    writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture');
+    writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture', { mode: 0o700 });
     writeFileSync(registry, JSON.stringify({ plugins: { 'sleight@sleight': [{ scope: 'user', installPath }] } }));
     assert.equal(resolveInstall(home), join(installPath, 'bin/sleight-mcp'));
   }
@@ -109,7 +109,7 @@ test('launcher verifies watch code before lifecycle reads, cleanup or child laun
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const installPath = join(home, 'install');
   mkdirSync(join(installPath, 'bin'), { recursive: true });
-  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture');
+  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture', { mode: 0o700 });
   mkdirSync(join(home, '.claude/plugins'), { recursive: true });
   writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: {
     'sleight@sleight': [{ scope: 'user', installPath }]

@@ -36,7 +36,7 @@ function fixture(t) {
 // Directory notifications are replaced for every test. Settings polling, the
 // sweep and shutdown still run against real private fixture files.
 async function silentRetention() {
-  const url = new URL('../plugins/sleight/lib/runs/retention.mjs', import.meta.url);
+  const url = new URL('../plugins/sleight/lib/legacy-engine/runs/retention.mjs', import.meta.url);
   const source = readFileSync(url, 'utf8'), site = 'watch(dirname(config),';
   assert.equal(source.split(site).length - 1, 1);
   const silent = source.replace(site, 'silentWatch(dirname(config),')

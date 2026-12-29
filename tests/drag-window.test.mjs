@@ -435,7 +435,7 @@ test('the foreground path waits for the person at the Mac to stop, then drags', 
   assert.equal(h.delays.filter(s => s === 1.9).length, 3, 'waits out the 2 s idle window three times');
 });
 test('a person who keeps using the Mac stops the foreground path before it takes focus', () => {
-  const h = harness({ busyChecks: Infinity }); const r = h.run({ windowId: 11 });
+  const h = harness({ busyChecks: Infinity }); const r = h.run({ windowId: 11, dp2: true });
   assert.equal(r.ok, false); assert.match(r.error, /kept typing.*nothing was pressed/);
   assert.equal(h.activations.length, 0); assert.equal(h.events.length, 0);
   assert.ok(h.delays.reduce((a, b) => a + b, 0) <= 10.01);
@@ -469,7 +469,8 @@ test('unchanged background text alone permits the foreground fallback', () => {
 });
 test('another app covering the drag points skips background posting and says which app', () => {
   const h = harness({ background: true, coveredEnd: true, coveredPid: 9 }); const r = h.run({ windowId: 11 });
-  assert.equal(r.path, 'foreground'); assert.equal(r.fallbackReason, 'background skipped: Other app covers the window at the drag points');
+  assert.equal(r.path, 'foreground');
+  assert.equal(r.fallbackReason, 'background skipped: Other app covers the window at the drag points; accessibility move unavailable: AX unavailable');
   assert.equal(h.pidEvents.length, 0);
 });
 test('a covered drag with no selected text, outside TextEdit, is refused before any raise or window scan', () => {
@@ -620,7 +621,7 @@ test('TextEdit smart spacing can change selected whitespace without a false loss
   assert.equal(h.run({ windowId: 11 }).ok, true);
 });
 test('large AX trees refuse before pressing after at most 300 elements and restore focus', () => {
-  const h = harness({ extraElements: 1000 });
+  const h = harness({ extraElements: 1000, raiseActivates: true });
   const result = h.run({ windowId: 11 });
   assert.equal(result.ok, false); assert.match(result.error, /300|limit/i);
   assert.ok(h.visits() <= 300); assert.equal(h.events.length, 0);
@@ -635,14 +636,14 @@ test('stacked Chess and TextEdit windows make the named window main before dragg
     const h = harness({ stacked: true, appId });
     const result = h.run({ windowId: 11 });
     assert.equal(result.ok, true, result.error);
-    assert.deepEqual(h.mainWrites, [11]);
+    assert.deepEqual(h.mainWrites, [11, 11], 'AX preparation and foreground fallback both name the requested window');
     assert.equal(h.values.get(11), 'beta gamma alpha\n');
     assert.equal(h.values.get(22), 'alpha beta gamma\n');
   }
 });
 test('a raise that leaves another stacked same-app window in front refuses before pressing', () => {
   for (const appId of ['com.apple.Chess', 'com.apple.TextEdit']) {
-    const h = harness({ stacked: true, raiseWorks: false, appId });
+    const h = harness({ stacked: true, raiseWorks: false, raiseActivates: true, appId });
     const result = h.run({ windowId: 11 });
     assert.equal(result.ok, false); assert.match(result.error, /covered|topmost/i);
     assert.equal(h.events.length, 0); assert.ok(h.restored.includes('app'));

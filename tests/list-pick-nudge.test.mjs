@@ -26,16 +26,16 @@ test('CC1: the first scroll that moves a sorted list names the helper with the l
   c.process([text(page(0))]);
   const first = call(c, 'await safari.scroll(3, "down", 2);', page(10));
   assert.ok(first.includes(note('safari', 3)), first.slice(-400));
-  assert.match(first, /sleight: 3 is a sorted list\. Pick its row in one call: `await safari\.pickFromList\(3, "<whole row text>"\)`\./);
+  assert.match(first, /If sorted, even offscreen: `await safari\.pickFromList\(3, "<whole row text>"\)`\./);
   assert.ok(!first.includes(SCROLL_LOOP_NOTE), 'the three-call note is separate');
-  assert.ok(!call(c, 'await safari.scroll(3, "down", 2);', page(20)).includes('is a sorted list'), 'once per list');
+  assert.ok(!call(c, 'await safari.scroll(3, "down", 2);', page(20)).includes('pickFromList'), 'once per list');
   // Page_Down batches count too.
   const keys = createReadCompactor({ scrollNote: true });
   keys.process([text(page(0))]);
   assert.ok(call(keys, 'await app.pressKey("Page_Down"); await app.pressKey("Page_Down");', page(18)).includes(note('app', 3)));
 });
 
-test('CC1: no line for an unsorted list, an unmoved list, a call that already picks, a click, or SLEIGHT_SCROLL_NOTE=0', () => {
+test('CC1: no line for an unsorted list, an unmoved list, a call that already picks, a click, or scrollNote: false', () => {
   const shuffled = [...countries]; [shuffled[14], shuffled[15]] = [shuffled[15], shuffled[14]];
   const cases = [
     ['await safari.scroll(3, "down", 2);', page(0, { rows: shuffled }), page(10, { rows: shuffled })],
@@ -47,11 +47,11 @@ test('CC1: no line for an unsorted list, an unmoved list, a call that already pi
   for (const [code, before, after] of cases) {
     const c = createReadCompactor({ scrollNote: true });
     c.process([text(before)]);
-    assert.doesNotMatch(call(c, code, after), /is a sorted list/, code);
+    assert.doesNotMatch(call(c, code, after), /pickFromList/, code);
   }
   const off = createReadCompactor({ scrollNote: false });
   off.process([text(page(0))]);
-  assert.doesNotMatch(call(off, 'await safari.scroll(3, "down", 2);', page(10)), /is a sorted list/);
+  assert.doesNotMatch(call(off, 'await safari.scroll(3, "down", 2);', page(10)), /pickFromList/);
 });
 
 test('CC1: sortedListShift reads the list role, states and the Firefox name and code lines', () => {
@@ -66,14 +66,14 @@ test('CC1: sortedListShift reads the list role, states and the Firefox name and 
 });
 
 test('CC1: the skill puts the list line in Calls, right after the form line, with the list number first', () => {
-  const rules = skillRules();
+  const rules = skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' });
   const calls = rules.slice(rules.indexOf('## Calls'), rules.indexOf('## Text, menus and files'));
   const form = calls.indexOf('- `setValue` independent visible fields'), list = calls.indexOf('- Long list:');
   assert.ok(form >= 0 && list > form, 'in Calls after the form line');
   assert.equal(calls.slice(form, list).match(/^- /gm).length, 1, 'next to it');
   assert.match(calls, /`await app\.pickFromList\(<list number>, "<whole row>"\)` before scroll\/prefix\/read loops\./);
   assert.equal(rules.split('pickFromList(<list number>').length - 1, 1, 'said once');
-  assert.match(skillRules(undefined, { SLEIGHT_PROMPT: 'lean' }), /List: `await app\.pickFromList\(<list number>, "<whole row>"\)`\./);
+  assert.match(skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', SLEIGHT_PROMPT: 'lean' }), /List: `await app\.pickFromList\(<list number>, "<whole row>"\)`\./);
 });
 
 test('CC13 review: no line for a list of buttons or tabs, which the helper would refuse', () => {
@@ -83,5 +83,5 @@ test('CC13 review: no line for a list of buttons or tabs, which the helper would
   assert.equal(sortedListShift(tabs(0), tabs(10)), undefined);
   const c = createReadCompactor({ scrollNote: true });
   c.process([text(page(0, { list: 'list Toolbar', rows: countries }).replace(/^(\t+\d+) text (?=Land )/gm, '$1 button '))]);
-  assert.doesNotMatch(call(c, 'await safari.scroll(3, "down", 2);', page(10, { list: 'list Toolbar' }).replace(/^(\t+\d+) text (?=Land )/gm, '$1 button ')), /is a sorted list/);
+  assert.doesNotMatch(call(c, 'await safari.scroll(3, "down", 2);', page(10, { list: 'list Toolbar' }).replace(/^(\t+\d+) text (?=Land )/gm, '$1 button ')), /pickFromList/);
 });

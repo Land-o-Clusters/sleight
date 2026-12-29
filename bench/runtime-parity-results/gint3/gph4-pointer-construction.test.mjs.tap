@@ -1,0 +1,23 @@
+TAP version 13
+# Subtest: GPH4 raw and production constructors report window fields without posting
+ok 1 - GPH4 raw and production constructors report window fields without posting
+  ---
+  duration_ms: 126.17975
+  type: 'test'
+  ...
+# {"posts":0,"rows":[{"name":"click","nsWindow":42,"stage":"constructor","type":1,"window91":0,"window92":0},{"name":"click","nsWindow":42,"stage":"explicit","type":1,"window91":42,"window92":42},{"name":"click","nsWindow":42,"stage":"as-click","type":1,"window91":42,"window92":42},{"name":"click","nsWindow":42,"stage":"back-to-type","type":1,"window91":42,"window92":42},{"accepted":true,"events":[{"failed":[],"type":1,"window91":42,"window92":42}],"name":"click"},{"name":"move","nsWindow":42,"stage":"constructor","type":5,"window91":0,"window92":0},{"name":"move","nsWindow":42,"stage":"explicit","type":5,"window91":42,"window92":42},{"name":"move","nsWindow":42,"stage":"as-click","type":1,"window91":42,"window92":42},{"name":"move","nsWindow":42,"stage":"back-to-type","type":5,"window91":42,"window92":42},{"accepted":true,"events":[{"failed":[],"type":5,"window91":42,"window92":42}],"name":"move"},{"name":"entered","nsWindow":42,"stage":"constructor","type":8,"window91":0,"window92":0},{"name":"entered","nsWindow":42,"stage":"explicit","type":8,"window91":0,"window92":0},{"name":"entered","nsWindow":42,"stage":"as-click","type":1,"window91":42,"window92":42},{"name":"entered","nsWindow":42,"stage":"back-to-type","type":8,"window91":0,"window92":0},{"accepted":false,"error":{"buttonCleanup":"not-needed","code":"EVENT_BUILD_FAILED","delivery":"not-sent","message":"Window-local event validation failed. fields=window91,window92","personTookOver":false,"retry":"safe","settled":false,"unhealthy":false},"events":[{"failed":["window91","window92"],"type":8,"window91":0,"window92":0}],"name":"entered"}]}
+# Subtest: GPH4 construct-only executable rejects every other mode without output
+ok 2 - GPH4 construct-only executable rejects every other mode without output
+  ---
+  duration_ms: 9.306792
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 24938.845708

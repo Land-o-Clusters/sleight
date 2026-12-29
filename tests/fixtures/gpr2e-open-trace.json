@@ -1,0 +1,10 @@
+{
+  "source": "2026-11-11T11-09-07-087Z/sleight-textedit-save-1/trace-50249.jsonl",
+  "call": { "name": "open_file", "arguments": { "app": "TextEdit", "path": "<fixture>/bac970f3.txt" } },
+  "elicitation": {
+    "message": "Allow Computer Use in \"TextEdit\" to open \"bac970f3.txt\"?",
+    "mode": "form",
+    "requestedSchema": { "type": "object", "properties": {} }
+  },
+  "approval": { "action": "decline", "once": true }
+}

@@ -131,9 +131,10 @@ test('native refusal of a picker-originated sprite reaches the notice, while sta
   assert.deepEqual(h.lines.filter(f => f.op === 'style').at(-1).style, 'ring');
 });
 test('a sprite loader failure persists the ring fallback through the picker writer', async t => {
-  const h = harness(t, async e => ({ ok: true, ...e }), { loadSprite: async () => { throw Error('missing sheet'); } });
+  const h = harness(t, async e => ({ ok: true, ...e, text: 'Selected cat.' }), { loadSprite: async () => { throw Error('missing sheet'); } });
   await settle(); h.event({ op: 'select', style: 'sprite', character: 'cat' }); await settle();
   assert.deepEqual(h.calls, [{ op: 'select', style: 'sprite', character: 'cat' }, { op: 'select', style: 'ring' }]);
+  assert.match(h.lines.filter(f => f.op === 'notice').at(-1).text, /could not load/);
   assert.equal(h.lines.filter(f => f.op === 'style').at(-1).style, 'ring');
 });
 test('a host cannot request an internal fallback operation', async t => {

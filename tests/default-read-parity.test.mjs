@@ -30,29 +30,9 @@ for (const [name, text] of fixtures) test(`default relay bytes equal d3db241c fo
   assert.doesNotMatch(actual, /sleight turn:|# complete|# incomplete/);
 });
 
-for (const outcomes of [false, true]) for (const completeness of [false, true]) test(`relay flags are independent, outcomes=${outcomes}, completeness=${completeness}`, t => {
+for (const outcomes of [false, true]) test(`action results keep default read bytes with outcomes=${outcomes}`, t => {
   const result = { content: [{ type: 'text', text: fixtures[0][1] }] };
-  const text = throughRelay(t, createRelay, 'nodeRepl.write(await cua.getState());', result, { outcomes, completeness });
-  assert.equal(/# complete/.test(text), completeness);
-  assert.doesNotMatch(text, /sleight turn:/);
-});
-
-for (const [code, filtered] of [
-  ['nodeRepl.write((await app.getAXState()).filter(x => x));', true],
-  ['const rows = await app.getAXState(); nodeRepl.write(rows.filter(x => x));', true],
-  ['const $rows = await app.getAXState(); nodeRepl.write($rows.filter(x => x));', true],
-  ['let rows = await app.getAXState(); rows = [1,2]; rows.filter(x => x); nodeRepl.write(await app.getAXState());', false],
-  ['const names = [1,2].filter(x => x); nodeRepl.write(await app.getAXState());', false],
-  ['const unused = [1,2].filter(x => x); nodeRepl.write((await app.getAXState()).slice(0,100));', true],
-]) test(`only filtering a read result changes its scope: ${code}`, t => {
-  const result = { content: [{ type: 'text', text: fixtures[0][1] }] };
-  const text = throughRelay(t, createRelay, code, result, { completeness: true });
-  assert.equal(/# incomplete read \(filtered engine view\)/.test(text), filtered);
-});
-
-for (const outcomes of [false, true]) for (const completeness of [false, true]) test(`action results keep flags independent, outcomes=${outcomes}, completeness=${completeness}`, t => {
-  const result = { content: [{ type: 'text', text: fixtures[0][1] }] };
-  const text = throughRelay(t, createRelay, 'await app.pressKey("Return"); await app.getAXState();', result, { outcomes, completeness });
+  const text = throughRelay(t, createRelay, 'await app.pressKey("Return"); await app.getAXState();', result, { outcomes });
   assert.equal(/sleight turn: 1 input calls unverified/.test(text), outcomes);
   assert.doesNotMatch(text, /# complete|# incomplete/);
 });

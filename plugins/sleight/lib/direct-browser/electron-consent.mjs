@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs';
+import { writeFileAtomic } from '../atomic-write.mjs';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { canonical } from './authority.mjs';
 import { createConsentUi } from './consent-ui.mjs';
@@ -87,9 +88,8 @@ export function createGrantStore({ path, keyPath, seals } = {}) {
     if (path === undefined) { memory = records; return; }
     const secret = sealKey(true);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const temporary = path + '.' + randomBytes(6).toString('hex') + '.tmp', fd = openSync(temporary, 'wx', 0o600);
-    try { writeSync(fd, JSON.stringify({ version: 2, grants: [...records.values()].map(record => ({ record, seal: sealOf(secret, record) })) })); fsyncSync(fd); } finally { closeSync(fd); }
-    renameSync(temporary, path);
+    const grants = [...records.values()].map(record => ({ record, seal: sealOf(secret, record) }));
+    writeFileAtomic(path, JSON.stringify({ version: 2, grants }), { mode: 0o600, sync: true });
   }
   return Object.freeze({
     get: key => read().get(key),

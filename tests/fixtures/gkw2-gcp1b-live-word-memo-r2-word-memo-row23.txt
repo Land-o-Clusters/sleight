@@ -1,0 +1,2 @@
+Window: "Memo-4f7b83b2  -  Compatibility Mode", App: Microsoft Word.
+0 standard window Memo-4f7b83b2  -  Compatibility Mode, ID: _NS:13, URL: file:///fixture/word.docx, Secondary Actions: rais…(10228)

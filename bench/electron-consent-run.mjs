@@ -14,6 +14,7 @@ import { createUiChannel } from '../plugins/sleight/lib/direct-browser/host.mjs'
 import { createConsentUi } from '../plugins/sleight/lib/direct-browser/consent-ui.mjs';
 import { createElectronConsent, createGrantStore } from '../plugins/sleight/lib/direct-browser/electron-consent.mjs';
 import { swiftModuleCache } from './swift-cache.mjs';
+import { consentHostInputs } from './consent-host-source.mjs';
 
 const labels = { once: 'Allow once', session: 'Allow this session', always: 'Always allow', relaunch: 'Quit and reopen', cancel: 'Cancel' };
 const doc = name => ({ url: () => 'file:///Applications/Sleight Consent Run.app/Contents/Resources/app/' + name, parentFrame: () => null });
@@ -74,7 +75,7 @@ export async function runConsentRun({ ui, directory, say = console.log, wait = 2
 export function compileConsentRun(directory, run = spawnSync) {
   const binary = join(directory, 'consent-host');
   const built = run('/usr/bin/xcrun', helperCompileArgs('consent-host', {
-    sources: [fileURLToPath(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url))],
+    sources: consentHostInputs(directory),
     binary, moduleCache: swiftModuleCache(),
   }), { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   if (built.status !== 0) throw Error(built.stderr || 'CONSENT_RUN_COMPILE_FAILED');

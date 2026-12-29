@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: Grok detection fails closed for any grok-shell prefix and labels long server keys
+ok 1 - Grok detection fails closed for any grok-shell prefix and labels long server keys
+  ---
+  duration_ms: 0.467292
+  type: 'test'
+  ...
+# Subtest: GL1 clientInfo names Grok in the dropdown and panel
+ok 2 - GL1 clientInfo names Grok in the dropdown and panel
+  ---
+  duration_ms: 0.08525
+  type: 'test'
+  ...
+# Subtest: doctor explains the Claude marketplace import and its different cached version
+ok 3 - doctor explains the Claude marketplace import and its different cached version
+  ---
+  duration_ms: 0.409542
+  type: 'test'
+  ...
+# Subtest: doctor honors the Grok home and disabled Claude import, without reading auth
+ok 4 - doctor honors the Grok home and disabled Claude import, without reading auth
+  ---
+  duration_ms: 0.24025
+  type: 'test'
+  ...
+# Subtest: launcher prints the Grok section before an unavailable engine stops doctor
+ok 5 - launcher prints the Grok section before an unavailable engine stops doctor
+  ---
+  duration_ms: 0.674791
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 111.830834

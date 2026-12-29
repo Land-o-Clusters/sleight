@@ -1,0 +1,321 @@
+TAP version 13
+# Subtest: RT19 rows 33 and 35, real Swift core with fake AX and event providers
+    # Subtest: row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 1 - row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 185.832417
+      type: 'test'
+      ...
+    # Subtest: row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 2 - row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 80.334916
+      type: 'test'
+      ...
+    # Subtest: row 33: unavailable activation reports its recovery limitation without writes
+    ok 3 - row 33: unavailable activation reports its recovery limitation without writes
+      ---
+      duration_ms: 21.76425
+      type: 'test'
+      ...
+    # Subtest: row 33: a tree that stays at 11 nodes explicitly reports it
+    ok 4 - row 33: a tree that stays at 11 nodes explicitly reports it
+      ---
+      duration_ms: 23.093708
+      type: 'test'
+      ...
+    # Subtest: row 33: raw getApp does not retry a running app
+    ok 5 - row 33: raw getApp does not retry a running app
+      ---
+      duration_ms: 17.785041
+      type: 'test'
+      ...
+    # Subtest: row 33: launched Electron reaches 509 nodes through createMacSafety and the real driver client
+    ok 6 - row 33: launched Electron reaches 509 nodes through createMacSafety and the real driver client
+      ---
+      duration_ms: 2627.252416
+      type: 'test'
+      ...
+    # {"app":"Electron","baselineMs":30.686208000006445,"retryMs":2595.6258329999982,"addedMs":2564.939624999992}
+    # Subtest: row 33: launched Chromium reaches 509 nodes through createMacSafety and the real driver client
+    ok 7 - row 33: launched Chromium reaches 509 nodes through createMacSafety and the real driver client
+      ---
+      duration_ms: 2630.937208
+      type: 'test'
+      ...
+    # {"app":"Chromium","baselineMs":29.595792000000074,"retryMs":2601.2445420000004,"addedMs":2571.6487500000003}
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 33: createOwnRuntime with the default client budget retains its renderer lease through the delayed production read
+    ok 8 - row 33: createOwnRuntime with the default client budget retains its renderer lease through the delayed production read
+      ---
+      duration_ms: 2679.339375
+      type: 'test'
+      ...
+    # Subtest: row 33: scope {"stopped":false} returns the first read
+    ok 9 - row 33: scope {"stopped":false} returns the first read
+      ---
+      duration_ms: 23.657708
+      type: 'test'
+      ...
+    # Subtest: row 33: scope {"launchReread":false} returns the first read
+    ok 10 - row 33: scope {"launchReread":false} returns the first read
+      ---
+      duration_ms: 22.196833
+      type: 'test'
+      ...
+    # Subtest: row 33: an explicit read after acquisition does not repeat the launch wait
+    ok 11 - row 33: an explicit read after acquisition does not repeat the launch wait
+      ---
+      duration_ms: 2662.538459
+      type: 'test'
+      ...
+    # Subtest: row 33: 19 nodes obey the engine's below-20 retry threshold
+    ok 12 - row 33: 19 nodes obey the engine's below-20 retry threshold
+      ---
+      duration_ms: 2610.267542
+      type: 'test'
+      ...
+    # Subtest: row 33: 20 nodes obey the engine's below-20 retry threshold
+    ok 13 - row 33: 20 nodes obey the engine's below-20 retry threshold
+      ---
+      duration_ms: 30.301791
+      type: 'test'
+      ...
+    # Subtest: row 33: a small field tree follows the engine count threshold too
+    ok 14 - row 33: a small field tree follows the engine count threshold too
+      ---
+      duration_ms: 2594.951916
+      type: 'test'
+      ...
+    # Subtest: row 33: pid changes during the wait refuse instead of rebinding
+    ok 15 - row 33: pid changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2540.976125
+      type: 'test'
+      ...
+    # Subtest: row 33: processStart changes during the wait refuse instead of rebinding
+    ok 16 - row 33: processStart changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2539.295958
+      type: 'test'
+      ...
+    # Subtest: row 33: bundleId changes during the wait refuse instead of rebinding
+    ok 17 - row 33: bundleId changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2526.094542
+      type: 'test'
+      ...
+    # Subtest: row 33: windowId changes during the wait refuse instead of rebinding
+    ok 18 - row 33: windowId changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2525.916167
+      type: 'test'
+      ...
+    # Subtest: row 33: root changes during the wait refuse instead of rebinding
+    ok 19 - row 33: root changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2530.48675
+      type: 'test'
+      ...
+    # Subtest: row 33: PERSON_TOOK_OVER during the reread keeps the first read with a notice
+    ok 20 - row 33: PERSON_TOOK_OVER during the reread keeps the first read with a notice
+      ---
+      duration_ms: 2531.672666
+      type: 'test'
+      ...
+    # Subtest: row 33: AX_UNAVAILABLE during the reread keeps the first read with a notice
+    ok 21 - row 33: AX_UNAVAILABLE during the reread keeps the first read with a notice
+      ---
+      duration_ms: 2532.612167
+      type: 'test'
+      ...
+    # Subtest: row 33: unhealthy DRIVER_INTERNAL from the reread reaches helper health
+    ok 22 - row 33: unhealthy DRIVER_INTERNAL from the reread reaches helper health
+      ---
+      duration_ms: 2531.861958
+      type: 'test'
+      ...
+    # Subtest: row 33: unhealthy AX_TIMEOUT from the reread reaches helper health
+    ok 23 - row 33: unhealthy AX_TIMEOUT from the reread reaches helper health
+      ---
+      duration_ms: 2523.808833
+      type: 'test'
+      ...
+    # Subtest: row 33: IDENTITY_CHANGED from the reread still refuses
+    ok 24 - row 33: IDENTITY_CHANGED from the reread still refuses
+      ---
+      duration_ms: 2519.956
+      type: 'test'
+      ...
+    # Subtest: row 33: IDENTITY_UNVERIFIED from the reread still refuses
+    ok 25 - row 33: IDENTITY_UNVERIFIED from the reread still refuses
+      ---
+      duration_ms: 2520.008583
+      type: 'test'
+      ...
+    # Subtest: row 33: WINDOW_NOT_FOUND from the reread still refuses
+    ok 26 - row 33: WINDOW_NOT_FOUND from the reread still refuses
+      ---
+      duration_ms: 2519.375083
+      type: 'test'
+      ...
+    # Subtest: row 33: STALE_ELEMENT from the reread still refuses
+    ok 27 - row 33: STALE_ELEMENT from the reread still refuses
+      ---
+      duration_ms: 2533.529375
+      type: 'test'
+      ...
+    # Subtest: row 33: USER_STOPPED from the reread still refuses
+    ok 28 - row 33: USER_STOPPED from the reread still refuses
+      ---
+      duration_ms: 2537.838833
+      type: 'test'
+      ...
+    # Subtest: row 33: SCREEN_LOCKED from the reread still refuses
+    ok 29 - row 33: SCREEN_LOCKED from the reread still refuses
+      ---
+      duration_ms: 2535.493333
+      type: 'test'
+      ...
+    # Subtest: row 33: title drift returns the first read
+    ok 30 - row 33: title drift returns the first read
+      ---
+      duration_ms: 2536.911708
+      type: 'test'
+      ...
+    # Subtest: row 33: bounds drift returns the first read
+    ok 31 - row 33: bounds drift returns the first read
+      ---
+      duration_ms: 2530.468292
+      type: 'test'
+      ...
+    # Subtest: row 33: a 3500 ms budget returns the first read and retains the helper
+    ok 32 - row 33: a 3500 ms budget returns the first read and retains the helper
+      ---
+      duration_ms: 24.981
+      type: 'test'
+      ...
+    # Subtest: row 33: a 5000 ms budget returns the first read and retains the helper
+    ok 33 - row 33: a 5000 ms budget returns the first read and retains the helper
+      ---
+      duration_ms: 17.553708
+      type: 'test'
+      ...
+    # Subtest: row 33: no growth returns the original read and native map
+    ok 34 - row 33: no growth returns the original read and native map
+      ---
+      duration_ms: 2534.582541
+      type: 'test'
+      ...
+    # Subtest: row 33: the 5.5 second reread cap propagates an unhealthy deadline
+    ok 35 - row 33: the 5.5 second reread cap propagates an unhealthy deadline
+      ---
+      duration_ms: 8038.927709
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space clicks refuse before posting
+    ok 36 - row 35: off-Space clicks refuse before posting
+      ---
+      duration_ms: 18.537667
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space typing refuses before focus belief or keys
+    ok 37 - row 35: off-Space typing refuses before focus belief or keys
+      ---
+      duration_ms: 13.189709
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space drag refuses noWindowsAvailable before posting
+    ok 38 - row 35: off-Space drag refuses noWindowsAvailable before posting
+      ---
+      duration_ms: 19.081167
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 7, including identical titles
+    ok 39 - row 35: Split View click refuses window 7, including identical titles
+      ---
+      duration_ms: 16.916709
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 7
+    ok 40 - row 35: Split View typing refuses window 7
+      ---
+      duration_ms: 14.816875
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 7
+    ok 41 - row 35: current-Space Split View drag refuses window 7
+      ---
+      duration_ms: 11.522625
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 7 with identical titles
+    ok 42 - row 35: ordinary current-Space click binds window 7 with identical titles
+      ---
+      duration_ms: 33.178709
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 7 with identical titles
+    ok 43 - row 35: ordinary current-Space typeText binds window 7 with identical titles
+      ---
+      duration_ms: 15.296417
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 7 with identical titles
+    ok 44 - row 35: ordinary current-Space drag binds window 7 with identical titles
+      ---
+      duration_ms: 1252.038834
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 8, including identical titles
+    ok 45 - row 35: Split View click refuses window 8, including identical titles
+      ---
+      duration_ms: 11.246333
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 8
+    ok 46 - row 35: Split View typing refuses window 8
+      ---
+      duration_ms: 14.607
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 8
+    ok 47 - row 35: current-Space Split View drag refuses window 8
+      ---
+      duration_ms: 19.4705
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 8 with identical titles
+    ok 48 - row 35: ordinary current-Space click binds window 8 with identical titles
+      ---
+      duration_ms: 27.878375
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 8 with identical titles
+    ok 49 - row 35: ordinary current-Space typeText binds window 8 with identical titles
+      ---
+      duration_ms: 20.680583
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 8 with identical titles
+    ok 50 - row 35: ordinary current-Space drag binds window 8 with identical titles
+      ---
+      duration_ms: 1280.227708
+      type: 'test'
+      ...
+    1..50
+ok 1 - RT19 rows 33 and 35, real Swift core with fake AX and event providers
+  ---
+  duration_ms: 108897.330292
+  type: 'test'
+  ...
+# fake-only helper: 4620312 bytes
+1..1
+# tests 51
+# suites 0
+# pass 51
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 109098.46125

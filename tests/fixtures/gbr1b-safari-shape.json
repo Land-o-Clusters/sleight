@@ -1,0 +1,723 @@
+{
+  "source": "gbr1-live-safari/safari-haiku-form-checkout-G-r1/transcript.jsonl:102",
+  "root": "0",
+  "web": "7",
+  "field": "24",
+  "address": "103",
+  "nodes": {
+    "0": {
+      "role": "AXWindow",
+      "children": [
+        "1",
+        "93",
+        "108",
+        "109",
+        "110"
+      ]
+    },
+    "1": {
+      "role": "AXSplitGroup",
+      "parent": "0",
+      "children": [
+        "2",
+        "3"
+      ]
+    },
+    "2": {
+      "role": "AXSplitter",
+      "parent": "1",
+      "children": []
+    },
+    "3": {
+      "role": "AXTabGroup",
+      "parent": "1",
+      "children": [
+        "4"
+      ]
+    },
+    "4": {
+      "role": "AXGroup",
+      "parent": "3",
+      "children": [
+        "5"
+      ]
+    },
+    "5": {
+      "role": "AXGroup",
+      "parent": "4",
+      "children": [
+        "6"
+      ]
+    },
+    "6": {
+      "role": "AXScrollArea",
+      "parent": "5",
+      "children": [
+        "7",
+        "92"
+      ]
+    },
+    "7": {
+      "role": "AXWebArea",
+      "parent": "6",
+      "children": [
+        "8",
+        "14",
+        "87"
+      ]
+    },
+    "8": {
+      "role": "AXGroup",
+      "parent": "7",
+      "children": [
+        "9",
+        "10"
+      ]
+    },
+    "9": {
+      "role": "AXStaticText",
+      "parent": "8",
+      "children": []
+    },
+    "10": {
+      "role": "AXGroup",
+      "parent": "8",
+      "children": [
+        "11",
+        "12",
+        "13"
+      ]
+    },
+    "11": {
+      "role": "AXStaticText",
+      "parent": "10",
+      "children": []
+    },
+    "12": {
+      "role": "AXStaticText",
+      "parent": "10",
+      "children": []
+    },
+    "13": {
+      "role": "AXStaticText",
+      "parent": "10",
+      "children": []
+    },
+    "14": {
+      "role": "AXGroup",
+      "parent": "7",
+      "children": [
+        "15",
+        "17",
+        "19"
+      ]
+    },
+    "15": {
+      "role": "AXHeading",
+      "parent": "14",
+      "children": [
+        "16"
+      ]
+    },
+    "16": {
+      "role": "AXStaticText",
+      "parent": "15",
+      "children": []
+    },
+    "17": {
+      "role": "AXGroup",
+      "parent": "14",
+      "children": [
+        "18"
+      ]
+    },
+    "18": {
+      "role": "AXStaticText",
+      "parent": "17",
+      "children": []
+    },
+    "19": {
+      "role": "AXGroup",
+      "parent": "14",
+      "children": [
+        "20",
+        "22",
+        "24",
+        "25",
+        "27",
+        "28",
+        "30",
+        "31",
+        "33",
+        "35",
+        "37",
+        "39",
+        "41",
+        "44",
+        "46",
+        "47",
+        "60",
+        "62",
+        "80",
+        "82",
+        "83",
+        "84",
+        "85",
+        "86"
+      ]
+    },
+    "20": {
+      "role": "AXHeading",
+      "parent": "19",
+      "children": [
+        "21"
+      ]
+    },
+    "21": {
+      "role": "AXStaticText",
+      "parent": "20",
+      "children": []
+    },
+    "22": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": [
+        "23"
+      ]
+    },
+    "23": {
+      "role": "AXStaticText",
+      "parent": "22",
+      "children": []
+    },
+    "24": {
+      "role": "AXTextField",
+      "parent": "19",
+      "children": []
+    },
+    "25": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": [
+        "26"
+      ]
+    },
+    "26": {
+      "role": "AXStaticText",
+      "parent": "25",
+      "children": []
+    },
+    "27": {
+      "role": "AXTextField",
+      "parent": "19",
+      "children": []
+    },
+    "28": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": [
+        "29"
+      ]
+    },
+    "29": {
+      "role": "AXStaticText",
+      "parent": "28",
+      "children": []
+    },
+    "30": {
+      "role": "AXTextField",
+      "parent": "19",
+      "children": []
+    },
+    "31": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": [
+        "32"
+      ]
+    },
+    "32": {
+      "role": "AXStaticText",
+      "parent": "31",
+      "children": []
+    },
+    "33": {
+      "role": "AXTextField",
+      "parent": "19",
+      "children": [
+        "34"
+      ]
+    },
+    "34": {
+      "role": "AXGroup",
+      "parent": "33",
+      "children": []
+    },
+    "35": {
+      "role": "AXGroup",
+      "parent": "19",
+      "children": [
+        "36"
+      ]
+    },
+    "36": {
+      "role": "AXStaticText",
+      "parent": "35",
+      "children": []
+    },
+    "37": {
+      "role": "AXHeading",
+      "parent": "19",
+      "children": [
+        "38"
+      ]
+    },
+    "38": {
+      "role": "AXStaticText",
+      "parent": "37",
+      "children": []
+    },
+    "39": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": [
+        "40"
+      ]
+    },
+    "40": {
+      "role": "AXStaticText",
+      "parent": "39",
+      "children": []
+    },
+    "41": {
+      "role": "AXComboBox",
+      "parent": "19",
+      "children": [
+        "42"
+      ]
+    },
+    "42": {
+      "role": "AXGroup",
+      "parent": "41",
+      "children": [
+        "43"
+      ]
+    },
+    "43": {
+      "role": "AXStaticText",
+      "parent": "42",
+      "children": []
+    },
+    "44": {
+      "role": "AXGroup",
+      "parent": "19",
+      "children": [
+        "45"
+      ]
+    },
+    "45": {
+      "role": "AXStaticText",
+      "parent": "44",
+      "children": []
+    },
+    "46": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": []
+    },
+    "47": {
+      "role": "AXGroup",
+      "parent": "19",
+      "children": [
+        "48",
+        "52",
+        "56"
+      ]
+    },
+    "48": {
+      "role": "AXGroup",
+      "parent": "47",
+      "children": [
+        "49",
+        "50",
+        "51"
+      ]
+    },
+    "49": {
+      "role": "AXRadioButton",
+      "parent": "48",
+      "children": []
+    },
+    "50": {
+      "role": "AXStaticText",
+      "parent": "48",
+      "children": []
+    },
+    "51": {
+      "role": "AXStaticText",
+      "parent": "48",
+      "children": []
+    },
+    "52": {
+      "role": "AXGroup",
+      "parent": "47",
+      "children": [
+        "53",
+        "54",
+        "55"
+      ]
+    },
+    "53": {
+      "role": "AXRadioButton",
+      "parent": "52",
+      "children": []
+    },
+    "54": {
+      "role": "AXStaticText",
+      "parent": "52",
+      "children": []
+    },
+    "55": {
+      "role": "AXStaticText",
+      "parent": "52",
+      "children": []
+    },
+    "56": {
+      "role": "AXGroup",
+      "parent": "47",
+      "children": [
+        "57",
+        "58",
+        "59"
+      ]
+    },
+    "57": {
+      "role": "AXRadioButton",
+      "parent": "56",
+      "children": []
+    },
+    "58": {
+      "role": "AXStaticText",
+      "parent": "56",
+      "children": []
+    },
+    "59": {
+      "role": "AXStaticText",
+      "parent": "56",
+      "children": []
+    },
+    "60": {
+      "role": "AXHeading",
+      "parent": "19",
+      "children": [
+        "61"
+      ]
+    },
+    "61": {
+      "role": "AXStaticText",
+      "parent": "60",
+      "children": []
+    },
+    "62": {
+      "role": "AXGroup",
+      "parent": "19",
+      "children": [
+        "63"
+      ]
+    },
+    "63": {
+      "role": "AXScrollArea",
+      "parent": "62",
+      "children": [
+        "64",
+        "79"
+      ]
+    },
+    "64": {
+      "role": "AXWebArea",
+      "parent": "63",
+      "children": [
+        "65",
+        "67",
+        "69",
+        "71",
+        "73",
+        "75",
+        "77"
+      ]
+    },
+    "65": {
+      "role": "AXStaticText",
+      "parent": "64",
+      "children": [
+        "66"
+      ]
+    },
+    "66": {
+      "role": "AXStaticText",
+      "parent": "65",
+      "children": []
+    },
+    "67": {
+      "role": "AXTextField",
+      "parent": "64",
+      "children": [
+        "68"
+      ]
+    },
+    "68": {
+      "role": "AXGroup",
+      "parent": "67",
+      "children": []
+    },
+    "69": {
+      "role": "AXStaticText",
+      "parent": "64",
+      "children": [
+        "70"
+      ]
+    },
+    "70": {
+      "role": "AXStaticText",
+      "parent": "69",
+      "children": []
+    },
+    "71": {
+      "role": "AXTextField",
+      "parent": "64",
+      "children": [
+        "72"
+      ]
+    },
+    "72": {
+      "role": "AXGroup",
+      "parent": "71",
+      "children": []
+    },
+    "73": {
+      "role": "AXStaticText",
+      "parent": "64",
+      "children": [
+        "74"
+      ]
+    },
+    "74": {
+      "role": "AXStaticText",
+      "parent": "73",
+      "children": []
+    },
+    "75": {
+      "role": "AXTextField",
+      "parent": "64",
+      "children": [
+        "76"
+      ]
+    },
+    "76": {
+      "role": "AXGroup",
+      "parent": "75",
+      "children": []
+    },
+    "77": {
+      "role": "AXGroup",
+      "parent": "64",
+      "children": [
+        "78"
+      ]
+    },
+    "78": {
+      "role": "AXStaticText",
+      "parent": "77",
+      "children": []
+    },
+    "79": {
+      "role": "AXScrollBar",
+      "parent": "63",
+      "children": []
+    },
+    "80": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": [
+        "81"
+      ]
+    },
+    "81": {
+      "role": "AXStaticText",
+      "parent": "80",
+      "children": []
+    },
+    "82": {
+      "role": "AXTextField",
+      "parent": "19",
+      "children": []
+    },
+    "83": {
+      "role": "AXButton",
+      "parent": "19",
+      "children": []
+    },
+    "84": {
+      "role": "AXGroup",
+      "parent": "19",
+      "children": []
+    },
+    "85": {
+      "role": "AXStaticText",
+      "parent": "19",
+      "children": []
+    },
+    "86": {
+      "role": "AXButton",
+      "parent": "19",
+      "children": []
+    },
+    "87": {
+      "role": "AXGroup",
+      "parent": "7",
+      "children": [
+        "88",
+        "90",
+        "91"
+      ]
+    },
+    "88": {
+      "role": "AXGroup",
+      "parent": "87",
+      "children": [
+        "89"
+      ]
+    },
+    "89": {
+      "role": "AXStaticText",
+      "parent": "88",
+      "children": []
+    },
+    "90": {
+      "role": "AXButton",
+      "parent": "87",
+      "children": []
+    },
+    "91": {
+      "role": "AXButton",
+      "parent": "87",
+      "children": []
+    },
+    "92": {
+      "role": "AXScrollBar",
+      "parent": "6",
+      "children": []
+    },
+    "93": {
+      "role": "AXToolbar",
+      "parent": "0",
+      "children": [
+        "94",
+        "95",
+        "96",
+        "100",
+        "105",
+        "106",
+        "107"
+      ]
+    },
+    "94": {
+      "role": "AXButton",
+      "parent": "93",
+      "children": []
+    },
+    "95": {
+      "role": "AXMenuButton",
+      "parent": "93",
+      "children": []
+    },
+    "96": {
+      "role": "AXGroup",
+      "parent": "93",
+      "children": [
+        "97"
+      ]
+    },
+    "97": {
+      "role": "AXGroup",
+      "parent": "96",
+      "children": [
+        "98",
+        "99"
+      ]
+    },
+    "98": {
+      "role": "AXButton",
+      "parent": "97",
+      "children": []
+    },
+    "99": {
+      "role": "AXButton",
+      "parent": "97",
+      "children": []
+    },
+    "100": {
+      "role": "AXGroup",
+      "parent": "93",
+      "children": [
+        "101",
+        "102",
+        "103",
+        "104"
+      ]
+    },
+    "101": {
+      "role": "AXButton",
+      "parent": "100",
+      "children": []
+    },
+    "102": {
+      "role": "AXButton",
+      "parent": "100",
+      "children": []
+    },
+    "103": {
+      "role": "AXTextField",
+      "parent": "100",
+      "children": []
+    },
+    "104": {
+      "role": "AXButton",
+      "parent": "100",
+      "children": []
+    },
+    "105": {
+      "role": "AXButton",
+      "parent": "93",
+      "children": []
+    },
+    "106": {
+      "role": "AXButton",
+      "parent": "93",
+      "children": []
+    },
+    "107": {
+      "role": "AXButton",
+      "parent": "93",
+      "children": []
+    },
+    "108": {
+      "role": "AXButton",
+      "subrole": "AXCloseButton",
+      "parent": "0",
+      "children": []
+    },
+    "109": {
+      "role": "AXButton",
+      "subrole": "AXFullScreenButton",
+      "parent": "0",
+      "children": []
+    },
+    "110": {
+      "role": "AXButton",
+      "subrole": "AXMinimizeButton",
+      "parent": "0",
+      "children": []
+    }
+  }
+}

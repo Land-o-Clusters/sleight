@@ -1,0 +1,149 @@
+Window: "Files-6acaf2db-e6da626707f2f456", App: Finder.
+0 standard window Files-6acaf2db-e6da626707f2f456, ID: FinderWindow, Secondary Actions: raise
+	1 split group
+		2 scroll area ID: _NS:61, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+			3 outline Description: sidebar, ID: _NS:8
+				4 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					5 cell (focused) Secondary Actions: Open Finder item
+						6 text Shared
+						7 image Description: Two people
+				8 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					9 cell (focused)
+						10 text Value: Favorites, ID: xSidebarHeader
+				11 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					12 cell (focused) Secondary Actions: Open Finder item
+						13 text Applications
+						14 image Description: App Store letter A icon
+				15 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					16 cell (focused) Secondary Actions: Open Finder item
+						17 text Desktop
+						18 image Description: Menu bar with dock on a rectangle
+				19 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					20 cell (focused) Secondary Actions: Open Finder item
+						21 text Documents
+						22 image Description: Document page
+				23 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					24 cell (focused) Secondary Actions: Open Finder item
+						25 text Downloads
+						26 image Description: Arrow Down Circle
+				27 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					28 cell (focused)
+						29 text Value: Locations, ID: xSidebarHeader
+				30 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					31 cell (focused) Secondary Actions: Open Finder item
+						32 text iCloud Drive
+						33 image Description: iCloud
+				34 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					35 cell (focused) Secondary Actions: Open Finder item
+						36 text [home folder]
+						37 image Description: home
+				38 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					39 cell (focused) Secondary Actions: Open Finder item
+						40 text Macintosh HD
+						41 image Description: Internal hard drive
+				42 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					43 cell (focused) Secondary Actions: Open Finder item
+						44 text AirDrop
+						45 image Description: AirDrop concentric radio waves
+				46 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					47 cell (focused) Secondary Actions: Open Finder item
+						48 text Trash
+						49 image Description: trash
+				50 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					51 cell (focused)
+						52 text Value: Tags, ID: xSidebarHeader
+				53 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					54 cell (focused) Secondary Actions: Open Finder item
+						55 text Red
+						56 image Description: Small circle badge, filled
+				57 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					58 cell (focused) Secondary Actions: Open Finder item
+						59 text Orange
+						60 image Description: Small circle badge, filled
+				61 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					62 cell (focused) Secondary Actions: Open Finder item
+						63 text Yellow
+						64 image Description: Small circle badge, filled
+				65 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					66 cell (focused) Secondary Actions: Open Finder item
+						67 text Green
+						68 image Description: Small circle badge, filled
+				69 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					70 cell (focused) Secondary Actions: Open Finder item
+						71 text Blue
+						72 image Description: Small circle badge, filled
+				73 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					74 cell (focused) Secondary Actions: Open Finder item
+						75 text Purple
+						76 image Description: Small circle badge, filled
+				77 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					78 cell (focused) Secondary Actions: Open Finder item
+						79 text Gray
+						80 image Description: Small circle badge, filled
+				81 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+					82 cell (focused) Secondary Actions: Open Finder item
+						83 text All Tags…
+						84 image Description: Two small circle badges
+				85 column ID: AutomaticTableColumnIdentifier.0
+			86 scroll bar (settable, float) Value: 0, ID: _NS:70
+				87 value indicator (settable, float) Value: 0
+				88 button
+				89 button
+				90 button
+				91 button
+		92 splitter (disabled, collapsed, settable, float) Value: 166.5
+		93 split group
+			94 scroll area ID: _NS:188, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+				95 outline (focused) Description: list view, ID: ListView
+					96 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+						97 cell (focused) Secondary Actions: Open Finder item
+							98 image
+							99 text field (settable) Value: alpha.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T06-58-22-604Z/sleight-finder-rename-1/Files-6acaf2db-e6da626707f2f456/alpha.txt, Secondary Actions: Open Finder item, confirm
+						100 cell (focused)
+							101 text Today at 1:58 AM
+						102 cell (focused)
+							103 text 14 bytes
+						104 cell (focused)
+							105 text Plain Text
+					106 column ID: name
+					107 column ID: dateModified
+					108 column ID: size
+					109 column ID: kind
+					110 container ID: ListViewHeader
+						111 button (collapsed) Description: Name, Value: AXAscendingSortDirection, ID: name
+						112 button (collapsed) Description: Date Modified, ID: dateModified
+						113 button (collapsed) Description: Size, ID: size
+						114 button (collapsed) Description: Kind, ID: kind
+			115 container ID: statusBar
+				116 text Value: 1 item, 244.29 GB available, ID: statusBarText
+	117 toolbar
+		118 container Help: See folders you viewed previously, Secondary Actions: Move next, Remove from toolbar
+			119 container Description: Back/Forward, ID: _NS:51
+				120 button Description: back
+				121 button (disabled) Description: forward
+		122 container Help: Show items as icons, in a list, in columns, or in a gallery, Secondary Actions: Move previous, Move next, Remove from toolbar
+			123 container
+				124 radio button Description: icon view, Value: 0
+				125 radio button (checked) Description: list view, Value: 1
+				126 radio button Description: column view, Value: 0
+				127 radio button Description: gallery view, Value: 0
+		128 menu button Description: Group, Help: Change the item grouping (hold down Option to change the sort), Secondary Actions: Move previous, Move next, Remove from toolbar
+		129 button (disabled) Description: Share, Help: Share the selected items, Secondary Actions: Move previous, Move next, Remove from toolbar
+		130 button (disabled) Description: Edit Tags, Help: Edit Tags, Secondary Actions: Move previous, Move next, Remove from toolbar
+		131 menu button Description: Action, Help: Perform tasks with the selected items, Secondary Actions: Move previous, Move next, Remove from toolbar
+		132 container Secondary Actions: Move previous, Remove from toolbar
+			133 search field Description: Search
+	134 close button
+	135 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	136 minimize button
+	137 text Files-6acaf2db-e6da626707f2f456
+138 menu bar (collapsed) ID: _NS:1085, Secondary Actions: cancel
+	139 Apple
+	140 Finder, ID: _NS:1090
+	141 File, ID: _NS:1112
+	142 Edit, ID: _NS:1126
+	143 View, ID: _NS:1137
+	144 Go, ID: _NS:1152
+	145 Window, ID: _NS:1163
+	146 Help, ID: _NS:1174
+The focused UI element is 104 cell (focused)

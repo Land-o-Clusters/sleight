@@ -29,7 +29,7 @@ test('C# 5 driver runs synthetic provider, identity, output and bounded traversa
   const checks = JSON.parse(result.stdout);
   t.diagnostic('DRIVER_NATIVE ' + JSON.stringify(checks));
   assert.equal(checks.failed, 0); assert.equal(checks.providerRows, 172); assert.equal(checks.drawing, false);
-  assert.equal(checks.passed, 777);
+  assert.equal(checks.passed, 794);
   assert.equal(checks.stopRows, 28);
   assert.equal(checks.turnRows, 13); assert.equal(checks.sampleRows, 8);
   assert.equal(checks.telemetryRows, 23);

@@ -44,6 +44,7 @@ class Dictionary extends Map {
 }
 class HashSet extends Set {
   get Count() { return this.size; }
+  Clear() { this.clear(); }
   Add(value) { const fresh = !this.has(value); this.add(value); return fresh; }
   Contains(value) { return this.has(value); }
   Remove(value) { return this.delete(value); }
@@ -61,7 +62,7 @@ function translate(code) {
     .replace(/new List<string>\(\)/g, '[]')
     .replace(/new Root \{/g, '({').replace(/Members = new HashSet\(members\) \}/g, 'Members: new HashSet(members) })')
     .replace(/Pid = pid, Value = \+\+next, /g, 'Pid: pid, Value: ++next, ')
-    .replace(/new\[\] \{ root, before.ToString\(CultureInfo.InvariantCulture\) \+ ":" \+ fingerprint \}/g, '[root, String(before) + ":" + fingerprint]')
+    .replaceAll('before.ToString(CultureInfo.InvariantCulture)', 'String(before)')
     .replace(/new\[\] \{ [^}]+ \}/g, value => '[' + value.slice(8, -1) + ']')
     .replace(/parts.Add\(/g, 'parts.push(').replace(/parts.Sort\(StringComparer.Ordinal\)/g, 'parts.sort()')
     .replace(/using \(let hash = SHA256.Create\(\)\) fingerprint = [^\n]+;/g, 'fingerprint = hash(parts.join(";"));')
@@ -87,7 +88,7 @@ export function lifetimeSeams(source = native('DriverInventory.cs')) {
     return { ...fields, Proof: () => method(source, 'internal string Proof()', [], fields)() };
   }
   assert.equal(typeof proof, 'function');
-  const lifetime = method(source, 'internal static string[] Lifetime(IntPtr hwnd, Func<IntPtr, DriverWindowLife> sample,', ['hwnd', 'sample', 'descendants', 'epoch']);
+  const lifetime = method(source, 'internal static string[] Lifetime(IntPtr hwnd, Func<IntPtr, DriverWindowLife> sample,', ['hwnd', 'sample', 'epoch']);
   return { life, lifetime, members: values => new HashSet(values) };
 }
 export function topologySeam(source = native('DriverInventory.cs')) {
@@ -99,6 +100,7 @@ export function topologySeam(source = native('DriverInventory.cs')) {
   const methods = {};
   for (const [name, signature, args] of [
     ['Track', ' Track(', ['root', 'pid', 'members']], ['Sample', 'internal long Sample(', ['root']],
+    ['Focus', 'internal void Focus(', ['root', 'path']],
     ['Record', 'internal void Record(', ['kind', 'hwnd', 'objectId', 'childId', 'pid', 'descendant', 'revoke', 'advance = null']],
     ['Prune', 'internal void Prune(', ['exists']], ['Clear', 'internal void Clear()', []],
   ]) methods[name] = runInContext(`(${args.join(',')}) => { ${translate(body(region, signature))} }`, context);

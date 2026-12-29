@@ -60,7 +60,11 @@ test('the new native tasks prepare private files and grade exact artifacts witho
         writeFileSync(ctx.document, 'changed');
         assert.notEqual(await task.check({ ...ctx, answer: ctx.readback }), true);
       } else {
-        if (id === 'finder-rename') renameSync(join(ctx.folder, 'alpha.txt'), join(ctx.folder, 'renamed.txt'));
+        if (id === 'finder-rename') {
+          renameSync(join(ctx.folder, 'alpha.txt'), join(ctx.folder, 'renamed.txt'));
+          assert.equal(await task.check(ctx), 'WORLD_WINDOW_UNOBSERVED');
+          ctx.endEvidence = 'retained';
+        }
         if (id === 'finder-move') renameSync(join(ctx.folder, 'alpha.txt'), join(ctx.folder, 'Archive/alpha.txt'));
         if (id === 'finder-create-folder') mkdirSync(join(ctx.folder, 'Created'));
         const text = {

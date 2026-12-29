@@ -1,0 +1,127 @@
+TAP version 13
+# Subtest: a worker can end its turn or be lost and a later worker reconnects to the same app pipe
+ok 1 - a worker can end its turn or be lost and a later worker reconnects to the same app pipe
+  ---
+  duration_ms: 63.041792
+  type: 'test'
+  ...
+# Subtest: worker sessions are detached when its channel ends; another worker keeps its own
+ok 2 - worker sessions are detached when its channel ends; another worker keeps its own
+  ---
+  duration_ms: 34.63525
+  type: 'test'
+  ...
+# Subtest: forged clients: wrong secret, unknown or spent ticket, wrong role, garbage and impostor hosts all fail without effect
+ok 3 - forged clients: wrong secret, unknown or spent ticket, wrong role, garbage and impostor hosts all fail without effect
+  ---
+  duration_ms: 242.549125
+  type: 'test'
+  ...
+# Subtest: handles are exact: extra fields, bad shapes and expired tickets never connect
+ok 4 - handles are exact: extra fields, bad shapes and expired tickets never connect
+  ---
+  duration_ms: 68.052042
+  type: 'test'
+  ...
+# Subtest: repeated bad proofs revoke a ticket; a replayed handshake from a recorded connection fails
+ok 5 - repeated bad proofs revoke a ticket; a replayed handshake from a recorded connection fails
+  ---
+  duration_ms: 350.357917
+  type: 'test'
+  ...
+# Subtest: sealed frames: tampering, a wrong sequence, an unknown op and extra keys drop only that channel
+ok 6 - sealed frames: tampering, a wrong sequence, an unknown op and extra keys drop only that channel
+  ---
+  duration_ms: 82.551375
+  type: 'test'
+  ...
+# Subtest: bounds: oversize frames, silent sockets, connection floods and slow readers are cut off
+ok 7 - bounds: oversize frames, silent sockets, connection floods and slow readers are cut off
+  ---
+  duration_ms: 206.731458
+  type: 'test'
+  ...
+# Subtest: no socket: the host listens only on a private Unix path, and Playwright gets a transport object, not a listener
+ok 8 - no socket: the host listens only on a private Unix path, and Playwright gets a transport object, not a listener
+  ---
+  duration_ms: 50.022375
+  type: 'test'
+  ...
+# Subtest: the pinned Playwright 1.64.0 connects in-process through the channel, closing it leaves the app connection ready
+ok 9 - the pinned Playwright 1.64.0 connects in-process through the channel, closing it leaves the app connection ready
+  ---
+  duration_ms: 206.349541
+  type: 'test'
+  ...
+# Subtest: the filter transport translates between Playwright messages and the filtered session
+ok 10 - the filter transport translates between Playwright messages and the filtered session
+  ---
+  duration_ms: 0.832417
+  type: 'test'
+  ...
+# Subtest: events reach the owner as v3 session events, frozen and validated
+ok 11 - events reach the owner as v3 session events, frozen and validated
+  ---
+  duration_ms: 62.360625
+  type: 'test'
+  ...
+# Subtest: revocation parks the app connection, ends every channel, and a command delayed behind it is never written
+ok 12 - revocation parks the app connection, ends every channel, and a command delayed behind it is never written
+  ---
+  duration_ms: 44.305667
+  type: 'test'
+  ...
+# Subtest: PID reuse parks the connection without sending, and the workers are told
+ok 13 - PID reuse parks the connection without sending, and the workers are told
+  ---
+  duration_ms: 29.909666
+  type: 'test'
+  ...
+# Subtest: selectedBrowser is fixed at construction from the host and session, before any connect
+ok 14 - selectedBrowser is fixed at construction from the host and session, before any connect
+  ---
+  duration_ms: 35.263667
+  type: 'test'
+  ...
+# Subtest: verifyConnection proves the exact app instance and epoch, and rejects other candidates
+ok 15 - verifyConnection proves the exact app instance and epoch, and rejects other candidates
+  ---
+  duration_ms: 34.041208
+  type: 'test'
+  ...
+# Subtest: admin channel: the key is the parent's per-start secret, no file in the state directory opens it, and issue asks the parent
+ok 16 - admin channel: the key is the parent's per-start secret, no file in the state directory opens it, and issue asks the parent
+  ---
+  duration_ms: 298.220916
+  type: 'test'
+  ...
+# Subtest: without the parent's secret there is no admin channel, and without its callback no ticket
+ok 17 - without the parent's secret there is no admin channel, and without its callback no ticket
+  ---
+  duration_ms: 79.73825
+  type: 'test'
+  ...
+# Subtest: a revoked debugger grant revokes its session at the host, and a revoke that lands during resume wins
+ok 18 - a revoked debugger grant revokes its session at the host, and a revoke that lands during resume wins
+  ---
+  duration_ms: 46.184375
+  type: 'test'
+  ...
+# Subtest: synthetic 1/4/13 worker contention: cold start, warm reconnect and command distributions
+ok 19 - synthetic 1/4/13 worker contention: cold start, warm reconnect and command distributions
+  ---
+  duration_ms: 623.005625
+  type: 'test'
+  ...
+# {"clients":1,"trials":5,"unit":"ms","synthetic":true,"fake":true,"busyRefusals":5,"distributions":{"cold":{"p50":31.550709000000097,"p90":34.50804199999993},"warm":{"p50":6.492041999999856,"p90":7.517125000000078},"calls":{"p50":0.2674580000000333,"p90":0.6725420000000213}}}
+# {"clients":4,"trials":5,"unit":"ms","synthetic":true,"fake":true,"busyRefusals":20,"distributions":{"cold":{"p50":27.198249999999916,"p90":35.09020799999962},"warm":{"p50":7.796332999999777,"p90":8.034583000000111},"calls":{"p50":0.60550000000012,"p90":0.6642919999999322}}}
+# {"clients":13,"trials":5,"unit":"ms","synthetic":true,"fake":true,"busyRefusals":65,"distributions":{"cold":{"p50":36.770750000000135,"p90":41.05487499999981},"warm":{"p50":9.23154199999999,"p90":9.930374999999913},"calls":{"p50":1.5012090000000171,"p90":6.474917000000005}}}
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6497.213458

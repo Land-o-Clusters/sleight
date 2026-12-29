@@ -1,7 +1,9 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -9,7 +11,7 @@ import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { macCommandSkip } from './requirements.mjs';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 
-const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const source = readConsentHostSource();
 
 test('the menu bar item starts hidden, carries the glove template glyph and has no title text', () => {
   assert.match(source, /item\.isVisible = false/);
@@ -45,7 +47,7 @@ test('the Permissions rows only remove access: Revoke and Never Act answer at on
   // The CLI confirmation's reason table names unblock (VC10); no menu row does.
   assert.doesNotMatch(source.replace(/\/\/ BEGIN PERSON CONFIRM[\s\S]*?\/\/ END PERSON CONFIRM/, ''), /[Uu]nblock"/, 'no menu row unblocks');
   // The picker refreshes once per open of the main menu (menuWillOpen); the Permissions submenu refills on each update.
-  assert.match(source, /func menuWillOpen\(_ menu: NSMenu\) \{\n(?:[^\n]*\n)?\s*if menu === item\.menu, settingsMenu \|\| hand\?\.enabled == true \{ writeCursorPickerEvent\(\["op": "refresh"\]\) \}/);
+  assert.match(source, /func menuWillOpen\(_ menu: NSMenu\) \{\n(?:[^\n]*\n)?\s*if menu === item\.menu \|\| menu === workingMenu, offersCursor \{ writeCursorPickerEvent\(\["op": "refresh"\]\) \}/);
   assert.match(source, /func menuNeedsUpdate\(_ menu: NSMenu\)[\s\S]*?fillPermissions\(menu\)/);
 });
 
@@ -199,7 +201,7 @@ check(withHand(statusRows(["status": "connected"], ["disconnect", "turbo-off"])!
 check(handRows(enabled: true, version: "1.4.0") == [.toggle("Ghost Hand", choice: "hand-toggle", on: true), .separator, .help, .separator, .footer("sleight 1.4.0")], "no usage, no row")
 print("pass")
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' });
   assert.equal(run.stdout.trim(), 'pass', run.stdout);

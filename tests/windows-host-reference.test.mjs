@@ -8,7 +8,7 @@ import { ringCases } from './fixtures/windows-ring-cases.mjs';
 
 const reference = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/windows-ring-reference.json.gz', import.meta.url))));
 test('VM reference is bound to the Swift planner regions and contains every complete ring plan', () => {
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
+  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url));
   assert.equal(reference.plannerSha256, windowsPlannerHash(source), 'regenerate the Windows reference after changing its Swift planner regions');
   assert.equal(windowsPlannerHash(source + '\n// unrelated window change\n'), reference.plannerSha256);
   assert.notEqual(windowsPlannerHash(String(source).replace('// BEGIN RING PLAN\n', '// BEGIN RING PLAN\n// planner change\n')), reference.plannerSha256);

@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "90e36bdd40cd0dba6c84fde9d66f173dff19cc5e",
+  "dirty": false,
+  "testFile": "tests/direct-browser-v3-installed-worker.real.test.mjs",
+  "testSha256": "1d87ee64e62ae8b839e7fa52010dd7925a7a9feb6ebe62db9d9791cfb1c13833",
+  "exitCode": 0,
+  "output": "direct-browser-v3-installed-worker.real.test.mjs.tap",
+  "outputSha256": "51e462f2e751e6632efdfdf6dd1a673d5f5c832e050b747fa038cccaa77d57d5",
+  "rawOutputSha256": "51e462f2e751e6632efdfdf6dd1a673d5f5c832e050b747fa038cccaa77d57d5",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

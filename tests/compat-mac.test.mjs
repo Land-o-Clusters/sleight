@@ -215,7 +215,7 @@ test('the live tier waits for owner-away and the lock, and keeps the lock when c
 test('watch: unchanged versions only log, a new version records and notifies, failures keep retrying', async t => {
   const dir = temp(t);
   // Live checks off whatever the shell says, so this test can never reach a real app or the real live lock.
-  const env = { ...process.env, SLEIGHT_COMPAT_LIVE: '0' };
+  const env = { ...process.env, SLEIGHT_RUNTIME: 'engine', SLEIGHT_COMPAT_LIVE: '0' };
   const logs = join(dir, 'logs');
   const notes = [];
   const deps = version => ({ launcher: launcher(join(dir), { version }), resolve: () => server(), notify: async text => notes.push(text), ...quiet(dir) });
@@ -258,7 +258,7 @@ test('documentation-only watch saves the observed baseline without doctor, app r
     capture: async options => { assert.equal(options.command, resolved.command); assert.deepEqual(options.args, resolved.args); return docs; },
     open: () => assert.fail('offline watch opened an inventory session'),
   };
-  assert.equal(await runWatch({ logs, documentationOnly: true, deps }), 0);
+  assert.equal(await runWatch({ env: { ...process.env, SLEIGHT_RUNTIME: 'engine' }, logs, documentationOnly: true, deps }), 0);
   assert.equal(readFileSync(join(logs, 'watch-engine-version'), 'utf8'), '26.1027.51404\n');
   assert.equal(readFileSync(join(logs, 'engine-api-26.1027.51404.md'), 'utf8'), docs);
   assert.equal(existsSync(join(logs, 'compat-accepted')), false);
@@ -268,7 +268,7 @@ test('documentation-only watch saves the observed baseline without doctor, app r
   assert.ok(!report.steps.some(step => step.id === 'doctor' || step.id === 'repl-probe'));
   // Seeing docs does not let the next scheduled full check skip this version.
   const full = { ...deps, launcher: launcher(dir, { version: resolved.version }), notify: async () => {}, open: undefined };
-  assert.equal(await runWatch({ logs, env: { ...process.env, SLEIGHT_COMPAT_LIVE: '0' }, deps: full }), 0);
+  assert.equal(await runWatch({ logs, env: { ...process.env, SLEIGHT_RUNTIME: 'engine', SLEIGHT_COMPAT_LIVE: '0' }, deps: full }), 0);
   assert.equal(lastRecord(logs, resolved.version).tier, 'engine');
   assert.equal(readFileSync(join(logs, 'compat-accepted'), 'utf8'), resolved.version + '\n');
 });
@@ -280,7 +280,7 @@ test('documentation-only failure keeps the prior watch baseline and accepted ver
   const resolved = { ...server(), version: '26.1027.51404' };
   const deps = { ...quiet(dir), launcher: join(dir, 'must-not-run'), resolve: () => resolved, capture: async () => { throw Error('no documentation'); },
     notify: () => assert.fail('offline watch notified') };
-  assert.equal(await runWatch({ logs, documentationOnly: true, deps }), 1);
+  assert.equal(await runWatch({ env: { ...process.env, SLEIGHT_RUNTIME: 'engine' }, logs, documentationOnly: true, deps }), 1);
   assert.equal(readFileSync(join(logs, 'watch-engine-version'), 'utf8'), 'old\n');
   assert.equal(readFileSync(join(logs, 'compat-accepted'), 'utf8'), 'old\n');
 });
@@ -288,7 +288,7 @@ test('documentation-only failure keeps the prior watch baseline and accepted ver
 test('watch with live checks on retries them while they are pending', async t => {
   const dir = temp(t);
   const logs = join(dir, 'logs');
-  const env = { ...process.env, SLEIGHT_COMPAT_LIVE: '1' };
+  const env = { ...process.env, SLEIGHT_RUNTIME: 'engine', SLEIGHT_COMPAT_LIVE: '1' };
   let liveResult = { pending: 'busy', steps: [{ id: 'live', status: 'pending', reason: 'busy' }] };
   const calls = [];
   const deps = { launcher: launcher(dir, { version: '5.0' }), resolve: () => server(), notify: async () => {}, ...quiet(dir),

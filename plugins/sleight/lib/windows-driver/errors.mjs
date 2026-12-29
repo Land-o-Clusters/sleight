@@ -5,7 +5,7 @@ import { MAC_DRIVER_NEXT, MAC_DRIVER_SENTENCES, formatMacDriverError } from '../
 
 const entry = (message, next) => Object.freeze({ message, next });
 export const WINDOWS_DRIVER_ERRORS = Object.freeze({
-  PERSON_TOOK_OVER: entry(MAC_DRIVER_SENTENCES.PERSON_TOOK_OVER, 'stop-tell-user'),
+  PERSON_TOOK_OVER: entry(MAC_DRIVER_SENTENCES.PERSON_TOOK_OVER, 'read-again'),
   SCREEN_LOCKED: entry('The Windows session is locked or inactive, so this request cannot run.', 'ask-user'),
   SECURE_DESKTOP_ACTIVE: entry('Windows is showing a secure prompt, such as a User Account Control prompt. ' +
     'Ask the user to answer it before continuing.', 'ask-user'),

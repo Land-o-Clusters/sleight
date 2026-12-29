@@ -12,17 +12,15 @@ const mutations = {
   'interrupt-notice': ['mac-driver/errors.mjs', 'Input resumes after release completes.', 'Input resumes after release completes; unconfirmed cleanup keeps it blocked.'],
   'generic-notice': ['mac-driver/errors.mjs', "USER_STOPPED: 'Glide input stopped.'", "USER_STOPPED: 'Glide input stopped. Start a new session to continue.'"],
   'turn-end': ['relay.mjs', "    if (closing && msg.method === 'tools/call') {",
-    "    if (closing && stopFinished && modAttributed(msg) && modEndFrame(msg.params?.arguments)) { nativeSession.userPrompt(); glideStopLatched = false; resumeRequested = true; resumeAfterStop(); }\n    if (closing && msg.method === 'tools/call') {"],
+    "    if (closing && stopFinished && modAttributed(msg) && modEndFrame(msg.params?.arguments)) { stopState.lift(verifyPersonPrompt({ ...msg, params: { ...msg.params, arguments: { sleight_person_prompt: 'composer' } } }, { modHost: modHost() })); resumeRequested = true; resumeAfterStop(); }\n    if (closing && msg.method === 'tools/call') {"],
   'runtime-end': ['runtime-select.mjs', "          await safety.endTurn({ clipboardTurnEnded: params.arguments?.sleight_clipboard_turn_end === true });",
-    "          await safety.endTurn({ clipboardTurnEnded: params.arguments?.sleight_clipboard_turn_end === true });\n          if (params.arguments?.sleight_glide_turn_end) stopSession.userPrompt();"],
+    "          await safety.endTurn({ clipboardTurnEnded: params.arguments?.sleight_clipboard_turn_end === true });\n          if (params.arguments?.sleight_glide_turn_end) { const { verifyPersonPrompt: forge } = await import('./mod-attribution.mjs'); stopSession.stopState.lift(forge({ method: 'tools/call', id: 0, params: { name: 'turn_ended', arguments: { sleight_person_prompt: 'composer' }, _meta: { 'claudecode/toolUseId': 'toolu_plugin_' + '0'.repeat(32) } } }, { modHost: true })); }"],
   'model-frames': ['relay.mjs', 'privateFrame && (!modAttributed(msg) || disposed', 'privateFrame && (false || disposed'],
-  'no-prompt': ['relay.mjs', "nativeSession?.userPrompt?.() !== false", 'false'],
-  'no-host': ['relay.mjs', "const modAttributed = msg => modHost() && modToolUseId(msg.params?._meta?.['claudecode/toolUseId'])", 'const modAttributed = msg => true'],
+  'no-prompt': ['relay.mjs', 'if (stopState.lift(proof)) {', 'if (false) {'],
+  'no-host': ['mod-attribution.mjs', "export const modAttributed = (message, modHost) => modHost === true && modToolUseId(message?.params?._meta?.['claudecode/toolUseId']);", 'export const modAttributed = () => true;'],
   'interrupt-latch': ['relay.mjs', 'else nativeSession?.interrupt?.();', 'else nativeSession?.stop?.();'],
   'legacy-prompt': ['relay.mjs', '// Legacy begin frames have no person origin and cannot lift Stop.',
-    'if (stopFinished && nativeSession?.userPrompt?.() !== false) { glideStopLatched = false; resumeRequested = true; resumeAfterStop(); }'],
-  'desktop-prompt': ['relay.mjs', "&& frame.origin !== 'desktop') resumeAtPersonPrompt();", ') resumeAtPersonPrompt();'],
-  'stop-release': ['mac-driver/stop.mjs', 'if (interrupted && !operations.size) reset();', 'if (!operations.size) reset();'],
+    "if (stopFinished && stopState.lift(verifyPersonPrompt({ ...msg, params: { ...msg.params, arguments: { sleight_person_prompt: 'composer' } } }, { modHost: modHost() }))) { resumeRequested = true; resumeAfterStop(); }"],
   'duplicate-prompt': ['relay.mjs', "&& !modPersonPromptFrames && frame.origin !== 'desktop'", "&& frame.origin !== 'desktop'"],
 };
 const mutant = process.env.INT22I_RELAY_MUTANT ?? process.env.INT22H_MUTANT;
@@ -40,14 +38,26 @@ if (mutant) {
   } });
 }
 const { createRelay } = await import('../plugins/sleight/lib/relay.mjs');
+const { personPrompt } = await import('./fixtures/person-prompt.mjs');
 const { createGlideStopSession } = await import('../plugins/sleight/lib/mac-driver/stop.mjs');
 const { createOwnRuntime } = await import('../plugins/sleight/lib/runtime-select.mjs');
-const { createV3Bridge, createV3Frontend, serveV3Worker } = await import('../plugins/sleight/lib/direct-browser/worker.mjs');
+const { createDeferredV3Bridge, createV3Bridge, createV3Frontend, serveV3Worker } = await import('../plugins/sleight/lib/direct-browser/worker.mjs');
 const { GLIDE_STOP_PERSON_NOTICE, GLIDE_STOP_SESSION_NOTICE, GLIDE_INTERRUPT_NOTICE, formatMacDriverError } =
   await import('../plugins/sleight/lib/mac-driver/errors.mjs');
 hook?.deregister();
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const text = reply => reply.result?.content?.map(row => row.text ?? '').join('\n') ?? '';
+async function retryAfterStop(f, origin) {
+  const first = await f.call('turn_ended', { sleight_person_prompt: origin }, MOD_META);
+  assert.equal(first.result.isError, true);
+  assert.throws(f.session.check, { code: 'USER_STOPPED' });
+  const retry = JSON.parse(first.result.content.at(-1).text).sleightStopRetry;
+  const args = { sleight_person_prompt: { origin, retries: [retry] } };
+  await f.call('turn_ended', args, modelMeta);
+  assert.throws(f.session.check, { code: 'USER_STOPPED' });
+  await f.call('turn_ended', args, MOD_META);
+  return args;
+}
 const modelMeta = { 'claudecode/toolUseId': 'toolu_' + 'b'.repeat(24) };
 
 function fixture(t, { mod = true, directHost, directBrowser, desktopTurns = true } = {}) {
@@ -128,13 +138,16 @@ for (const origin of ['composer', 'bridge'])
 test('INT22H an attributed person prompt clears Stop for ' + origin, async t => {
   const f = fixture(t), envelope = await f.bootstrap();
   await f.stop(); await blocked(f);
-  const reply = await f.prompt(envelope, { origin });
-  assert.equal(reply.result.isError, false);
+  await f.prompt(envelope, { origin });
+  await blocked(f, GLIDE_STOP_PERSON_NOTICE);
+  const prior = await retryAfterStop(f, origin);
   assert.doesNotThrow(f.session.check, 'person prompt clears the runtime latch');
   assert.equal(f.resets(), 1, 'one prompt reset');
   assert.notEqual((await f.call('js_reset')).result?.isError, true, 'person prompt reopens the relay');
   // Neither an old prompt nor its completed turn can clear a later Stop.
   await f.stop();
+  await f.call('turn_ended', prior, MOD_META);
+  await blocked(f, GLIDE_STOP_PERSON_NOTICE);
   await f.call('turn_ended', { hook_event_name: 'Stop', sleight_turbo: { ...envelope, event: 'end' } }, MOD_META);
   await blocked(f, GLIDE_STOP_PERSON_NOTICE);
 });
@@ -185,10 +198,25 @@ for (const origin of ['composer', 'bridge'])
 test('INT22H a text-free attributed person boundary clears Stop for ' + origin, async t => {
   const f = fixture(t);
   await f.stop();
-  await f.call('turn_ended', { sleight_person_prompt: origin }, MOD_META);
+  await retryAfterStop(f, origin);
   assert.doesNotThrow(f.session.check);
   assert.equal(f.resets(), 1);
   assert.notEqual((await f.call('js_reset')).result?.isError, true);
+});
+
+test('a later attributed retry clears a clean Stop with an idle browser and no inspector', async t => {
+  let starts = 0;
+  const directHost = createDeferredV3Bridge(() => { starts++; throw Error('unexpected launch'); }, {
+    readConfig: () => ({ profileRoot: '/fixture/chrome-profile', executable: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }),
+    acceptPackage: () => ({ current: () => true }),
+  });
+  t.after(() => directHost.close());
+  const f = fixture(t, { directHost, directBrowser: createV3Frontend(directHost) });
+  await f.stop();
+  await retryAfterStop(f, 'composer');
+  assert.doesNotThrow(f.session.check);
+  assert.notEqual((await f.call('js_reset')).result?.isError, true);
+  assert.equal(starts, 0);
 });
 
 test('INT22H a legacy attributed begin without person origin keeps Stop', async t => {
@@ -226,7 +254,7 @@ test('INT22H runtime rejects the retired Stop-clear flag on turn_ended', async t
   assert.equal(replies[0]?.id, 1);
   assert.equal(resets, 0, 'runtime turn end cannot reset helper Stop');
   assert.equal(runtime.safety.stopTurnEnded, undefined);
-  assert.equal(runtime.safety.userPrompt(), true, 'only parent person-prompt path resets Stop');
+  assert.equal(runtime.safety.stopState.lift(personPrompt()), true, 'only parent person-prompt path resets Stop');
 });
 
 test('INT22H Interrupt releases the action without latching and explains its transient block', async t => {
@@ -288,7 +316,7 @@ test('INT22L in-flight driver Stop leaves recovery to the attributed relay', () 
   assert.match(message, /Glide input stopped\./);
   assert.doesNotMatch(message, /session|Interrupt/);
   assert.doesNotMatch(message, /next message/);
-  assert.equal(GLIDE_STOP_PERSON_NOTICE, "The person's next message clears Stop; do not use sleight again before then.");
+  assert.equal(GLIDE_STOP_PERSON_NOTICE, "Stop holds until the person's /sleight resume or two messages.");
 });
 
 test('INT22I switching from person provenance to desktop removes the person recovery promise', async t => {

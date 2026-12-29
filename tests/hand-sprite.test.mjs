@@ -1,10 +1,14 @@
+import { consentHostInputs, cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
+import { createInterface } from 'node:readline';
+import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, realpathSync, mkdirSync, chmodSync, chownSync, symlinkSync, linkSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { spawn, spawnSync } from 'node:child_process';
+import { nativeLaunchWaitMs, spawn, spawnSync } from './helpers/native-launch.mjs';
 import { deflateSync } from 'node:zlib';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
@@ -82,10 +86,42 @@ function character({ image = {}, table = { idle: entry() }, cell = [64, 64], fil
   return { hand: 'character', nonce, seq: 0, id, sheet, extra: null, cell, table };
 }
 let binary;
+function spriteInputs() {
+  const [main, stage] = consentHostInputs(root());
+  let swift = readFileSync(stage, 'utf8');
+  const replace = (anchor, body) => {
+    assert.equal(swift.split(anchor).length, 2, anchor);
+    swift = swift.replace(anchor, body);
+  };
+  // In barrier mode keep the real child suspended at spawn. Only the host sees
+  // the release pipe. Its usual cancellation poll and reap still have to run.
+  replace('guard kill(pid, SIGCONT) == 0 else {', String.raw`var held = ProcessInfo.processInfo.environment["SLEIGHT_CURSOR_TEST"] == "1"
+        && ProcessInfo.processInfo.environment["SLEIGHT_CURSOR_DECODE_FAULT"] == "barrier"
+    if held { FileHandle.standardError.write(Data("held \(pid)\n".utf8)) }
+    guard held || kill(pid, SIGCONT) == 0 else {`);
+  const check = 'if cancelled() { stopped = true; break }';
+  replace(check, check + String.raw`
+        if held {
+            var release = pollfd(fd: 3, events: Int16(POLLIN), revents: 0)
+            if poll(&release, 1, 0) > 0 {
+                var byte: UInt8 = 0
+                guard read(3, &byte, 1) == 1, byte == 1, kill(pid, SIGCONT) == 0 else { break }
+                held = false
+            }
+        }`);
+  const cancelled = 'guard !stopped else { free(buffer); throw SpriteLoadError.cancelled }';
+  replace(cancelled, String.raw`if held && stopped && (status & 0x7f) == SIGKILL {
+        FileHandle.standardError.write(Data("cancelled \(pid)\n".utf8))
+    }
+    ` + cancelled);
+  const fixture = join(root(), 'barrier-stage.swift');
+  writeFileSync(fixture, swift);
+  return [main, fixture];
+}
 function build(t) {
   if (binary) return binary;
   const output = join(root(), 'consent-host'), started = performance.now();
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), source, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...cursorTestFlags, ...spriteInputs(), '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compile, 0, compile.stderr);
   binary = output; t.diagnostic(`compileMs=${Math.round(performance.now() - started)} binaryBytes=${statSync(binary).size}`);
   return binary;
@@ -273,12 +309,23 @@ test('a real lossless WebP loads, and the decode child refuses bad files on its 
   }
 });
 
+// Retain all decode latency bounds, excluding only the measured wait to acquire
+// the shared launch lock. Sync launches publish that duration before returning.
+function decodeTimer(t) {
+  const queue = nativeLaunchWaitMs(), start = performance.now();
+  return () => {
+    const waited = nativeLaunchWaitMs() - queue, elapsed = performance.now() - start - waited;
+    t.diagnostic(`queueMs=${Math.round(waited)} decodeMs=${Math.round(elapsed)}`);
+    return elapsed;
+  };
+}
+
 test('a child killed mid-write or hung gives the ring alone', options, t => {
   for (const [fault, reason, minMs, maxMs] of [['die', 'child', 0, 1500], ['hang', 'timeout', 1900, 6000], ['closehang', 'child', 400, 2500],
     ['closehang0', 'child', 0, 2500]]) {
     build(t);
-    const started = performance.now(), r = good(t, [character(), act()], [], { SLEIGHT_CURSOR_DECODE_FAULT: fault });
-    const ms = performance.now() - started;
+    const elapsed = decodeTimer(t), r = good(t, [character(), act()], [], { SLEIGHT_CURSOR_DECODE_FAULT: fault });
+    const ms = elapsed();
     assert.deepEqual([fault, loaded(r).loaded, loaded(r).reason], [fault, false, reason]); assert.equal(draws(r)[0].sprite, null);
     assert.ok(ms >= minMs && ms < maxMs, `${fault}: ${ms} ms`);
   }
@@ -293,23 +340,62 @@ test('a child killed mid-write or hung gives the ring alone', options, t => {
   assert.equal(loaded(good(t, [character(), act()], [], { SLEIGHT_CURSOR_TEST: '0', SLEIGHT_CURSOR_DECODE_FAULT: 'die' })).reason, 'path');
 });
 
-test('the load runs off the dump\'s thread: acts during a slow decode draw the ring, the sprite joins after', options, t => {
+test('the load runs off the dump\'s thread: acts during a slow decode draw the ring, the sprite joins after', options, async t => {
   build(t);
-  const f = character(), started = performance.now();
+  const f = character(), elapsed = decodeTimer(t);
   const r = good(t, [f, act(), clock(1), act('click', { seq: 2, at: [300, 300], path: [[300, 300]] }), awaitLoad, clock(2), act('click', { seq: 3 })], [],
     { SLEIGHT_CURSOR_DECODE_FAULT: 'slow' }, { wait: false });
-  const ms = performance.now() - started, [first, second, third] = draws(r), start = r.lines.find(l => l.effect === 'character-start');
+  const ms = elapsed(), [first, second, third] = draws(r), start = r.lines.find(l => l.effect === 'character-start');
   // The character line cost its thread only the parse; the decode (1 s in the child) ran elsewhere.
   assert.ok(start.handleMs < 50, `${start.handleMs} ms`); assert.ok(ms >= 1000, `${ms} ms`);
   assert.deepEqual([first.sprite, second.sprite], [null, null]); assert.ok(third.sprite);
   assert.deepEqual(r.lines.filter(l => l.effect !== 'draw' && l.effect !== 'park' && l.effect !== 'fade' && l.effect !== 'release').map(l => l.effect),
     ['character-start', 'character', 'end']);
-  // A second character frame cancels the load in flight: only the second one reports, about one slow decode later.
-  const a = character(), b = character(); b.seq = 1;
-  const before = performance.now(), both = good(t, [a, b, awaitLoad, act('click', { seq: 2 })], [], { SLEIGHT_CURSOR_DECODE_FAULT: 'slow' }, { wait: false });
-  const took = performance.now() - before;
-  assert.deepEqual(both.lines.filter(l => l.effect === 'character').map(l => [l.id, l.loaded]), [[b.id, true]]);
-  assert.ok(took < 1900, `${took} ms`); assert.ok(draws(both)[0].sprite);
+  const a = character(), b = character(); b.seq = 3;
+  const host = spawn(build(t), ['--ring-plan-dump', '--cursor-style=sprite'], {
+    stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+    env: testEnv({ SLEIGHT_CURSOR_DECODE_FAULT: 'barrier', SLEIGHT_CURSOR_DECODE_DEADLINE: '8' }),
+  });
+  const closed = once(host, 'close');
+  const receipts = createInterface({ input: host.stderr })[Symbol.asyncIterator]();
+  const output = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
+  const lines = [];
+  const send = (...frames) => host.stdin.write(frames.map(JSON.stringify).join('\n') + '\n');
+  const receipt = async kind => {
+    const { value } = await receipts.next();
+    assert.match(value ?? '', new RegExp('^' + kind + ' [0-9]+$'), 'expected ' + kind);
+    return Number(value.split(' ')[1]);
+  };
+  const watchdog = setTimeout(() => host.kill('SIGKILL'), 30000);
+  try {
+    send(a);
+    const pid = await receipt('held');
+    send(act(), clock(1), act('click', { seq: 2, at: [300, 300], path: [[300, 300]] }));
+    while (lines.filter(line => line.effect === 'draw').length < 2) {
+      const { done, value } = await output.next();
+      assert.ok(!done, 'ring did not draw during the hold');
+      lines.push(JSON.parse(value));
+    }
+    assert.deepEqual(draws({ lines }).map(draw => draw.sprite), [null, null]);
+    send(b);
+    assert.equal(await receipt('cancelled'), pid);
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'cancelled decoder collected');
+    await receipt('held');
+    host.stdio[3].write(Buffer.from([1]));
+    send(awaitLoad, clock(2), act('click', { seq: 4 }));
+    host.stdin.end();
+    for await (const line of output) lines.push(JSON.parse(line));
+    assert.deepEqual(await closed, [0, null]);
+    assert.deepEqual(lines.filter(l => l.effect === 'character').map(l => [l.id, l.loaded]), [[b.id, true]]);
+    const plans = draws({ lines });
+    assert.equal(plans.length, 3);
+    assert.ok(plans[2].sprite);
+  } finally {
+    // Closing the barrier lets the normal error path reap a still-suspended child.
+    host.stdio[3].end();
+    host.stdin.end();
+    try { await closed; } finally { clearTimeout(watchdog); }
+  }
 });
 
 test('the live hand host reports each load on its stdout with exactly the client\'s keys', options, async t => {
@@ -336,9 +422,9 @@ test('the live hand host reports each load on its stdout with exactly the client
 
 test('the CPU limit ends a spinning child on its own, before a lengthened deadline', options, t => {
   build(t);
-  const started = performance.now();
+  const elapsed = decodeTimer(t);
   const r = good(t, [character(), act()], [], { SLEIGHT_CURSOR_DECODE_FAULT: 'spin', SLEIGHT_CURSOR_DECODE_DEADLINE: '8' });
-  const ms = performance.now() - started;
+  const ms = elapsed();
   // SIGXCPU at 2 s of CPU gives `child`; the 8 s deadline would have given `timeout`.
   assert.deepEqual([loaded(r).loaded, loaded(r).reason], [false, 'child']); assert.ok(ms >= 1800 && ms < 7000, `${ms} ms`);
 });
@@ -415,7 +501,7 @@ test('sprite stays lower right and reverses its offset at edges without mirrorin
 });
 
 test('the consent host never decodes character art: ImageIO runs only in the decode child', () => {
-  const swift = readFileSync(source, 'utf8');
+  const swift = readConsentHostSource(source);
   const sprite = swift.split('// BEGIN SPRITE\n')[1].split('// END SPRITE\n')[0];
   const child = swift.split('// BEGIN SPRITE DECODE CHILD\n')[1].split('// END SPRITE DECODE CHILD')[0];
   assert.doesNotMatch(sprite, /CGEvent|CGWarp|NSCursor|activate\(|makeKey|orderFront|NSPanel|Timer\.|asyncAfter|CVDisplayLink|standardOutput/);

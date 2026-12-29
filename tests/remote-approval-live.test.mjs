@@ -27,6 +27,8 @@ const modCalls = [
   { sleight_stats_skip: { snapshot: true } },
   { sleight_person_prompt: 'composer' },
   { sleight_person_prompt: 'bridge' },
+  { sleight_person_resume: 'composer' },
+  { sleight_person_resume: 'bridge' },
   ...['Stop', 'Interrupt'].flatMap(hook_event_name => [
     { hook_event_name }, { hook_event_name, sleight_stop: true },
     { hook_event_name, sleight_stats: 'fixture-turn' }, { sleight_stats_begin: 'fixture-turn' }, { hook_event_name, sleight_stop: true, sleight_stats: 'fixture-turn' },
@@ -49,7 +51,7 @@ test('mod keys on another tool do not pass the guard', () => {
 
 test('every mod turn_ended call stays within the guard key set, including conditional spreads', { skip: parserSkip }, () => {
   assert.ok(guard.MOD_KEYS instanceof Set);
-  assert.deepEqual([...guard.MOD_KEYS].sort(), ['sleight_turbo', 'sleight_resume', 'sleight_stop', 'sleight_stats', 'sleight_stats_begin', 'sleight_say', 'sleight_stats_skip', 'hook_event_name', 'sleight_person_prompt'].sort());
+  assert.deepEqual([...guard.MOD_KEYS].sort(), ['sleight_turbo', 'sleight_resume', 'sleight_stop', 'sleight_stats', 'sleight_stats_begin', 'sleight_say', 'sleight_stats_skip', 'hook_event_name', 'sleight_resume_turn', 'sleight_stop_id', 'sleight_person_prompt', 'sleight_person_resume'].sort());
   const source = readFileSync(new URL('../plugins/sleight/hooks/register.tsx', import.meta.url), 'utf8');
   const ast = ts.createSourceFile('register.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let calls = 0;

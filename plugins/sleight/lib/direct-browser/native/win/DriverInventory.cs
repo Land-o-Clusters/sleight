@@ -75,12 +75,13 @@ internal static class DriverSession
             return reason;
         } finally { timing.Finish(); }
     }
-    internal static DriverFault Refusal(string code, string reason, bool person = false)
+    internal static DriverFault Refusal(string code, string reason, bool person = false, DriverInput.ProgressRecord progress = null)
     {
-        bool sent = DriverInput.InputAttempted;
+        bool sent = progress == null ? DriverInput.InputAttempted : Volatile.Read(ref progress.Attempted) != 0;
+        int typed = progress == null ? DriverInput.Typed : Volatile.Read(ref progress.Units);
         var fields = Json.Map("code", code, "reason", reason, "unhealthy", false,
             "delivery", sent ? "sent-unverified" : "not-sent", "retry", sent ? "read-first" : "safe",
-            "typed", DriverInput.Typed, "personTookOver", person);
+            "typed", typed, "personTookOver", person);
         if (reason == "secure-desktop") fields["limits"] = new[] { "secure-desktop-seen" };
         return new DriverFault(code) { Disposition = fields };
     }
@@ -222,6 +223,14 @@ internal sealed class DriverBindings
             return window;
         }
     }
+    // Constant-time lookup. Destroy and reparent events remove the token.
+    internal WindowRecord Bound(IntPtr hwnd)
+    {
+        lock (sync) {
+            WindowRecord admitted;
+            return windows.TryGetValue(hwnd, out admitted) ? admitted : null;
+        }
+    }
     internal WindowRecord Resolve(string token, IntPtr hwnd, string birth, Func<IntPtr, WindowRecord> observe)
     {
         WindowRecord admitted;
@@ -307,7 +316,7 @@ internal sealed class DriverLifecycleRing
 }
 internal sealed class DriverTopologyEpoch
 {
-    sealed class Root { internal uint Pid; internal long Value; internal HashSet<IntPtr> Members; internal bool Unavailable; }
+    sealed class Root { internal uint Pid; internal long Value; internal HashSet<IntPtr> Members; }
     readonly object sync = new object();
     readonly Dictionary<IntPtr, Root> roots = new Dictionary<IntPtr, Root>();
     long next;
@@ -317,14 +326,9 @@ internal sealed class DriverTopologyEpoch
         lock (sync) {
             Root known;
             if (roots.TryGetValue(root, out known)) {
-                if (known.Unavailable) throw new DriverFault("TARGET_UNAVAILABLE");
                 if (known.Pid != pid) throw new DriverFault("IDENTITY_CHANGED");
-                // Retain detached/destroyed members until their event is fenced.
-                known.Members.UnionWith(members);
-                if (known.Members.Count > 4096) {
-                    known.Unavailable = true; known.Members = new HashSet<IntPtr>();
-                    throw new DriverFault("TARGET_UNAVAILABLE");
-                }
+                // An inventory read has no new focus. Replace, never accumulate, a supplied path.
+                if (members.Count > 0) known.Members = new HashSet<IntPtr>(members);
                 return false;
             }
             if (roots.Count >= 4096 || members.Count > 4096) throw new DriverFault("TARGET_UNAVAILABLE");
@@ -332,12 +336,18 @@ internal sealed class DriverTopologyEpoch
             return true;
         }
     }
+    internal void Focus(IntPtr root, HashSet<IntPtr> path)
+    {
+        lock (sync) {
+            Root known;
+            if (roots.TryGetValue(root, out known)) known.Members = path;
+        }
+    }
     internal long Sample(IntPtr root)
     {
         lock (sync) {
             Root known;
             if (!roots.TryGetValue(root, out known)) throw new DriverFault("IDENTITY_CHANGED");
-            if (known.Unavailable) throw new DriverFault("TARGET_UNAVAILABLE");
             return known.Value;
         }
     }
@@ -349,30 +359,22 @@ internal sealed class DriverTopologyEpoch
     internal void Record(uint kind, IntPtr hwnd, int objectId, int childId, uint pid, Func<IntPtr, IntPtr, bool> descendant, Action<IntPtr> revoke,
         Action<IntPtr, long, bool> advance = null)
     {
-        if (hwnd == IntPtr.Zero || childId != 0 || objectId != 0 && objectId != -4 ||
-            !(kind == 0x8000 || kind == 0x8001 || kind == 0x8004 || kind == 0x800f)) return;
+        // Only OBJID_WINDOW / CHILDID_SELF destroy and parent changes retire
+        // the root or its bound focus path. RichEdit reorders its client while typing.
+        if (hwnd == IntPtr.Zero || childId != 0 || objectId != 0 ||
+            !(kind == 0x8001 || kind == 0x800f)) return;
         lock (sync) foreach (var pair in roots.ToArray()) {
             var root = pair.Key; var known = pair.Value;
-            if (known.Unavailable) {
-                if (kind == 0x8001 && hwnd == root) roots.Remove(root);
-                continue;
-            }
             bool retained = hwnd == root || known.Members.Contains(hwnd);
-            if (!(retained || descendant(root, hwnd))) continue;
+            if (!retained) continue;
             known.Value = ++next;
             // Every relevant structural event retires old tokens, even if the
             // numeric HWND and the complete sampled tuple later match again.
             revoke(root);
             // Retire the token before recording can wait on diagnostic locks.
             try { if (advance != null) advance(root, known.Value, retained); } catch { }
-            if (kind == 0x8001) {
-                known.Members.Remove(hwnd);
-                if (hwnd == root) roots.Remove(root);
-            } else if (hwnd != root) {
-                if (!descendant(root, hwnd)) known.Members.Remove(hwnd);
-                else known.Members.Add(hwnd);
-                if (known.Members.Count > 4096) { known.Unavailable = true; known.Members = new HashSet<IntPtr>(); }
-            }
+            known.Members.Clear();
+            if (kind == 0x8001 && hwnd == root) roots.Remove(root);
         }
     }
 }
@@ -415,7 +417,7 @@ internal sealed class DriverTopology : IDisposable
     }
     void OnEvent(IntPtr hook, uint kind, IntPtr hwnd, int objectId, int childId, uint thread, uint time)
     {
-        // CREATE, DESTROY, REORDER, PARENTCHANGE. Ignore value/location events.
+        if (kind != 0x8001 && kind != 0x800f) return;
         try {
             uint pid; GetWindowThreadProcessId(hwnd, out pid);
             List<Tuple<IntPtr, long, bool>> pending = null;
@@ -482,17 +484,17 @@ internal sealed class DriverTopology : IDisposable
     }
     internal void Focus(IntPtr root, IntPtr focus)
     {
-        if (!DriverLifecycleRing.Enabled) return;
-        DriverLifecycleRing ring;
-        lock (diagnosticSync) if (!diagnostics.TryGetValue(root, out ring)) return;
+        DriverLifecycleRing ring = null;
+        if (DriverLifecycleRing.Enabled) lock (diagnosticSync) diagnostics.TryGetValue(root, out ring);
         var path = new HashSet<IntPtr>();
         IntPtr current = focus;
         while (current != IntPtr.Zero && path.Count < 4096 && path.Add(current)) {
             if (current == root) break;
             current = GetParent(current);
         }
-        // Unknown ancestry is reported as unknown, never used to admit input.
         if (current != root) { focus = IntPtr.Zero; path = new HashSet<IntPtr>(); }
+        epoch.Focus(root, path);
+        if (!DriverLifecycleRing.Enabled) return;
         lock (diagnosticSync) {
             DriverLifecycleRing latest;
             if (diagnostics.TryGetValue(root, out latest) && Object.ReferenceEquals(ring, latest)) ring.RememberFocus(focus, path);
@@ -530,7 +532,7 @@ internal static class DriverInventory
     internal static void BeginLifecycleRequest() { lifecycleFocused = false; }
     internal static void LifecycleFocus(WindowRecord window, IntPtr focus)
     {
-        if (lifecycleFocused || !DriverLifecycleRing.Enabled || topology == null) return;
+        if (lifecycleFocused || topology == null) return;
         try { topology.Focus(window.Handle, focus); lifecycleFocused = true; } catch { }
     }
     internal static object Lifecycle(IntPtr root)
@@ -806,23 +808,14 @@ internal static class DriverInventory
         } catch { /* Lookup failure never changes the refusal. */ }
         finally { CloseHandle(process); }
     }
-    internal static HashSet<IntPtr> NativeDescendants(IntPtr root, Func<IntPtr, IntPtr> firstChild,
-        Func<IntPtr, IntPtr> nextSibling, Func<IntPtr, IntPtr> parentOf)
+    internal static void RequireProcess(WindowRecord window)
     {
-        var result = new HashSet<IntPtr>(); var parents = new Stack<IntPtr>(); parents.Push(root);
-        while (parents.Count != 0) {
-            IntPtr parent = parents.Pop();
-            for (IntPtr child = firstChild(parent); child != IntPtr.Zero; child = nextSibling(child)) {
-                if (child == root || !result.Add(child) || result.Count > 4096 || parentOf(child) != parent)
-                    throw new DriverFault("TARGET_UNAVAILABLE", "window topology is incomplete or changing");
-                parents.Push(child);
-            }
-        }
-        return result;
-    }
-    internal static void RequireCompleteTopology(HashSet<IntPtr> enumerated, HashSet<IntPtr> walked)
-    {
-        if (!enumerated.SetEquals(walked)) throw new DriverFault("TARGET_UNAVAILABLE", "window topology enumeration is incomplete");
+        IntPtr process = OpenProcess(0x1000, false, window.Pid);
+        try {
+            long birth, exit, kernel, user;
+            if (process == IntPtr.Zero || !GetProcessTimes(process, out birth, out exit, out kernel, out user) ||
+                birth.ToString(CultureInfo.InvariantCulture) != window.ProcessStart) throw new DriverFault("IDENTITY_CHANGED");
+        } finally { if (process != IntPtr.Zero) CloseHandle(process); }
     }
     static DriverWindowLife ReadLife(IntPtr hwnd)
     {
@@ -849,41 +842,15 @@ internal static class DriverInventory
             topologyAttempted = true; topology = new DriverTopology();
         }
         var root = ReadLife(hwnd);
-        var members = NativeDescendants(hwnd, parent => GetWindow(parent, 5), child => GetWindow(child, 2), GetParent);
-        topology.Track(hwnd, root.Pid, members, root);
-        return Lifetime(hwnd, ReadLife, handle => {
-            var enumerated = new HashSet<IntPtr>(); bool failed = false;
-            EnumChildWindows(handle, (child, state) => {
-                if (!enumerated.Add(child) || enumerated.Count > 4096) { failed = true; return false; }
-                return true;
-            }, IntPtr.Zero);
-            if (failed) throw new DriverFault("TARGET_UNAVAILABLE");
-            RequireCompleteTopology(enumerated, NativeDescendants(handle, parent => GetWindow(parent, 5), child => GetWindow(child, 2), GetParent));
-            return enumerated;
-        }, () => topology.Sample(hwnd));
+        topology.Track(hwnd, root.Pid, new HashSet<IntPtr>(), root);
+        return Lifetime(hwnd, ReadLife, () => topology.Sample(hwnd));
     }
-    // This is the production lifetime proof with a read-only Win32 seam. It
-    // cannot prove same-thread HWND reuse when no lifecycle event was observed.
-    internal static string[] Lifetime(IntPtr hwnd, Func<IntPtr, DriverWindowLife> sample,
-        Func<IntPtr, HashSet<IntPtr>> descendants, Func<long> epoch)
+    internal static string[] Lifetime(IntPtr hwnd, Func<IntPtr, DriverWindowLife> sample, Func<long> epoch)
     {
         long before = epoch();
         string root = sample(hwnd).Proof();
-        var parts = new List<string>();
-        var members = descendants(hwnd);
-        if (members.Count > 4096) throw new DriverFault("TARGET_UNAVAILABLE");
-        foreach (var child in members) parts.Add(WindowRecord.Id(child) + ":" + sample(child).Proof());
-        IntPtr parent = sample(hwnd).Parent;
-        var ancestors = new HashSet<IntPtr>(); ancestors.Add(hwnd);
-        while (parent != IntPtr.Zero) {
-            if (!ancestors.Add(parent) || ancestors.Count > 64) throw new DriverFault("TARGET_UNAVAILABLE");
-            var life = sample(parent); parts.Add("parent:" + WindowRecord.Id(parent) + ":" + life.Proof()); parent = life.Parent;
-        }
         if (sample(hwnd).Proof() != root || epoch() != before) throw new DriverFault("IDENTITY_CHANGED");
-        parts.Sort(StringComparer.Ordinal);
-        string fingerprint;
-        using (var hash = SHA256.Create()) fingerprint = Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(String.Join(";", parts))));
-        return new[] { root, before.ToString(CultureInfo.InvariantCulture) + ":" + fingerprint };
+        return new[] { root, before.ToString(CultureInfo.InvariantCulture) };
     }
     internal static WindowRecord Observe(IntPtr hwnd)
     {
@@ -1180,13 +1147,30 @@ internal static class DriverInventory
     {
         return WithPackagedSnapshot(() => WindowsSnapshot());
     }
-    static List<WindowRecord> WindowsSnapshot()
+    // A hint for an explicit menu read only. No inventory, titles or
+    // provider calls. A miss never refuses input or discards a tree.
+    internal static bool MenuVisible(uint pid)
+    {
+        bool found = false;
+        EnumWindows((hwnd, state) => {
+            if (PidOf(hwnd) == pid && IsWindowVisible(hwnd) && ClassOf(hwnd) == "#32768") found = true;
+            return !found;
+        }, IntPtr.Zero);
+        return found;
+    }
+    internal static List<WindowRecord> AppWindows(uint pid)
+    {
+        return WithPackagedSnapshot(() => WindowsSnapshot(pid));
+    }
+    static List<WindowRecord> WindowsSnapshot(uint onlyPid = 0)
     {
         var result = new List<WindowRecord>();
         if (!EnumWindows((hwnd, state) => {
             try {
                 Bounds bounds;
                 if (!IsWindowVisible(hwnd) || !GetWindowRect(hwnd, out bounds) || bounds.Right <= bounds.Left || bounds.Bottom <= bounds.Top) return true;
+                uint pid;
+                if (onlyPid != 0 && (GetWindowThreadProcessId(hwnd, out pid) == 0 || pid != onlyPid)) return true;
                 var row = Observe(hwnd);
                 if (row != null) result.Add(row);
             } catch { } // A disappearing window cannot unwind through a native callback.

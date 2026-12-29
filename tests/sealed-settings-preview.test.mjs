@@ -174,7 +174,7 @@ test('an installed preview launcher skips verifier loading and enforcement refus
   const home = fs.realpathSync(trackTemp(fs.mkdtempSync(join(tmpdir(), 'sleight-seal-install-'))));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   let loads = 0, bootstraps = 0;
-  const store = new RoutineStore({ home, confirm: async () => true, launchctl: async () => { bootstraps++; },
+  const store = new RoutineStore({ home, launcher: () => '/fixture/bin/sleight-mcp', confirm: async () => true, launchctl: async () => { bootstraps++; },
     preapproved: () => new PreapprovedApps({ version: 1, apps: [{ app: 'com.apple.calculator', riskLevel: 'medium' }] }),
   });
   const step = code => ({ tool: 'js', args: { code }, positions: [] });
@@ -251,9 +251,10 @@ test('an installed enforced launcher verifies by its stamped default and refuses
   const origin = new URL('../plugins/sleight/lib/routines.mjs', import.meta.url);
   // Inject build policy in a private module copy. Production installers take no policy override.
   let source = fs.readFileSync(origin, 'utf8').replace(', SETTINGS_BUILD_POLICY }', ' }');
-  source = source.replace(/from '(\.[^']+)'/g, (_, specifier) => `from '${new URL(specifier, origin).href}'`);
+  source = source.replace(/^(import .+ from )'(\.[^']+)';$/gm, (_, start, specifier) => `${start}'${new URL(specifier, origin).href}';`);
   source += '\nconst SETTINGS_BUILD_POLICY = Object.freeze({ enforce: true });\n';
   fs.copyFileSync(new URL('../plugins/sleight/lib/routine-launcher.mjs', import.meta.url), join(home, 'routine-launcher.mjs'));
+  fs.copyFileSync(new URL('../plugins/sleight/lib/atomic-write.mjs', import.meta.url), join(home, 'atomic-write.mjs'));
   const modulePath = join(home, 'enforced-installer.mjs'); fs.writeFileSync(modulePath, source);
   const { RoutineStore: EnforcedStore } = await import(pathToFileURL(modulePath).href);
   let bootstraps = 0, loads = 0;

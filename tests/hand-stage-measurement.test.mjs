@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { stageSurfaceObservation } from '../bench/hand/stage-surface.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -355,7 +356,7 @@ let row: [String: Any] = ["badgeDelay": badgeDelay, "ordinaryBadgeDelay": ordina
     "begins": [layer.animation(forKey: "position")!.beginTime, layer.animation(forKey: "contents")!.beginTime, mask.animation(forKey: "bounds")!.beginTime, badge.animation(forKey: "position")!.beginTime], "windowsCreated": 0, "captures": 0]
 let data = try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]); print(String(data: data, encoding: .utf8)!)
 `);
-    const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
+    const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
       { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
     assertChildStatus(build, 0, build.stderr);
     const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });

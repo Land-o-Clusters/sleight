@@ -1,3 +1,4 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -96,7 +97,7 @@ test('a non-native or Office fallback is never admitted', () => {
   assert.match(task.unavailable, /allowed native fixture/);
 });
 test('observer build enables the journal before frames and adds only read-only observation', () => {
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   const instrumented = observerSource(source);
   assert.equal(instrumented.replace('check4StartObserver()\n', '').replace('    hand.perch.stage.trace = check4MakeTrace()\n', ''), source);
   assert.throws(() => observerSource('changed'), /seam changed/);

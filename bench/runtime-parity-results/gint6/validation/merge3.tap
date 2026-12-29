@@ -1,0 +1,666 @@
+sleight: SLEIGHT_ACTION_LOG takes a file name or a path under ~/Library/Logs/sleight/; this one is ignored and the action log is off.
+✔ a click that opens a sheet names the sheet (4.016542ms)
+✔ setValue shows the control's own value, or that it holds what was set without repeating it (1.38725ms)
+✔ a key with no effect reads as no visible change (0.136792ms)
+✔ typing names the focused field and never repeats the typed text (0.463042ms)
+✔ secure fields and text areas never show a value (0.579708ms)
+✔ a check box, a window change, a menu, focus and other lines each get their own fact (0.41375ms)
+✔ names show only as generic control words; tab, link, menu item and window names become lengths (0.296208ms)
+✔ a menu tree is an open menu, not a new window, and a root that turns into a dialog is not a sheet (word-edit, 2026-10-18) (0.2105ms)
+✔ without a read on either side there is nothing to verify (0.079ms)
+✔ rendered outcomes are one short line per action, group actions that shared a read, and list what never ran (0.140125ms)
+✔ a continued call shows the head without the action sleight sends again, and numbers the rest after it (0.080209ms)
+✔ SLEIGHT_PROMPT=lean shortens every outcome phrase, on every line (0.85625ms)
+✔ outcome receipts time only the input span, excluding guard reads and later reads (57.716916ms)
+✔ the guard records each action with the read that followed it, and sends no typed text (22.918459ms)
+✔ actions with no read between them share the read that came after, and a stop is recorded as not run (75.675375ms)
+✔ without the mark the guard writes no outcome records (14.143083ms)
+✔ the compactor shows outcomes in place of the UI-changed note only when they are on (20.848292ms)
+✔ outcomes and the action log stay opt-in (2.443ms)
+✔ the relay default leaves native outcome instrumentation off (185.923959ms)
+✔ non-actions do not enter the turn uncertainty list (17.9845ms)
+✔ turbo actions enter the turn summary only for explicit unconfirmed statuses (97.333375ms)
+✔ opt-in uncertainty reaches the model in action results and resets on the next turn (268.56375ms)
+✔ tree reads retain completeness while failed reads without trees get none (279.652709ms)
+✔ getState inventories and scalar results receive no completeness line (211.909792ms)
+✔ AX action verbs carry uncertainty and never get read completeness (260.2335ms)
+✔ turn rotation retires pending read and action tracking before late replies (89.738ms)
+✔ turn end waits for pending input and resets its outcomes only after that input finishes (157.739917ms)
+✔ a checked interrupt includes the turn uncertainty without invoking a real engine (135.739458ms)
+✔ the relay asks the guard for outcomes and shows them under SLEIGHT_OUTCOMES=1, and logs each action without typed text (193.155583ms)
+✔ the relay logs each call's time and Claude's reads it sent as changed lines, not the guard's own (1.4.0 stats) (203.623042ms)
+✔ outcomes can be disabled while the log still gets them (146.3765ms)
+✔ turn stats receive input-span receipts when outcomes are enabled (122.251916ms)
+✔ with outcomes disabled and no log the relay sends no outcome mark (92.770333ms)
+sleight: could not write the action log; check its folder, file permissions and rotation lock.
+✔ the log carries what was refused and why, with the category and not the notice text (199.91125ms)
+✔ turbo steps are logged by origin with their outcome category, never page text or typed values (1.848916ms)
+✔ keyboard-only turbo refs retain per-step outcomes without typed content (0.413666ms)
+✔ the log rotates by size, keeps two old files, and refuses a symlink (22.583542ms)
+(node:25303) ExperimentalWarning: vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ a call sleight continues after its stop shows each action once, numbered across the continuation, and logs no refusal (133.408875ms)
+✔ typing with no known plain field target keeps its length out, and so does a secure field (84.827125ms)
+✔ single-line lengths stay out regardless of the field name, and password names still count as secure (46.152625ms)
+✔ a read the engine took without settling can't say "no visible change" (45.609416ms)
+✔ an action that completed keeps its outcome when a later guard check throws (20.332542ms)
+✔ an action stays recorded when Claude's own code throws after it (141.631583ms)
+✔ past the 30-record cap the guard counts what it dropped, and the log says how many (40.597042ms)
+✔ with both switches off the guard code is the base build's, byte for byte (5.484042ms)
+✔ DP1 off pins the current guard, read and REPL bytes without close tracking (5.358334ms)
+✔ with both switches off the guard carries none of the outcome code (4.622542ms)
+sleight: could not write the action log; check its folder, file permissions and rotation lock.
+sleight: could not write the action log; check its folder, file permissions and rotation lock.
+sleight: could not write the action log; check its folder, file permissions and rotation lock.
+✔ the REPL warmup installs the outcome code when a switch is on, so later calls reusing the setup have it (83.096791ms)
+✔ the log path stays under ~/Library/Logs/sleight/ (0.648417ms)
+✔ the log makes its file 0600, writes only a regular file, and never through a symlinked folder (24.376334ms)
+✔ a sheet or dialog that opened or closed is logged by its role only, never its title's length (1.367541ms)
+sleight: could not write the action log; check its folder, file permissions and rotation lock.
+sleight: could not write the action log; check its folder, file permissions and rotation lock.
+sleight: could not write the action log; check its folder, file permissions and rotation lock.
+sleight: could not rotate the action log; check its folder permissions and rotation lock.
+sleight: could not rotate the action log; check its folder permissions and rotation lock.
+sleight: could not rotate the action log; check its folder permissions and rotation lock.
+sleight: could not rotate the action log; check its folder permissions and rotation lock.
+✔ a log a throw can't break: Claude's reply still arrives when the log fails (174.590417ms)
+✔ rotation happens only under the lock file, so two sessions don't lose rows (13.585125ms)
+✔ the log root is checked on every write: a symlinked or group-writable root is refused (15.371625ms)
+✔ a log path outside the folder says so once on stderr (0.149584ms)
+✔ a hard link at the log path is refused, so a row can never land in another file (0.70825ms)
+✔ kind, key, role, reason, tool, app and origin come from fixed words or are cleaned, never Claude's raw text (1.052417ms)
+✔ past the cap extra actions do not resend the last record (39.172458ms)
+✔ typed lengths leave the engine only for plain text areas, never ambiguous single-line fields (8.803292ms)
+✔ scrubbing owner names happens after shell characters are stripped from call ids and app names (0.674375ms)
+✔ log failures warn once per session without exposing the path or blocking replies (0.587ms)
+✔ a stale-lock contender rechecks age after claiming recovery and leaves a successor lock alone (1.270125ms)
+✔ a dead recovery holder expires and a later write rotates without losing either row (0.860542ms)
+✔ a fresh recovery holder is left alone while rows keep appending (0.353833ms)
+✔ reclaim expiry never removes a fresh successor after observing a dead holder (1.082625ms)
+✔ rotation failures are counted and warn once per session while every row still appends (1.024666ms)
+✔ rotation lock open failure skips rotation, never the log row (0.483541ms)
+✔ rotation lock stat failure skips rotation, never the log row (0.384ms)
+✔ rotation recheck stat failure skips rotation, never the log row (0.429833ms)
+✔ rotation reclaim open failure skips rotation, never the log row (0.349708ms)
+✔ rotation reclaim unlink failure skips rotation, never the log row (0.562541ms)
+✔ sensitive names and IDs suppress typed lengths in both plain text area kinds (9843.0435ms)
+✔ a lock or recovery claim another session removes meanwhile is a lost race, not a rotation failure (2.336833ms)
+✔ synchronous children have deadlines and forced termination (5475.60425ms)
+✔ guard rejects an unbounded fixture file and accepts a bounded file (3.093625ms)
+✔ parser follows aliases, namespaces, injected helpers, spreads and nested parentheses (0.226958ms)
+✔ CommonJS aliases, default namespaces and dynamic imports are checked (0.164ms)
+✔ missing, disabled and overridden bounds fail; opt-outs require an adjacent explanation (0.447459ms)
+✔ status assertion identifies a timeout and a terminating signal (0.209959ms)
+✔ forced deadline ends a synchronous child that never consumes its input (253.621041ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ all named broken variants have unique production anchors (3.2575ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 startup payment mode default (broken variants: native-message, payment-setting) (275.526375ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 startup payment mode always (broken variants: native-message, payment-setting) (111.643208ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 startup payment mode never (broken variants: native-message, payment-setting) (151.747458ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 startup default distinguishes a larger page figure (broken variant: payment-setting) (107.1465ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 startup never distinguishes a larger page figure (broken variant: payment-setting) (142.588042ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+✔ rt1-20 ambiguous amount in never mode asks while an unambiguous match skips the card (broken variant: native-message) (287.017709ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+✔ rt1-20 model-produced payment message gains no authority in default mode (136.059291ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+✔ rt1-20 model-produced payment message gains no authority in always mode (108.795041ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 model-produced payment message gains no authority in never mode (112.453625ms)
+sleight: Glide first host ancestry lookup 1 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B refused begin retires prior payment authority (broken variant: refusal-retains) (114.924625ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B pending begin grants nothing before asynchronous checks (broken variant: early-message) (112.84875ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B authority ends at stop on Glide (90.066416ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B authority ends at turn-end on Glide (104.806792ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B authority ends at turbo-end on Glide (111.388167ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B authority ends at hook-stop on Glide (104.421209ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B Stop racing a begin leaves no authority after person resume (108.443667ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B stale begin refusal preserves a newer accepted message (115.326333ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B legacy begin pending bind grants nothing (broken variant: early-legacy-message) (126.358ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B legacy begin racing Stop grants nothing (broken variant: early-legacy-message) (144.769958ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+✔ GPB1B desktop-origin frame gains no payment authority (broken variant: desktop-message) (149.961084ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+✔ GPB1B unauthenticated bootstrap preserves the trusted message (111.163125ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ GPB1B unauthenticated begin preserves the trusted message (121.71575ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B non-turbo person message grants no additional quit-key authority (broken variant: non-turbo-requests) (131.903959ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+✔ GPB1B non-turbo person message grants no additional menu authority (broken variant: non-turbo-requests) (234.116541ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+✔ GPB1B non-turbo model message grants no additional quit-key authority (broken variant: non-turbo-requests) (118.608667ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B non-turbo model message grants no additional menu authority (broken variant: non-turbo-requests) (95.023667ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 a private stored flow file is loaded at Glide startup (broken variant: flow-startup) (918.991ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-22 real desktop pane uses a named Glide handle and image block (broken variants: pane-admission, pane-contract) (430.057292ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B png image-block pane honors desktop and size cap (broken variant: pane-conversion) (326.2415ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B png image-block pane honors terminal and size cap (broken variant: pane-conversion) (368.334167ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B jpeg image-block pane honors desktop and size cap (broken variant: pane-conversion) (383.842084ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B jpeg image-block pane honors terminal and size cap (broken variant: pane-conversion) (284.795167ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ GPB1B small PNG image-block terminal cells preserve the two colors (253.842125ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-38 real mod record/replay/pane roundtrip lists replay at startup (broken variant: replay-startup) (282.721292ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ rt1-38 replay reports malformed native input without hanging or dispatch (87.945667ms)
+✔ rt1-38 replay bridge retains final output acknowledgment before read delivery (0.668916ms)
+✔ rt1-38 replay bridge retains final output failure before read delivery (0.204375ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E4: enrollment adds one launchTeam key and keeps every other entry, field and order (20.872083ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 1: another team before first use binds OTHERTEAM1, names it, and the real app then gets a card (174.909958ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 1 refused: a disk bundle replaced after the process started (native IDENTITY_CHANGED) (120.169333ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 2: ad hoc signer is refused and the card offers no Always (99.911875ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 2: unsigned signer is refused and the card offers no Always (112.055125ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 2: untrusted signer is refused and the card offers no Always (89.728541ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+✔ case 3: a translocated copy is refused, as is a disk/process path split (native IDENTITY_CHANGED) (273.795542ms)
+✔ case 4: two processes, same team: exactly one rename and the other is bound (72.430125ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 4: two processes, different teams: the first write is kept and the second is refused (79.220125ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ case 4: a refused write after the session loaded the list grants nothing (card) (108.484791ms)
+✔ case 5: an entry removed before the lock is refused and not created again; a lowered riskLevel is kept (11.777666ms)
+✔ case 5: the runtime never creates a missing entry (no file, an app without an entry) (5.162125ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 6: a hand edit between the locked read and the rename aborts with the edit intact and no temp file (5.32325ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ case 6: the runtime shows a card when the file changed under the write (90.301625ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+✔ case 7: a different recorded team is never replaced (108.593958ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 8: duplicates and a case-only id difference are refused from the raw file (135.573083ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 9: an Apple platform app records "apple"; empty developer or store teams are refused (401.522042ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 10: an app that is not installed gives APP_NOT_FOUND and leaves the teamless entry (92.367125ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E9: a stopped teamless app launches without a card and records the team from the launched pid (99.588083ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E9: a launched process that fails identity does not write (92.826333ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E9: a conflict after the launch revokes the session decision, so the next call asks (99.738ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E9: a storage without enroll keeps the launch card (97.391292ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 11: a process replaced during inspection, a policy warning or a failed audit is refused (265.153584ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 12: a strict-check timeout gives a session card, and a later valid snapshot does not enroll (E6) (113.101083ms)
+✔ case 13: an enforcing build never writes the list or its sidecar (2.147333ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 14: every SLEIGHT_ variable at 0 and a hostile display name cannot change the written team (142.279917ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 14: every SLEIGHT_ variable at 1 and a hostile display name cannot change the written team (274.4695ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ case 14: an app without an entry and invalid teams never write (88.571708ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ a storage without enroll never enrolls a running app (86.562375ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ audit names the recorded team and allow list shows the signer (132.240208ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ an Apple-namespace id with a developer signer gets the card; with the Apple platform signer it enrolls (259.633667ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ an app outside /Applications, /System/Applications and ~/Applications gets the card instead of enrolling (83.779417ms)
+✔ case 6 read gap: an in-place edit during read refuses before rename or audit (3.255208ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ an aborted write audits intent without claiming enrolled (4.401083ms)
+✔ notice bundle ids refuse free text, underscores and trailing newlines (6.568583ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E9: different process refuses and retry asks (89.313541ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E9: post-launch warning refuses and retry asks (106.217042ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E9: failed audit refuses and retry asks (95.877458ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ E8 runtime: an enforcing build keeps the card and never calls enrollment (84.633375ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ E9 missing pending: a silent launch refuses when its pending record disappears (97.265541ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ sealed settings enforcement requires a budgeted I4 line in default and lean (641.053458ms)
+✔ the I4 budget gate rejects activation without the notice or signing Team (0.79725ms)
+✔ Glide parity tools retain their serialized and description byte ceilings (28.419875ms)
+✔ Glide launch causes and path questions have conditional pins (0.234625ms)
+✔ the launch reread notice has a conditional pin and adds no startup text (0.064916ms)
+✔ Glide preparation progress is conditional, pinned and bounded (0.057416ms)
+✔ Glide identity diagnostics have a conditional pin and a 32 byte per-error ceiling (0.089458ms)
+✔ Glide focus diagnostics retain fixed steps within a conditional 32 byte per-error ceiling (0.078625ms)
+✔ GLS4 fixed focus and read refusal recovery has conditional pins and no startup text (0.096709ms)
+✔ SA1C invalid local arguments have one conditional notice and no startup text (0.059209ms)
+✔ Windows Escape session refusal has a conditional pin and a 100 byte ceiling (0.029667ms)
+✔ UC2B wait receipts have a separate conditional pin and add no startup text (0.032542ms)
+✔ SA2R site consent is conditional, pinned and bounded with no startup text (0.037333ms)
+✔ approval recovery has a conditional notice pin and adds zero text to healthy sessions (0.040458ms)
+✔ signer enrollment has a conditional notice pin and adds zero text to healthy sessions (0.088542ms)
+✔ conditional Stop faults and release guidance have pinned bounded inventories (0.069209ms)
+✔ the session Stop refusal has a separate conditional pin and adds no startup text (46.465208ms)
+✔ enforced settings advice has its own notice pin and differs from preview (0.109583ms)
+✔ runtime app policy wording has a separate conditional pin and adds no startup text (0.045625ms)
+✔ own runtime notices have a separate pin and add no engine startup text (0.049334ms)
+✔ launch restoration reports have a conditional pin and a 200 byte budget (0.029125ms)
+✔ native menu mechanism has a conditional pin and adds no startup text (0.038ms)
+✔ conditional Stop availability has its own pin and adds no startup text (0.032416ms)
+✔ strict text refusal is pinned separately and adds no startup text (0.02075ms)
+✔ unqualified Glide hover has a conditional pin and no advertised tool (0.0395ms)
+✔ own-driver conditional read notices have a separate pin and no startup text (0.024875ms)
+✔ UC2D target recovery notices have a conditional pin and a 300 byte budget (0.022958ms)
+✔ Windows REPL notices have a separate hash and add no Mac prompt text (1009.579084ms)
+✔ SF6 recovery notices preserve the refusal prefix and add only conditional guidance (0.164875ms)
+✔ GL6 failure delivery adds one conditional receipt phrase and no startup text (217.570208ms)
+✔ AD3Q3 pins the quit refusal at 225 characters, 75 above its original 150 (0.04675ms)
+✔ TY1C counts all recovery choices and progress without any typed text (385.608083ms)
+✔ SF3 stays net-flat in every prompt ceiling with all safety and notice pins (7518.093458ms)
+ℹ {} default: {"characters":46256,"lines":591}
+ℹ {} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_LEAN_CALLS":"1"} default: {"characters":46270,"lines":591}
+ℹ {"SLEIGHT_LEAN_CALLS":"1"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_LEAN_FIRST":"1"} default: {"characters":46256,"lines":591}
+ℹ {"SLEIGHT_LEAN_FIRST":"1"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_SCREENSHOT_READS":"0"} default: {"characters":46176,"lines":589}
+ℹ {"SLEIGHT_SCREENSHOT_READS":"0"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_PROMPT":"lean"} default: {"characters":46256,"lines":591}
+ℹ {"SLEIGHT_PROMPT":"lean"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_BROWSER_CORE":"1"} default: {"characters":46565,"lines":592}
+ℹ {"SLEIGHT_BROWSER_CORE":"1"} lean: {"characters":33878,"lines":545}
+✔ SF3 reaches the engine-path first rules and keeps browser rules deferred (253.349625ms)
+✔ native rules fit the 1.4.2 ceiling even with PF5 browser wording (0.232375ms)
+ℹ Native 5035; combined 6881; with PF5 browser section 7494; ceiling 7500 UTF-8 bytes
+✔ SB3 field-write notices have a pinned conditional budget (168.96075ms)
+✔ lean field-write notices keep risk, recovery, unchanged target and no-repair evidence (175.891667ms)
+✔ hook guard refusals join the pinned notice inventory (193.275958ms)
+✔ make-character description stays below 60 tokens even at one token per UTF-8 byte (0.743125ms)
+ℹ make-character description: 39 UTF-8 bytes, at most 39 byte-level tokens; on-demand body: 4004 UTF-8 bytes, 621 words
+✔ outcome reporting guidance costs no default skill tokens (0.295125ms)
+✔ opened-handle and engine-exit notices retain recovery details in lean wording (0.119916ms)
+✔ the self-closed popup outcome has a reviewed prompt budget (0.057792ms)
+✔ unknown or closed tab recovery text stays pinned within its reviewed size (0.043542ms)
+✔ handoff status lines have a measured prompt budget (0.067417ms)
+✔ the turbo skill reopens the page after an away handoff within its reviewed section byte budget (0.122916ms)
+✔ wait and closed-submit review outcomes have a reviewed prompt budget (0.063958ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {} (218.950375ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {} (164.527291ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {} (122.593209ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {} (78.12825ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {} (51.512875ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_PROMPT":"lean"} (149.857917ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"} (133.114417ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"} (106.490375ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {"SLEIGHT_PROMPT":"lean"} (49.717583ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {"SLEIGHT_PROMPT":"lean"} (63.413334ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_CALLS":"1"} (122.659333ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"} (130.074041ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"} (119.497333ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {"SLEIGHT_LEAN_CALLS":"1"} (51.472833ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {"SLEIGHT_LEAN_CALLS":"1"} (98.967125ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_FIRST":"1"} (123.292459ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"} (120.185042ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"} (101.995417ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {"SLEIGHT_LEAN_FIRST":"1"} (55.14875ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {"SLEIGHT_LEAN_FIRST":"1"} (57.50375ms)
+✔ lean calls teach persistent handles and action endings only under the experiment flag (0.394625ms)
+✔ lean calls change only the js description in both prompt variants (27.869417ms)
+✔ the default skill explains masked field reads without claiming a fill succeeded (0.140167ms)
+✔ both skill variants explain browser routing and script input within their word budgets (3.138084ms)
+✔ the default skill retains extension selection and lean retains precise safety instructions (0.312083ms)
+✔ nosavestop changes only the final stop clause and keeps the default prompt hashes (0.08625ms)
+✔ the launcher selects nosavestop without changing default, disabled or merge settings (0.164417ms)
+✔ only lean selects shorter text and RS off keeps the original skill hash (319.988417ms)
+✔ lean retains the skill safety passages verbatim and removes named examples (14.909292ms)
+✔ lean changes relay additions without changing engine text or safety refusals (16.258167ms)
+✔ shared notices count the browser lease advice and its lean variant (7.477917ms)
+✔ hook notices pin the Windows shell refusal reasons and templates (5.639542ms)
+✔ the offline budget command measures all sources and stays about 30 percent under (1219.44875ms)
+✔ the delivered default js prompt stays pinned within Claude Code’s description budget (2.630333ms)
+✔ SF4 keeps the initial description within the existing byte ceiling in default and lean modes (0.379709ms)
+ℹ true/false: 1536 -> 1496 UTF-8 bytes
+ℹ true/true: 1741 -> 1701 UTF-8 bytes
+ℹ merge/false: 1655 -> 1571 UTF-8 bytes
+ℹ merge/true: 1860 -> 1776 UTF-8 bytes
+ℹ nosavestop/false: 1489 -> 1453 UTF-8 bytes
+ℹ nosavestop/true: 1694 -> 1658 UTF-8 bytes
+✔ the budget counts compactor, guard and stop notes marked as notices (382.438541ms)
+✔ every sleight-prefixed literal in the relay, compactor, guard and stop notes is counted (330.791208ms)
+✔ lean keeps the safety sentences of marked notices verbatim (361.420959ms)
+✔ the guard carries lean stop wording only under SLEIGHT_PROMPT=lean, and both forms compile (9.878417ms)
+✔ AO prompt inventory counts browser_open and first-call guidance only under the flag, within the same ratio (1023.945875ms)
+✔ INT6 first browser request includes native handoff within the 1.4.2 ceiling (444.169792ms)
+✔ PF7 batch wording is default-off with its own catalog hash and unchanged schemas and notices (291.837583ms)
+✔ MT browser descriptions stay pinned inside existing budgets, switch=undefined (0.323042ms)
+✔ MT browser descriptions stay pinned inside existing budgets, switch=0 (0.142375ms)
+✔ PF3 keeps every 1.5.0 input schema and pins both first and full turbo guidance (486.445ms)
+✔ remote approval context has its own measured conditional budget (540.789167ms)
+✔ GL1A 15: the Glide refusal stays outside every prompt inventory (485.853209ms)
+✔ Glide action ledger and delivery recovery have a conditional pin under 600 bytes (0.139167ms)
+✔ background menu result notes have a conditional pin and add no startup text (0.044958ms)
+✔ key surface notice pins its conditional read requirement (0.02475ms)
+✔ background launch refusal has a conditional pin and adds no startup text (0.02225ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ every named broken variant retains exactly one production anchor (1.754667ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-19 Glide acquisition owns the window until the production 30 s expiry (broken variant: expiry) (277.579333ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-19 same title never merges native window or process leases (broken variant: lease-window) (115.884541ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 emitted Glide policy covers payment, booking, submit, sign-up and security (broken variant: policy) (94.69075ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 unpriced purchase asks before input in requested mode (broken variant: payment) (113.297375ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 page-proposed booking with charge asks before input in never mode (broken variant: payment) (117.614ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 security dialog with unrequested purchase asks before input in always mode (broken variant: payment) (111.006125ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-22 production default ends at 30000 idle ms (broken variant: idle-default) (94.087708ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-23 ACTION_UNCONFIRMED never retries input and permits a fresh recovery read (broken variant: retry-input) (132.235125ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-23 DEADLINE_EXCEEDED never retries input and permits a fresh recovery read (broken variant: retry-input) (124.072583ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-23 AX_UNAVAILABLE never retries input and permits a fresh recovery read (broken variant: retry-input) (114.001458ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-22 real mod releases the Glide turn after its desktop snapshot (broken variant: mod-end) (359.273625ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Grok, without the sleight mod: turn_ended hidden, no turbo, sleight ends turns itself
+✔ rt1-38 mod records and replays Glide calls with its desktop pane (411.666875ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Cursor, without the sleight mod: turn_ended hidden, no turbo, sleight ends turns itself
+✔ rt1-43 grok-shell-sleight host reaches the real Glide client offline (95.441792ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Codex Mcp Client, without the sleight mod: turn_ended hidden, no turbo, sleight ends turns itself
+✔ rt1-43 cursor-vscode host reaches the real Glide client offline (113.935583ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ rt1-43 codex-mcp-client host reaches the real Glide client offline (120.797459ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-43 sleight-shell host reaches the real Glide client offline (112.397334ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-21 shell guard composes with an active Glide turn before external execution (broken variant: shell) (210.591833ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-21 site block composes with the real Glide relay (95.94075ms)
+✔ rt1-21 app block composes with the real Glide relay (2.34725ms)
+✔ rt1-42 compatibility launcher inventory checks the real Glide session (broken variant: compat) (2.364541ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ rt1-23 a missing driver action reply times out, retires the helper and recovers by reading (120.557959ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ rt1-43 shell command crosses its private socket and the real Glide client (112.813834ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-43 Grok Bot command crosses its private socket and the real Glide client (111.731125ms)
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-43 foreign socket peer never reaches the real Glide client (broken variant: peer) (3.081125ms)
+sleight: Glide first host ancestry lookup 0 ms
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ rt1-20 production Glide non-turbo turns retain named-payment authority (140.174833ms)
+sleight: Glide first host ancestry lookup 0 ms
+✔ rt1-42 Glide results preserve the serving driver version and binary build (84.951959ms)
+✔ the gated facade wires local results and registers the reviewed input tools (8.312959ms)
+✔ the own open_file result goes through the driver with a temporary document (1.775041ms)
+✔ the facade probes and keyboard scans share the driver without front restoration (0.513708ms)
+✔ the gated facade without a script fallback never runs scripts when preparation is unavailable (1.0495ms)
+✔ only unavailable preparation uses scripts; dispatched refusals and lost replies never replay (2.006166ms)
+✔ the local drag result uses driver identity checks around the stepped executor (1.2785ms)
+✔ the facade refuses a drag without an acquired parent binding (1.059416ms)
+✔ a shared helper request never overlaps a local-tool operation (6.641959ms)
+✔ the real own server lists handoff beside reads and rejects forged local input calls (131.927291ms)
+✔ a possibly sent driver Escape reaches the real relay tool result exactly once (301.307083ms)
+✔ localTools.call refuses every call when input is disabled before any driver or script access (0.717459ms)
+✔ INT27G stop notice selects Safari (254.936666ms)
+✔ INT27G stop notice selects Calculator (142.19825ms)
+✔ INT27G stop notice selects TextEdit (107.369542ms)
+✔ INT27G stop notice selects Numbers (117.501833ms)
+✔ INT27G stop notice selects Excel (118.783584ms)
+✔ INT27G stop notice selects Firefox (115.948875ms)
+✔ INT27G relay preamble: Error: sleight stopped before click(3): the element changed. (114.841125ms)
+✔ INT27G relay preamble: sleight: this call ran 1 action; not sent: click 3. (120.679666ms)
+✔ INT27G relay preamble: sleight: all 3 actions ran: click 1 opened a tab, then click 2. (172.491417ms)
+✔ INT27G relay preamble: sleight: 3 actions ran: click 1 opened a tab, then click 2. (84.827ms)
+✔ INT27G relay preamble: browser_open: no app matched "Missing", so nothing was opened or typed. (88.912333ms)
+✔ INT27G relay preamble: sleight: call failed (partial input possible): the element changed. (90.138125ms)
+✔ INT27G relay preamble: sleight: a menu is open. Close it before continuing. (193.684584ms)
+✔ INT27G relay preamble: sleight: a menu may still be stuck open. Read its items. (99.188916ms)
+✔ INT27G relay preamble: sleight: the menu closed. (93.536666ms)
+✔ INT27G title separator "" (103.859333ms)
+✔ INT27G title separator "\u000b" (110.528125ms)
+✔ INT27G title separator "\f" (111.685542ms)
+✔ INT27G forged first header, whitespace and unknown preambles refuse (93.406041ms)
+✔ INT27G CRLF headers and honest relay preambles select the app (113.827ms)
+✔ INT27G recorded Safari stop reply selects Safari (108.183417ms)
+✔ SA2D G5 last separator in anchored header (95.624375ms)
+✔ SA2D G5 escaped newline inside JSON title (80.818083ms)
+✔ SA2D G5 non-header App text is ignored (103.438333ms)
+✔ SA2D G5 disagreeing headers refuse (96.033042ms)
+✔ SA2D G5 absent header keeps lastApp (74.759875ms)
+✔ SA2D G5 forged replay outcome selects Real snapshot (84.900041ms)
+✔ SA2D G5 successful replay note names Real from the header (103.797667ms)
+✔ SA2D G5 content-only tool reply selects Real (104.438208ms)
+✔ SA2D G5 65 character name is dropped (116.985416ms)
+✔ SA2D h31 literal app "$&" (180.094333ms)
+✔ SA2D h31 literal app "$'" (84.373334ms)
+✔ SA2D h31 literal app "$`" (115.658542ms)
+✔ SA2D h31 literal app "__COLS__" (90.996ms)
+✔ SA2D h31 literal app "__ROWS__" (100.223916ms)
+✔ SA2D h31 literal app "__TERMINAL__" (130.127875ms)
+✔ SA2D h31 literal app "__TOKEN__" (134.529792ms)
+✔ SA2D h31 literal app "a\\b" (92.536042ms)
+✔ SA2D h31 literal app "a\"b" (81.278792ms)
+✔ SA2D G6 forged before real accepts only token frame and ignores extra keys (95.396625ms)
+✔ SA2D G6 last line cannot override token frame (102.145167ms)
+✔ SA2D G6 two token lines refuse (100.584625ms)
+✔ SA2D G6 marker without token refuses (88.191125ms)
+✔ SA2D G6 stale token refuses (83.904959ms)
+✔ SA2D G6 schema mime quote (64.188875ms)
+✔ SA2D G6 schema mime markup (99.575084ms)
+✔ SA2D G6 schema wrong app (114.24525ms)
+✔ SA2D G6 schema cells length (105.768042ms)
+✔ SA2D G6 schema cells encoding (91.269833ms)
+✔ SA2D G6 schema width zero (123.415542ms)
+✔ SA2D G6 schema width cap (160.358208ms)
+✔ SA2D G6 schema height fractional (86.135292ms)
+✔ SA2D G6 schema height cap (107.826208ms)
+✔ SA2D G6 schema columns cap (117.684625ms)
+✔ SA2D G6 schema rows cap (133.365542ms)
+✔ SA2D G6 schema rows zero (96.418833ms)
+✔ SA2D G6 schema base64 chars (110.461792ms)
+✔ SA2D G6 schema base64 cap (119.53825ms)
+✔ SA2D G6 schema no payload (108.505583ms)
+✔ SA2D G6 valid cells reach Raster with exact dimensions (90.964583ms)
+✔ SA2D G6 each snapshot gets a fresh private 32 hex token (101.411167ms)
+✔ SA2D G7 pane title "\u001b[2J" (91.233708ms)
+✔ SA2D G7 pane title "\u001b]52;c;YWJj\u0007" (100.2555ms)
+✔ SA2D G7 pane title "\u001b]52;c;YWJj\u001b\\" (99.284333ms)
+✔ SA2D G7 pane title "‮" (90.406542ms)
+✔ SA2D G7 pane title "\r" (110.972792ms)
+✔ SA2D G7 pane title "" (178.475541ms)
+✔ SA2D G7 pane title "" (133.197834ms)
+✔ SA2D G7 pane title "͸" (106.860458ms)
+✔ SA2D G7 pane title " " (94.529042ms)
+✔ SA2D G7 pane title " " (102.777042ms)
+✔ SA2D G7 every pane text field and status uses plain text caps (123.52ms)
+✔ SA2D G7 review cap counts UTF-8 bytes and keeps LF only (139.999041ms)
+✔ SA2D G7 relay warning toast strips controls and caps 400 (102.635708ms)
+✔ SA2D G7 stop receipt toast strips controls (94.490333ms)
+✔ SA2D broken variants are rejected (6073.393416ms)
+ℹ G5 first delimiter: caught
+ℹ G6 token without schema: caught
+ℹ G6 last marker line: caught
+ℹ G7 keep C1: caught
+ℹ G7 raw warnings: caught
+ℹ h31 APP-only function replacer: caught
+ℹ 54 individual check variants caught
+✔ SA2N G5 U+2028 title and forged line (137.992709ms)
+✔ SA2N broken G5 U+2028 title and forged line is rejected (128.848875ms)
+✔ SA2N G5 U+2029 title and forged line (95.901375ms)
+✔ SA2N broken G5 U+2029 title and forged line is rejected (95.55ms)
+✔ SA2N G5 CR title and forged line (93.667958ms)
+✔ SA2N broken G5 CR title and forged line is rejected (105.196583ms)
+✔ SA2N G5 missing header and forged page line (91.052375ms)
+✔ SA2N broken G5 missing header and forged page line is rejected (101.156625ms)
+✔ SA2N G5 two disagreeing headers (105.298708ms)
+✔ SA2N broken G5 two disagreeing headers is rejected (81.892459ms)
+✔ SA2N G5 original forged title (101.376209ms)
+✔ SA2N broken G5 original forged title is rejected (98.115625ms)
+✔ SA2N G5 agreeing headers accept Real (100.234083ms)
+✔ SA2N broken G5 agreeing headers accept Real is rejected (103.830167ms)
+✔ SA2N G7 slash stop (126.015584ms)
+✔ SA2N broken G7 slash stop is rejected (81.123875ms)
+✔ SA2N G7 slash stats (119.08575ms)
+✔ SA2N broken G7 slash stats is rejected (99.76925ms)
+✔ SA2N G7 slash record (109.232167ms)
+✔ SA2N broken G7 slash record is rejected (95.285542ms)
+✔ SA2N G7 slash replay (78.864208ms)
+✔ SA2N broken G7 slash replay is rejected (81.381958ms)
+✔ SA2N G7 replay button toast (90.535458ms)
+✔ SA2N broken G7 replay button toast is rejected (160.142459ms)
+✔ SA2N G7 record button toast (80.332875ms)
+✔ SA2N broken G7 record button toast is rejected (99.012625ms)
+✔ SA2N G7 prompt-send failure toast (106.548958ms)
+✔ SA2N broken G7 prompt-send failure toast is rejected (131.718209ms)
+✔ SA2N G7 replay handoff toast (106.774084ms)
+✔ SA2N broken G7 replay handoff toast is rejected (80.274709ms)
+✔ SA2N G7 pane stats line (73.500958ms)
+✔ SA2N broken G7 pane stats line is rejected (91.833417ms)
+✔ SA2N G7 picture Svg alt (108.22725ms)
+✔ SA2N broken G7 picture Svg alt is rejected (93.549375ms)
+✔ SA2N G7 picture fallback text (85.587916ms)
+✔ SA2N broken G7 picture fallback text is rejected (83.113083ms)
+✔ SA2N G6 cells decode native atob (93.323875ms)
+✔ SA2N broken G6 cells decode native atob is rejected (93.230667ms)
+✔ SA2N G6 cells decode local fallback (88.545792ms)
+✔ SA2N broken G6 cells decode local fallback is rejected (96.611ms)
+✔ SA2N G6 real snapshot output desktop (95.286042ms)
+✔ SA2N broken G6 real snapshot output desktop is rejected (92.093917ms)
+✔ SA2N G6 real snapshot output terminal (123.659875ms)
+✔ SA2N broken G6 real snapshot output terminal is rejected (101.774333ms)
+✔ SA2N G7 slash replay engine stop text (79.406125ms)
+✔ SA2N broken G7 slash replay engine stop text is rejected (93.3485ms)
+✔ GPB1 image blocks require the frame token, dimensions and one bounded image (99.607416ms)
+ℹ tests 416
+ℹ suites 0
+ℹ pass 416
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 27422.712334

@@ -42,12 +42,12 @@ test('CP1A2 sealed cold-cache readiness before and after the default-first path,
   assert.equal(tasks.length, 1);
   const backgroundStart = performance.now(); await tasks.shift()();
   const backgroundMs = performance.now() - backgroundStart;
-  // Keep one module cache for these two warm trials, with the same combined source and settings flags as product.
+  // Keep one module cache for these warm trials, with the product sources and settings flags.
   const moduleCache = join(root, 'warm-modules'); mkdirSync(moduleCache, { mode: 0o700 });
-  const source = join(after.directory, 'settings-consent.swift');
+  const sources = ['main.swift', 'character-stage.swift'].map(file => join(after.directory, file));
   for (const recipe of ['default', 'default', 'optimized']) {
     const binary = join(root, 'warm-' + recipe), started = performance.now();
-    const args = helperCompileArgs('consent-host', { sources: [source], binary, moduleCache, recipe, settingsFlags: helperSettingsFlags(true) });
+    const args = helperCompileArgs('consent-host', { sources, binary, moduleCache, recipe, settingsFlags: helperSettingsFlags(true) });
     const built = spawnSync('/usr/bin/xcrun', args, { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr);
     const row = { name: measurements.some(r => r.name === 'module-warmup') ? 'warm' : 'module-warmup', recipe,

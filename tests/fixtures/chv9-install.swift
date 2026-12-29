@@ -6,7 +6,8 @@ struct Chv9Screen { let backingScaleFactor: CGFloat = 2 }
 final class Chv9Panel: HandPanelSurface {
     var frame = CGRect.zero, isVisible = false, sharingType = NSWindow.SharingType.none, ignoresMouseEvents = true
     var contentView: Chv9View? = Chv9View(), screen: Chv9Screen? = Chv9Screen()
-    func setFrame(_ r: CGRect, display: Bool) { frame = CGRect(x: floor(r.minX), y: floor(r.minY), width: ceil(r.width), height: ceil(r.height)) }
+    var changes = 0
+    func setFrame(_ r: CGRect, display: Bool) { changes += 1; frame = CGRect(x: floor(r.minX), y: floor(r.minY), width: ceil(r.width), height: ceil(r.height)) }
     func orderOut(_ sender: Any?) { isVisible = false }
     func orderFrontRegardless() { isVisible = true }
 }
@@ -16,6 +17,12 @@ final class Chv9Owner {
     func showCharacterBadge(_ rect: CGRect?, after: Double, pid: Int32, window: UInt32, current: @escaping () -> Bool) {}
 }
 class Chv9Installer {
+    // This fixture installs decoded raster strips only. A worker callback
+    // would mean that the raster and rig paths had been crossed.
+    func rejectPanelPolicy() { preconditionFailure("unexpected panel policy mismatch") }
+    func rigOpeningExpired() { preconditionFailure("unexpected rig timeout") }
+    func allowRigOpening(onStage: Bool) -> Bool { preconditionFailure("unexpected rig opening") }
+    // RIG RENDERER
     var loaded: SpriteCharacter?, runtime = PerchRuntime(), stage = StageRuntime(), host: Chv9Owner? = Chv9Owner()
     var panel: Chv9Panel?, root: CALayer?, boxLayer: CALayer?, maskLayer: CALayer?, zs: CAReplicatorLayer?
     var frame = CGRect.null, panelGenerations = 0
@@ -38,6 +45,7 @@ func chv9NewInstaller(_ broken: String?) -> Chv9Installer {
 #endif
     return Chv9Installer()
 }
+var chraSpawns = 0
 func chv9InstallTest() {
     func rect(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height] }
     let raw = try! JSONSerialization.jsonObject(with: Data(readLine()!.utf8)) as! [String: Any]
@@ -55,7 +63,21 @@ func chv9InstallTest() {
     } }, reduced: { false }, measure: { _ in .zero })
     let mode = raw["mode"] as! String
 #if CHV9_GEOMETRY
-    if ["crop", "extras", "flip-shift"].contains(mode) {
+    if mode == "strips" {
+        let start = chraSpawns
+        character.stage.warm()
+        SpriteLoader.queue.sync {}
+        let count = character.stage.counters["decodes"] as! Int
+        let spawns = chraSpawns - start
+        func live() -> Int {
+            spriteLiveLock.lock(); defer { spriteLiveLock.unlock() }
+            return (0..<8).filter { spriteLiveSlots[$0] != 0 }.count
+        }
+        for _ in 0..<80 { if live() == 0 { break }; usleep(100_000) }
+        print("{\"strips\":\(count),\"spawns\":\(spawns),\"live\":\(live())}")
+        return
+    }
+    if ["crop", "extras", "flip-shift", "repeat"].contains(mode) {
         chv9Pixels(raw, installer: installer, mode: mode); return
     }
 #endif
@@ -152,6 +174,33 @@ func chv9Pixels(_ raw: [String: Any], installer: Chv9Installer, mode: String) {
         let offset = stage ? CGPoint.zero : spritePanelRoundingOffset(chv9AppKitRect(logical))
         let clip = stage ? logical : CGRect(x: logical.minX + offset.x, y: logical.minY + offset.y, width: ceil(logical.width), height: ceil(logical.height))
         _ = spritePanelGeometry(plan, metrics: metrics, cell: cell, logicalPanel: logical, offset: offset, clip: clip, hasExtras: extra != "none") { _ in inkLookups += 1; return ink }
+        if mode == "repeat" {
+            plan.positions = [plan.positions[0]]
+            plan.masked = [(0, false)]
+            plan.opacity = [(0, 0), (1, 0.35)]
+            installer.install(plan, stageMetrics: metrics, stagePose: art)
+            let first = installer.root!, body = installer.boxLayer!
+            let unused = body.mask != nil
+            plan.opacity = []
+            installer.install(plan, stageMetrics: metrics, stagePose: art)
+            let reused = first === installer.root && body === installer.boxLayer
+            let clean = installer.boxLayer!.opacity == 1 && installer.boxLayer!.animation(forKey: "opacity") == nil
+            plan.masked = [(0, true), (0.5, false)]
+            installer.install(plan, stageMetrics: metrics, stagePose: art)
+            let animated = installer.boxLayer!.mask?.animation(forKey: "bounds") != nil
+            plan.masked = [(0, false)]
+            var enclosed = true
+            for dx in [12, 0, 12, 0] {
+                var shifted = art!
+                shifted.ink = ink.offsetBy(dx: CGFloat(dx), dy: 0)
+                installer.install(plan, stageMetrics: metrics, stagePose: shifted)
+                enclosed = enclosed && installer.frame.contains(installer.drawingGeometry!.required)
+            }
+            let result: [String: Any] = ["unused": unused, "reused": reused, "clean": clean, "animated": animated,
+                "cleared": installer.boxLayer!.mask == nil, "changes": installer.panel!.changes, "enclosed": enclosed]
+            print(String(data: try! JSONSerialization.data(withJSONObject: result), encoding: .utf8)!)
+            return
+        }
         installer.install(plan, stageMetrics: stage ? metrics : nil, stagePose: art)
         let layer = installer.boxLayer!, root = installer.root!, panel = chv9AppKitRect(installer.panel!.frame)
         let geometry = installer.drawingGeometry!, full = installer.frame == logical

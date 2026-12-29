@@ -1,0 +1,157 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: iPhone Mirroring production preview refuses scrolling before the helper
+ok 1 - row 34: iPhone Mirroring production preview refuses scrolling before the helper
+  ---
+  duration_ms: 97.263542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: iPhone Mirroring runtime converts a scroll to a swipe
+ok 2 - row 34: iPhone Mirroring runtime converts a scroll to a swipe
+  ---
+  duration_ms: 73.100292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: iPhone Mirroring runtime reaches relay settle and requires two matching screenshots
+ok 3 - row 34: iPhone Mirroring runtime reaches relay settle and requires two matching screenshots
+  ---
+  duration_ms: 67.398542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: iPhone Mirroring runtime delivers only the settled frame
+ok 4 - row 34: iPhone Mirroring runtime delivers only the settled frame
+  ---
+  duration_ms: 73.656625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: Simulator production preview refuses scrolling before the helper
+ok 5 - row 34: Simulator production preview refuses scrolling before the helper
+  ---
+  duration_ms: 68.457
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: Simulator runtime converts a scroll to a swipe
+ok 6 - row 34: Simulator runtime converts a scroll to a swipe
+  ---
+  duration_ms: 65.3115
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: Simulator runtime reaches relay settle and requires two matching screenshots
+ok 7 - row 34: Simulator runtime reaches relay settle and requires two matching screenshots
+  ---
+  duration_ms: 66.543375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: Simulator runtime delivers only the settled frame
+ok 8 - row 34: Simulator runtime delivers only the settled frame
+  ---
+  duration_ms: 64.841541
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: runtime up swipe retains the relay geometry for 1
+ok 9 - row 34: runtime up swipe retains the relay geometry for 1
+  ---
+  duration_ms: 67.526042
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: runtime left swipe retains the relay geometry for 0.5
+ok 10 - row 34: runtime left swipe retains the relay geometry for 0.5
+  ---
+  duration_ms: 68.903875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: runtime right swipe retains the relay geometry for { pixels: 100 }
+ok 11 - row 34: runtime right swipe retains the relay geometry for { pixels: 100 }
+  ---
+  duration_ms: 71.863083
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: runtime down swipe retains the relay geometry for 100
+ok 12 - row 34: runtime down swipe retains the relay geometry for 100
+  ---
+  duration_ms: 69.915917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: runtime left swipe retains the relay geometry for { pixels: 100000 }
+ok 13 - row 34: runtime left swipe retains the relay geometry for { pixels: 100000 }
+  ---
+  duration_ms: 59.660792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: a Simulator tree with real content keeps native scrolling
+ok 14 - row 34: a Simulator tree with real content keeps native scrolling
+  ---
+  duration_ms: 59.917625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: a non-mobile chrome-only app keeps native scrolling
+ok 15 - row 34: a non-mobile chrome-only app keeps native scrolling
+  ---
+  duration_ms: 64.472917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: iPhone Mirroring stops at the first stable pair after 100 ms
+ok 16 - row 34: iPhone Mirroring stops at the first stable pair after 100 ms
+  ---
+  duration_ms: 74.975833
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: iPhone Mirroring moving frames stop at the relay's 1500 ms limit
+ok 17 - row 34: iPhone Mirroring moving frames stop at the relay's 1500 ms limit
+  ---
+  duration_ms: 86.128458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: Simulator stops at the first stable pair after 100 ms
+ok 18 - row 34: Simulator stops at the first stable pair after 100 ms
+  ---
+  duration_ms: 69.235708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: Simulator moving frames stop at the relay's 1500 ms limit
+ok 19 - row 34: Simulator moving frames stop at the relay's 1500 ms limit
+  ---
+  duration_ms: 83.19525
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: numeric scroll targets still pass through the retained-number guard
+ok 20 - row 34: numeric scroll targets still pass through the retained-number guard
+  ---
+  duration_ms: 67.030292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: row 34: without a parent screenshot mobile scrolling stays on the normal path
+ok 21 - row 34: without a parent screenshot mobile scrolling stays on the normal path
+  ---
+  duration_ms: 63.072083
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1628.786125

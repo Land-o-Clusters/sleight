@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, renameSync } from 'node:fs';
@@ -65,7 +66,7 @@ async function cleanupRecipe(module, scenario) {
   let releases = 0, engineCloses = 0, guardCloses = 0, nextRelease;
   try {
     const backend = await module.createOwnerAwayBackend({ tools: toolDir }, {
-      platform: 'darwin', env: { CLAUDE_CONFIG_DIR: join(bank, 'config') }, temporaryRoot: bank,
+      platform: 'darwin', noHold() {}, env: { CLAUDE_CONFIG_DIR: join(bank, 'config') }, temporaryRoot: bank,
       readObservation: async () => {
         const operations = Array.from({ length: 3 }, (_, i) => module.OBSERVED_KINDS.map(kind => ({ kind, label: `${kind}-${i}` }))).flat();
         const resets = [];
@@ -182,7 +183,7 @@ print(checks.filter { !$0 }.count)
     for (const [name, before, after] of [['production', null, null], ...mutations]) {
       if (before) assert.ok(program.includes(before), name);
       writeFileSync(join(bank, 'pure.swift'), before ? program.replace(before, after) : program);
-      const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'pure.swift'), '-o', join(bank, 'pure')],
+      const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'pure.swift'), '-o', join(bank, 'pure')],
         { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
       assert.equal(built.status, 0, built.stderr);
       const run = spawnSync(join(bank, 'pure'), [], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });

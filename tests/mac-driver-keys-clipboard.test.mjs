@@ -1,9 +1,11 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { macDriverSource, validateMacDriverClipboardSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { keyPlan, clipboardKeyCodes } from '../plugins/sleight/lib/mac-driver/keys.mjs';
@@ -22,19 +24,20 @@ const nativeMutations = {
   M2: ['safetyKeyCodes(layout, characters: ["c", "C", "x", "X"], physical: [8, 7])', 'safetyKeyCodes(layout, characters: ["c", "C", "x", "X"], physical: [])'],
   M3: ['[[], ["shift"], ["alt"], ["alt", "shift"], ["meta"], ["meta", "shift"]]', '[[], ["shift"], ["alt"], ["alt", "shift"]]'],
   M7: ['if let previous = lastCount, current != previous, !personInputSince(lastActionEnded)', 'if let previous = lastCount, false && current != previous, !personInputSince(lastActionEnded)'],
-  M8: ['try Self.refuseClipboardMenu(Self.menuAttributes(item), layout: ', '// MUTANT unchecked menu: '],
+  M8: ['static func refuseClipboardMenu(_ attrs: DriverObject, layout: [String: DriverKeyboardMapping]? = nil, checkLabels: Bool = true) throws {', 'static func refuseClipboardMenu(_ attrs: DriverObject, layout: [String: DriverKeyboardMapping]? = nil, checkLabels: Bool = true) throws {\n        return () // MUTANT unchecked clipboard menu'],
+  GPMI2_READ: ['                    return result\n                } catch is DriverKeyboardSurfaceChange', '                    result["keyboardObservation"] = true\n                    return result\n                } catch is DriverKeyboardSurfaceChange'],
   M9: ['if action == kAXPressAction {', 'if false && action == kAXPressAction {'],
-  M10: ['try context.checkCoordinate?(point)', '// MUTANT skipped coordinate check'],
+  M10: ['try context.checkCoordinate?(point, {})', '// MUTANT skipped coordinate check'],
   M12: ['return current != admission.baseline', 'return current > admission.baseline'],
   I_SF1: ['lastCount = current\n            var fault', '// MUTANT baseline unchanged\n            var fault'],
   I_NOTIFY_LABEL: ['try DriverKeyboard.refuseClipboardLabel(label)\n        let attrs', '// MUTANT unchecked action label\n        let attrs'],
   I_NOTIFY_NODE: ['try DriverKeyboard.refuseClipboardMenu(attrs, layout: fake == nil ? nil : [:])\n    }\n    func perform', '// MUTANT unchecked banner title\n    }\n    func perform'],
   I_NOTIFY_EQUIVALENT: ['try DriverKeyboard.refuseClipboardEquivalent(attrs, layout: fake == nil ? nil : [:])', '// MUTANT unchecked banner equivalent'],
   I_POINTER_ELEMENT: ['if !element.secure {\n                    try fromCore', 'if activation && !element.secure {\n                    try fromCore'],
-  I_POINTER_COORDINATE: ['}, checkCoordinate: { point in\n                let node', '}, checkCoordinate: { point in\n                guard activation else { return }\n                let node'],
+  I_POINTER_COORDINATE: ['}, checkCoordinate: { point, beforeHit in\n                let node', '}, checkCoordinate: { point, beforeHit in\n                guard activation else { return }\n                let node'],
   I_MODIFIERS: ['let mods = driverInteger(attrs[kAXMenuItemCmdModifiersAttribute]) ?? 0', 'let mods = driverInteger(attrs[kAXMenuItemCmdModifiersAttribute]) ?? 8'],
   I22: ['guard mods & 8 == 0 else { return }', 'guard mods == 0 else { return }'],
-  I34: [String.raw`(?![\\p{L}\\p{N}])|コピー`, '|コピー'],
+  I34: [String.raw`\(clipboardCommandStart)(?:copy|cut)(?![\\p{L}\\p{N}])`, String.raw`\(clipboardCommandStart)(?:copy|cut)`],
   I41_SET: ['try request.admitInput()\n                try access.set(fresh.node, kAXValueAttribute', '// MUTANT no setValue admission\n                try access.set(fresh.node, kAXValueAttribute'],
   I41_SELECT: ['try request.admitInput(); try access.set(fresh.node, kAXSelectedTextRangeAttribute', 'try access.set(fresh.node, kAXSelectedTextRangeAttribute'],
   I48_SHARE: ['inputState = request.inputState', 'inputState = InputAdmission(); inputState.clipboardWatch = request.inputState.clipboardWatch'],
@@ -90,9 +93,30 @@ before(async () => {
     const [from, to] = nativeMutations[mutation]; assert.ok(source.includes(from), mutation);
     source = mutation === 'M8' ? source.replaceAll(from, to) : source.replace(from, to);
   }
+  source = source.replace('DriverNode(fake: parent, path: current.path + "/parent")',
+    'DriverNode(fake: parent, path: current.path.split(separator: "/").dropLast().joined(separator: "/"))');
+  // The clipboard fixture has an in-memory text buffer. Retain the semantic
+  // handlers and request admission, and use the injected write edge for these
+  // two operations whose gate primitives require real AX element references.
+  for (const [from, to] of [
+    ['_ = try DriverGate.post(.ax(fresh.node, .setSelectedRange(selection)), ticket) // X4',
+      'try access.fixtureWrite(fresh.node, kAXSelectedTextRangeAttribute, [selection.location, selection.length], request)'],
+    ['_ = try DriverGate.post(.ax(selectedElement!.node, .setSelectedText(text)), ticket) // X13',
+      'try access.fixtureWrite(selectedElement!.node, kAXSelectedTextAttribute, text, request)'],
+  ]) {
+    assert.equal(source.split(from).length, 2, from);
+    source = source.replace(from, '_ = ticket\n                ' + to);
+  }
+  const valueWrite = 'let ticket = try request.requireGateTicket()\n                _ = try DriverGate.post(.ax(fresh.node, .setValue(value)), ticket) // X2';
+  assert.equal(source.split(valueWrite).length, 2);
+  source = source.replace(valueWrite, `if fixtureCompoundClipboard {
+                    try access.fixtureWrite(fresh.node, kAXValueAttribute, args[1], request)
+                } else {
+                    ${valueWrite}
+                }`);
   source += '\n' + await readFile(new URL('./fixtures/mac-driver-clipboard-watch.swift', import.meta.url), 'utf8');
   const path = join(root, 'fixture.swift'); binary = join(root, 'fixture'); await writeFile(path, source);
-  const compiled = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), path, '-o', binary],
+  const compiled = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_DRIVER_FIXTURES', '-module-cache-path', join(root, 'modules'), path, '-o', binary],
     { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 480000, maxBuffer: 65536 });
   assert.equal(compiled.status, 0, compiled.stderr);
   console.log(`CB1G binaryBytes=${(await stat(binary)).size} mutation=${mutation || 'none'}`);
@@ -213,13 +237,13 @@ test('CB1Q menu equivalence and title refusals independently stop input', { skip
   assert.equal(neutral.ok, true); assert.equal(neutral.result.pressed, true);
   assert.equal(neutral.events, 1); assert.equal(neutral.countReads, 2);
 });
-test('CB1Q fallback title refuses Copy and Cut bound to Command+K', { skip: process.platform !== 'darwin' }, async () => {
+test('CB1Q custom shortcut clipboard changes stop the real handle after posting without menu fallback', { skip: process.platform !== 'darwin' }, async () => {
   for (const AXTitle of ['Copy', 'Cut']) {
-    const f = await macHandle({ layout: us, fallback: true,
+    const f = await macHandle({ layout: us, writeOnPost: true,
       menu: { AXRole: 'AXMenuItem', AXTitle, AXMenuItemCmdChar: 'k', AXMenuItemCmdVirtualKey: 40, AXMenuItemCmdModifiers: 0 } });
-    await assert.rejects(f.app.pressKey('cmd+k'), { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent' });
-    assert.equal(f.replies.length, 1); assert.deepEqual(f.replies[0].events, []);
-    assert.equal(f.replies[0].menuPresses, 0); assert.equal(f.replies[0].countReads, 0);
+    await assert.rejects(f.app.pressKey('cmd+k'), { code: 'CLIPBOARD_CHANGED', delivery: 'sent-unverified' });
+    assert.equal(f.replies.length, 1); assert.ok(f.replies[0].events.length > 0);
+    assert.equal(f.replies[0].menuPresses, 0); assert.equal(f.replies[0].countReads, 2);
   }
 });
 
@@ -251,7 +275,7 @@ test('CB1Q caught Control+C clipboard stop latches across cells and reset until 
   ` });
   const text = result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
   assert.ok(result.content.some(item => item.type === 'text' && item.text === JSON.stringify(Array(4).fill('CLIPBOARD_CHANGED'))), text);
-  assert.match(result.content[0].text,/1 pressKey.*sent-unverified[\s\S]*2 click.*refused CLIPBOARD_CHANGED[\s\S]*next=read-again/);
+  assert.match(result.content[0].text,/1 pressKey.*sent-unverified[\s\S]*2 click.*refused CLIPBOARD_CHANGED/);
   assert.deepEqual(h.actions, [['pressKey', ['ctrl+c']]], 'catching the stop must deliver zero further inputs');
   assert.equal(nativeReplies.length, 1); assert.equal(nativeReplies[0].events.length, 4);
   assert.equal(nativeReplies[0].result.clipboardChanged, true); assert.equal(nativeReplies[0].countReads, 2);
@@ -285,7 +309,7 @@ function parent(body, method = 'click', args = [1]) {
   const text = `Window: "Draft", App: Editor.\n0 standard window Draft\n\t1 ${body}`;
   const state = parentState(), snapshot = state.read({ window: binding, text, readId: 1, truncated: false });
   state.endCell([{ type: 'text', text }], [snapshot]);
-  return () => state.assertCurrent(method, { ...binding, readId: 1, args }, 'cell');
+  return () => assertCurrent(state, method, { ...binding, readId: 1, args }, 'cell');
 }
 const step = (do_, extra = {}) => ({ do: do_, ...extra });
 const watch = (steps, extra = {}) => run({ op: 'watch', steps: steps.map(value => typeof value === 'string' ? step(value) : value), ...extra });
@@ -328,9 +352,12 @@ caseTest(8, 'held Command prevents text', () => {
     { method: 'typeText', args: ['c'] }] }).replies.at(-1);
   assert.equal(r.error.code, 'MODIFIERS_HELD'); assert.deepEqual(r.events, []);
 });
-caseTest(9, 'person holding Command prevents text', () => {
-  const r = run({ layout: us, personModifiers: 0x100000, calls: [{ method: 'typeText', args: ['c'] }] }).replies[0];
-  assert.equal(r.error.code, 'PERSON_HOLDS_MODIFIER'); assert.deepEqual(r.events, []);
+caseTest(9, 'person holding Command pauses text until they let go, then types plain text (strip2 F6)', () => {
+  const r = run({ layout: us, personModifiers: 0x100000, personModifierSamples: 3, calls: [{ method: 'typeText', args: ['c'] }] }).replies[0];
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(r.events.some(event => event.type === 'keyDown'));
+  // No key went out while Command was held, so the text never became Copy.
+  assert.ok(r.events.every(event => !(Number(event.flags ?? 0) & 0x100000)), JSON.stringify(r.events));
 });
 caseTest(10, 'key-events ladder cannot bypass physical Copy', () => refused(key('cmd+c', us, { strategy: 'key-events' })));
 caseTest(11, 'CB1M Control+C changing the fake count reports once', async () => {
@@ -374,7 +401,18 @@ caseTest(19, 'Copy Link refuses; an unknown label write stops the turn', async (
   await detected(integrated({ op: 'pointer', args: [1], attrs: menu('', { AXTitle: 'Kopieer link', AXMenuItemCmdModifiers: 8 }), writeOnPost: true }));
 });
 caseTest(20, 'Cut uses the command equivalent', () => refused(run({ op: 'menu', attrs: menu('X') })));
-caseTest(21, 'menu Paste remains available', () => assert.equal(run({ op: 'menu', attrs: menu('V', { AXMenuItemCmdVirtualKey: 9, AXTitle: 'Paste' }) }).ok, true));
+// GDP1C (sleight-arch, 2026-11-22; LAWS: no clipboard reads or overwrites): Paste makes the app read the clipboard,
+// so a Paste menu item, button or press refuses in both flag states, by its Command-V equivalent or by its label.
+caseTest(21, 'menu Paste refuses by equivalent and by label', () => {
+  refused(run({ op: 'menu', attrs: menu('V', { AXMenuItemCmdVirtualKey: 9, AXTitle: 'Paste' }) }));
+  refused(run({ op: 'menu', attrs: menu('V', { AXTitle: 'Neutral' }) }));
+  refused(run({ op: 'menu', attrs: menu('', { AXMenuItemCmdVirtualKey: 9, AXTitle: 'Neutral' }) }));
+  for (const AXTitle of ['Paste', 'Paste and Match Style', 'Pegar', 'Einfügen', '貼り付け', '粘贴', '붙여넣기', 'pastePlain'])
+    for (const attrs of [menu('', { AXTitle, AXMenuItemCmdModifiers: 8 }), { AXRole: 'AXButton', AXTitle }, { AXRole: 'AXButton', AXTitle: 'Neutral', AXDescription: AXTitle }])
+      refused(run({ op: 'menu', attrs }));
+  for (const AXTitle of ['Toothpaste', 'Pastel', 'Copyright', 'Neutral'])
+    assert.equal(run({ op: 'menu', attrs: { AXRole: 'AXButton', AXTitle } }).ok, true, AXTitle);
+});
 caseTest(22, 'Option and Shift equivalents refuse under neutral titles', () => {
   for (const [AXMenuItemCmdModifiers, AXTitle] of [[2, 'Neutral'], [1, 'Computer']]) refused(run({ op: 'menu', attrs: menu('C', { AXMenuItemCmdModifiers, AXTitle }) }));
 });
@@ -398,18 +436,22 @@ caseTest(26, 'Services Copy refuses; private-board service stays normal; general
   assert.equal(normal.ok, true); assert.equal(normal.result.clipboardChanged, undefined); assert.equal(normal.countReads, 2);
   await detected(integrated({ op: 'local', attrs, writeOnPost: true }));
 });
-caseTest(27, 'RT5 English custom Copy refuses; unknown fallback writes stop the turn', async () => {
+caseTest(27, 'RT5 custom shortcuts post without a menu retry and clipboard changes stop the turn', async () => {
   const menu = { AXTitle: 'Copy Link', AXMenuItemCmdChar: 'K', AXMenuItemCmdVirtualKey: 40, AXMenuItemCmdModifiers: 1 };
-  refused(key('cmd+shift+k', us, { fallback: true, menu }));
+  const sent = key('cmd+shift+k', us, { fallback: true, menu });
+  assert.equal(sent.ok, true); assert.ok(sent.events.length > 0); assert.equal(sent.menuPresses, 0);
   const r = key('cmd+shift+k', us, { integrated: true, writeOnPost: true, fallback: true, menu: { ...menu, AXTitle: 'Kopieer link' } });
-  assert.equal(r.menuPresses, 1); assert.equal(r.result.menuFallbackCount, 1);
-  const error = await detected(r, { events: false }); assert.equal(error.menuFallbackCount, 1);
+  assert.equal(r.menuPresses, 0);
+  const error = await detected(r, { method: 'pressKey' }); assert.equal(error.menuFallbackCount ?? 0, 0);
 });
-caseTest(28, 'RT5 final attribute equality precedes the press', () => {
-  const menu = { AXTitle: 'Neutral', AXMenuItemCmdChar: 'K', AXMenuItemCmdVirtualKey: 40, AXMenuItemCmdModifiers: 1 };
-  for (const menuAtPress of [{ ...menu, AXTitle: 'Retitled' }, { ...menu, AXMenuItemCmdChar: 'S' }]) {
-    const r = key('cmd+shift+k', us, { fallback: true, menu, menuAtPress });
-    assert.equal(r.ok, false); assert.equal(r.error.code, 'STALE_ELEMENT'); assert.equal(r.menuPresses, 0); assert.deepEqual(r.events, []);
+caseTest(28, 'native read:none keeps the read map stable through two delivered keys', () => {
+  const rows = run({ integrated: true, layout: us, calls: [
+    { method: 'pressKey', args: ['cmd+s'] }, { method: 'pressKey', args: ['s'] },
+  ] }).replies;
+  for (const row of rows) {
+    assert.equal(row.ok, true, JSON.stringify(row)); assert.equal(row.result.delivery, 'sent-unverified');
+    assert.equal(row.result.readId, undefined); assert.equal(row.result.text, undefined);
+    assert.ok(row.events.length > 0);
   }
 });
 caseTest(29, 'secondary Copy name refuses on a neutral Share row', () => assert.throws(parent('button Share, Secondary Actions: Copy', 'performSecondaryAction', [1, 'Copy']), { code: 'ACTION_UNSUPPORTED' }), { native: false });
@@ -435,7 +477,7 @@ caseTest(35, 'unrepresentable label fails closed', () => assert.throws(parent('b
 caseTest(36, 'selectors refuse full clipboard labels before selector matching', () => {
   assert.throws(parent('button Copy', 'click', [{ label: 'Copy' }]), { code: 'ACTION_UNSUPPORTED' });
   // INT22E restores the full-label clipboard refusal before UC2D selector matching.
-  assert.throws(parent('button Share, Foo: Copy', 'click', [{ label: 'Share, Foo: Copy' }]),
+  assert.throws(parent('button Copy, Foo: Link', 'click', [{ label: 'Copy, Foo: Link' }]),
     { code: 'ACTION_UNSUPPORTED' });
 }, { native: false });
 caseTest(37, 'password Copy labels refuse; unknown Russian write stops the turn', async () => {
@@ -465,12 +507,24 @@ caseTest(41, 'input uses two count reads and reads use zero; content capabilitie
     refused(integrated({ op: 'semantic', method, throwAt: 1 }));
   }
 });
-caseTest(42, 'each late change refuses once, then admits the next action', async () => {
+// tx2: after an Accessibility text write, TextEdit's next Cmd+S waited forever on its document's save lock in 5 of
+// 12 replays (night/tx1repro-20261215T040006Z). The gate posts one Shift press and release (flagsChanged, key 56) to
+// the written app's process after every text write, for any app. A selection change writes no text and posts nothing.
+caseTest(57, 'a text value write is followed by one Shift press and release to the same process', () => {
+  const shift = [[12, 56, 0x20000], [12, 56, 0]];
+  const write = integrated({ op: 'semantic', method: 'setValue' });
+  assert.equal(write.ok, true, JSON.stringify(write)); assert.equal(write.events, 1);
+  assert.deepEqual(write.gateKeys, shift);
+  const select = integrated({ op: 'semantic', method: 'selectText' });
+  assert.equal(select.ok, true, JSON.stringify(select)); assert.deepEqual(select.gateKeys, []);
+});
+// strip2 F4: a write between actions came from someone else and never refuses the next action.
+caseTest(42, 'a change between actions admits every next action', () => {
   const a = protocol(['action', 'write', 'action', 'action', 'write', 'action']).replies;
-  await detected(a[1], { delivery: 'not-sent', events: false });
-  assert.equal(a[2].ok, true, JSON.stringify(a[2])); assert.equal(a[2].events, 1);
-  assert.equal(a[2].result.clipboardChanged, undefined); assert.equal(a[2].countReads, 2);
-  await detected(a[3], { delivery: 'not-sent', events: false });
+  for (const reply of a) {
+    assert.equal(reply.ok, true, JSON.stringify(reply)); assert.equal(reply.events, 1);
+    assert.equal(reply.result.clipboardChanged, undefined);
+  }
   const b = protocol(['action', 'write', 'person', 'action']).replies;
   assert.equal(b[1].ok, true); assert.equal(b[1].result.clipboardChanged, undefined); assert.equal(b[1].events, 1);
 });
@@ -504,9 +558,12 @@ caseTest(48, 'disabled compound seam runs real semantic writes and stops before 
   assert.equal(normal.ok, true); assert.equal(normal.events, 3); assert.equal(normal.countReads, 5);
   assert.equal(normal.result.clipboardChanged, undefined);
 });
-caseTest(49, 'session B stops on a shared count changed since its own last action', async () => {
+// strip2 F4: session B's next action is ordinary after A's action changed the shared count.
+caseTest(49, 'session B admits after A changed the shared count during its own action', async () => {
   const r = protocol([step('action', { session: 'B' }), step('action', { writeAtStep: 1 }), step('action', { session: 'B' })]);
-  await detected(r.replies[2], { delivery: 'not-sent', events: false });
+  await detected(r.replies[1]);
+  assert.equal(r.replies[2].ok, true, JSON.stringify(r.replies[2])); assert.equal(r.replies[2].events, 1);
+  assert.equal(r.replies[2].result.clipboardChanged, undefined);
 });
 
 caseTest(50, 'notification action labels refuse Copy and Cut before a custom press', () => {
@@ -554,7 +611,7 @@ caseTest(55, 'missing or unreadable menu modifiers assume Command', () => {
     refused(r); assert.equal(r.error.clipboard, 'untouched'); assert.equal(r.countReads, 0);
   }
 });
-caseTest(56, 'label classification keeps the pre-cache corpus verdicts', () => {
+caseTest(56, 'D18 admits mid-phrase English labels and preserves the other corpus verdicts', () => {
   const words = ['copy', 'cut', 'copiar', 'cortar', 'copier', 'couper', 'kopieren', 'ausschneiden', 'recortar',
     'copia', 'copiare', 'taglia', 'tagliare', 'コピー', '切り取り', '切取', '复制', '複製', '拷贝', '拷貝', '剪切', '剪下', '복사', '잘라내기',
     'Copyright', 'Copywriter', 'Kopieer', 'Скопировать', 'Paste', 'Computer', 'Close', '', 'aCopy', 'myCopy', 'CopyLink', 'cutlery'];
@@ -562,9 +619,18 @@ caseTest(56, 'label classification keeps the pre-cache corpus verdicts', () => {
     `pre\u2212${word}\u00a0post`, `9${word}9`, `A${word}Z`, `${word}\u200b`, `😀${word}😀`]);
   const verdicts = run({ op: 'labels', labels }).refused;
   assert.equal(verdicts.length, 360);
-  const digest = createHash('sha256').update(JSON.stringify(verdicts)).digest('hex');
+  const admitted = ['copy', 'cut', 'myCopy', 'CopyLink'].flatMap(word => [
+    `pre ${word} post`, `pre_${word}_post`, `pre-${word}-post`, `pre\u2212${word}\u00a0post`,
+  ]).concat(['myCopy', 'AmyCopyZ', 'myCopy\u200b', '😀myCopy😀']);
+  const baseline = [...verdicts];
+  for (const label of admitted) {
+    const index = labels.indexOf(label);
+    assert.equal(verdicts[index], false, label);
+    baseline[index] = true;
+  }
+  const digest = createHash('sha256').update(JSON.stringify(baseline)).digest('hex');
   assert.equal(digest, '1b45ea6b9696dd2bacc72c9f42c05cdd88c3a0e67aa2f5c9ae95e434637fe31c');
-  console.log(`CB1I labelComparisons=${labels.length} verdictSha256=${digest}`);
+  console.log(`CB1I labelComparisons=${labels.length} admittedByD18=${admitted.length} baselineSha256=${digest}`);
 });
 
 for (const [action, method, makeArgs] of [
@@ -591,9 +657,10 @@ for (const [action, method, makeArgs] of [
 test('watch component: baseline then compare uses exactly two reads', { skip: process.platform !== 'darwin' }, () => {
   const r = watch(['admit', 'admit', 'finish']); assert.equal(r.reads, 2); assert.deepEqual(r.changes, [false]); assert.deepEqual(r.faults, []);
 });
-test('watch component: case 42 late write refuses, person input resets baseline', { skip: process.platform !== 'darwin' }, () => {
-  const a = watch(['admit', 'finish', 'write', 'admit']); assert.equal(a.faults.length, 1); assert.equal(a.faults[0].code, 'CLIPBOARD_CHANGED'); assert.equal(a.faults[0].delivery, 'not-sent');
-  const b = watch(['admit', 'finish', 'write', 'person', 'admit', 'finish']); assert.deepEqual(b.faults, []); assert.deepEqual(b.changes, [false, false]);
+test('watch component: case 42 a write between actions never refuses the next action (strip2 F4)', { skip: process.platform !== 'darwin' }, () => {
+  for (const steps of [['admit', 'finish', 'write', 'admit', 'finish'], ['admit', 'finish', 'write', 'person', 'admit', 'finish']]) {
+    const r = watch(steps); assert.deepEqual(r.faults, []); assert.deepEqual(r.changes, [false, false]);
+  }
 });
 test('watch component: cases 19, 43 and 44 report a changed count without attributing the writer', { skip: process.platform !== 'darwin' }, () => {
   for (const steps of [['admit', 'write', 'finish'], ['admit', 'write', 'person', 'finish']]) {
@@ -612,9 +679,9 @@ test('watch component: case 47 count decrease is a change', { skip: process.plat
 test('watch component: case 48 stops the compound before its next step', { skip: process.platform !== 'darwin' }, () => {
   const r = watch(['admit', 'step', 'write', 'step', 'step']); assert.deepEqual(r.changes, [false, true]); assert.equal(r.trace.at(-1), 'stop-before-next-step');
 });
-test('watch component: case 49 B detects A write since its own last action', { skip: process.platform !== 'darwin' }, () => {
+test('watch component: case 49 B admits after A wrote, and A reports its own change (strip2 F4)', { skip: process.platform !== 'darwin' }, () => {
   const r = watch([step('admit', { session: 'B' }), step('finish', { session: 'B' }), 'admit', 'write', 'finish', step('admit', { session: 'B' })]);
-  assert.equal(r.faults[0].code, 'CLIPBOARD_CHANGED'); assert.equal(r.faults[0].reason, 'since-last-action');
+  assert.deepEqual(r.faults, []); assert.deepEqual(r.changes, [false, true]);
 });
 test('RT32 native completion carries changed-count evidence', { skip: process.platform !== 'darwin' }, () => {
   const r = run({ op: 'event' }); assert.equal(r.records.length, 2);
@@ -634,11 +701,12 @@ test('a count-read refusal sends no cleanup and preserves already held modifiers
   ] }).replies;
   refused(rows[1]); assert.equal(rows[2].ok, true); assert.equal(rows[2].events[0].flags, 0x100000);
 });
-test('a late-write refusal reaches the keyboard transport without any post', { skip: process.platform !== 'darwin' }, async () => {
+test('a write between calls leaves the next key ordinary (strip2 F4)', { skip: process.platform !== 'darwin' }, () => {
   const r = run({ integrated: true, writeBetweenCalls: true, layout: us, calls: [
     { method: 'pressKey', args: ['s'] }, { method: 'pressKey', args: ['s'] },
   ] }).replies[1];
-  await detected(r, { events: false, delivery: 'not-sent' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.result.clipboardChanged, undefined);
+  assert.ok(r.events.length > 0);
 });
 test('a failed reply count read preserves unknown delivery and the next action is not replayed', { skip: process.platform !== 'darwin' }, async () => {
   const r = protocol(['action'], { throwAt: 2 }).replies[0];
@@ -646,12 +714,21 @@ test('a failed reply count read preserves unknown delivery and the next action i
   assert.equal(r.error.retry, 'read-first'); assert.equal(r.countReads, 2);
   const parent = await clipboardClientReply(r); assert.equal(parent.error.code, 'ACTION_UNSUPPORTED');
 });
-test('the real runtime watchdog stays armed while the reply count provider is blocked', { skip: process.platform !== 'darwin' }, () => {
+test('the real runtime watchdog stays armed while the reply count provider is blocked', { skip: process.platform !== 'darwin' }, async () => {
+  const child = spawn(binary, ['--watchdog'], { killSignal: 'SIGKILL', timeout: 10000 });
   const request = { protocol: 'sleight.driver/1', platform: 'darwin', nonce: 'a'.repeat(64), id: 1, method: 'click',
     params: { windowId: '7', processStart: 'start', readId: 1, args: [1] }, deadline: Date.now() + 300 };
-  const r = spawnSync(binary, ['--watchdog'], { input: JSON.stringify(request) + '\n', killSignal: 'SIGKILL', encoding: 'utf8', timeout: 10000 });
-  assert.equal(r.status, 70, r.stderr);
-  const reply = JSON.parse(r.stdout); assert.equal(reply.error.code, 'DEADLINE_EXCEEDED');
+  let stdout = '', stderr = '';
+  child.stdout.setEncoding('utf8').on('data', bytes => { stdout += bytes; });
+  child.stderr.setEncoding('utf8').on('data', bytes => { stderr += bytes; });
+  const exited = new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.stdin.once('error', reject);
+    child.once('close', resolve);
+  });
+  child.stdin.end(JSON.stringify(request) + '\n');
+  assert.equal(await exited, 70, stderr);
+  const reply = JSON.parse(stdout); assert.equal(reply.error.code, 'DEADLINE_EXCEEDED');
   assert.equal(reply.error.delivery, 'unknown'); assert.equal(reply.error.retry, 'read-first');
 });
 test('independent layer witnesses for M2 and M3', { skip: process.platform !== 'darwin' }, () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GUARD_MARK, GUARD_END, GUARD_OMIT_MARK, createReadCompactor, lineDiff, dropAcquisitionTree, hasFullTree } from '../plugins/sleight/lib/compact-reads.mjs';
+import { GUARD_MARK, GUARD_END, GUARD_OMIT_MARK, createReadCompactor, lineDiff, dropAcquisitionTree, hasFullTree, stateFields, structuralKey } from '../plugins/sleight/lib/compact-reads.mjs';
 import { removeTemp } from '../scripts/temp-leftovers.mjs';
 
 const tree = (rows, title = 'a.txt') => [`Window: "${title}", App: TextEdit.`,
@@ -12,6 +12,12 @@ const apply = (c, ...items) => c.process(items.map(text)).map(i => i.text);
 test('the line diff lists removed and added lines in order', () => {
   assert.deepEqual(lineDiff(['a', 'b', 'c', 'd'], ['a', 'x', 'c', 'd', 'e']), ['- b', '+ x', '+ e']);
   assert.deepEqual(lineDiff(['a'], ['a']), []);
+});
+
+test('line keys keep a plain-space marker in the label or value', () => {
+  assert.equal(structuralKey('\tbutton Region ID: settings'), '\tbutton Region ID: settings|');
+  assert.deepEqual(stateFields('\ttext Title Value: note'), []);
+  assert.deepEqual(stateFields('\ttext Value: note Description: text, ID: label'), ['value:note Description: text']);
 });
 
 test('a guard read after a full tree Claude saw becomes the changed lines', () => {

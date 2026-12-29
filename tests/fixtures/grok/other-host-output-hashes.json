@@ -1,10 +1,4 @@
 {
-  "Claude Code": {
-    "false": "73df4777f6ebd85de5ddbad4d75f8316f5044bea2b3031150cdd0673478de66b",
-    "true": "73df4777f6ebd85de5ddbad4d75f8316f5044bea2b3031150cdd0673478de66b"
-  },
-  "Codex": {
-    "false": "73df4777f6ebd85de5ddbad4d75f8316f5044bea2b3031150cdd0673478de66b",
-    "true": "73df4777f6ebd85de5ddbad4d75f8316f5044bea2b3031150cdd0673478de66b"
-  }
+  "Claude Code": "009e8fa39e0ad6dccbe85de38ccf8b891a178325873edd7d85707c1301a7e68c",
+  "Codex": "009e8fa39e0ad6dccbe85de38ccf8b891a178325873edd7d85707c1301a7e68c"
 }

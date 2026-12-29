@@ -1,0 +1,126 @@
+Window: "sleight benchmark — Checkout · Northbound Supply", App: Safari.
+0 standard window sleight benchmark — Checkout · Northbound Supply, ID: SafariWindow?IsSecure=false&UUID=00000000-0000-0000-0000-000000000000, Secondary Actions: raise
+	1 split group
+		2 splitter (disabled, collapsed, settable, float) Value: -1
+		3 tab group
+			4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=49743
+				5 container
+					6 scroll area (collapsed)
+						7 web area (collapsed) Description: Checkout · Northbound Supply, URL: http://127.0.0.1:5413/checkout
+							8 container (collapsed)
+								9 text (collapsed) Northbound Supply
+								10 container (collapsed)
+									11 text (collapsed) Shop
+									12 text (collapsed) Journal
+									13 text (collapsed) Cart (2)
+							14 container (collapsed)
+								15 heading (collapsed) Checkout, Value: 1
+									16 text (collapsed) Checkout
+								17 container (collapsed)
+									18 text (collapsed) Canvas weekender bag and a waxed field jacket.
+								19 container (collapsed)
+									20 heading (collapsed) Contact, Value: 2
+										21 text (collapsed) Contact
+									22 text (collapsed) Reference code
+										23 text (collapsed) Reference code
+									24 text field (collapsed, settable) Reference code, Field Label: Reference code, Value: [value hidden]
+									25 text (collapsed) Full name
+										26 text (collapsed) Full name
+									27 text field (collapsed, settable) Full name, Field Label: Full name, Value: [value hidden]
+									28 text (collapsed) Email
+										29 text (collapsed) Email
+									30 text field (collapsed, settable) Email, Field Label: Email, Value: [value hidden]
+									31 text (collapsed) Phone
+										32 text (collapsed) Phone
+									33 text field (collapsed, settable) Phone, Field Label: Phone, Value: [value hidden], Placeholder: (555) 555-5555
+									34 container (collapsed)
+										35 text (collapsed) US numbers only. We format it for you.
+									36 heading (collapsed) Shipping, Value: 2
+										37 text (collapsed) Shipping
+									38 text (collapsed) Address
+										39 text (collapsed) Address
+									40 combo box (collapsed, settable) Address, Field Label: Address, Value: [value hidden], Placeholder: Start typing your street address
+										41 text (collapsed) 47 Juniper Court, Asheville, NC 28801
+									42 container (collapsed)
+										43 text (collapsed) Choose your address from the suggestions.
+									44 text (collapsed) Delivery
+									45 container (collapsed) Delivery, Description: Delivery
+										46 container (collapsed)
+											47 radio button (collapsed) Standard 5–7 business days · Free, Value: 0
+											48 text (collapsed) Standard
+											49 text (collapsed) 5–7 business days · Free
+										50 container (collapsed)
+											51 radio button (collapsed) Express 2–3 business days · $12, Value: 0
+											52 text (collapsed) Express
+											53 text (collapsed) 2–3 business days · $12
+										54 container (collapsed)
+											55 radio button (checked, collapsed) Overnight Next business day · $29, Value: 1
+											56 text (collapsed) Overnight
+											57 text (collapsed) Next business day · $29
+									58 heading (collapsed) Payment, Value: 2
+										59 text (collapsed) Payment
+									60 container (collapsed)
+										61 scroll area (collapsed)
+											62 web area (collapsed) Description: Secure card payment, URL: http://127.0.0.1:5414/payment.html?parent=http%3A%2F%2F127.0.0.1%3A5413
+												63 text (collapsed) Card number
+													64 text (collapsed) Card number
+												65 text field [value hidden]
+													66 container (collapsed)
+												67 text (collapsed) Expiry (MM/YY)
+													68 text (collapsed) Expiry (MM/YY)
+												69 text field [value hidden]
+													70 container (collapsed)
+												71 text (collapsed) CVC
+													72 text (collapsed) CVC
+												73 text field [value hidden]
+													74 container (collapsed)
+												75 container (collapsed)
+													76 text (collapsed) Card details are handled by Paylock on a separate secure origin.
+											77 scroll bar (collapsed, settable, float) Value: 0
+									78 text (collapsed) Promo code
+										79 text (collapsed) Promo code
+									80 text field (collapsed, settable) Promo code, Field Label: Promo code
+									81 button (collapsed) Apply
+									82 container (collapsed)
+									83 text (collapsed) Total $268.00
+									84 button (collapsed) Pay now
+							85 container (collapsed) Cookie notice, Description: Cookie notice
+								86 container (collapsed)
+									87 text (collapsed) We use cookies to remember your cart and to measure how the shop is used. You can accept all cookies or keep only the essential ones.
+								88 button (collapsed) Only essential
+								89 button (collapsed) Accept all
+						90 scroll bar (collapsed, settable, float) Value: 1
+		91 container Description: Adaptive Dark Mode Banner, ID: AutoDarkModeSuggestionBanner
+			92 button Description: Close, ID: CloseAutoDarkModeBannerButton
+			93 image Description: Dark mode appearance circle, inverted
+			94 text Try Adaptive Dark Mode for All Websites
+			95 text Safari can apply a dark appearance to every website automatically.
+			96 button Try Adaptive Dark Mode…, ID: TryAutoDarkModeBannerButton
+	97 toolbar
+		98 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		99 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: Move next, Remove from toolbar
+		100 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			101 container ID: BackForwardSegmentedControl
+				102 button Description: Go back, Help: Show the previous page, ID: BackButton
+				103 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton
+		104 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			105 button Page Menu, Description: Page Menu, ID: AssistantButton
+			106 button Add page to Reading List, Description: Add page to Reading List, ID: OneStepBookmarkingButton
+			107 text field (settable) Description: smart search field, Value: [value hidden], ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: confirm, show default items, show alternate items
+			108 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton
+		109 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		110 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		111 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	112 close button
+	113 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	114 minimize button
+115 menu bar (collapsed) ID: _NS:1292, Secondary Actions: cancel
+	116 Apple
+	117 Safari, ID: _NS:1297
+	118 File, ID: _NS:1311
+	119 Edit, ID: _NS:1314
+	120 View, ID: SafariViewMenu
+	121 History, ID: _NS:1317
+	122 Bookmarks, ID: SafariBookmarksMenu
+	123 Window, ID: SafariWindowMenu
+	124 Help, ID: SafariHelpMenu

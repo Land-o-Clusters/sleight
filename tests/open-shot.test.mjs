@@ -4,19 +4,17 @@ import { PassThrough } from 'node:stream';
 import { createContext, runInContext } from 'node:vm';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 
-const tree = 'Window: "note.txt", App: Example Editor.\n0 standard window note.txt\n\t1 text area Value: draft';
+const tree = 'Window: "note.txt", App: Example Editor.\n0 standard window note.txt, URL: file:///tmp/note.txt\n\t1 text area Value: draft';
 const image = { type: 'image', data: 'AA==', mimeType: 'image/png' };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function open(t, { flag = '0', autoFlag, window = tree, openedFile, failShot = false, failOpen = false, failRead = false, changeReview = false, warmRepl = false, ...relayOptions } = {}) {
+async function open(t, { flag = '0', window = tree, openedFile = { path: '/tmp/note.txt', real: '/tmp/note.txt', size: 5 }, failShot = false, failOpen = false, failRead = false, changeReview = false, warmRepl = false, ...relayOptions } = {}) {
   const streams = Array.from({ length: 4 }, () => new PassThrough());
   const [clientIn, clientOut, serverIn, serverOut] = streams;
   const sent = [], received = [], events = [], approvals = [], leases = [];
-  const previous = process.env.SLEIGHT_OPEN_SHOT, previousAuto = process.env.SLEIGHT_OPEN_AUTO_SHOT;
+  const previous = process.env.SLEIGHT_OPEN_SHOT;
   if (flag == null) delete process.env.SLEIGHT_OPEN_SHOT;
   else process.env.SLEIGHT_OPEN_SHOT = flag;
-  if (autoFlag === undefined) delete process.env.SLEIGHT_OPEN_AUTO_SHOT;
-  else process.env.SLEIGHT_OPEN_AUTO_SHOT = autoFlag;
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview, warmRepl, ...relayOptions,
     ask: async message => { approvals.push(message); return 'accept'; },
     inputLease: { acquire: target => { leases.push(target); return 'lease'; }, renew() {}, release() {}, close() {} },
@@ -29,8 +27,6 @@ async function open(t, { flag = '0', autoFlag, window = tree, openedFile, failSh
       } } });
   if (previous === undefined) delete process.env.SLEIGHT_OPEN_SHOT;
   else process.env.SLEIGHT_OPEN_SHOT = previous;
-  if (previousAuto === undefined) delete process.env.SLEIGHT_OPEN_AUTO_SHOT;
-  else process.env.SLEIGHT_OPEN_AUTO_SHOT = previousAuto;
   t.after(() => { relay.dispose(); for (const stream of streams) stream.destroy(); });
   clientOut.on('data', data => received.push(...data.toString().trim().split('\n').map(JSON.parse)));
   let content = [];
@@ -138,16 +134,12 @@ const sheet = ['Window: "Book", App: Example Editor.', '0 standard window Book, 
 const textlessNote = /the document area exposes no text values/;
 const all = h => h.result.content.map(c => c.text ?? '').join('\n');
 
-test('DP3 names the acquired handle API in both prompt forms and preserves the off result', async t => {
+test('DP3 names the acquired handle API in both prompt forms, and not after a failed read', async t => {
   const api = "It has the engine's app API: click, pressKey, typeText, paste, setValue, selectText, scroll, performSecondaryAction, getAXState, getScreenshot, getAXStateAndScreenshot.";
   for (const prompt of [undefined, 'lean']) {
     const expected = prompt === 'lean' ? api.replace("It has the engine's app API: ", 'App API: ').replaceAll(', ', ',') : api;
-    const off = await open(t, { prompt, handleApi: false });
     const on = await open(t, { prompt });
-    assert.doesNotMatch(all(off), /engine's app API/);
     assert.ok(all(on).includes('\n' + expected));
-    const normalize = text => text.replace(/__sleightOpenedApp\d+/g, '__sleightOpenedAppN');
-    assert.equal(normalize(all(on).replace('\n' + expected, '')), normalize(all(off)));
     const failed = await open(t, { prompt, failRead: true });
     assert.doesNotMatch(all(failed), /engine's app API/);
   }
@@ -166,14 +158,6 @@ test('a textless document gets its screenshot in the open result, with no note t
   assert.match(calls[1].params.arguments.code, /^await __sleightOpenedApp\d+\.getScreenshot\(\)$/);
   assert.equal(h.approvals.length, 1);
   assert.equal(h.leases.length, 1, 'the screenshot reserves nothing more');
-});
-
-test('SLEIGHT_OPEN_AUTO_SHOT=0 keeps the baseline: the note and no screenshot', async t => {
-  const h = await open(t, { autoFlag: '0', window: sheet, openedFile: { path: '/tmp/book.xlsx', size: 9000 } });
-  assert.deepEqual(h.events, ['acquire']);
-  assert.equal(h.result.content.some(c => c.type === 'image'), false);
-  assert.match(all(h), textlessNote);
-  assert.doesNotMatch(all(h), /screenshot added/);
 });
 
 test('a screenshot failure on a textless document keeps the note, tree and handle', async t => {

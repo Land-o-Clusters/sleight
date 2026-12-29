@@ -13,7 +13,7 @@ import { codexSleightRunConfig, codexSleightServers } from '../bench/codex-sleig
 test('legacy RS2 skill text regains the original submit safety passage in every mode', () => {
   const shortened = "Submit in that call when requested and the engine's confirmation policy permits it. Otherwise stop before the final click.";
   for (const prompt of [undefined, 'lean']) for (const rs of [undefined, '0', '1', '', 'off']) {
-    const original = skillRules(undefined, { SLEIGHT_PROMPT: prompt, SLEIGHT_RS: '0' })
+    const original = skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', SLEIGHT_PROMPT: prompt, SLEIGHT_RS: '0' })
       .match(/Submit in that call[\s\S]*?Otherwise stop before the final click\./)[0];
     assert.equal(requestedSubmitRules(shortened, { SLEIGHT_PROMPT: prompt, SLEIGHT_RS: rs }), original);
   }
@@ -26,8 +26,9 @@ test('the race preserves invalid RS settings so they cannot become the enabled d
   }
   assert.equal(abFlags({}).SLEIGHT_RS, true);
   assert.deepEqual(traceEnv({}), {});
-  const shell = readFileSync(new URL('../bench/fowl/rounds.sh', import.meta.url), 'utf8');
-  assert.ok(shell.includes('${SLEIGHT_RS+SLEIGHT_RS="$SLEIGHT_RS"}'));
+  // rounds.sh's clean_run forwards a `set` row even when empty (gfw1; tests/gfw1-forwarded-flags.test.mjs runs it).
+  const flags = readFileSync(new URL('../bench/fowl/forwarded-flags.txt', import.meta.url), 'utf8');
+  assert.match(flags, /^SLEIGHT_RS\s+set$/m);
 });
 
 test('the turbo skill loader agrees with the installed loader for both RS sides and both prompts', () => {
@@ -35,7 +36,7 @@ test('the turbo skill loader agrees with the installed loader for both RS sides 
   for (const prompt of [undefined, 'lean']) for (const rs of ['0', '1', '', 'off', 'false', '00']) {
     const env = { SLEIGHT_PROMPT: prompt, SLEIGHT_RS: rs };
     const setup = turboSetup({ task, repo: '/repo', dir: `${MAC_TMP}/rs-unit/out`, prompt: task.prompt, env });
-    const native = turboFirstRules(skillRules(undefined, env)).split('## Browsers')[0];
+    const native = turboFirstRules(skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', ...env })).split('## Browsers')[0];
     assert.ok(setup.promptPrefix.startsWith(native));
     assert.equal(setup.mcpServers['plugin:sleight:computer'].env.SLEIGHT_RS, rs);
     // The Codex browser arm wraps the same generated server specification.

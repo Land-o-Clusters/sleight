@@ -556,10 +556,80 @@ internal static class DriverActionChecks
                 (string)e.Disposition["retry"] == (admitted ? "read-first" : "safe"));
         }
     }
+    static void OpeningMenu()
+    {
+        long now = 0;
+        DriverUia.ObserveOpeningMenu(750, () => now, () => now >= 120, ms => now += ms);
+        Check(now == 120);
+        DriverUia.ObserveOpeningMenu(200, () => now, () => false, ms => now += ms);
+        Check(now == 200);
+        DriverUia.ObserveOpeningMenu(750, () => now, () => true, ms => Check(false));
+        try {
+            DriverUia.ObserveOpeningMenu(750, () => now, () => false, ms => { throw new DriverFault("USER_STOPPED"); });
+            Check(false);
+        } catch (DriverFault fault) { Check(fault.Code == "USER_STOPPED"); }
+    }
+    static void PersonAdmission()
+    {
+        int samples = 0, pauses = 0;
+        Action active = () => { throw DriverSession.Refusal("PERSON_TOOK_OVER", "person-active", true); };
+        DriverUia.WaitForQuiet(() => { if (++samples < 3) active(); }, ms => { Check(ms == 25); pauses++; });
+        Check(samples == 3 && pauses == 2);
+        try { DriverUia.WaitForQuiet(active, ms => { throw DriverSession.Refusal("USER_STOPPED", "escape"); }); Check(false); }
+        catch (DriverFault fault) { Check(fault.Code == "USER_STOPPED"); }
+        try {
+            DriverUia.WaitForQuiet(() => { throw DriverSession.Refusal("PERSON_TOOK_OVER", "person-unknown"); }, ms => Check(false));
+            Check(false);
+        } catch (DriverFault fault) { Check(fault.Code == "PERSON_TOOK_OVER"); }
+    }
+    static void QuietTargets()
+    {
+        foreach (bool invoke in new[] { false, true }) foreach (bool changed in new[] { false, true }) {
+            var editor = new DriverNode { Focused = true, NativeHandle = 101 };
+            var copy = new DriverNode { NativeHandle = 101 };
+            var button = new DriverNode { Name = "OK" };
+            DriverNode focused = editor;
+            string label = button.Name;
+            int samples = 0, sends = 0;
+            DriverUia.WaitForQuiet(() => {
+                if (++samples == 1) throw DriverSession.Refusal("PERSON_TOOK_OVER", "person-active", true);
+            }, ms => {
+                if (changed) { focused = copy; label = "Copy"; }
+            });
+            try {
+                if (invoke) DriverUia.RequireCurrentLabel(button, label);
+                else DriverUia.FocusedTarget(new[] { editor, copy }, candidate => candidate == focused);
+                sends++;
+            } catch (DriverFault fault) { Check(fault.Code == (invoke ? "STALE_ELEMENT" : "NO_BACKGROUND_FOCUS")); }
+            Check(samples == 2 && sends == (changed ? 0 : 1));
+        }
+    }
+    static void PatternReceiver()
+    {
+        var window = new WindowRecord { Handle = new IntPtr(101), Pid = 41, BindingId = "A", ProcessStart = "1" };
+        var popup = new WindowRecord { Handle = new IntPtr(301), Pid = 41, BindingId = "C", ProcessStart = "1" };
+        var receiver = new IntPtr(102);
+        IntPtr parent = window.Handle;
+        bool bound = true;
+        int sends = 0;
+        Action<WindowRecord, IntPtr> check = (host, hwnd) => DriverInput.Check(host, hwnd, 41,
+            (root, child) => child == receiver && root == parent, handle => handle == popup.Handle ? popup : bound ? window : null);
+        Action<WindowRecord> invoke = host => DriverUia.Effect(
+            () => DriverUia.CheckReceiver(window, host, receiver, check), () => sends++);
+        invoke(window);
+        parent = new IntPtr(201);
+        try { invoke(window); Check(false); }
+        catch (DriverFault fault) { Check(fault.Code == "IDENTITY_CHANGED" && sends == 1); }
+        parent = popup.Handle;
+        invoke(popup);
+        bound = false;
+        try { invoke(popup); Check(false); }
+        catch (DriverFault fault) { Check(fault.Code == "IDENTITY_CHANGED" && sends == 2); }
+    }
     public static int Main()
     {
         try {
-            Validation(); Ladder(); Chords(); SettleAndDpi(); Regressions(); Routes(); ClipboardChecks();
+            OpeningMenu(); PersonAdmission(); QuietTargets(); PatternReceiver(); Validation(); Ladder(); Chords(); SettleAndDpi(); Regressions(); Routes(); ClipboardChecks();
             Console.WriteLine(Json.Codec.Serialize(Json.Map("passed", passed, "failed", 0, "drawing", false)));
             return 0;
         } catch (Exception e) { Console.Error.WriteLine(e); return 1; }

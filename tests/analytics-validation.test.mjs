@@ -6,13 +6,16 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { prepareAnalytics, analyticsArm, releaseAnalytics, writeAnalyticsMcp, parseStats, checkPrivacy, validateAnalytics, checkLocalFile } from '../bench/analytics-validation.mjs';
 import { ActionLog } from '../plugins/sleight/lib/action-outcomes.mjs';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
 
+// Match the root that analyticsArm validates, including a private CI temporary folder.
+const tempRoot = process.platform === 'darwin' ? '/tmp' : tmpdir();
+
 function armHome(t) {
-  const parent = registerTemp(t, realpathSync(mkdtempSync('/tmp/x3-arm-home-')));
+  const parent = registerTemp(t, realpathSync(mkdtempSync(join(tempRoot, 'x3-arm-home-'))));
   const previous = process.env.BENCH_ARM_HOME;
   process.env.BENCH_ARM_HOME = parent;
   t.after(() => {
@@ -38,7 +41,7 @@ const trace = () => [{ pid: 41, events: [
 const validate = (changes = {}) => validateAnalytics({ rows: [row({ saved: 1 }), row()], stats: summary(), traces: trace(), ...changes });
 
 test('preparation writes only a fresh temporary arm config and cannot select the owner config', t => {
-  const parent = registerTemp(t, mkdtempSync('/tmp/x3-fixture-'));
+  const parent = registerTemp(t, mkdtempSync(join(tempRoot, 'x3-fixture-')));
   const bank = prepareAnalytics({ tempRoot: parent });
   const arm = analyticsArm(bank, { root: '/fixture/repo' });
   assert.equal(arm.cwd, join(bank, 'arm'));
@@ -53,7 +56,7 @@ test('preparation writes only a fresh temporary arm config and cannot select the
 });
 
 test('MCP config writes cannot follow a link or truncate an owner file', t => {
-  const parent = registerTemp(t, realpathSync(mkdtempSync('/tmp/x3-config-')));
+  const parent = registerTemp(t, realpathSync(mkdtempSync(join(tempRoot, 'x3-config-'))));
   const bank = prepareAnalytics({ tempRoot: parent });
   const owner = join(parent, 'owner-settings.json'); writeFileSync(owner, '{"owner":true}', { mode: 0o600 });
   const descriptor = join(bank, 'arm/bench-mcp.json'); symlinkSync(owner, descriptor);
@@ -128,7 +131,7 @@ test('persistent configs reject owner paths, links, unsafe permissions and chang
 
 test('persistent configs must resolve strictly inside the benchmark arm home', t => {
   const parent = armHome(t);
-  const outside = registerTemp(t, realpathSync(mkdtempSync('/tmp/x3-other-project-')));
+  const outside = registerTemp(t, realpathSync(mkdtempSync(join(tempRoot, 'x3-other-project-'))));
   chmodSync(outside, 0o755);
   const alias = join(parent, 'outside'); symlinkSync(outside, alias);
   const sibling = registerTemp(t, parent + '-sibling'); mkdirSync(sibling, { mode: 0o755 });
@@ -143,7 +146,7 @@ test('persistent configs must resolve strictly inside the benchmark arm home', t
 });
 
 test('the default arm home rejects an unrelated project config without changing it', t => {
-  const home = registerTemp(t, realpathSync(mkdtempSync('/tmp/x3-default-home-')));
+  const home = registerTemp(t, realpathSync(mkdtempSync(join(tempRoot, 'x3-default-home-'))));
   const claudeConfig = join(home, 'Library/Caches/sleight-bench/claude-cu/claude');
   mkdirSync(claudeConfig, { recursive: true, mode: 0o700 });
   const project = join(home, 'Projects/another-project/claude'); mkdirSync(project, { recursive: true, mode: 0o755 });
@@ -181,7 +184,7 @@ test('simultaneous preparations admit only one process per config', async t => {
 });
 
 test('missing, changed or linked reservations stop bank use and cannot be released', t => {
-  const bank = prepareAnalytics({ tempRoot: registerTemp(t, realpathSync(mkdtempSync('/tmp/x3-marker-'))) });
+  const bank = prepareAnalytics({ tempRoot: registerTemp(t, realpathSync(mkdtempSync(join(tempRoot, 'x3-marker-')))) });
   const marker = join(bank, 'claude/.sleight-analytics.lock'), content = readFileSync(marker, 'utf8');
   writeFileSync(marker, '{}\n');
   assert.throws(() => analyticsArm(bank), /ANALYTICS_BANK/);
@@ -309,7 +312,7 @@ test('timing stops when a local consent prompt has no observable answer in the t
 });
 
 test('locality rejects linked, shared, or public log files without modifying them', t => {
-  const dir = registerTemp(t, realpathSync(mkdtempSync('/tmp/x3-local-')));
+  const dir = registerTemp(t, realpathSync(mkdtempSync(join(tempRoot, 'x3-local-'))));
   const file = join(dir, 'log.jsonl'); writeFileSync(file, '{}\n', { mode: 0o600 });
   assert.equal(checkLocalFile(file, dir), '{}\n');
   const alias = join(dir, 'alias'); symlinkSync(file, alias);
@@ -322,7 +325,7 @@ test('locality rejects linked, shared, or public log files without modifying the
 });
 
 test('offline CLI reads real logger output and stats, and rejects personal data hidden behind a duplicate JSON key', t => {
-  const parent = registerTemp(t, realpathSync(mkdtempSync('/tmp/x3-cli-')));
+  const parent = registerTemp(t, realpathSync(mkdtempSync(join(tempRoot, 'x3-cli-'))));
   const bank = prepareAnalytics({ tempRoot: parent }), arm = analyticsArm(bank);
   const home = join(parent, 'home'), root = join(home, 'Library/Logs/sleight');
   mkdirSync(root, { recursive: true, mode: 0o700 });

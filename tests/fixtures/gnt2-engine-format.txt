@@ -1,0 +1,72 @@
+Window: "Notes-bdc0c61c.rtf", App: TextEdit.
+0 Format, Secondary Actions: Cancel, Pick
+	1 menu Secondary Actions: Cancel
+		2 Font
+			3 menu Secondary Actions: Cancel
+				4 Show Fonts
+				5 Bold
+				6 Italic
+				7 Underline
+				8 Outline
+				9 Highlight, ID: highlight:
+					10 menu Secondary Actions: Cancel
+						11 Accent, ID: highlight:
+						12 Purple, ID: highlight:
+						13 Pink, ID: highlight:
+						14 Orange, ID: highlight:
+						15 Mint, ID: highlight:
+						16 Blue, ID: highlight:
+				17 Styles...
+				18 Bigger
+				19 Smaller
+				20 Kern
+					21 menu Secondary Actions: Cancel
+						22 Use Default
+						23 Use None
+						24 Tighten
+						25 Loosen
+				26 Ligatures
+					27 menu Secondary Actions: Cancel
+						28 Use Default
+						29 Use None
+						30 Use All
+				31 Baseline
+					32 menu Secondary Actions: Cancel
+						33 Use Default
+						34 Superscript
+						35 Subscript
+						36 Raise
+						37 Lower
+				38 Character Shape
+					39 menu Secondary Actions: Cancel
+						40 Traditional Form
+				41 Show Colors
+				42 Copy Style
+				43 Paste Style
+		44 Text
+			45 menu Secondary Actions: Cancel
+				46 Align Left
+				47 Center
+				48 Justify
+				49 Align Right
+				50 Writing Direction
+					51 menu Secondary Actions: Cancel
+						52 (disabled) Paragraph
+						53 Default
+						54 Left to Right
+						55 Right to Left
+						56 (disabled) Selection
+						57 Default
+						58 Left to Right
+						59 Right to Left
+				60 Show Ruler
+				61 Copy Ruler
+				62 Paste Ruler
+				63 Spacing...
+		64 Make Plain Text
+		65 Prevent Editing
+		66 Wrap to Page
+		67 Allow Hyphenation
+		68 Make Layout Vertical
+		69 List…
+		70 Table…

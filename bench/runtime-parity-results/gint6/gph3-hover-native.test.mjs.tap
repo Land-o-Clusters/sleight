@@ -1,0 +1,21 @@
+TAP version 13
+# Subtest: AX and move hover reject unsafe input and kill each broken variant
+ok 1 - AX and move hover reject unsafe input and kill each broken variant
+  ---
+  duration_ms: 57244.737583
+  type: 'test'
+  ...
+# {"writes":["AXShowAlternateUI"],"case":"blocked-stop","stopMs":15.081999823451042}
+# native assertion: DriverFault(code: "DRIVER_INTERNAL", message: "Stop serialized behind AX: 0.6102279166225344", unhealthy: true, disposition: [:])
+# {"writes":["AXShowAlternateUI"],"case":"blocked-stop","stopMs":15.087958192452788}
+# native assertion: DriverFault(code: "DRIVER_INTERNAL", message: "Stop serialized behind AX: 0.6112125834915787", unhealthy: true, disposition: [:])
+# {"passed":102,"killed":96,"binary":"/private/tmp/sleight-lane-gint6/sleight-gph3-native-wppF6X/driver","source":"/private/tmp/sleight-lane-gint6/sleight-gph3-native-wppF6X/driver.swift"}
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 57321.205417

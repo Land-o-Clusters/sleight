@@ -54,7 +54,7 @@ async function fakeEngine(t, browser, { disturb, opened, missingIdentity = false
       if (changed && missingIdentity || expected.title !== current?.title || expected.url !== current?.url) return;
       return { ...expected, ...current, status: 'ok', matches: 1, headerMatches: 1,
         epoch: 'sf7-helper', window: 1, windowNumber: 22, pid: 123, processStart: 1,
-        hidIdleSeconds: 1000, windowSubrole: 'AXStandardWindow', focus: addressFocus,
+        targetQuietSeconds: 1000, windowSubrole: 'AXStandardWindow', focus: addressFocus,
         ...(changed ? disturb : {}) };
     },
     trace: (direction, msg) => { if (direction.includes('continuation') || direction === 'native-window-admission') traces.push({ direction, ...msg }); },
@@ -184,7 +184,7 @@ test('SF7 supported same-call Safari new tab passes with a hidden prior strip', 
 });
 
 for (const [name, disturb, opened, reason] of [
-  ['user input', { hidIdleSeconds: 0 }, undefined, 'hid-input'],
+  ['user input', { targetQuietSeconds: 0 }, undefined, 'person-active'],
   ['focus outside window', { focus: { ...addressFocus, inWindow: false } }, undefined, 'focus-outside-window'],
   ['same-title replacement window', { windowNumber: 23 }, undefined, 'identity: Input lease: step=window-number the selected window number changed.'],
   ['another focused window', { status: 'mismatch' }, undefined, 'identity: Input lease: step=native-identity the native window changed.'],

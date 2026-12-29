@@ -2,12 +2,12 @@
   "name": "sleight",
   "owner": { "name": "Land o' Clusters", "url": "https://github.com/Land-o-Clusters" },
   "metadata": {
-    "description": "Background macOS computer use for Claude Code, built on the engine bundled with the ChatGPT desktop app. Unofficial."
+    "description": "Drive Mac apps in the background from Claude Code with the Glide engine or the optional ChatGPT engine. Unofficial."
   },
   "plugins": [
     {
       "name": "sleight",
-      "version": "1.6.8",
+      "version": "2.0.0",
       "source": "./plugins/sleight",
       "description": "Drive macOS apps in the background without taking over your cursor.",
       "category": "productivity"

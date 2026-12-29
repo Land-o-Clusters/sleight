@@ -81,7 +81,17 @@ func rendererFixtureStartup() -> (() throws -> DriverRendererRestoreStore)? {
     guard ProcessInfo.processInfo.environment["SLEIGHT_RENDERER_FIXTURE_RUNTIME"] != nil else { return nil }
     return { try DriverRendererRestoreStore.startup() }
 }
+// Batch cases (tests/helpers/batch-child.mjs) end as a fresh process would: every queued diagnostic written and the
+// per-process diagnostic caps cleared. Then the case end is marked on both streams.
+extension DriverInputDiagnostics {
+    func endBatchCase() {
+        flushPopupForFixture(); writer.sync {}
+        lock.lock(); count = 0; verifyPending = 0; verifyCount = 0; lock.unlock()
+        print("\u{1E}SLEIGHT-CASE-END"); fflush(stdout); fputs("\u{1E}SLEIGHT-CASE-END\n", stderr)
+    }
+}
 while let line = readLine() {
+    defer { DriverInputDiagnostics.shared.endBatchCase() }
     let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! DriverObject
     RendererFixtureIO.rawAXWrites = 0
     if input["axWriteCanary"] as? Bool == true {
@@ -97,6 +107,25 @@ while let line = readLine() {
             states[source] = try DriverRendererAssistiveProviders.live.state(source).map { $0 as Any } ?? NSNull()
         }
         print(String(data: try JSONSerialization.data(withJSONObject: states), encoding: .utf8)!)
+        continue
+    }
+    if let path = input["shipsChromium"] as? String {
+        print("{\"shipsChromium\":\(DriverPage.shipsChromium(URL(fileURLWithPath: path)))}")
+        continue
+    }
+    if let path = input["shipsGecko"] as? String {
+        print("{\"shipsGecko\":\(DriverPage.shipsGecko(URL(fileURLWithPath: path)))}")
+        continue
+    }
+    if let root = input["pageDecision"] as? DriverObject {
+        // The strict query a real window goes through, then the decision made from it.
+        let nonce = String(repeating: "a", count: 64)
+        let request = try DriverRequest(["protocol": driverProtocol, "platform": "darwin", "nonce": nonce, "id": 1, "method": "getAXState",
+            "params": [:], "deadline": Int(Date().timeIntervalSince1970 * 1000) + 5000], nonce: nonce, previous: 0)
+        do {
+            let window = try driverWindowPolicy([:], root: DriverNode(fake: root, path: "7"), focused: nil, secureInput: false, request: request)
+            print("{\"lacksPage\":\(DriverPage.lacks(shown: false, cut: false, subrole: window["windowSubrole"] as? String))}")
+        } catch let fault as DriverFault { print("{\"error\":\"\(fault.code)\"}") }
         continue
     }
     let stateDirectory = input["stateDirectory"] as! String
@@ -170,6 +199,9 @@ while let line = readLine() {
         events.append("write:\(name):\(value)"); writes.append([name, value])
         if fail == "enable-before-write" && value { throw DriverFault("AX_UNAVAILABLE") }
         if value && input["ignoreEnable"] as? Bool != true { attributes[name] = true }
+        // A setter can change the attribute and report failure. The undo can
+        // also fail with no change. Keep the two cases distinguishable.
+        if fail == "both-setters" && name == "AXEnhancedUserInterface" { throw DriverFault("AX_UNAVAILABLE") }
         if !value && !(fail == "restore" && name == "AXEnhancedUserInterface") { attributes[name] = false }
         if input["persistentApp"] as? Bool == true {
             try JSONSerialization.data(withJSONObject: attributes).write(to: URL(fileURLWithPath: appFile), options: .atomic)
@@ -195,7 +227,15 @@ while let line = readLine() {
         if fail == "wait" { throw DriverFault("AX_UNAVAILABLE") }
     }, processMatches: {
         !(fail == "identity-after-wait" && clock >= 2)
-    }, assistive: assistive)
+    }, assistive: assistive, page: input["chromium"] as? Bool != true ? nil : DriverPageProviders(ask: { events.append("ask") },
+        wait: { seconds in
+            events.append("page-wait:\(seconds)")
+            let arrives = input["pageArrives"] as? Double ?? .infinity
+            clock += min(arrives, seconds)
+            guard arrives <= seconds else { return true }
+            rendererChildren?.add(["AXRole": "AXWebArea", "AXTitle": "Page", "children": [["AXRole": "AXHeading", "AXTitle": "Heading"]]])
+            return true
+        }))
     do {
     let store: DriverRendererRestoreStore
     if input["startup"] as? Bool == true {
@@ -275,16 +315,36 @@ while let line = readLine() {
             let frame: DriverObject = ["x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0]
             let role = input["secure"] as? Bool == true ? "AXSecureTextField" : input["field"] as? Bool == true ? "AXTextArea" : input["webRenderer"] as? Bool == true ? "AXWebArea" : "AXGroup"
             let children = NSMutableArray()
-            for _ in 0..<(input["growTree"] as? Bool == true ? 10 : 1) {
-                children.add(["AXRole": role, "AXTitle": "Renderer", "frame": frame])
+            if let inside = input["webControl"] as? Bool {
+                let button: DriverObject = ["AXRole": "AXButton", "AXTitle": "Continue", "frame": frame]
+                let group: DriverObject = ["AXRole": "AXGroup", "frame": frame, "children": [button]]
+                children.add(["AXRole": "AXWebArea", "AXTitle": "Page", "frame": frame,
+                              "children": inside ? [group] : []] as DriverObject)
+                if !inside { children.add(group) }
+            } else if let exposed = input["firefoxChrome"] as? Bool {
+                for title in ["Close", "Full Screen", "Minimize"] {
+                    children.add(["AXRole": "AXButton", "AXTitle": title, "frame": frame])
+                }
+                if exposed {
+                    children.add(["AXRole": "AXTabGroup", "frame": frame])
+                    children.add(["AXRole": "AXWebArea", "AXTitle": "Survey", "frame": frame, "children": [
+                        ["AXRole": "AXTextField", "AXTitle": "Email", "frame": frame],
+                        ["AXRole": "AXButton", "AXTitle": "Continue", "frame": frame]
+                    ]])
+                }
+            } else {
+                for _ in 0..<(input["growTree"] as? Bool == true ? 10 : 1) {
+                    children.add(["AXRole": role, "AXTitle": "Renderer", "frame": frame])
+                }
             }
             rendererChildren = children
             let tree: DriverObject = ["AXRole": "AXWindow", "frame": frame, "AXTitle": "Fixture", "children": children]
             var fixture: DriverObject = ["apps": [], "windows": [["windowId": "7", "pid": 42,
-                "processStart": "1.2", "bundleId": "test.fixture", "app": "Fixture", "title": "Fixture", "bounds": frame]], "trees": ["7": tree]]
+                "processStart": "1.2", "bundleId": bundleID, "app": "Fixture", "title": "Fixture", "bounds": frame]], "trees": ["7": tree]]
             if input["menu"] as? Bool == true { fixture["menu"] = ["AXRole": "AXMenuBar", "frame": frame,
                 "children": (0..<25).map { ["AXRole": "AXMenuBarItem", "AXTitle": "Item \($0)", "frame": frame] }] }
             let core = DriverCore(fixture: fixture)
+            if input["chromium"] as? Bool == true { core.chromiumProcesses["42 1.2"] = true }
             var binding: DriverObject = ["windowId": "7", "processStart": "1.2"]
             if let depth = input["depth"] { binding["depth"] = depth }
             if input["wire"] as? Bool == true {
@@ -307,10 +367,19 @@ while let line = readLine() {
                 try store.recover()
                 let startupReport = store.recoveryReport.object
                 let service = DriverRendererService(store: store, providers: { _, _ in providers })
+                let held = input["firefoxChrome"] as? Bool == true
+                if held, let lease {
+                    try store.arm(process: lease.process, attribute: DriverRendererHold.attribute.rawValue)
+                    service.holds["fixture-token"] = (nil, lease.process, clock)
+                }
                 let runtime = DriverRuntime(core: core, nonce: nonce)
                 runtime.registerRenderer(service: service, captureBackend: RendererFixtureCapture())
                 result = try service.read(request, core: core,
                     capture: combined ? DriverCaptureService(backend: RendererFixtureCapture()) : nil)
+                if held, let lease {
+                    service.holds.removeValue(forKey: "fixture-token")
+                    try store.confirm(process: lease.process, attribute: DriverRendererHold.attribute.rawValue)
+                }
                 result["startupRecovery"] = startupReport
                 result["methods"] = runtime.methods
                 if input["wireEnd"] as? Bool == true {

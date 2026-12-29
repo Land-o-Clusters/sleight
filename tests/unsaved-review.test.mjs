@@ -37,6 +37,14 @@ test('same-length computed input changes stay visible without recording contents
   assert.match(receipt.review, /4 chars.*4 chars/);
 });
 
+test('a plain-space field marker remains part of the value in a receipt', () => {
+  const before = recorded.edit.before.replace('Value: alpha beta gamma', 'Value: alpha beta gamma Description: note');
+  const after = before.replace('Description: note', 'Description: updated note');
+  assert.notEqual(before, after, 'the recorded Value was changed');
+  const { receipt } = review(before, after);
+  assert.equal(receipt.windows[0].fields.changes[0]?.property, 'value');
+});
+
 test('checkboxes, popups and selections expose safe states and redact selected text', () => {
   const before = tree('\t1 checkbox (settable) Keep-private, Value: 0, ID: enabled\n\t2 pop up button Mode, Value: Private-mode, ID: mode\n\t3 text field Value: abcdef, Selected Text: abc, ID: text\n\t4 row Choice, Selected: false, ID: choice');
   const after = before.replace('Value: 0', 'Value: 1').replace('Private-mode', 'Another-mode').replace('Text: abc,', 'Text: abcde,').replace('Selected: false', 'Selected: true');

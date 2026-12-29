@@ -1,0 +1,11 @@
+Window: "Settings · Relaybox", App: Firefox.
+0 standard window Settings · Relaybox, Secondary Actions: Raise
+sleight: lines changed since the last full tree you saw for this window (- removed, + added; numbers on + lines are current):
+- 						slider (settable, float) Alert volume, Value: 50
+- 						text 50 Languages
++ 						61 slider (settable, float) Alert volume, Value: 37
++ 						62 text 37 Languages
+- 							text (selectable) Portuguese (Brazil)
++ 							72 text (selected) Portuguese (Brazil)
+- The focused UI element is 53 radio button Dark, Value: 1
++ The focused UI element is 72 text (selected) Portuguese (Brazil)

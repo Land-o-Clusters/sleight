@@ -1,3 +1,4 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
 import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ if (process.env.GLS2B_REPL_MUTANT) hook = registerHooks({ load(url, context, nex
   const loaded = next(url, context), source = String(loaded.source);
   const variant = process.env.GLS2B_REPL_MUTANT;
   const file = variant === 'focus' ? 'mac-driver/errors.mjs' : ['scope', 'parse', 'module'].includes(variant) ? 'repl/rebindings.mjs' :
-    ['popup-exact', 'baseline'].includes(variant) ? 'mac-driver/diff.mjs' : variant === 'lazy-apple' ? 'mac-driver/compound/helper.mjs' :
+    ['popup-exact', 'baseline'].includes(variant) ? 'mac-driver/diff.mjs' :
       variant === 'request-path' ? 'quit-key.mjs' : 'repl/worker.mjs';
   if (url !== new URL('../plugins/sleight/lib/' + file, import.meta.url).href) return loaded;
   const [before, after] = variant === 'focus' ? ["...code === 'KEY_FOCUS_UNAVAILABLE' && focusErrorStep(source)", '...false && focusErrorStep(source)'] :
@@ -20,19 +21,15 @@ if (process.env.GLS2B_REPL_MUTANT) hook = registerHooks({ load(url, context, nex
     variant === 'popup-exact' ? ['if (JSON.stringify(expanded(delivered)) !== JSON.stringify(expanded(current))) return true;', ''] :
     variant === 'baseline' ? ['entry.delivered = observed; entry.actions = undefined;',
       'entry.delivered = {...observed, snapshot: {...observed.snapshot, text: observed.snapshot.text + "\\n\\t" + observed.lines.length + " menu item RAW_PRIVATE_RECENT"}}; entry.actions = undefined;'] :
-    variant === 'lazy-apple' ? ["if (intent.operation === 'menu' && /", "if (false && /"] :
     variant === 'request-path' ? ['if (path) for (const label', 'if (false) for (const label'] :
     ["if (platform === 'darwin') {", 'if (false) {'];
   assert.ok(source.includes(before)); return { ...loaded, source: source.replace(before, after) };
 } });
 const { createEvaluator } = await import('../plugins/sleight/lib/repl/worker.mjs');
-const { formatMacDriverError, MAC_DRIVER_MENU_DETAILS } = await import('../plugins/sleight/lib/mac-driver/errors.mjs');
+const { formatMacDriverError } = await import('../plugins/sleight/lib/mac-driver/errors.mjs');
 const { macFocusDiagnostics } = await import('../plugins/sleight/lib/repl/focus-steps.mjs');
-const { checkSessionMenu } = await import('../plugins/sleight/lib/session-menu.mjs');
 const { createMacReadState, compareMacElement } = await import('../plugins/sleight/lib/mac-driver/diff.mjs');
 const { createMacReplClient } = await import('../plugins/sleight/lib/repl/client.mjs');
-const { compoundFixture } = await import('./fixtures/compound-runtime.mjs');
-const { requestedQuitApps } = await import('../plugins/sleight/lib/quit-key.mjs');
 process.on('exit', () => hook?.deregister());
 const text = result => result.content.filter(x => x.type === 'text').map(x => x.text).join('\n');
 const window = { app: 'Calculator', title: 'Calculator', windowId: '7', processStart: '1.2', pid: 42,
@@ -64,7 +61,7 @@ test('GLS1-9 app, s, state and const redeclarations become assignments across ce
 });
 test('rebinds survive real permission-limited worker IPC', { skip: replWorkerSkip }, async t => {
   const driver = { async request(method) { return { window, readId: 1, text: closed }; }, async close() {}, async restart() {} };
-  const client = createMacReplClient({ driver, admit: () => true, environment: () => ({}) }); t.after(() => client.close());
+  const client = createMacReplClient({ platform: 'darwin', driver, admit: () => true, environment: () => ({}) }); t.after(() => client.close());
   for (const code of ['let app = await cua.getApp("Calculator");', 'const app = await cua.getApp("Calculator");']) {
     const result = await client.execute({ code }); assert.equal(result.isError, false, text(result));
   }
@@ -156,13 +153,6 @@ test('var, function, class and destructuring bindings can be rebound by top-leve
   }
   assert.equal(text(await instance.evaluate('app+other+Third+a+b+c+rest[0]')), '40');
 });
-test('GLS1-7a title refusal states the item-number and compound alternatives in fixed words', () => {
-  assert.throws(() => checkSessionMenu({ method: 'click', args: [2], window,
-    text: '0 standard window\n1 menu bar\n\t2 View\n\t\t3 menu (collapsed)\n\t\t\t4 menu item Basic' }), error => {
-    assert.ok(formatMacDriverError(error).includes(MAC_DRIVER_MENU_DETAILS['menu-compound']));
-    assert.match(error.message, /Menu title:/); assert.match(error.message, /click the item's number; the menu need not be open/); return true;
-  });
-});
 test('GLS1-7d every fixed KEY_FOCUS_UNAVAILABLE step survives formatting without provider text', () => {
   for (const message of macFocusDiagnostics()) {
     const formatted = formatMacDriverError({ code: 'KEY_FOCUS_UNAVAILABLE', message, delivery: 'not-sent', retry: 'safe' });
@@ -176,7 +166,7 @@ test('GLS1-7d KEY_FOCUS_UNAVAILABLE step survives the real worker boundary', { s
       { code: 'KEY_FOCUS_UNAVAILABLE', delivery: 'not-sent', retry: 'safe' });
     return { window, readId: 1, text: closed };
   }, async close() {}, async restart() {} };
-  const client = createMacReplClient({ driver, admit: () => true, environment: () => ({}) }); t.after(() => client.close());
+  const client = createMacReplClient({ platform: 'darwin', driver, admit: () => true, environment: () => ({}) }); t.after(() => client.close());
   await client.execute({ code: 'let app = await cua.getApp("Calculator");' });
   const result = await client.execute({ code: 'await app.pressKey("super+2");' });
   assert.equal(result.isError, true); assert.match(text(result), /KEY_FOCUS_UNAVAILABLE:.*step=frontmost;/);
@@ -185,18 +175,18 @@ const deliver = (state, tree, readId) => {
   const snapshot = state.read({ window, readId, text: tree, truncated: false });
   state.endCell([{ type: 'text', text: tree }], [snapshot]);
 };
-test('D6 delivered collapsed menu refuses when fresh popup prints expanded', () => {
+test('a menu item can be clicked as soon as its popup expands', () => {
   const state = createMacReadState(); deliver(state, open.replace('(expanded)', '(collapsed)'), 1);
   state.read({ window, readId: 2, text: open });
-  assert.throws(() => state.assertCurrent('click', { ...window, readId: 2, args: [4] }, 2), { code: 'STALE_READ' });
+  assert.doesNotThrow(() => assertCurrent(state, 'click', { ...window, readId: 2, args: [4] }, 2));
   const fresh = createMacReadState(); deliver(fresh, open, 1); fresh.read({ window, readId: 2, text: open });
-  assert.doesNotThrow(() => fresh.assertCurrent('click', { ...window, readId: 2, args: [4] }, 2));
+  assert.doesNotThrow(() => assertCurrent(fresh, 'click', { ...window, readId: 2, args: [4] }, 2));
 });
 for (const body of ['menu item Font (submenu, 12 items)', 'menu item Description: Font (submenu, 12 items)'])
   test('C parent submenu title still binds a selector: ' + body, () => {
     const state = createMacReadState(), tree = closed + '\n\t2 ' + body;
     deliver(state, tree, 1); state.read({ window, readId: 2, text: tree });
-    assert.doesNotThrow(() => state.assertCurrent('click', { ...window, readId: 2, args: [{ label: 'Font' }] }, 2));
+    assert.doesNotThrow(() => assertCurrent(state, 'click', { ...window, readId: 2, args: [{ label: 'Font' }] }, 2));
   });
 test('D4 expanded menu is byte-exact, including sibling, help and flags', () => {
   for (const after of [open.replace('Basic', 'Renamed'), open.replace('Basic', 'Basic, Help: Changed'), open.replace('Basic', '(disabled) Basic')])
@@ -207,11 +197,11 @@ test('D10 consequential popup leaf allows only a byte-equal whole read', () => {
   assert.equal(compareMacElement(before, before, 4).to, 4);
   assert.equal(compareMacElement(before, before.replace('Mode', 'Other'), 4).to, undefined);
 });
-test('D14 open-and-pick in one cell refuses an item outside the delivered read', () => {
+test('open-and-pick in one cell uses the popup map', () => {
   const state = createMacReadState(); deliver(state, closed, 1);
-  state.assertCurrent('click', { ...window, readId: 1, args: [1] }, 1);
+  assertCurrent(state, 'click', { ...window, readId: 1, args: [1] }, 1);
   state.read({ window, readId: 2, text: open });
-  assert.throws(() => state.assertCurrent('click', { ...window, readId: 2, args: [4] }, 1), { code: 'STALE_READ' });
+  assert.doesNotThrow(() => assertCurrent(state, 'click', { ...window, readId: 2, args: [4] }, 1));
 });
 test('C11 emit:false reads and the next diff never print unprinted submenu text', () => {
   const state = createMacReadState();
@@ -225,21 +215,3 @@ test('C11 emit:false reads and the next diff never print unprinted submenu text'
   assert.doesNotMatch(JSON.stringify(diff.content), /RAW_PRIVATE_RECENT|_recentItemRequested:|private-file/);
   diff.commit();
 });
-for (const unopened of [true, false]) for (const requested of [true, false])
-  test(`C3, C4 and C12 Apple Recent Items ${unopened ? 'direct' : 'lazy'} requested=${requested}`, async () => {
-    const h = compoundFixture('menu', { unopened, parent: { application: 'Fixture', menuRequests: () =>
-      requestedQuitApps(requested ? 'open Memo-acda03e0.docx from Recent Items' : 'Read Calculator', { menu: true }) } });
-    h.intent.segments = ['Apple', 'Recent Items', 'Memo-acda03e0.docx'];
-    h.node('edit').title = 'Apple'; h.node('find').title = 'Recent Items'; h.node('command').title = 'Memo-acda03e0.docx';
-    const result = await h.run();
-    if (requested) assert.equal(result.state, 'completed', JSON.stringify(result));
-    else { assert.equal(result.stop?.reason, 'BOUNDARY_REQUIRED', JSON.stringify(result)); assert.equal(h.mutations.length, 0); }
-    assert.ok(!JSON.stringify(result).includes('Unrequested sibling'));
-  });
-for (const path of [['File', 'Open Recent', 'x.txt'], ['Format', 'Font', 'Bold'], ['Calculator', 'Services', 'Service']])
-  test('C6-8 hidden submenu compound path remains resolvable: ' + path.join(' > '), async () => {
-    const h = compoundFixture('menu', { unopened: true }); h.intent.segments = path;
-    for (const [token, label] of ['edit', 'find', 'command'].map((token, i) => [token, path[i]])) h.node(token).title = label;
-    const result = await h.run(); assert.equal(result.state, 'completed', JSON.stringify(result));
-    assert.equal(h.mutations.length, 1); assert.equal(h.mutations[0].node, 'command');
-  });

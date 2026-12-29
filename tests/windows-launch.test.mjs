@@ -18,7 +18,7 @@ function fixture() {
   const child = new EventEmitter(); child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.exitCode = null;
   child.kill = () => assert.fail('fixture must exit on stdin EOF');
   child.stdin.once('finish', () => { child.exitCode = 0; child.emit('close', 0); });
-  const windows = { input, output, signals: new EventEmitter(),
+  const windows = { nodeVersion: 'v26.0.0', input, output, signals: new EventEmitter(),
     discovery: { browsers: async () => { calls.push('browsers'); return [{ name: 'Chrome', installed: true }]; } },
     host: { prepareWindowsHandHost: async options => { calls.push(['prepare', options]); return { status: 'ready', spawn(options) { calls.push(['spawn', options]); return child; } }; },
       findWindowsCompiler: () => 'C:\\Windows\\csc.exe' },
@@ -147,9 +147,9 @@ for (const allowed of [true, false]) test(`Windows hand settings stream follows 
   }
 });
 
-test('Windows doctor accepts an unbuilt host while the hand is off and enforces Node 24', async () => {
+test('Windows doctor accepts an unbuilt host while the hand is off and enforces Node 25', async () => {
   const f = fixture();
-  for (const [nodeVersion, code] of [['v24.0.0', 0], ['v25.0.0', 0], ['v22.20.0', 1]]) {
+  for (const [nodeVersion, code] of [['v24.0.0', 1], ['v25.0.0', 0], ['v22.20.0', 1]]) {
     const lines = [];
     assert.equal(await doctor({ platform: 'win32', log: line => lines.push(line), windows: {
       ...f.windows, setting: () => ({ enabled: false }), nodeVersion, hostBuilt: () => false,
@@ -158,7 +158,7 @@ test('Windows doctor accepts an unbuilt host while the hand is off and enforces 
     assert.ok(lines.includes('host      not built'));
     assert.ok(lines.includes('hand      off (SLEIGHT_HAND=1 builds the ring host)'));
     assert.match(lines[0], /version unavailable/);
-    assert.equal(lines.some(line => /requires Node 24/.test(line)), code === 1);
+    assert.equal(lines.some(line => /requires Node 25/.test(line)), code === 1);
   }
 });
 
@@ -191,7 +191,7 @@ test('Windows doctor imports and reports a fallback when the installed manifest 
     syncBuiltinESMExports();
     const { windowsDoctor } = await import(${JSON.stringify(module)});
     const lines = [];
-    assert.equal(await windowsDoctor({ log: line => lines.push(line), nodeVersion: 'v24.0.0',
+    assert.equal(await windowsDoctor({ log: line => lines.push(line), nodeVersion: 'v25.0.0',
       paths: { cache: 'C:\\\\Users\\\\Lane\\\\AppData\\\\Local\\\\sleight' }, setting: () => ({ enabled: false }),
       discovery: { browsers: async () => [{ installed: true, name: 'Edge' }] },
       host: { findWindowsCompiler: () => 'csc.exe', windowsHandHostBuilt: () => false },

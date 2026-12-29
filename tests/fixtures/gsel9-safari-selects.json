@@ -1,0 +1,50 @@
+{
+  "travel": {
+    "source": "gint27-run1/safari-haiku-form-travel-E-r1/transcript.jsonl:59,73",
+    "header": "Window: \"sleight benchmark \u2014 Book a trip \u00b7 Skyway\", App: Safari.",
+    "before": "\t\t\t\t\t\t18 pop up button (collapsed) Country, Value: Choose a country, Secondary Actions: Expand",
+    "after": "\t\t\t\t\t\t\t19 pop up button (collapsed) Country, Value: Japan, Secondary Actions: Expand",
+    "label": "Country",
+    "option": "Japan",
+    "openSource": "safari-haiku-form-travel-E-r1/transcript.jsonl:66",
+    "openedOptions": [
+      "\t\t\t\t\t47 (selected) Choose a country",
+      "\t\t\t\t\t48 Canada",
+      "\t\t\t\t\t49 Chile",
+      "\t\t\t\t\t50 Japan",
+      "\t\t\t\t\t51 Kenya",
+      "\t\t\t\t\t52 Norway",
+      "\t\t\t\t\t53 Portugal"
+    ]
+  },
+  "survey": {
+    "source": "gint27-run1/as3-safari-survey-p09-E-r1/transcript.jsonl:60,95",
+    "header": "Window: \"sleight benchmark \u2014 Customer survey \u00b7 Tidewell\", App: Safari.",
+    "before": "\t\t\t\t\t\t\t127 pop up button (collapsed) How many times?, Value: Choose, Secondary Actions: Expand",
+    "after": "\t\t\t\t\t\t\t127 pop up button (collapsed) How many times?, Value: 3 times, Secondary Actions: Expand",
+    "label": "How many times?",
+    "option": "3 times",
+    "openSource": "as3-safari-survey-p09-E-r1/transcript.jsonl:88",
+    "openedOptions": [
+      "\t\t\t\t\t136 (selected) Choose",
+      "\t\t\t\t\t137 Once",
+      "\t\t\t\t\t138 Twice",
+      "\t\t\t\t\t139 3 times",
+      "\t\t\t\t\t140 4 or more times"
+    ]
+  },
+  "region": {
+    "source": "gint27-run1/cc-haiku-cc-dropdown-safari-E-r1/transcript.jsonl:9,17",
+    "header": "Window: \"sleight benchmark \u2014 Held-out dropdown 904fd696\", App: Safari.",
+    "before": "\t\t\t\t\t\t10 pop up button (collapsed) Region, Value: Choose a region, Secondary Actions: Expand",
+    "after": "\t\t\t\t\t\t10 pop up button (collapsed) Region, Value: Coast, Secondary Actions: Expand",
+    "label": "Region",
+    "option": "Coast",
+    "openSource": "cc-haiku-cc-dropdown-safari-E-r1/transcript.jsonl:14",
+    "openedOptions": [
+      "\t\t\t\t\t16 (selected) Choose a region",
+      "\t\t\t\t\t17 Coast",
+      "\t\t\t\t\t18 Forest"
+    ]
+  }
+}

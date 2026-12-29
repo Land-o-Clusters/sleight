@@ -1,47 +1,8 @@
 import { readCode } from './document-scope.mjs';
-import { selectedBrowserCode } from './browser-discovery.mjs';
 
-// outcomes: the session records action outcomes, so the guard this installs carries that code (document-scope.mjs).
-export function replSetupCode({ browserChoice, scope, token = scope, outcomes = false, completeness = false, writeTracing = false } = {}) {
-  const setup = readCode('void 0;', { acknowledge: true, outcomes, completeness, writeTracing });
-  if (!browserChoice) return setup;
-  const query = JSON.stringify({ extensionInstanceId: browserChoice.extensionInstanceId });
-  return setup + '\n' + selectedBrowserCode(`{
-    const prepared = { key: ${JSON.stringify(JSON.stringify([browserChoice, scope]))}, token: ${JSON.stringify(token)} };
-    globalThis.__sleightBrowserReadiness = prepared;
-    let record;
-    try {
-      const browser = await cua.getBrowser(${query});
-      record = globalThis.__sleightSelectedBrowser;
-      if (record?.key !== prepared.key || record.browser !== browser) throw new Error('Browser readiness identity changed.');
-      delete globalThis.__sleightSelectedBrowser;
-      const tabs = await browser.tabs.list();
-      if (!Array.isArray(tabs) || tabs.length) throw new Error('Browser readiness requires an empty session.');
-      const choice = ${JSON.stringify(browserChoice)};
-      const rows = (await cua.listBrowsers({ emit: false })).filter(row => row.type === 'extension' &&
-        row.metadata?.extensionInstanceId === choice.extensionInstanceId && (!choice.profileName || row.profileName === choice.profileName));
-      if (rows.length !== 1 || rows[0].id !== browser.browserId) throw new Error('Browser readiness identity changed.');
-      if (!prepared.cancelled) prepared.record = record;
-    } catch (error) {
-      if (globalThis.__sleightSelectedBrowser === record) delete globalThis.__sleightSelectedBrowser;
-      prepared.cancelled = true;
-      throw error;
-    }
-  }`, browserChoice, scope);
-}
-
-export function browserWarmupUseCode(code, { browserChoice, scope, token = scope, confirmed } = {}) {
-  if (!browserChoice) return code;
-  return `{
-    const prepared = globalThis.__sleightBrowserReadiness;
-    if (prepared) {
-      prepared.cancelled = true;
-      delete globalThis.__sleightBrowserReadiness;
-      if (${!!confirmed} && prepared.token === ${JSON.stringify(token)} &&
-          prepared.key === ${JSON.stringify(JSON.stringify([browserChoice, scope]))} && prepared.record &&
-          !globalThis.__sleightSelectedBrowser) globalThis.__sleightSelectedBrowser = prepared.record;
-    }
-  }\n` + code;
+// A session recording action outcomes installs the matching guard.
+export function replSetupCode({ outcomes = false, writeTracing = false } = {}) {
+  return readCode('void 0;', { acknowledge: true, outcomes, writeTracing });
 }
 
 export class ReplWarmup {

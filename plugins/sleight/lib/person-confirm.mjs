@@ -14,6 +14,10 @@ const BROWSER_NAMES = { chrome: 'Google Chrome', helium: 'Helium', 'chrome-beta'
 // Only bounded identifiers, canonical origins and a site count reach the sheet.
 const bundle = value => typeof value === 'string' && value.length <= 100 && /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value) ? value : undefined;
 const change = (key, subject) => subject ? { key, subject } : { key };
+// Every app one sheet can name whole, or undefined. The host takes the same list and refuses a longer one.
+const bundleList = ids => ids.length && ids.every(bundle) && ids.join(', ').length <= 100 ? ids.join(', ') : undefined;
+/** The apps of one `allow add`, split so each sheet names all it grants: one sheet when the list fits, else one each. */
+export const allowSheets = ids => bundleList(ids) ? [ids] : ids.map(id => [id]);
 
 /** { key, subject? } when args (the launcher's argv after the script) make a high-stakes change, else undefined. Read-only
  *  forms (person-gate.mjs) and the low-stakes ones, which only take access away or change how sleight looks (hand, cursor,
@@ -44,6 +48,8 @@ export function highStakesChange(args) {
     if (op === 'repair' && rest.length === 1) return change('permissions-repair');
   } else if (family === 'allow') {
     if (op === 'remove' && rest.length === 2) return undefined;
+    // The launcher resolves names to bundle IDs first, so the sheet names what is granted. A bare name keeps the generic key.
+    if (op === 'add' && bundleList(rest.slice(1))) return change('allow-add', bundleList(rest.slice(1)));
   } else if (family === 'routine') {
     if (['remove', '--remove'].includes(op) && rest.length === 2) return undefined;
     if (op === 'add') return change('routine-add');

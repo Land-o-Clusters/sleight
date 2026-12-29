@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nativeArmPlan, prepareNativeArm } from '../bench/world/native-arms.mjs';
@@ -118,12 +118,19 @@ test('the installed receipt and executable bytes are verified before MCP prepara
   } finally { removeTemp(temp); }
 });
 
-test('Cua socket state is excluded from executable provenance', () => {
-  const temp = mkdtempSync(join(tmpdir(), 'sleight-native-socket-'));
+function socketState(canonicalize = realpathSync) {
+  const allocated = mkdtempSync(join(tmpdir(), 'sleight-native-socket-'));
+  const alias = allocated + '-alias';
+  // Reproduce /var versus /private/var even with a canonical TMPDIR.
+  symlinkSync(allocated, alias, 'dir');
+  const temp = canonicalize(alias);
   try {
     const plan = nativeArmPlan('cua', { armHome: temp });
     const command = plan.mcp.mcpServers.cua.command;
     mkdirSync(join(plan.cwd, 'CuaDriver.app/Contents/MacOS'), { recursive: true });
+    // Keep provenance inside this inert package even if a temporary ancestor
+    // contains another project's package.json.
+    writeFileSync(join(plan.cwd, 'CuaDriver.app/package.json'), JSON.stringify({ name: 'fixture-cua', version: '0.34.0' }));
     writeFileSync(command, 'inert fixture', { mode: 0o700 });
     writeFileSync(join(plan.cwd, 'driver.sock'), 'mutable socket fixture');
     writeFileSync(join(plan.cwd, '.mcp.json'), JSON.stringify(plan.mcp));
@@ -131,5 +138,19 @@ test('Cua socket state is excluded from executable provenance', () => {
       executableHash: createHash('sha256').update('inert fixture').digest('hex') }));
     const arm = prepareNativeArm('cua', { root: '/fixture', armHome: temp });
     assert.equal(arm.identity.servers.cua.artifacts.length, 1);
-  } finally { removeTemp(temp); }
+    assert.equal(arm.identity.servers.cua.artifacts[0].source, join(plan.cwd, 'CuaDriver.app'));
+    writeFileSync(join(plan.cwd, 'driver.sock'), 'changed mutable socket fixture');
+    const changed = prepareNativeArm('cua', { root: '/fixture', armHome: temp });
+    assert.equal(changed.identity.servers.cua.artifacts[0].packageHash, arm.identity.servers.cua.artifacts[0].packageHash);
+  } finally { unlinkSync(alias); removeTemp(allocated); }
+}
+test('Cua socket state is excluded from executable provenance', () => socketState());
+test('Cua socket provenance rejects the noncanonical temp-dir mutant', () => {
+  assert.throws(() => socketState(alias => alias), error => {
+    assert.equal(error.code, 'ERR_ASSERTION');
+    assert.notEqual(error.actual, error.expected);
+    assert.ok(error.expected.includes('-alias/'), 'the failed oracle expected the unresolved alias');
+    assert.ok(!error.actual.includes('-alias/'), 'provenance resolved the real directory');
+    return true;
+  });
 });

@@ -2,6 +2,7 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { trackPage } from './activity.mjs';
 import { endpointURL, endpointTarget, endpointBlock, bindEndpointPage, assertEndpointRead } from './endpoint-guard.mjs';
+import { paymentSeal } from './payment-seal.mjs';
 import { trustedRead } from './trusted-dom.mjs';
 import { tabHandle } from './tab-handle.mjs';
 import { terminatePageScripts, guardPageTask, disableRecoveryFetch } from './page-health.mjs';
@@ -39,7 +40,7 @@ function deadline(task, ms, message = 'background preparation timed out') {
 // arguments through page-reachable code) can burn it, which fails that call closed, and can do nothing more with it.
 // If the property already exists the install returns false and changes nothing (a page or a stale install got there
 // first), and the controller must treat that document as having no hook.
-export function popupHook(options) {
+export function popupHook(options, makePaymentSeal) {
   const { key, secret, late = false } = options !== null && typeof options === 'object' ? options : {};
   if (typeof key !== 'string' || key.length === 0 || typeof secret !== 'object' || secret === null) return false;
   // Every global this hook reads after install is captured here, before page scripts, so a page that replaces or
@@ -89,7 +90,10 @@ export function popupHook(options) {
   let secretText = '';
   for (let i = 0; i < secretLength; i++) secretText += (i === 0 ? '' : ',') + String(secretBytes[i]);
   const installPrefix = '(' + uncurry(Function.prototype.toString)(popupHook) + ')({"key":"' + key + '","secret":[' + secretText + ']';
-  const installSource = installPrefix + '})', lateInstallSource = installPrefix + ',"late":true})';
+  const end = makePaymentSeal ? '},' + uncurry(Function.prototype.toString)(makePaymentSeal) + ')' : '})';
+  const installSource = installPrefix + end, lateInstallSource = installPrefix + ',"late":true' + end;
+  // An incomplete DOM can still guard ordinary inputs. Orders require all readers.
+  const orderSeal = typeof HTMLSlotElement === 'function' && makePaymentSeal?.().stamp;
   // https://html.spec.whatwg.org/multipage/document-sequences.html#navigable-container
   // and iframe-embed-object.html, obsolete.html#frames; fenced frames:
   // https://wicg.github.io/fenced-frame/#fenced-frame-element. Do not cross documents.
@@ -216,17 +220,10 @@ export function popupHook(options) {
     }
     return { form, submitter: undefined };
   };
-  // Same-context submissions and multiple-select selection need plain input.
-  // New-context submissions keep the modifier that selects a background tab.
-  const submits = node => {
-    const found = submission(node, false);
-    return !!found && sameContext(found.form, submitTarget(found.form, found.submitter));
-  };
   const submitTarget = (form, submitter) => {
     const own = submitter && has(submitter, 'formtarget') ? attribute(submitter, 'formtarget') : null;
     return own ?? targetOf(form); // An empty formtarget still overrides: it names the current context.
   };
-  const plainControl = node => submits(node) || isMultiSelect(node);
   const retired = new Set(), replacements = [], events = new WeakMap(), masked = new WeakMap(), visibleModifiers = new WeakMap();
   const nativeOpen = window.open, nativePrevent = Event.prototype.preventDefault;
   const composedPath = Event.prototype.composedPath, now = Date.now;
@@ -623,14 +620,6 @@ export function popupHook(options) {
   const holdsForm = (form, submitter) => {
     try { return !sameContext(form, submitTarget(form, submitter)); }
     catch { return true; }
-  };
-  // Enter in this control submits a form into a new context (the form's, or its default button's formtarget).
-  // A form whose target cannot be decided counts as new-context.
-  const opensForm = node => {
-    try {
-      const found = submission(node, true);
-      return !!found && !sameContext(found.form, submitTarget(found.form, found.submitter));
-    } catch { return true; }
   };
   // A modified or non-primary synthetic click (Shift, Ctrl, Meta, Alt, the middle button, auxclick) on a link, an image-map
   // area or a submit control: the browser opens it in a new window or tab, or downloads it, whatever the link's own target says.
@@ -1283,6 +1272,7 @@ export function popupHook(options) {
     if (shield.paste && (type === 'submit' || pointerType(type))) return 'paste cannot activate a control or submit a form';
     if (!connected(element)) return 'target left the page';
     if (arm?.modifier && refusesModifier(element)) return changedReason;
+    if (shield.order && !shield.order.same()) return changedReason;
     const path = pathOf(event);
     // A point drag seals both non-activating endpoints. Releases may reach the
     // source through pointer capture or the destination through hit testing.
@@ -1470,13 +1460,15 @@ export function popupHook(options) {
     return roots;
   };
   const dropShield = current => {
+    current.order?.close();
     nativeClear(current.drop);
     if (current.roots) for (let i = 0; i < current.roots.length; i++) for (let j = 0; j < guarded.length; j++) try { removeOn(current.roots[i].root, guarded[j], current.roots[i].listener, true); } catch { /* Gone with the root. */ }
     if (shield === current) shield = undefined;
   };
   const holdShield = (current, capMs) => {
     // Hard cap: well past the soft cap, only to drop a shield nobody finished.
-    current.drop = nativeTimeout(() => { if (shield === current) shield = undefined; }, capMs * 4 + 5000);
+    defineProperty(current, 'order', { value: null, writable: true });
+    current.drop = nativeTimeout(() => { if (shield === current) dropShield(current); }, capMs * 4 + 5000);
     return current;
   };
   // Disarms this frame's shield and reports the first veto, whether a press or click landed on the sealed
@@ -1582,6 +1574,17 @@ export function popupHook(options) {
           && (!current.drag || evidence?.drag === current.drag.digest);
         for (let i = 0; same && i < given.length; i++) same = given[i] === parts[i + 2];
         if (!same) bad = changedReason;
+        if (!bad && evidence.order) {
+          const { depth, digest } = evidence.order;
+          const watch = { __proto__: null };
+          if (!digest || !orderSeal || orderSeal(current.element, depth, watch) !== digest) {
+            watch.close?.();
+            bad = changedReason;
+          } else {
+            current.order?.close();
+            current.order = watch;
+          }
+        }
       }
       if (!bad) return true;
       current.violation ??= bad;
@@ -1776,7 +1779,7 @@ export function popupHook(options) {
       remove.call(window, 'auxclick', guard, true);
       remove.call(window, liveProbe, onProbe, true);
       for (let i = 0; i < guarded.length; i++) remove.call(window, guarded[i], guardEvent, true);
-      shield = undefined;
+      if (shield) dropShield(shield);
       remove.call(window, 'submit', submitted, true);
       for (const restore of replacements.reverse()) restore();
       return true;
@@ -1968,7 +1971,7 @@ export const newHook = () => Object.freeze({ key: 'k' + randomBytes(16).toString
 // literal runs no page code.
 export function hookSource(hook, { late = false } = {}) {
   if (typeof hook?.key !== 'string' || typeof hook?.secret !== 'string') throw capabilityError('background popup hook unavailable; use the engine browser path');
-  return `(${popupHook})(${JSON.stringify({ key: hook.key, secret: Array.from(Buffer.from(hook.secret, 'latin1')), ...(late ? { late: true } : {}) })})`;
+  return `(${popupHook})(${JSON.stringify({ key: hook.key, secret: Array.from(Buffer.from(hook.secret, 'latin1')), ...(late ? { late: true } : {}) })},${paymentSeal})`;
 }
 const issued = new WeakMap();
 export function hookProof(hook, method) {
@@ -2206,7 +2209,7 @@ export function frameShield(page, owner, { hook, token, capMs, timeoutMs = 1000,
 // `between` lets the key be sent in two halves so the frames the key's handler created can be locked before it is released. The
 // outcome of a veto then says the key may have activated and must not be resent.
 export async function backgroundClick(tab, locator, click, options = {}) {
-  if (process.env.SLEIGHT_MC1 === '0' || options.press || options.keys || options.point)
+  if (options.press || options.keys || options.point)
     return backgroundClickOnce(tab, locator, click, options);
   const pinned = typeof locator.ownerFrame !== 'function' && typeof locator.elementHandle === 'function'
     ? await locator.elementHandle({ timeout: options.timeoutMs ?? 1000 }) : undefined;
@@ -2222,7 +2225,7 @@ export async function backgroundClick(tab, locator, click, options = {}) {
   } finally { await pinned?.dispose().catch(() => {}); }
 }
 
-async function backgroundClickOnce(tab, locator, click = options => locator.click({ ...options, timeout: timeoutMs }), { timeoutMs = 1000, press = false, keys = false, paste = false, mc1 = false, retried = false, recover = true, modifier, point, dragTo } = {}) {
+async function backgroundClickOnce(tab, locator, click = options => locator.click({ ...options, timeout: timeoutMs }), { timeoutMs = 1000, press = false, keys = false, paste = false, mc1 = false, retried = false, recover = true, onVetoBeforePress, modifier, point, dragTo } = {}) {
   const token = randomUUID(), hook = hookOf(tab), { key } = hook;
   let frame = tab.page, completed = false, others;
   // Concludes the owner frame's shield and releases every other frame; each runs even if the other throws. A key concludes the
@@ -2240,7 +2243,11 @@ async function backgroundClickOnce(tab, locator, click = options => locator.clic
       try { report = hookOpen(hook, own.value); }
       catch (error) { if (!hookFailed(error)) throw error; refused = true; }
     }
-    return { bad: report.bad ?? elsewhere, landed: report.landed, passed: report.passed, refused };
+    // Only the authenticated owner can establish non-delivery. A missing
+    // answer, an uncertain frame release or a partial press is insufficient.
+    const vetoBeforePress = completed && !closed && rest.status === 'fulfilled' && rest.value === undefined &&
+      report.bad === 'the checked element changed' && report.passed === false && report.landed === false;
+    return { bad: report.bad ?? elsewhere, landed: report.landed, passed: report.passed, refused, vetoBeforePress };
   };
   // The click callback calls this once the rules have read the element, before it spends any authority.
   const verify = async evidence => {
@@ -2296,7 +2303,7 @@ async function backgroundClickOnce(tab, locator, click = options => locator.clic
         await hook.settle(settle);
         return hook.guard(guard, element, token, capMs, { press, keys, paste, ...(mc1 ? { mc1: true } : {}), ...(drag ? { drag } : {}) });
       }, { key, settle: hookProof(hook, 'settle'), guard: hookProof(hook, 'guard'), token, capMs: timeoutMs + 4000, press: !!press, keys: keys === true, paste: paste === true, ...(mc1 ? { mc1: true } : {}), ...(dragTo ? { drag: dragTo } : {}) }, { timeout: timeoutMs }), timeoutMs), others.arm()]);
-      if (hookOpen(hook, armed) !== true) throw capabilityError('click guard unavailable; use the engine browser path');
+      if (hookOpen(hook, armed) !== true) throw capabilityError('click guard unavailable; js: await cua.getApp("app")');
       if (!othersArmed) throw others.unarmable ? capabilityError('background popup hook unavailable; use the engine browser path') : capabilityError('frame unavailable; use the engine browser path');
     } catch (error) {
       if (error?.code === 'KEY_FRAMES') throw error;
@@ -2366,6 +2373,7 @@ async function backgroundClickOnce(tab, locator, click = options => locator.clic
     // names the hook (refused proof, unavailable hook) or the change the page made (a flipped link or form) is clearer
     // than this and stays.
     if (cancelled && !failure && !reported) {
+      if (report.vetoBeforePress && !retry && !retried && !keys && !press) onVetoBeforePress?.();
       const error = Error(keys ? keyMessage(cancelled) : report.passed === false ? changedMidClick : changedAfterPress);
       if (retry && report.passed === false && (cancelled === 'the checked element changed' || cancelled === 'the input landed on a different element')) error.code = 'MC1_RETRY';
       throw error;

@@ -44,6 +44,45 @@ test('missing AXWindowNumber resolves one onscreen bounds match without titles',
   assert.deepEqual(f.waits, []);
 });
 
+test('a hosted AX window binds the unique inner row at a clipped edge', () => {
+  const inner = candidate({ kCGWindowIsOnscreen: undefined });
+  const shell = candidate({ kCGWindowNumber: 72, kCGWindowBounds: { X: 10, Y: 16, Width: 477, Height: 350 } });
+  const resolve = (...rows) => fixture({ candidates: () => rows }).resolve();
+  assert.equal(resolve(shell, inner), 71);
+  assert.equal(resolve(inner, shell), 71);
+  assert.equal(resolve(shell, inner, { ...inner, kCGWindowNumber: 73 }), null);
+  assert.equal(resolve(shell, inner, { ...shell, kCGWindowNumber: 74 }), null);
+  assert.equal(resolve({ ...shell, kCGWindowName: 'Document' }, inner), null);
+  assert.equal(resolve({ ...shell, kCGWindowLayer: 8 }, inner), null);
+  assert.equal(resolve({ ...shell, kCGWindowOwnerPID: 43 }, inner), null);
+  assert.equal(resolve({ ...shell, kCGWindowAlpha: 0 }, inner), null);
+  assert.equal(resolve(shell, { ...inner, kCGWindowIsOnscreen: null }), null);
+  assert.equal(fixture({ direct: 73, candidates: () => [shell, inner] }).resolve(), null);
+});
+
+test('even margins win over an enclosing document, a stacked alert and a hidden helper', () => {
+  const inner = candidate({ kCGWindowIsOnscreen: false });
+  const outer = candidate({ kCGWindowNumber: 72, kCGWindowBounds: { X: -30, Y: -20, Width: 480, Height: 380 } });
+  const alert = candidate({ kCGWindowNumber: 73, kCGWindowIsOnscreen: false, kCGWindowBounds: { ...bounds, Height: 220 } });
+  const second = candidate({ kCGWindowNumber: 74, kCGWindowBounds: { ...outer.kCGWindowBounds, Height: 300 } });
+  const parent = candidate({ kCGWindowNumber: 75, kCGWindowBounds: { X: 0, Y: 0, Width: 600, Height: 450 } });
+  const helper = candidate({ kCGWindowNumber: 76, kCGWindowIsOnscreen: false, kCGWindowBounds: { X: 10, Y: 150, Width: 64, Height: 64 } });
+  for (const extra of [[parent], [second, alert], [helper]]) {
+    assert.equal(fixture({ candidates: () => [outer, inner, ...extra] }).resolve(), 71);
+  }
+});
+
+test('untitled maximized and tiled documents stay addressable above a hidden window', () => {
+  for (const width of [756, 1512]) for (const hidden of [
+    { X: 0, Y: 482, Width: 64, Height: 64 }, { X: 200, Y: 200, Width: 400, Height: 300 },
+  ]) {
+    const doc = candidate({ kCGWindowBounds: { X: 0, Y: 33, Width: width, Height: 949 } });
+    const f = fixture({ candidates: () => [doc, candidate({ kCGWindowNumber: 72, kCGWindowIsOnscreen: false, kCGWindowBounds: hidden })] });
+    f.api.frame = () => ({ x: 0, y: 33, width, height: 949 });
+    assert.equal(f.resolve(), 71);
+  }
+});
+
 test('missing AXWindowNumber waits for a bounds match after two polls', () => {
   const f = fixture({ candidates: poll => poll <= 2 ? [] : [candidate()] });
   assert.equal(f.resolve(), 71);

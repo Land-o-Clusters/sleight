@@ -20,7 +20,11 @@ for (const id of ['finder-rename', 'finder-create-folder', 'cc-list-native']) {
     const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-finder-unique-')));
     t.after(() => removeTemp(root));
     const ctx = { dir: root, nonce: 'fixed' }, requests = [];
-    const open = async (_ctx, request) => { requests.push(request); return {}; };
+    let windowState = 'unobserved';
+    const open = async (_ctx, request) => {
+      requests.push(request);
+      return id === 'finder-rename' ? { observeEnd: async () => windowState } : {};
+    };
     const task = (id === 'cc-list-native' ? ccHeldOutTasks(open) : worldTasks(open)).find(task => task.id === id);
     await task.setup(ctx);
     assert.equal(dirname(ctx.folder), root);
@@ -37,9 +41,19 @@ for (const id of ['finder-rename', 'finder-create-folder', 'cc-list-native']) {
     if (id === 'finder-create-folder') mkdirSync(join(ctx.folder, 'Created'));
     else renameSync(join(ctx.folder, id === 'cc-list-native' ? ctx.cc.target.file : 'alpha.txt'),
       join(ctx.folder, id === 'cc-list-native' ? 'Chosen.txt' : 'renamed.txt'));
+    if (id === 'finder-rename') {
+      // Use the same independent window observation as executeRealTask.
+      const grade = async () => task.check({ ...ctx, endEvidence: await task.observeEnd(ctx) });
+      assert.equal(await grade(), 'WORLD_WINDOW_UNOBSERVED');
+      for (windowState of ['gone', 'changed']) assert.equal(await grade(), 'WORLD_WINDOW_NOT_RETAINED');
+      windowState = 'retained';
+      ctx.endEvidence = await task.observeEnd(ctx);
+      assert.equal(ctx.endEvidence, 'retained');
+    }
     assert.equal(await task.check(ctx), true);
     writeFileSync(join(ctx.folder, 'unexpected.txt'), 'extra');
     assert.notEqual(await task.check(ctx), true);
+    if (id === 'finder-rename') assert.equal(await task.check(ctx), 'WORLD_TREE_MISMATCH');
     const first = ctx.folder;
     await task.prepare(ctx);
     assert.notEqual(ctx.folder, first, 'the same task nonce must still get a fresh crypto suffix');

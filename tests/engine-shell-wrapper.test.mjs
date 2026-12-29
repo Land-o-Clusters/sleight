@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { offlineDoctor } from './fixtures/preapproved-storage.mjs';
 import { test as macTest } from './macos-only.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
-import { doctor, resolveServer, restartLaunchFiles, shellExecWrapper, unwrappedLaunch } from '../plugins/sleight/lib/launch.mjs';
+import { doctor } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer, restartLaunchFiles } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
+import { shellExecWrapper, unwrappedLaunch } from '../plugins/sleight/lib/legacy-engine/engine-launch.mjs';
 import { HELPER_REL, NODE_REL, NODE_REPL_REL, REPL_REL, setup } from '../plugins/sleight/lib/setup.mjs';
 import { launchShapeCheck } from '../bench/compat.mjs';
 import { captureIdentity } from '../bench/hand/event-channel-live.mjs';
@@ -117,14 +119,15 @@ function world(t, { server: edit = server => server, files = true } = {}) {
     for (const rel of [NODE_REPL_REL, NODE_REL, REPL_REL]) { mkdirSync(join(app, rel, '..'), { recursive: true }); writeFileSync(join(app, rel), ''); }
     mkdirSync(server.env.SKY_CUA_SERVICE_PATH, { recursive: true });
   }
-  return { root, home, app, server, env: { CODEX_HOME: codexHome, SLEIGHT_CHATGPT_APP: app, SLEIGHT_SURFACES: 'computer' } };
+  return { root, home, app, server, env: { SLEIGHT_RUNTIME: 'engine', CODEX_HOME: codexHome, SLEIGHT_CHATGPT_APP: app, SLEIGHT_SURFACES: 'computer' } };
 }
 
 async function runDoctor(w, liveRead = async () => ({ ok: true })) {
   const lines = [], reads = [];
   const none = () => [];
+  // No setup runtime record, so the doctor never reads the real settings folder.
   const rc = await doctor({ ...offlineDoctor, env: w.env, log: line => lines.push(line), app: undefined,
-    runtime: () => ({ selected: 'engine', ok: true, lines: [] }), settings: none, documentation: () => {},
+    preparedRuntime: () => undefined, runtime: () => ({ selected: 'engine', ok: true, lines: [] }), settings: none, documentation: () => {},
     turbo: none, hand: none, permissions: none, codex: none, cursor: none, grok: none, grokbot: none, forbiddenTargets: () => '0',
     liveRead: async (server, options) => { reads.push(server); return liveRead(server, options); } });
   return { rc, lines, text: lines.join('\n'), reads };
@@ -203,8 +206,10 @@ macTest('setup ends with the doctor passing on the 26.1117 wrapper', async t => 
   const installer = join(w.app, HELPER_REL, 'Contents/SharedSupport/Codex Computer Use Installer.app/Contents/MacOS/Codex Computer Use Installer');
   mkdirSync(join(installer, '..'), { recursive: true });
   writeFileSync(installer, '');
-  const lines = [], opened = [];
+  const lines = [], opened = [], records = [];
+  // The setup runtime record goes to a fake, never to the real settings folder.
   const code = await setup({ env: w.env, log: line => lines.push(line), open: url => opened.push(url),
+    recordRuntime: async selected => { records.push(selected); },
     execFile: async () => ({ stdout: 'OK: installed\n', stderr: '' }),
     doctor: async ({ env, log }) => {
       const result = await runDoctor({ env });
@@ -212,6 +217,7 @@ macTest('setup ends with the doctor passing on the 26.1117 wrapper', async t => 
       return result.rc;
     } });
   assert.equal(code, 0, lines.join('\n'));
+  assert.deepEqual(records, ['engine']);
   assert.ok(lines.includes('ok        shell: /bin/sh'), lines.join('\n'));
 });
 

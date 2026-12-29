@@ -7,7 +7,7 @@ const targets = ['com.apple.Safari', 'org.mozilla.firefox'].map(appId => ({ appI
 const chrome = { complete: true, group: 1, childCount: 1, children: [2], tabCount: 1,
   tabs: [{ ref: 2, selected: true }], addressField: 3, focused: 3 };
 const identity = target => ({ ...target, status: 'ok', epoch: 'helper', window: 1, pid: 123, processStart: 1,
-  matches: 1, headerMatches: 1, windowSubrole: 'AXStandardWindow', hidIdleSeconds: 1000,
+  matches: 1, headerMatches: 1, windowSubrole: 'AXStandardWindow', targetQuietSeconds: 1000,
   chrome, focus: { sheets: 0, role: 'AXComboBox', inWindow: true, inPage: false } });
 
 test('CK3 live probe requires a stable certificate in each approved browser and reports walk timings', async () => {

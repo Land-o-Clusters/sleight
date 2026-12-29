@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdtempSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
@@ -25,6 +25,9 @@ test('first hand build compiles both shipping helpers from a cold module cache a
   const key = events.at(-1).key;
   assert.match(key, /^[a-f0-9]{64}$/);
   for (const name of ['peer-host', 'consent-host']) assert.ok(lstatSync(join(cacheRoot, key, name)).size > 1000);
+  const modules = join(cacheRoot, key, 'module-cache');
+  if (existsSync(modules)) t.diagnostic(JSON.stringify(readdirSync(modules, { recursive: true })));
+  assert.equal(existsSync(modules), false, 'cold compiler output was recognized and discarded');
   assert.equal(existsSync(join(cacheRoot, 'build.lock')), false);
   events.length = 0;
   assert.equal((await prepareHandHost({ cacheRoot, onProgress: e => events.push(e) })).status, 'ready');

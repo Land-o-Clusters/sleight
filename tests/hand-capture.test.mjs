@@ -126,7 +126,7 @@ test('hand wire frames have exactly the host\'s keys, one nonce and rising seq',
   assert.deepEqual(JSON.parse(wire.hide()), { hand: 'hide', nonce: wire.nonce });
   // The host's own parser (consent-host.swift) asks for exactly these keys, plus the ring's optional label, rect and caretX,
   // and narration's optional say.
-  const swift = readFileSync(join(root, 'plugins/sleight/lib/direct-browser/native/consent-host.swift'), 'utf8');
+  const swift = readFileSync(join(root, 'plugins/sleight/lib/direct-browser/native/character-stage.swift'), 'utf8');
   assert.match(swift, /let actKeys: Set<String> = \["hand", "nonce", "seq", "kind", "pid", "windowId", "at", "path", "delayMs", "beats"\]/);
   assert.match(swift, /Set\(data\.keys\)\.subtracting\(actKeys\)\.isSubset\(of: \["label", "rect", "caretX", "say", "retry", "transfer", "windowRect"\]\)/);
 });

@@ -1,7 +1,7 @@
 // Offline UC2E replay. Reads only checked-in, recorded Calculator and Excel trees.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { createMacReadState, MAC_DELIVERED_CONTEXT_NOTICE } from '../plugins/sleight/lib/mac-driver/diff.mjs';
+import { createMacReadState, MAC_READ_REFUSAL_DETAILS } from '../plugins/sleight/lib/mac-driver/diff.mjs';
 import { createReadCompactor } from '../plugins/sleight/lib/compact-reads.mjs';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`../tests/fixtures/${name}`, import.meta.url), 'utf8'));
@@ -43,9 +43,9 @@ export function auditDisplayedRead(previous, tree, shown, state, snapshot) {
     if (before.get(number) === line || added.has(line) || number === 0 && shown.split('\n')[1] === line) continue;
     if (known.has(newContexts.get(number))) {
       try {
-        state.assertCurrent('click', { ...snapshot.window, readId: snapshot.readId, args: [number] }, 'replay-audit');
+        state.resolveAction('click', { ...snapshot.window, readId: snapshot.readId, args: [number] }, 'replay-audit');
       } catch (error) {
-        if (error.code === 'STALE_READ' && error.message.includes(MAC_DELIVERED_CONTEXT_NOTICE)) {
+        if (error.code === 'STALE_READ' && error.message.includes(MAC_READ_REFUSAL_DETAILS['no-row'])) {
           result.refusedRenumberedLines++; continue;
         }
       }
@@ -81,13 +81,26 @@ export function recordedReadBanks() {
   return banks;
 }
 
+export function recordedKeys(tree, objects) {
+  // The recordings predate AX keys. Model identical controls moved
+  // by insertions as surviving objects, distinguishing repeated lines.
+  const seen = new Map();
+  return [...numbers(tree).values()].map(line => {
+    const key = line.replace(/^(\t*)\d+ /, '$1');
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+    line = seen.get(key) + ':' + key;
+    if (!objects.has(line)) objects.set(line, objects.size + 1);
+    return objects.get(line);
+  });
+}
+
 export function replayReadBanks(banks = recordedReadBanks()) {
   return banks.map(bank => {
     const result = { bank: bank.name, source: bank.source, sequences: bank.sequences.length, reads: 0, repeatReads: 0,
       fullCharacters: 0, glideCharacters: 0, chatgptCompactorCharacters: 0, compactReads: 0, slicedPrints: 0,
       falseAddedLines: 0, missingCurrentLines: 0, refusedRenumberedLines: 0 };
     for (const sequence of bank.sequences) {
-      const state = createMacReadState(), chatgpt = compactor();
+      const state = createMacReadState(), chatgpt = compactor(), objects = new Map();
       let previous, readId = 0;
       for (const tree of sequence) {
         if (typeof tree !== 'string') {
@@ -102,8 +115,10 @@ export function replayReadBanks(banks = recordedReadBanks()) {
         if (!header) throw Error('REPLAY_HEADER');
         const window = { windowId: '101', pid: 120, processStart: '100.25', bundleId: 'org.test.replay',
           app: header[2], title: header[1], identityVerified: true };
-        const snapshot = state.read({ window, readId: ++readId, text: tree, truncated: false });
-        const batch = state.prepareDisplay([item(tree)], [snapshot], { compact: true });
+        const keys = recordedKeys(tree, objects);
+        const snapshot = state.read({ window, readId: ++readId, text: tree, truncated: false,
+          [Symbol.for('sleight.rowKeys')]: () => [keys] });
+        const batch = state.prepareDisplay([item(snapshot.text)], [snapshot], { compact: true });
         const shown = batch.content.map(row => row.text ?? '').join('\n');
         const parity = chatgpt.process([item(tree)], { acquisition: true, code: 'app.getAXState()' }).map(row => row.text ?? '').join('\n');
         batch.commit();
@@ -111,13 +126,13 @@ export function replayReadBanks(banks = recordedReadBanks()) {
         if (previous !== undefined) {
           result.repeatReads++; result.fullCharacters += tree.length; result.glideCharacters += shown.length;
           result.chatgptCompactorCharacters += parity.length;
-          if (shown !== tree) {
+          if (shown !== snapshot.text) {
             result.compactReads++;
-            const audit = auditDisplayedRead(previous, tree, shown, state, snapshot);
+            const audit = auditDisplayedRead(previous, snapshot.text, shown, state, snapshot);
             for (const key of Object.keys(audit)) result[key] += audit[key];
           }
         }
-        previous = tree;
+        previous = snapshot.text;
       }
     }
     result.savedPercent = Number((100 * (1 - result.glideCharacters / result.fullCharacters)).toFixed(2));

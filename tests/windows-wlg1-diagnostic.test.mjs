@@ -11,12 +11,12 @@ function advances(source) {
     (root, value, retained) => observed.push({ root, value, retained }));
   const first = epoch.Sample(101);
   record(0x8000, 104); record(0x8004, 103, -4); record(0x800f, 102); record(0x8001, 104);
-  assert.equal(observed.length, 4); assert.deepEqual(revoked, [101, 101, 101, 101]);
-  assert.deepEqual(observed.map(row => row.value), [first + 1, first + 2, first + 3, first + 4]);
-  assert.deepEqual(observed.map(row => row.retained), [false, true, true, true]);
+  assert.equal(observed.length, 1); assert.deepEqual(revoked, [101]);
+  assert.deepEqual(observed.map(row => row.value), [first + 1]);
+  assert.deepEqual(observed.map(row => row.retained), [true]);
   for (const args of [[0x8000, 0], [0x8000, 999], [0x8000, 102, 1], [0x8000, 102, 0, 1],
     [0x8005, 102], [0x800b, 102], [0x800e, 102]]) record(...args);
-  assert.equal(observed.length, 4); assert.equal(epoch.Sample(101), first + 4);
+  assert.equal(observed.length, 1); assert.equal(epoch.Sample(101), first + 1);
 }
 test('each topology advance is recorded once without widening the existing filter', () => advances(native('DriverInventory.cs')));
 test('missing advance recording is rejected as a broken variant', () => {
@@ -54,9 +54,9 @@ test('event relations retain destroyed path members and separate sibling churn',
   assert.equal(relation(101, 103, 104, false, true), 'other-member');
   assert.equal(relation(101, 103, 105, false, false), 'descendant-not-retained');
 });
-test('whole-tree Lifetime remains sensitive to every recorded epoch', () => {
-  const { life, lifetime, members } = lifetimeSeams();
-  const before = lifetime(101, () => life(), () => members([]), () => 1);
-  const after = lifetime(101, () => life(), () => members([]), () => 2);
+test('Root lifetime remains sensitive to every recorded epoch', () => {
+  const { life, lifetime } = lifetimeSeams();
+  const before = lifetime(101, () => life(), () => 1);
+  const after = lifetime(101, () => life(), () => 2);
   assert.notDeepEqual(before, after);
 });

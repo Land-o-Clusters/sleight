@@ -1,3 +1,4 @@
+import { track } from './h2h/ownership.mjs';
 import { spawn } from 'node:child_process';
 import { AgentClock } from './agent-time.mjs';
 import { loadavg, cpus } from 'node:os';
@@ -16,7 +17,7 @@ export async function runOwned(command, args, { cwd, env, timeoutMs = 180000, gr
     input.pipe(child.stdin);
   }
   // The new process group's ID, which is the leader's pid (detached).
-  if (child.pid) onSpawn?.(child.pid);
+  if (child.pid) { track({ start: child.pid }); onSpawn?.(child.pid); }
   let leaderExited = false, groupCollected = false;
   // Epoch-ms stamps for the harness tail: the last output, the leader's exit, the pipes' close, the group gone.
   child.once('exit', () => { leaderExited = true; stamps.exitAt = Date.now(); stamps.loadEnd = loadavg(); });
@@ -74,6 +75,7 @@ export async function runOwned(command, args, { cwd, env, timeoutMs = 180000, gr
     }
   }
   const groupGone = !await alive();
+  if (child.pid && groupGone) track({ end: child.pid });
   stamps.groupGoneAt = Date.now();
   return { stamps, agentSeconds: clock.seconds(), agentTiming: clock.timing(), exit, timedOut, cancelled, spawnError, stdout, stderr, signalErrors, groupClean: groupGone && signalErrors.length === 0 };
 }

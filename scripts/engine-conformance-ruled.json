@@ -1,0 +1,10 @@
+[
+  { "code": "SECURE_FIELD", "source": "GAC1 §3, secure fields" },
+  { "code": "SECURE_INPUT_ACTIVE", "source": "GAC1 §3, secure input" },
+  { "code": "PAYMENT_REQUIRED", "source": "LAWS.md, payments" },
+  { "code": "CONSENT_REQUIRED", "source": "LAWS.md, approvals" },
+  { "code": "CLIPBOARD_UNKNOWN", "source": "GAC1 §3, clipboard" },
+  { "code": "CLIPBOARD_CHANGED", "source": "GAC1 §3, clipboard" },
+  { "code": "ACTION_UNSUPPORTED", "method": "paste", "source": "GAC1 §3, clipboard" },
+  { "code": "ACTION_UNSUPPORTED", "method": "setValue", "form": "combo box", "source": "GSD1 rule 9" }
+]

@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,6 +6,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { PassThrough } from 'node:stream';
+import { createPaymentCard } from '../plugins/sleight/lib/payment-card.mjs';
+import { createUiChannel } from '../plugins/sleight/lib/direct-browser/ui-channel.mjs';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { macCommandSkip } from './requirements.mjs';
 import * as nativeHost from '../plugins/sleight/lib/direct-browser/host.mjs';
@@ -36,18 +40,19 @@ test('validated Electron cards use the common automatic presenter and guarded ch
   assert.match(source, /closeAsk\(\); modal.close\(\); pending.removeAll\(\)/);
 });
 
-test('common card policy dispatches exact choices, queues once, expires and resets without UI', { skip: macCommandSkip('xcrun') }, t => {
+test('common card policy dispatches exact choices, queues once, expires and resets without UI', { skip: macCommandSkip('xcrun') }, async t => {
   assert.match(source, /func automaticCard\(/, 'adapter is missing');
   const app = source.match(/\/\/ BEGIN APP FRAME\n([\s\S]*?)\/\/ END APP FRAME/)?.[1];
+  const guard = source.match(/func personChoice\([\s\S]*?\n\}/)?.[0];
   const model = source.slice(source.indexOf('struct AskCard {'), source.indexOf('final class HandoffPanel'));
   const hostMethods = source.slice(source.indexOf('    func closeAsk()'), source.indexOf('    let modal = ModalGuard()'));
   const iconExpression = source.match(/icon\.image = ([^\n]+)/)?.[1];
-  assert.ok(app && model && hostMethods);
+  assert.ok(app && model && hostMethods && guard);
   assert.ok(iconExpression);
   const dir = registerTemp(t, trackTemp(mkdtempSync(join(tmpdir(), 'sleight-uniform-consent-'))));
   const swift = join(dir, 'main.swift'), binary = join(dir, 'fixture');
   // The host's methods read the --channels-selftest flag (SM1R); the harness is never that mode.
-  writeFileSync(swift, 'import Foundation\nimport CoreFoundation\nlet channelValidationOnly = false\n' + app + model + `
+  writeFileSync(swift, 'import Foundation\nimport CoreFoundation\nlet channelValidationOnly = false\n' + app + guard + '\n' + model + `
 final class AskCardPanel {
     static var shows = 0, reviews = 0, closes = 0
     let answer: (String) -> Void
@@ -102,6 +107,23 @@ let shell: [String: Any] = ["view": ["clientSession": "Grok Bot", "scope": scope
 let existing = automaticCard(shell, ["once", "cancel"])!
 precondition(existing.kind == "app" && existing.choices == ["cancel", "once"] && existing.labels == ["Don't allow", "Allow this session"])
 precondition(automaticCard(shell, full) == nil)
+let glide: [String: Any] = ["kind": "glide-app", "host": "Claude", "question": "Allow Claude to use TextEdit?",
+  "bundleId": "com.apple.TextEdit", "team": "apple"]
+let grant = ["session", "always", "cancel"]
+guard let approval = automaticCard(glide, grant) else { print("Missing Glide approval card"); exit(1) }
+precondition(approval.kind == "glide-app" && approval.choices == ["cancel", "session", "always"])
+precondition(approval.labels == ["Don't allow", "Allow this session", "Always allow"])
+precondition(approval.question == "Allow Claude to use TextEdit?" && approval.detail.contains("com.apple.TextEdit") && approval.detail.contains("apple"))
+precondition(automaticCard(glide, full) == nil && automaticCard(shell, grant) == nil)
+let banners: [String: Any] = ["kind": "glide-app", "host": "Claude", "notifications": true,
+  "question": "Allow Claude to read and use your notifications?"]
+guard let notification = automaticCard(banners, grant) else { print("Missing notifications card"); exit(1) }
+precondition(notification.kind == approval.kind && notification.choices == approval.choices && notification.labels == approval.labels)
+precondition(notification.detail.contains("sign-in codes") && !notification.detail.contains("Signer:"))
+precondition(automaticCard(banners, full) == nil && automaticCard(banners.merging(glide) { old, _ in old }, grant) == nil)
+for change in [["operation": "payment"], ["bundleId": "com.apple.TextEdit\\nFake"], ["team": ""], ["kind": "action"]] {
+  precondition(automaticCard(glide.merging(change) { _, new in new }, grant) == nil)
+}
 precondition(automaticCard(["kind": "opt-in", "session": "client", "epoch": 1], ["enable", "cancel"]) == nil)
 // The actual panel expression, with the image framework replaced by a headless dependency.
 struct NSImage {
@@ -152,11 +174,38 @@ host.pending["native"] = ["data": native, "choices": handoffChoices, "deadline":
 host.showNextAsk(); precondition(host.activeAsk?.panel.passive == true)
 host.activeAsk!.panel.answer("continue")
 precondition(host.focus.presented == ["debugger", "relaunch", "debugger"] && host.focus.dismissals == 3)
+// Glide and the engine both send this unstyled payment through the same channel.
+let payment = try! JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as! [String: Any]
+let id = payment["id"] as! String, before = AskCardPanel.shows
+host.pending[id] = payment
+host.showNextAsk(); host.showNextAsk()
+guard host.activeAsk?.id == id, AskCardPanel.shows == before + 1 else { print("Payment did not open automatically"); exit(1) }
+let payload = payment["data"] as! [String: Any], options = payment["choices"] as! [String]
+let action = automaticCard(payload, options)!
+let words = (payload["operation"] as! [String: [String: String]])["payment"]!
+precondition(action.question == words["question"] && action.detail == words["detail"])
+precondition(action.kind == "action" && action.choices == ["cancel", "once"] && action.labels == ["Don't allow", "Allow once"])
+precondition(personChoice(action.kind, "once") && !personChoice(action.kind, "cancel"))
+precondition(automaticCard(payload, full) == nil)
+precondition(automaticCard(payload.merging(["operation": ["request": "Buy"]]) { $1 }, options) == nil)
+precondition(automaticCard(payload.merging(["kind": "app"]) { $1 }, options) == nil)
+host.activeAsk!.panel.answer("once")
+precondition(host.answers.last == "once" && host.pending.isEmpty)
 print("pass")
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
-  const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
-  assertChildStatus(result, 0, result.stderr);
+  const read = new PassThrough(), write = new PassThrough();
+  const card = createPaymentCard({ open: ({ onLoss }) => createUiChannel({ read, write, onLoss }) });
+  t.after(() => card.close());
+  const sent = new Promise(resolve => write.once('data', resolve));
+  const decision = card.ask({ session: 'Claude Code', site: 'shop.example', siteKnown: true, control: 'Pay $12' });
+  const input = await sent;
+  const { id, nonce, data } = JSON.parse(input);
+  assert.equal(data.presentation, undefined);
+  const result = spawnSync(binary, [], { input, encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
+  read.write(JSON.stringify({ id, nonce, choice: 'cancel' }) + '\n');
+  assert.equal(await decision, 'cancel');
+  assertChildStatus(result, 0, result.stdout + result.stderr);
   assert.equal(result.stdout.trim(), 'pass');
 });

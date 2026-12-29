@@ -1,0 +1,165 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: 4 same-process safety sessions hold 4 distinct windows for 30 rounds and shut down independently
+ok 1 - 4 same-process safety sessions hold 4 distinct windows for 30 rounds and shut down independently
+  ---
+  duration_ms: 323.845083
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: input end collects its runtime and preserves another session
+ok 2 - input end collects its runtime and preserves another session
+  ---
+  duration_ms: 178.384333
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: input close collects its runtime and preserves another session
+ok 3 - input close collects its runtime and preserves another session
+  ---
+  duration_ms: 180.208541
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: input error collects its runtime and preserves another session
+ok 4 - input error collects its runtime and preserves another session
+  ---
+  duration_ms: 177.9045
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: output error collects its runtime and preserves another session
+ok 5 - output error collects its runtime and preserves another session
+  ---
+  duration_ms: 184.19475
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: signals SIGINT collects its runtime and preserves another session
+ok 6 - signals SIGINT collects its runtime and preserves another session
+  ---
+  duration_ms: 185.026875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: signals SIGTERM collects its runtime and preserves another session
+ok 7 - signals SIGTERM collects its runtime and preserves another session
+  ---
+  duration_ms: 169.842208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: signals SIGHUP collects its runtime and preserves another session
+ok 8 - signals SIGHUP collects its runtime and preserves another session
+  ---
+  duration_ms: 178.790875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: repeated SIGINT signals owned children and releases leases before forced exit
+ok 9 - repeated SIGINT signals owned children and releases leases before forced exit
+  ---
+  duration_ms: 134.456
+  type: 'test'
+  ...
+# Subtest: real process repeated SIGINT exits with open stdin after synchronous lease cleanup
+ok 10 - real process repeated SIGINT exits with open stdin after synchronous lease cleanup
+  ---
+  duration_ms: 227.461167
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: repeated SIGTERM signals owned children and releases leases before forced exit
+ok 11 - repeated SIGTERM signals owned children and releases leases before forced exit
+  ---
+  duration_ms: 138.479917
+  type: 'test'
+  ...
+# Subtest: real process repeated SIGTERM exits with open stdin after synchronous lease cleanup
+ok 12 - real process repeated SIGTERM exits with open stdin after synchronous lease cleanup
+  ---
+  duration_ms: 195.706375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: repeated SIGHUP signals owned children and releases leases before forced exit
+ok 13 - repeated SIGHUP signals owned children and releases leases before forced exit
+  ---
+  duration_ms: 148.374333
+  type: 'test'
+  ...
+# Subtest: real process repeated SIGHUP exits with open stdin after synchronous lease cleanup
+ok 14 - real process repeated SIGHUP exits with open stdin after synchronous lease cleanup
+  ---
+  duration_ms: 198.123042
+  type: 'test'
+  ...
+# Subtest: a prepare that ignores abort cannot hold leases beyond the fixed shutdown deadline
+ok 15 - a prepare that ignores abort cannot hold leases beyond the fixed shutdown deadline
+  ---
+  duration_ms: 5054.131666
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: in-flight js verification cannot acquire a lease after safety.close
+ok 16 - in-flight js verification cannot acquire a lease after safety.close
+  ---
+  duration_ms: 2075.881709
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: shutdown during js_reset awaits its pending lease ending and blocks late acquisition
+ok 17 - shutdown during js_reset awaits its pending lease ending and blocks late acquisition
+  ---
+  duration_ms: 2059.828375
+  type: 'test'
+  ...
+# Subtest: close aborts a pending prepare before any helper spawn
+ok 18 - close aborts a pending prepare before any helper spawn
+  ---
+  duration_ms: 57.663833
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fake driver and real worker are collected before lease release, including driver failure
+ok 19 - fake driver and real worker are collected before lease release, including driver failure
+  ---
+  duration_ms: 117.940125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close interrupts a pending startup ping and an in-flight content read
+ok 20 - close interrupts a pending startup ping and an in-flight content read
+  ---
+  duration_ms: 2224.7445
+  type: 'test'
+  ...
+# Subtest: real process exit signals both children and retains pending renderer leases for expiry
+ok 21 - real process exit signals both children and retains pending renderer leases for expiry
+  ---
+  duration_ms: 294.207083
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14666.218666

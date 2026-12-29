@@ -1,0 +1,41 @@
+{
+  "bank": "gint29v-glide-default",
+  "slot": "safari-haiku-form-travel-G-r1",
+  "observation": {
+    "observed": false,
+    "tabs": {},
+    "reason": "BENCH_SAFARI_HELPER_TIMEOUT",
+    "unavailableGraders": [
+      "retention",
+      "handoff",
+      "completed downloads",
+      "device viewport"
+    ]
+  },
+  "collection": {
+    "pid": 66001,
+    "requestedAt": "2026-12-05T18:09:19.719Z",
+    "error": "BENCH_SAFARI_HELPER_TIMEOUT",
+    "exitProofError": "BENCH_SAFARI_EXIT_PROCESS_UNPROVED"
+  },
+  "launch": {
+    "pid": 66001,
+    "launchDate": 1796494008.4952579
+  },
+  "phases": [
+    {
+      "name": "grade",
+      "startedAt": "2026-12-05T18:08:39.589Z",
+      "startedMs": 1796494119589,
+      "endedAt": "2026-12-05T18:09:19.713Z",
+      "result": "ok"
+    },
+    {
+      "name": "cleanup",
+      "startedAt": "2026-12-05T18:09:19.718Z",
+      "startedMs": 1796494159718,
+      "endedAt": "2026-12-05T18:09:39.838Z",
+      "result": "child-exit"
+    }
+  ]
+}

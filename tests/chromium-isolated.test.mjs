@@ -1,6 +1,6 @@
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import { trackTemp, removeTemp } from '../scripts/temp-leftovers.mjs';
-import test from 'node:test';
+import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -139,12 +139,17 @@ test('raw spawn isolation preserves every browser flag and wraps only on Mac', (
     new RegExp('chromium_headless_shell-1234/'));
 });
 
-test('Mac sandbox denies lsopen, the opening service and Apple events while allowing browser registration', { skip: process.platform !== 'darwin', timeout: 15000 }, async () => {
-  const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-no-apps-check-')));
-  try {
-    const executable = join(root, 'sandbox-check');
+describe('Mac sandbox', { skip: process.platform !== 'darwin' }, () => {
+  let root, executable;
+  before(() => {
+    root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-no-apps-check-')));
+    executable = join(root, 'sandbox-check');
     execFileSync('xcrun', ['clang', fileURLToPath(new URL('./fixtures/chromium-sandbox-check.c', import.meta.url)),
       '-o', executable, '-lsandbox'], { stdio: 'pipe', timeout: 30000, killSignal: 'SIGKILL' });
+  });
+  after(() => { if (root) removeTemp(root); });
+
+  test('denies lsopen, the opening service and Apple events while allowing browser registration', { timeout: 15000 }, async () => {
     const control = spawnSync(executable, [], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' });
     assertChildStatus(control, 1);
     assert.equal(JSON.parse(control.stdout).lsopenDenied, false, 'the unsandboxed control permits Launch Services opens');
@@ -164,6 +169,5 @@ test('Mac sandbox denies lsopen, the opening service and Apple events while allo
       const byPid = execFileSync(executable, [String(child.pid)], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' });
       assert.deepEqual(JSON.parse(byPid), JSON.parse(output), 'the same denies can be queried on a live external PID');
     } finally { child.stdin.end(); assert.deepEqual(await exited, { code: 0, signal: null }); }
-
-  } finally { removeTemp(root); }
+  });
 });

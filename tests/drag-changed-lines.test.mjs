@@ -30,26 +30,17 @@ test('launcher appends one read after changed text and keeps the drag result if 
   }
 });
 
-test('DP4 off preserves the launcher result byte for byte and runs no read', async t => {
-  await withEnv(t, 'SLEIGHT_DP4', '0');
-  const result = await callLocalTool('drag', { app, from: [1, 2], to: [3, 4] }, async () => true,
-    async (_script, args) => args.op === 'capture' ? { ok: true } : { ok: true, path: 'accessibility', textChanged: true },
-    undefined, undefined, { afterDrag: () => assert.fail('off arm read') });
-  assert.deepEqual(result, { content: [{ type: 'text', text: '{\n "path": "accessibility",\n "textChanged": true\n}' }] });
-});
-
-test('launcher owns both JXA switches and forwards their independent off values', async t => {
-  for (const name of ['SLEIGHT_DP2', 'SLEIGHT_DP7']) await withEnv(t, name, '0');
+test('launcher owns the DP2 switch and forwards its off value', async t => {
+  await withEnv(t, 'SLEIGHT_DP2', '0');
   let request;
-  await runScript('drag.js', { dp2: true, dp7: true }, (_cmd, argv, _options, done) => {
+  await runScript('drag.js', { dp2: true }, (_cmd, argv, _options, done) => {
     request = JSON.parse(argv.at(-1)); done(null, '{"ok":true}', '');
     return { once() {}, removeListener() {} };
   });
-  assert.equal(request.dp2, false); assert.equal(request.dp7, false);
+  assert.equal(request.dp2, false);
 });
 
-async function fixture(t, { readError = false, otherWindow = false, changed = true, off = false, stop = false, cross = false, implicit = false, identityMismatch = false, browser = false, wrongApp = false, incomplete = false } = {}) {
-  if (off) await withEnv(t, 'SLEIGHT_DP4', '0');
+async function fixture(t, { readError = false, otherWindow = false, changed = true, stop = false, cross = false, implicit = false, identityMismatch = false, browser = false, wrongApp = false, incomplete = false } = {}) {
   const [clientIn, clientOut, serverIn, serverOut] = Array.from({ length: 4 }, () => new PassThrough());
   const received = [], sent = [], leases = [], afterLease = [];
   clientOut.on('data', bytes => received.push(...bytes.toString().trim().split('\n').map(JSON.parse)));
@@ -107,10 +98,10 @@ test('DP4 relay reads once under the drag lease and appends the existing compact
   assert.doesNotMatch(text, /Item 20/);
 });
 
-for (const options of [{ readError: true }, { otherWindow: true }, { changed: false }, { off: true }, { wrongApp: true }, { incomplete: true }, { browser: true }, { implicit: true, identityMismatch: true }]) {
+for (const options of [{ readError: true }, { otherWindow: true }, { changed: false }, { wrongApp: true }, { incomplete: true }, { browser: true }, { implicit: true, identityMismatch: true }]) {
   test(`DP4 preserves the result without changed lines: ${JSON.stringify(options)}`, async t => {
     const h = await fixture(t, options);
-    assert.equal(h.reads.length, options.changed === false || options.off || options.browser || options.identityMismatch ? 0 : 1);
+    assert.equal(h.reads.length, options.changed === false || options.browser || options.identityMismatch ? 0 : 1);
     assert.equal(h.result.content.length, 1); assert.equal(h.result.isError, undefined);
   });
 }
@@ -142,7 +133,7 @@ async function callbackFixture(options = {}) {
   const code = source.slice(source.indexOf('  async function dragChangedLines('), source.indexOf('\n  async function callLocal('));
   const target = { appId, app, title: 'note.txt', url: 'file:///tmp/note.txt', nativeCandidates: 1 };
   const requests = [], proofs = [], internalRequests = new Map();
-  const context = { process, setTimeout, clearTimeout, inputLease: {}, leaseCalls: new Map([[1, { key: 'lease' }]]),
+  const context = { nativeMac: false, process, setTimeout, clearTimeout, inputLease: {}, leaseCalls: new Map([[1, { key: 'lease' }]]),
     dragWindows: new Map(duplicate ? [[1, { ...target, windowNumber: 11 }], [2, { ...target, title: 'old.txt', windowNumber: 11 }]] : []),
     leaseWindow: target, webBrowser: () => false,
     windowIdentity: async window => { proofs.push(window); return { status: mismatch ? 'mismatch' : 'ok' }; },

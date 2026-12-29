@@ -1,0 +1,22 @@
+Window: "sleight benchmark — Settings · Relaybox", App: Safari.
+0 standard window sleight benchmark — Settings · Relaybox, ID: SafariWindow?IsSecure=false&UUID=BA183BC1-DC80-4C23-8FF3-76714ADB1103, Secondary Actions: raise
+	1 split group
+		3 tab group
+			4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=40671
+				5 container
+					6 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible
+						7 web area (collapsed) Description: Settings · Relaybox, URL: http://127.0.0.1:5413/settings, Secondary Actions: show menu, AXScrollToVisible
+							14 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+								19 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									77 container (collapsed) Priority order, Description: Priority order, Secondary Actions: show menu, AXScrollToVisible
+										78 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											79 text (collapsed) Billing, Secondary Actions: show menu, AXScrollToVisible
+										80 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											81 text (collapsed) Security, Secondary Actions: show menu, AXScrollToVisible
+										82 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											83 text (collapsed) Product updates, Secondary Actions: show menu, AXScrollToVisible
+										84 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											85 text (collapsed) Mentions, Secondary Actions: show menu, AXScrollToVisible
+										86 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											87 text (collapsed) Reminders, Secondary Actions: show menu, AXScrollToVisible
+									88 button (collapsed) Save, Secondary Actions: show menu, AXScrollToVisible

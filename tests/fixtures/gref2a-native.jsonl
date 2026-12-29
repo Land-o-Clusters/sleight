@@ -1,0 +1,5 @@
+{"t":"2026-12-06T17:34:50.759Z","direction":"native-input","msg":{"event":"ax-refusal","version":1,"call":59,"operation":2,"kind":2,"site":322297,"ax":1,"attribute":0}}
+{"t":"2026-12-06T17:34:51.788Z","direction":"native-input","msg":{"event":"ax-refusal","version":1,"call":70,"operation":2,"kind":2,"site":322297,"ax":1,"attribute":0}}
+{"t":"2026-12-06T17:35:03.531Z","direction":"native-input","msg":{"event":"guarded-text","version":2,"call":138,"personInput":0,"receiverChanged":1,"valueChanged":0,"selectionChanged":0,"inputSource":3,"charactersDelivered":4}}
+{"t":"2026-12-06T17:35:03.531Z","direction":"native-input","msg":{"event":"guarded-text-stop","version":1,"call":138,"basis":5}}
+{"t":"2026-12-06T17:29:39.077Z","direction":"native-input","msg":{"event":"guarded-text-stop","version":1,"call":174,"basis":7}}

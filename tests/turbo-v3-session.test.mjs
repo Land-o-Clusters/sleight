@@ -32,13 +32,16 @@ test('MTb isolated rounds command forwards the model-time switch and strips unre
   const source = readFileSync(new URL('../bench/fowl/rounds.sh', import.meta.url), 'utf8');
   // Execute only the real gate's env-isolation command, replacing its benchmark payload with an environment reader.
   // The rest of rounds.sh owns profiles, Git state and a live lock and must never run in this offline test.
-  const command = source.match(/  (?:exec )?env -i[\s\S]*?node tools\/rounds\.mjs "\$@" --model "\$MODEL"/)[0]
-    .replace('node tools/rounds.mjs "$@" --model "$MODEL"', '"$1" -e \'process.stdout.write(JSON.stringify({mt:process.env.SLEIGHT_MT,lb12:process.env.SLEIGHT_LB12,unrelated:process.env.MTB_UNRELATED}))\'');
+  // Since gfw1 that command is clean_run (rounds.sh's env -i helper, which reads bench/fowl/forwarded-flags.txt from REPO).
+  const helper = source.match(/^clean_run\(\) \{\n[\s\S]*?\n\}\n/m)[0];
+  const repo = decodeURIComponent(new URL('..', import.meta.url).pathname);
+  const command = `REPO=${JSON.stringify(repo)}\n` + helper + source.match(/  clean_run [\s\S]*?node tools\/rounds\.mjs "\$@" --model "\$MODEL"/)[0]
+    .replace('node tools/rounds.mjs "$@" --model "$MODEL"', '"$1" -e \'process.stdout.write(JSON.stringify({mt:process.env.SLEIGHT_MT,unrelated:process.env.MTB_UNRELATED}))\'');
   for (const mode of [undefined, '0', '1']) {
-    const env = { ...process.env, SLEIGHT_LB12: '0', MTB_UNRELATED: 'must not cross' };
+    const env = { ...process.env, MTB_UNRELATED: 'must not cross' };
     if (mode === undefined) delete env.SLEIGHT_MT; else env.SLEIGHT_MT = mode;
     const result = JSON.parse(execFileSync('/bin/sh', ['-c', 'REPO=/fixture; MODEL=fixture;\n' + command, 'mtb-env', process.execPath], { env, encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' }));
-    assert.deepEqual(result, { ...(mode === undefined ? {} : { mt: mode }), lb12: '0' });
+    assert.deepEqual(result, { ...(mode === undefined ? {} : { mt: mode }) });
   }
 });
 
@@ -235,30 +238,27 @@ test('runner setup selects all five v3 tools, private task, metrics and v3 guida
   assert.equal(setup.mcpServers['sleight-turbo'].env.SLEIGHT_TURBO_TASK, task.prompt);
   assert.equal(setup.mcpServers['sleight-turbo'].env.SLEIGHT_TURBO_METRICS, `${MAC_TMP}/fixture-task/turbo-metrics.jsonl`);
   assert.equal(setup.mcpServers['plugin:sleight:computer'].env.SLEIGHT_SURFACES, 'browser,computer');
-  assert.match(setup.promptPrefix, /A batch stops at a boundary or failed step/);
+  assert.match(setup.promptPrefix, /Batches stop at boundaries or failure\./);
   assert.match(setup.promptPrefix, /Never retry a safety refusal or uncertain input through another path, or reuse refs\/handles across paths\./);
   assert.equal(setup.metadata.turboVersion, 3);
 });
 
-test('the turbo A/B switch and trace destination reach the benchmark worker', async t => {
+test('the trace destination reaches the benchmark worker', async t => {
   const { realAgentSetup } = await import('../bench/fowl/real-gate-setup.mjs');
   const { createSession } = await load();
   const { mkdtempSync, realpathSync } = await import('node:fs');
   const trace = realpathSync(registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-x6-route-'))));
-  const oldFlag = process.env.SLEIGHT_LB12, oldTrace = process.env.SLEIGHT_TRACE;
-  process.env.SLEIGHT_LB12 = '0'; process.env.SLEIGHT_TRACE = trace;
+  const oldTrace = process.env.SLEIGHT_TRACE;
+  process.env.SLEIGHT_TRACE = trace;
   t.after(() => {
-    if (oldFlag === undefined) delete process.env.SLEIGHT_LB12; else process.env.SLEIGHT_LB12 = oldFlag;
     if (oldTrace === undefined) delete process.env.SLEIGHT_TRACE; else process.env.SLEIGHT_TRACE = oldTrace;
   });
   const setup = realAgentSetup({ task: { prompt: 'Read ' + origin, result: 'Read' }, surface: 'sleight-turbo', dir: `${MAC_TMP}/fixture-task`,
     realBrowser: { browser: 'chrome', profileRoot: `${MAC_TMP}/profile`, marker: 'Sleight Gate fixture' } });
   const env = setup.mcpConfig.mcpServers['sleight-turbo'].env;
-  assert.equal(env.SLEIGHT_LB12, '0');
   assert.equal(env.SLEIGHT_TRACE, trace);
   const fork = fakeFork(async () => ({ call: async () => ({ text: 'ok', isError: false }), end: async () => ({ revoked: true, cleanup: [] }) }));
   const session = await createSession({ origins: [origin], taskMessage: 'Read fixture', forkWorker: (path, args, options) => {
-    assert.equal(options.env.SLEIGHT_LB12, '0');
     assert.equal(options.env.SLEIGHT_TRACE, trace);
     return fork(path, args, options);
   } });

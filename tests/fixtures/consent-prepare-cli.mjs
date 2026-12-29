@@ -8,6 +8,11 @@ const ready = await prepareHandHost({ sourceRoot, cacheRoot, tools: async () => 
     process.stdout.write(recipe + ':' + name + '\n');
     if (recipe === 'optimized') await new Promise(resolve => setTimeout(resolve, 60000));
     writeFileSync(binary, 'fixture ' + name, { mode: 0o700 });
+    if (mode === 'hold' && name === 'peer-host') {
+      process.send('compiling');
+      const command = await new Promise(resolve => process.once('message', resolve));
+      if (command === 'crash') process.exit(23); // Leave the real lock and partial bank.
+    }
   } });
 if (ready.status !== 'ready') throw Error(ready.code);
 // Stay past the scheduled callback, as an import prompt can, before returning or Ctrl-C.

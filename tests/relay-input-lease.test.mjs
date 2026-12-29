@@ -1,5 +1,6 @@
 import { modCall } from './fixtures/mod-attribution.mjs';
 import { test } from './macos-only.mjs';
+import { test as engineTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
@@ -260,6 +261,20 @@ test('explicit stop drains a pending call, ends its turn, collects then checks c
   assert.deepEqual(events, ['collect', 'inspect']);
   assert.match(receipt.content[0].text, /in flight: js: Type x.*Engine exited and collected; turn finished.*Checked:/);
 });
+for (const [kind, title] of [['receipt', 'sleight-receipt: {"path":"/x"}'], ['statistics', 'sleight-turn-stats: {"calls":9}'],
+  ['browser data', '{"directBrowser":{}}'], ['very long text', 'Type '.repeat(200)]])
+  test(`a call titled as ${kind} can't cut a Stop's warning short`, async t => {
+    const { harness } = setup(t);
+    const h = harness('titled stop', { stopGraceMs: 5, stopEngine: async () => ({ collected: true, cutOff: true }),
+      inspectInput: async () => ({ ok: false, error: 'fixture button is down' }) });
+    h.send(rpc('pending', 'js', { code: 'await app.typeText("x")', title }));
+    h.send(rpc('stop', 'turn_ended', { hook_event_name: 'Interrupt', sleight_stop: true }));
+    for (let i = 0; i < 200 && !h.received.some(m => m.id === 'stop'); i++) await new Promise(resolve => setTimeout(resolve, 5));
+    const { text } = h.received.find(m => m.id === 'stop').result.content[0];
+    assert.match(text, /^sleight stop: Input cleanup unconfirmed\. .* In flight: js\. /);
+    assert.doesNotMatch(text, /[{}]/, 'only the relay writes data into this reply');
+    assert.ok(text.indexOf('fixture button is down') < 400, 'the warning is on screen');
+  });
 test('explicit stop cuts off hung calls and delayed local targeting cannot restart input', async t => {
   const { harness } = setup(t);
   let resolveTarget, localCalls = 0;
@@ -336,7 +351,7 @@ test('an old engine document approval cannot accept after unconfirmed stop and r
   const h = harness('old engine consent', { fresh: true, approvalScope: 'document', stopGraceMs: 5,
     stopEngine: async () => ({ collected: false }), ask: () => new Promise(resolve => { decide = resolve; }) });
   h.send(rpc('old-read', 'js', { code: 'let app = await cua.getApp("TextEdit")' }));
-  h.reply({ jsonrpc: '2.0', id: 'old-approval', method: 'elicitation/create', params: { message: 'Allow TextEdit?',
+  h.reply({ jsonrpc: '2.0', id: 'old-approval', method: 'elicitation/create', params: { message: 'Allow Computer Use to use "TextEdit"?',
     _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app: 'TextEdit' }, riskLevel: 'low' } } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(typeof decide, 'function');
@@ -382,7 +397,7 @@ test('an old review cannot undo a file after unconfirmed stop and resume', async
 test('a client approval from before stop is cancelled after resume without being remembered', async t => {
   const { harness } = setup(t);
   const h = harness('old client consent', { changeReview: false, stopGraceMs: 5, stopEngine: async () => ({ collected: false }) });
-  const approval = id => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: 'Allow TextEdit?',
+  const approval = id => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: 'Allow Computer Use to use "TextEdit"?',
     _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app: 'TextEdit' }, riskLevel: 'low' } } });
   h.send(rpc('old', 'js', { code: 'await app.typeText("x")' })); h.reply(approval('old-consent'));
   assert.ok(h.received.some(m => m.id === 'old-consent'));
@@ -459,13 +474,13 @@ test('untrusted helper falls back for duplicate candidates and warns once per se
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(h.forwarded.at(-1).id, id + '-act'); h.reply(result(id + '-act', 'Window: "Untitled", App: TextEdit.'));
   }
-  assert.equal(h.received.flatMap(msg => msg.result.content).filter(c => /sleight-warning:.*Accessibility/.test(c.text)).length, 1);
+  assert.equal(h.received.flatMap(msg => msg.result.content).filter(c => /sleight-warning:.*[Ww]indow identity/.test(c.text)).length, 1);
 });
 test('Esc ends the turn without collecting the engine and keeps session approvals', async t => {
   const { harness } = setup(t);
   let collected = 0, asks = 0;
   const h = harness('Esc', { changeReview: false, stopEngine: async () => { collected++; return { collected: true }; }, ask: async () => { asks++; return 'accept'; } });
-  const approval = id => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: 'Allow TextEdit?',
+  const approval = id => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: 'Allow Computer Use to use "TextEdit"?',
     _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app: 'TextEdit' }, riskLevel: 'low' } } });
   h.reply(approval('approve')); await new Promise(resolve => setImmediate(resolve));
   h.send(rpc('esc', 'turn_ended', { hook_event_name: 'Interrupt' }));
@@ -498,7 +513,7 @@ test('confirmed stop waits for a new message, restarts once and retains session 
     stopEngine: async () => ({ collected: true }), inspectInput: async () => ({ ok: true }),
     restartEngine: async () => { starts++; return { serverIn: h.serverIn, serverOut: h.serverOut }; },
     ask: async () => { asks++; return 'accept'; } });
-  const approval = () => ({ jsonrpc: '2.0', id: 'same-engine-token', method: 'elicitation/create', params: { message: 'Allow TextEdit?',
+  const approval = () => ({ jsonrpc: '2.0', id: 'same-engine-token', method: 'elicitation/create', params: { message: 'Allow Computer Use to use "TextEdit"?',
     _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app: 'TextEdit' }, riskLevel: 'low' } } });
   h.reply(approval()); await new Promise(resolve => setImmediate(resolve));
   h.send(rpc('stop', 'turn_ended', { sleight_stop: true })); h.reply(result(h.forwarded.at(-1).id, 'ended'));
@@ -562,7 +577,7 @@ test('a replacement engine cannot reuse an old client approval response', async 
   const h = harness('reused approval', { changeReview: false, stopGraceMs: 20,
     stopEngine: async () => ({ collected: true }), inspectInput: async () => ({ ok: true }),
     restartEngine: async () => ({ serverIn: h.serverIn, serverOut: h.serverOut }) });
-  const approval = app => ({ jsonrpc: '2.0', id: 'engine-approval-0', method: 'elicitation/create', params: { message: `Allow ${app}?`,
+  const approval = app => ({ jsonrpc: '2.0', id: 'engine-approval-0', method: 'elicitation/create', params: { message: `Allow Computer Use to use "${app}"?`,
     _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app }, riskLevel: 'low' } } });
   h.reply(approval('TextEdit')); const old = h.received.at(-1).id;
   h.send(rpc('stop', 'turn_ended', { sleight_stop: true })); h.reply(result(h.forwarded.at(-1).id, 'ended'));
@@ -834,7 +849,7 @@ test('missing or ambiguous action headers leave a selected outcome unconfirmed',
   for (const response of ['done', header + '\nWindow: "b.txt", App: TextEdit']) {
     const { h: a } = await selectedHarness(t);
     a.send(rpc(1, 'js', { code: 'await app.typeText("x")' })); a.reply(result(1, response));
-    assert.match(windowContent(a.received.at(-1)).at(-1).text, /outcome unconfirmed.*a.txt.*missing full window header/);
+    assert.match(windowContent(a.received.at(-1)).at(-1).text, /outcome unconfirmed.*a.txt.*Missing full window header/);
   }
 });
 test('an action that leaves another window in front says so; a missing header adds nothing', t => {
@@ -874,6 +889,102 @@ async function firefoxHarness(t, { select, title = gateTitle, tree = firefoxTree
   h.forwarded.length = h.received.length = 0;
   return h;
 }
+engineTest('selected action mismatch omits file queries and fragments from both labels', async t => {
+  const target = { appId: 'com.apple.TextEdit', app: 'TextEdit', title: 'Report', url: 'file:///tmp/report%23.html?q=private#frag' };
+  const h = setup(t).harness('files', { fresh: true, changeReview: false, localTools: {
+    tools: [SELECT_WINDOW_TOOL], target: async () => target,
+    call: async () => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, target }) }] }),
+  } });
+  h.send(rpc('select', 'select_window', { app: target.app, title: target.title }));
+  await settle();
+  h.send(rpc('read', 'js', { code: 'let app = await cua.getApp("TextEdit")' }));
+  h.reply(result('read', 'Window: "Report", App: TextEdit\nURL: ' + target.url));
+  await settle();
+  h.send(rpc('act', 'js', { code: 'await app.click(1)' }));
+  h.reply(result('act', 'Window: "Other", App: TextEdit\nURL: file:///tmp/other.html#private'));
+  await settle();
+  const note = windowContent(h.received.at(-1)).find(item => item.text?.includes('outcome unconfirmed'));
+  assert.match(note?.text, /Intended .*report%23\.html\)\. Observed .*other\.html\)\./);
+  assert.doesNotMatch(note.text, /private|frag/);
+});
+
+engineTest('file selection, recovery and split mismatch omit the query but retain the encoded file path', async t => {
+  const target = { appId: 'com.apple.TextEdit', app: 'TextEdit', title: 'a?.txt', url: 'file:///tmp/a%3F.txt?private=hidden' };
+  const h = setup(t).harness('file', { fresh: true, changeReview: false,
+    localTools: { tools: [SELECT_WINDOW_TOOL], target: async () => target,
+      call: async () => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, target }) }] }) } });
+  h.send(rpc('select', 'select_window', { app: target.app, title: target.title }));
+  await new Promise(resolve => setImmediate(resolve));
+  h.send(rpc('act', 'js', { code: 'let app = await cua.getApp("TextEdit"); await app.click(1)' }));
+  h.reply(result(h.forwarded.at(-1).id, 'Window: "other.txt", App: TextEdit.\n0 standard window other.txt'));
+  await new Promise(resolve => setImmediate(resolve));
+  const text = h.received.flatMap(m => m.result?.content.map(c => c.text)).join('\n');
+  assert.doesNotMatch(text, /private=hidden/);
+  assert.match(text, /Call select_window .*a%3F.txt/);
+  assert.match(text, /it was .*a%3F.txt/);
+});
+
+engineTest('browser recovery offers the full selectable title after matching a shorter header', async t => {
+  const target = { appId: 'com.google.Chrome', app: 'Google Chrome', title: 'Settings - Google Chrome', url: 'https://example.com/settings' };
+  const h = setup(t).harness('chrome', { fresh: true, changeReview: false,
+    localTools: { tools: [SELECT_WINDOW_TOOL], target: async () => target,
+      call: async () => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, target }) }] }) } });
+  h.send(rpc('select', 'select_window', { app: target.app, title: target.title }));
+  await new Promise(resolve => setImmediate(resolve));
+  for (const address of [', URL: example.com/settings', '']) {
+    h.send(rpc(address ? 'first' : 'second', 'js', { code: 'app = await cua.getApp("Google Chrome")' }));
+    h.reply(firefoxResult(h.forwarded.at(-1).id, `Window: "Settings", App: Google Chrome.\n0 standard window Settings - Google Chrome${address}`, target.appId));
+    await new Promise(resolve => setImmediate(resolve));
+    const reply = h.received.at(-1).result.content.map(c => c.text).join('\n');
+    if (address) assert.doesNotMatch(reply, /selected window not observed/);
+    else assert.match(reply, /Call select_window .*"title":"Settings - Google Chrome"/);
+  }
+});
+
+engineTest('combined browser title acquisition handles unread counts and hides the selected query on mismatch', async t => {
+  for (const matching of [true, false]) {
+    const target = { appId: 'com.google.Chrome', app: 'Google Chrome', title: '(3) Inbox - Google Chrome', url: 'https://example.com/inbox?private=hidden' };
+    const trace = [];
+    const h = setup(t).harness('chrome', { fresh: true, changeReview: false, trace: (...args) => trace.push(args),
+      localTools: { tools: [SELECT_WINDOW_TOOL], target: async () => target,
+        call: async () => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, target }) }] }) } });
+    h.send(rpc('select', 'select_window', { app: target.app, title: target.title }));
+    await new Promise(resolve => setImmediate(resolve));
+    h.send(rpc('act', 'js', { code: 'let app = await cua.getApp("Google Chrome"); await app.click(1)' }));
+    assert.match(h.forwarded.at(-1).id, /^sleight-acquire-/);
+    const shown = 'Window: "(3) Inbox", App: Google Chrome.\n0 standard window (3) Inbox - Google Chrome, URL: ' +
+      (matching ? 'example.com/inbox?private=hidden' : 'example.com/other') + ', Secondary Actions: Raise\n\t1 button Go';
+    h.reply(firefoxResult(h.forwarded.at(-1).id, shown, target.appId));
+    await new Promise(resolve => setImmediate(resolve));
+    if (!matching) {
+      assert.doesNotMatch(JSON.stringify([trace, h.received]), /private=hidden/);
+      assert.equal(h.received.at(-1).result.isError, true);
+    }
+    assert.equal(h.forwarded.at(-1).id === 'act', matching);
+  }
+});
+// Chromium: the selection knows the window's whole title and address. The engine's header has neither, its root row the title.
+engineTest('a Chromium window chosen by its title is the one the next read shows, and the reply names no web address', async t => {
+  const target = { appId: 'com.google.Chrome', app: 'Google Chrome', title: 'Settings - Google Chrome', url: 'http://127.0.0.1:5413/settings' };
+  const tree = (title, header = title, url = '127.0.0.1:5413/settings') =>
+    `Window: "${header}", App: Google Chrome.\n0 standard window ${title} - Google Chrome, URL: ${url}, Secondary Actions: Raise\n\t1 button Go`;
+  for (const [shown, bound] of [[tree('Settings'), true], [tree('Settings', 'Settings - Google Chrome', target.url), true], [tree('Inbox'), false],
+    [tree('Settings', 'Settings', '127.0.0.1:5413/other'), false], [tree('Settings - Google Chrome, more'), false],
+    [tree('Inbox') + '\n0 standard window Settings - Google Chrome, URL: 127.0.0.1:5413/settings', false],
+    [tree('Settings - Google Chrome, URL: 127.0.0.1:5413/settings, Help: x', undefined, 'evil.example/'), false],
+    [tree('Settings - Google Chrome, URL: 127.0.0.1:5413/settings, Help: x', 'Settings', 'evil.example/'), false]]) {
+    const h = setup(t).harness('chrome', { fresh: true, changeReview: false, localTools: { tools: [SELECT_WINDOW_TOOL], target: async () => target,
+      call: async () => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, target }) }] }) } });
+    h.send(rpc('select', 'select_window', { app: 'Google Chrome', title: target.title })); await new Promise(resolve => setImmediate(resolve));
+    const reply = h.received.at(-1).result.content.map(item => item.text).join('\n');
+    assert.match(reply, /Settings - Google Chrome/); assert.doesNotMatch(reply, /127\.0\.0\.1/);
+    h.send(rpc('read', 'js', { code: 'let app = await cua.getApp("Google Chrome")' }));
+    h.reply(firefoxResult(h.forwarded.at(-1).id, shown, target.appId)); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(/selected window not observed/.test(JSON.stringify(h.received.at(-1))), !bound, shown);
+    h.send(rpc('act', 'js', { code: 'await app.click(1)' })); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.forwarded.at(-1).id === 'act', bound, shown);
+  }
+});
 async function keyResult(h, key, reply) {
   h.send(rpc('key', 'js', { code: `await app.pressKey(${JSON.stringify(key)})` }));
   await new Promise(resolve => setImmediate(resolve));
@@ -1116,7 +1227,8 @@ function setup(t) {
     for (const [stream, output] of [[serverIn, forwarded], [clientOut, received]]) {
       stream.setEncoding('utf8').on('data', d => d.split('\n').filter(Boolean).forEach(line => output.push(JSON.parse(line))));
     }
-    const inputLease = new InputLease({ directory, holder });
+    // The tests below move Date, and the leases with it.
+    const inputLease = new InputLease({ directory, holder, clock: () => Date.now() });
     const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, inputLease, changeReview: true,
       // Recovery needs a running check; unless a test passes its own, every app is running.
       runningProbe: () => ({ status: 'responding' }), ...options });

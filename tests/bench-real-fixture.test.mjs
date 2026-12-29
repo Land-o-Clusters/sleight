@@ -768,7 +768,7 @@ test('a failed Office launch keeps its startup and quit receipts and quits only 
     run: async (_command, args, options) => {
       const request = JSON.parse(args.at(-1));
       if (request.mode === 'quit') {
-        assert.equal(options.timeoutMs, 35000, 'parent allows the full thirty-second normal quit');
+        assert.equal(options.timeoutMs, 95000, 'parent allows the full ninety-second Office quit');
         quits.push(request.pid);
         return { exit: { code: 0 }, groupClean: true, stdout: JSON.stringify({ stage: 'quit', quitWait }) + '\n' };
       }
@@ -1207,7 +1207,7 @@ test('normal quit leaves an app that does not exit unconfirmed and refuses a rep
     get terminate() { quits++; return true; }, get forceTerminate() { assert.fail('never force quit unsaved work'); } };
   assert.throws(() => quitFixtureApplication(42, 'com.microsoft.Excel', () => app,
     { now: () => time, wait: ms => { time += ms; }, emit: event => events.push(event) }), /quit unconfirmed/);
-  assert.equal(time, 30000);
+  assert.equal(time, 90000);
   assert.equal(quits, 1);
   assert.equal(events.at(-1).quitWait.reason, 'deadline');
   assert.equal(events.at(-1).quitWait.accepted, true);
@@ -1644,6 +1644,7 @@ function runningDocumentCleanup({ launchedProcesses = [], focusedSibling = true,
     get launchDate() { return { isNil: () => false, timeIntervalSince1970: (processStartedAtMs + (ready && changedStart ? 1 : 0)) / 1000 }; } };
   const fixture = cleanupNative((element, attribute) => {
     const children = values => ({ count: values.length, objectAtIndex: index => values[index] });
+    if (attribute === 'AXWindows') return { value: children(exists ? [owned, sibling] : []) };
     if (attribute === 'AXMenuBar') return { value: bar };
     if (attribute === 'AXChildren') return { value: children(element === bar ? [file] : element === file ? [menu] : element === menu ? [close] : []) };
     if (element === file) return { value: attribute === 'AXTitle' ? 'File' : null };
@@ -1807,7 +1808,7 @@ test('native quit force-terminates a launched app that ignores an accepted quit,
       assert.equal(run(), true);
       assert.equal(events.at(-1).quitWait.reason, 'force-terminated');
     } else {
-      assert.throws(run, /quit unconfirmed after thirty seconds/);
+      assert.throws(run, /quit unconfirmed after ninety seconds/);
       assert.equal(forced, false, bundle);
     }
   }

@@ -1,0 +1,18 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: expired native identity check offers a session card through the real runtime and driver client
+ok 1 - expired native identity check offers a session card through the real runtime and driver client
+  ---
+  duration_ms: 108.114959
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 241.991167

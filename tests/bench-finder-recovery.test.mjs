@@ -793,6 +793,64 @@ test('JXA Finder setup and cleanup work with kernel births when AppKit launch da
   assert.equal(calls.at(-1), 'close');
 });
 
+// The grade read after the drive, on Finder as gint49 recorded it (2026-12-12, native-haiku-finder-rename-E-r1):
+// the login Finder (pid 735, no relaunch) has no AppKit launchDate, and none of 989 recorded finder-rename
+// results carried a processStartedAtMs, so every Finder grade read as unobserved.
+function gradedFinderRun(adjust = () => {}) {
+  const phase = { armed: false, ready: false, graded: false };
+  const run = finderRun(context => {
+    const { s, api, old } = context, out = s.$.NSFileHandle.fileHandleWithStandardOutput, write = out.writeData;
+    old.launchDate = null;
+    s.probeFinderAX = () => { context.calls.push('probe'); return 0; };
+    api.focused = app => { assert.equal(app.pid, 42); return phase.navigated ? context.window : context.previous; };
+    s.closeOwnedWindow = (owned, _request, app) => {
+      assert.equal(owned, context.window); assert.equal(app.pid, 42); context.calls.push('close');
+    };
+    const menu = api.fileMenu;
+    api.fileMenu = (...args) => { phase.navigated = true; return menu(...args); };
+    out.writeData = data => {
+      write(data);
+      const stage = JSON.parse(data).stage;
+      if (stage === 'armed') phase.armed = true;
+      if (stage === 'ready') phase.ready = true;
+      if (stage === 'grade') phase.graded = true;
+    };
+    s.$.NSString.alloc.initWithDataEncoding = () => JSON.stringify({ launched: false,
+      command: phase.graded ? 'close' : phase.ready ? 'grade' : phase.armed ? 'opened' : 'launching' });
+    adjust({ ...context, phase });
+  });
+  run.run();
+  const grades = run.events.filter(event => event.stage === 'grade');
+  assert.equal(grades.length, 1);
+  assert.equal(run.calls.at(-1), 'close');
+  return grades[0].endState;
+}
+
+test('Finder grade binds the login Finder by its kernel birth when AppKit has no launch date', () => {
+  assert.equal(gradedFinderRun(), 'retained');
+});
+
+test('Finder grade still reads the window: a closed fixture window grades gone', () => {
+  assert.equal(gradedFinderRun(({ api, window, phase }) => {
+    const windows = api.windows;
+    api.windows = app => windows(app).filter(item => !(phase.ready && item === window));
+  }), 'gone');
+});
+
+for (const [name, birth] of [
+  ['a reused PID with a new kernel birth', ready => ready ? '9.000000' : '1.000000'],
+  ['an unreadable kernel birth at grade', ready => ready ? null : '1.000000'],
+]) test(`Finder grade gives no credit for ${name}`, () => {
+  assert.equal(gradedFinderRun(({ s, phase }) => { s.finderProcessBirth = () => birth(phase.ready); }), 'unobserved');
+});
+
+test('Finder grade does not accept a matching AppKit launch date in place of the kernel birth', () => {
+  assert.equal(gradedFinderRun(({ s, old, phase }) => {
+    old.launchDate = { timeIntervalSince1970: 1, isNil: () => false };
+    s.finderProcessBirth = () => phase.ready ? '9.000000' : '1.000000';
+  }), 'unobserved');
+});
+
 for (const [name, document, url, title] of [
   ['title only', '', '', 'Collections-1'],
   ['bank descendant', '/fixture/Collections-1/Archive', '', 'Collections-1'],
@@ -1252,4 +1310,38 @@ test('R3 default acquisition retains the exact synthetic task lock after Finder 
   assert.equal(existsSync(ctx.lockPath), true, 'the original acquired lock must survive collection and failed window cleanup');
   assert.equal(result.liveLockKept, ctx.lockPath);
   assert.equal(existsSync(dir), true);
+});
+
+// fnd2 (nat2check-20261216T041034Z/t2, native-haiku-finder-rename-G-r1): the dialog scan threw on a focus change
+// while the agent renamed the file. The helper died before its grade and cleanup, so the window stayed open and the
+// live lock was kept. A failed scan while the agent works now keeps the lease; cleanup validates again and closes.
+function observationFailureRun(error) {
+  const seen = [];
+  let thrown = 0;
+  const endState = gradedFinderRun(({ s, api, phase }) => {
+    const out = s.$.NSFileHandle.fileHandleWithStandardOutput, write = out.writeData;
+    out.writeData = data => { seen.push(JSON.parse(data)); write(data); };
+    api.dialog = () => {
+      if (phase.ready && !phase.graded && !thrown++) throw error;
+      return [];
+    };
+  });
+  assert.equal(thrown, 1);
+  return { endState, seen };
+}
+
+test('a failed dialog scan while the agent works still grades and closes the fixture window', () => {
+  const { endState, seen } = observationFailureRun(new Error('Finder folder focus changed during validation'));
+  assert.equal(endState, 'retained');
+  assert.deepEqual(seen.filter(event => event.stage === 'observation-failure').map(event => event.observationFailure),
+    [{ failureReason: 'window-focus-changed', errorName: 'Error', errorCode: 'unavailable' }]);
+  assert.equal(seen.at(-1).stage, 'closed');
+  assert.equal(seen.some(event => event.stage === 'finder-failure'), false);
+});
+
+for (const [name, error] of [
+  ['an app dialog stop', Object.assign(new Error('Finder alert dialog: stopped'), { appDialog: { app: 'Finder', stop: true } })],
+  ['a live hold', Object.assign(new Error('Live hold exists; fixture stopped'), { liveHold: true })],
+]) test(`${name} while the agent works still ends the helper before cleanup`, () => {
+  assert.throws(() => observationFailureRun(error), new RegExp(error.message));
 });

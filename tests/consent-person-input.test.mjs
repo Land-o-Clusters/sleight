@@ -1,3 +1,5 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,14 +8,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { macCommandSkip } from './requirements.mjs';
-import { helperCompileArgs, helperSettingsFlags } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
+import { helperCompileArgs } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { createElectronConsent, createGrantStore } from '../plugins/sleight/lib/direct-browser/electron-consent.mjs';
 import { instance } from './fixtures/electron-app.mjs';
 
 const sourcePath = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
-const source = readFileSync(sourcePath, 'utf8');
+const source = readConsentHostSource(sourcePath);
 
 test('protected consent buttons use the input guard on every native card', () => {
   assert.match(source, /BEGIN PERSON INPUT/);
@@ -43,7 +45,7 @@ function runInputFixture(t, inputSource) {
   const observed = block[1].replace('proc_pidpath(', 'fixtureProcPidPath(').replace('let reason = tooSoon ? "CONSENT_TOO_SOON" : "PERSON_INPUT_REQUIRED"',
     'let reason = tooSoon ? "CONSENT_TOO_SOON" : "PERSON_INPUT_REQUIRED"\n    fixtureRefusals.append(reason)');
   writeFileSync(swift, 'import AppKit\nimport Carbon.HIToolbox\nimport ObjectiveC\nimport Darwin\nimport os.log\nvar fixtureRefusals: [String] = []\n' + readFileSync(new URL('./fixtures/consent-person-path.swift', import.meta.url), 'utf8') + observed + readFileSync(new URL('./fixtures/consent-person-input.swift', import.meta.url), 'utf8'));
-  const built = spawnSync('/usr/bin/xcrun', helperCompileArgs('consent-host', { sources: [swift], binary, moduleCache: swiftModuleCache() }), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', helperCompileArgs('consent-host', { sources: [swift], binary, moduleCache: swiftModuleCache() }), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const run = spawnSync(binary, ['--selftest'], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   return { dir, run };
@@ -83,7 +85,7 @@ for (const [name, before, after, failure] of [
   ['AX-press accepted', 'refuseConsentInput(sender as? NSButton); return false', 'return true', 'AXPress refused'],
   ['posted-event accepted', 'if pid == 0 { return true }', 'if pid >= 0 { return true }', 'posted input writes no pre-approval receipt'],
 ]) test(`INT23 in-memory mutation: ${name}`, { skip: macCommandSkip('xcrun') }, t => {
-  t.after(() => assert.equal(readFileSync(sourcePath, 'utf8'), source, 'production source remains byte-identical'));
+  t.after(() => assert.equal(readConsentHostSource(sourcePath), source, 'production source remains byte-identical'));
   assert.equal(source.split(before).length, 2, 'exactly one production mutation seam');
   const mutated = source.replace(before, after);
   const { run } = runInputFixture(t, mutated);
@@ -91,15 +93,6 @@ for (const [name, before, after, failure] of [
   assert.equal(run.stdout.trim(), `FAIL ${failure}`, 'the behavioral assertion kills the compiled mutant');
   t.diagnostic(`${name}: optimized compile exit 0, fixture exit 1; production source unchanged`);
 });
-
-test('the complete sealed Swift consent helper compiles optimized without launching it', { skip: macCommandSkip('xcrun') }, t => {
-  const dir = registerTemp(t, trackTemp(mkdtempSync(join(tmpdir(), 'sleight-consent-build-'))));
-  const combined = join(dir, 'main.swift');
-  writeFileSync(combined, readFileSync(new URL('../plugins/sleight/lib/mac-driver/native/SealedSettings.swift', import.meta.url), 'utf8') + '\n' + source, { mode: 0o600 });
-  const built = spawnSync('/usr/bin/xcrun', helperCompileArgs('consent-host', { sources: [combined], settingsFlags: helperSettingsFlags(true), binary: join(dir, 'consent-host'), moduleCache: swiftModuleCache() }), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
-  assertChildStatus(built, 0, built.stderr);
-});
-
 
 test('GL1A 8: personInput contains no process-name trust shortcut', () => {
   const guard = source.match(/func personInput\(_ event: CGEvent\?\) -> Bool \{[\s\S]*?\n\}/)?.[0];
@@ -127,7 +120,7 @@ test('GL1A 8: unposted events from consent-host and the renamed probe poster fai
     print("refused \\(checked); posted 0; windows 0")
   `);
   const binary = join(directory, 'consent-host');
-  const built = spawnSync('/usr/bin/xcrun', helperCompileArgs('consent-host', { sources: [swift], binary, moduleCache: swiftModuleCache() }),
+  const built = cachedSwiftc('/usr/bin/xcrun', helperCompileArgs('consent-host', { sources: [swift], binary, moduleCache: swiftModuleCache() }),
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   for (const name of ['consent-host', 'glide-engine']) {

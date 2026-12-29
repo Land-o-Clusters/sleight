@@ -279,3 +279,22 @@ test('menu-bar passes a listed Clock or Control Center item that was opened and 
     apps: ['Control Center'], app: 'Clock', opened: 'menu', closed: true,
   }).passed, false);
 });
+
+test('Glide menu-bar checks the Cancel receipt and read requirement without claiming closure', async () => {
+  const record = { apps: ['Clock'], app: 'Clock', opened: 'menu' };
+  assert.equal(judgeMenuBar({ ...record, cancel: 'sent', requiresRead: true }).passed, true);
+  assert.equal(judgeMenuBar({ ...record, cancel: 'refused', requiresRead: true }).passed, false);
+  assert.equal(judgeMenuBar({ ...record, cancel: 'sent' }).passed, false);
+  assert.equal(judgeMenuBar({ ...record, cancel: 'sent', requiresRead: true, closed: true }).passed, false);
+  assert.equal(judgeMenuBar({ ...record, click: 'sent', requiresRead: true }).passed, false);
+  const responses = [
+    { apps: ['Clock'] }, { opened: 'menu', menu: [] }, { ok: true, cancel: 'sent', requiresRead: true },
+  ];
+  const report = {};
+  await runMenuBar({ call: async () => ({ content: [{ type: 'text', text: JSON.stringify(responses.shift()) }] }) },
+    report, { statusApp: undefined });
+  assert.equal(report.passed, true);
+  assert.equal(report.cancel, 'sent');
+  assert.equal(report.requiresRead, true);
+  assert.equal(Object.hasOwn(report, 'closed'), false);
+});

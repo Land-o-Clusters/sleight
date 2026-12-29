@@ -1,0 +1,125 @@
+[
+  {
+    "source": "gint19-e5-native/native-haiku-finder-create-folder-G-r1",
+    "attempt": {
+      "code": 1,
+      "signal": null
+    },
+    "row": {
+      "task": "finder-create-folder",
+      "passed": false,
+      "taskPassed": false,
+      "groupClean": true,
+      "reason": "WORLD_TREE_MISMATCH",
+      "cleanupError": "Owned Finder fixture window cleanup unconfirmed: Finder helper failed [reason=non-window-or-stale count=3 index=0 axCode=0 roleReadCode=0 roleState=other-string roleNativeType=cf-string roleNativeWindowEqual=no roleDeepWindowEqual=no failureReason=inventory-unconfirmed errorName=Error errorCode=unavailable]; Fixture recovery requires a document fixture",
+      "cleanupUnconfirmed": true,
+      "fixtureDiagnostics": [
+        {
+          "app": "Finder",
+          "bundle": "com.apple.finder",
+          "retries": [],
+          "totalWaitMs": 0,
+          "actionTaken": true,
+          "launched": false,
+          "pid": 1256,
+          "observedBundle": "com.apple.finder",
+          "pids": [
+            1256
+          ],
+          "running": true,
+          "setupCase": "already-running",
+          "menuCommands": [
+            {
+              "command": "go-to-folder",
+              "enabled": 1
+            }
+          ],
+          "scrollAreasBaseline": 1,
+          "scrollAreasMatched": 0,
+          "finderFolderWait": {
+            "waitReason": "closed",
+            "elapsedMs": 495,
+            "deadlineMs": 5000,
+            "hardCapMs": 15000,
+            "late": false
+          },
+          "readiness": {},
+          "finderCreatedAtMs": 1794916484075,
+          "fresh": false,
+          "finderFailure": {
+            "failureReason": "inventory-unconfirmed",
+            "errorName": "Error",
+            "errorCode": "unavailable"
+          },
+          "finderCleanupFailure": {
+            "failureReason": "inventory-unconfirmed",
+            "errorName": "Error",
+            "errorCode": "unavailable"
+          },
+          "closeFailure": "Finder helper failed [reason=non-window-or-stale count=3 index=0 axCode=0 roleReadCode=0 roleState=other-string roleNativeType=cf-string roleNativeWindowEqual=no roleDeepWindowEqual=no failureReason=inventory-unconfirmed errorName=Error errorCode=unavailable]",
+          "cleanup": "unconfirmed",
+          "helperCollectionConfirmed": true
+        }
+      ]
+    }
+  },
+  {
+    "source": "gint19-e5-browsers-hidden/firefox-haiku-form-settings-helium-G-r1",
+    "attempt": {
+      "code": 130,
+      "signal": null,
+      "cancelled": "TRIAL_WALL_TIMEOUT"
+    },
+    "row": null
+  },
+  {
+    "source": "gkb2b-live-word-brief-r1/native-haiku-word-brief-G-r1",
+    "attempt": {
+      "code": 1,
+      "signal": null
+    },
+    "row": {
+      "task": "word-brief",
+      "passed": false,
+      "taskPassed": false,
+      "groupClean": true,
+      "reason": "saved Office file: unexpected Word paragraphs",
+      "cleanupError": "Owned Microsoft Word fixture window cleanup unconfirmed: <fixture-worktree>/bench/real-fixture.js: execution error: Error: Error: Fixture dialog cancellation unconfirmed; inspection deadline exceeded (-2700); Launched Microsoft Word quit unconfirmed: <fixture-worktree>/bench/real-fixture.js: execution error: Error: Error: Fixture dialog cancellation unconfirmed; inspection deadline exceeded (-2700); Owned Microsoft Word fixture recovery unconfirmed: <fixture-worktree>/bench/real-fixture.js: execution error: Error: Error: Fixture dialog cancellation unconfirmed; inspection deadline exceeded (-2700)",
+      "cleanupUnconfirmed": true,
+      "fixtureDiagnostics": [
+        {
+          "app": "Microsoft Word",
+          "bundle": "com.microsoft.Word",
+          "retries": [],
+          "totalWaitMs": 0,
+          "actionTaken": false,
+          "running": false,
+          "setupCase": "cold-launch",
+          "launched": true,
+          "pid": 29303,
+          "observedBundle": "com.microsoft.Word",
+          "processStartedAtMs": 1794928933193.721,
+          "pids": [
+            29303
+          ],
+          "launchWait": {
+            "reason": "ready",
+            "setupCase": "cold-launch",
+            "elapsedMs": 1124,
+            "code": -25204,
+            "attribute": "AXFocusedWindow"
+          },
+          "fixtureWindow": {
+            "target": "<temp>/sleight-bench/2026-11-17T15-22-09-440Z/sleight-word-brief-1/Brief-f1dd1abd.docx",
+            "windowNumber": 31266
+          },
+          "fresh": true,
+          "closeFailure": "<fixture-worktree>/bench/real-fixture.js: execution error: Error: Error: Fixture dialog cancellation unconfirmed; inspection deadline exceeded (-2700)",
+          "cleanup": "unconfirmed",
+          "helperCollectionConfirmed": true,
+          "appQuit": false
+        }
+      ]
+    }
+  }
+]

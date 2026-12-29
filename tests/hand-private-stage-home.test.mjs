@@ -1,3 +1,4 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, statSync, readFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { registerTemp } from '../scripts/temp-leftovers.mjs';
 import { privateStageHome } from '../bench/hand/private-stage-home.mjs';
 test('both benchmark builds redirect all native home writes to their owned temporary bank', t => {
   const work = realpathSync(registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-private-home-'))));
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   const built = privateStageHome(source, work);
   assert.doesNotMatch(built, /FileManager\.default\.homeDirectoryForCurrentUser|NSHomeDirectory\(\)/);
   assert.match(built, /init\(root: String = stageBenchHome\.appendingPathComponent/);

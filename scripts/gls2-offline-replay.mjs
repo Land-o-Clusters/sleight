@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addresses } from '../tests/fixtures/row-addresses.mjs';
 import { createMacReadState } from '../plugins/sleight/lib/mac-driver/diff.mjs';
 import { createActionLedger } from '../plugins/sleight/lib/repl/action-ledger.mjs';
 import { windowFromText } from '../plugins/sleight/lib/document-scope.mjs';
@@ -44,7 +45,7 @@ export function replayDisplays(cells, { parentOnly = false } = {}) {
     for (const item of content) {
       if (!item.text?.startsWith('Window:') || !complete(item.text)) continue;
       const w = window(item.text), n = (ids.get(w.windowId) ?? 0) + 1; ids.set(w.windowId, n);
-      snapshots.push(state.read({ window: w, readId: n, text: item.text, truncated: false }));
+      snapshots.push(state.read({ window: w, readId: n, text: item.text, ...addresses(item.text), truncated: false }));
     }
     const batch = state.prepareDisplay(content, snapshots, { compact: true, allowDelivery: !cell.error && !cell.timeout });
     batch.commit();
@@ -85,15 +86,15 @@ export function replayAdmission(before, after, actedIds, target, { hidden = fals
   const state = createMacReadState(), parsed = windowFromText(before);
   const window = { app: parsed.app, title: parsed.title, windowId: '101', pid: 120,
     processStart: 'recorded-admission', bundleId: 'com.apple.calculator', identityVerified: true };
-  const one = state.read({ window, readId: 1, text: before, truncated: false });
+  const one = state.read({ window, readId: 1, text: before, ...addresses(before), truncated: false });
   if (!hidden && !sameCell) state.prepareDisplay([text(before)], [one], { compact: true }).commit();
   const rowId = id => before.split('\n').find(line => line.endsWith('ID: ' + id))?.match(/^\t*(\d+) /)?.[1];
   for (const id of actedIds) {
-    const n = Number(rowId(id)); state.assertCurrent('click', { ...window, readId: 1, args: [n] }, 'cell')();
+    const n = Number(rowId(id)); state.resolveAction('click', { ...window, readId: 1, args: [n] }, 'cell');
   }
-  state.read({ window, readId: 2, text: after, truncated: false });
+  state.read({ window, readId: 2, text: after, ...addresses(after), truncated: false });
   const params = { ...window, readId: 2, args: [target] };
-  try { const done = state.assertCurrent('click', params, 'cell'); return { decision: 'ALLOW', targets: done.targets }; }
+  try { const done = state.resolveAction('click', params, 'cell'); return { decision: 'ALLOW', targets: [done.nativeArgs[0]] }; }
   catch (error) { return { decision: 'REFUSE', code: error.code, endCellFix: error.message.includes('End the cell and read again') }; }
 }
 function fullTrees(cell) { return cell.content.flatMap(item => item.type === 'text' ? splitRecordedTrees(item.text).trees.filter(t => t.complete).map(t => t.text) : []); }

@@ -9,9 +9,7 @@ const window = { windowId: '7', pid: 42, processStart: '1.2', bundleId: 'test.fi
 const text = 'Window: "Draft", App: Fixture.\n0 standard window Draft\n\t1 button Press';
 const binding = { windowId: '7', processStart: '1.2' };
 
-// Removing a phase measurement or counting the native round trip as send time
-// must fail these literal splits. The clock advances at external boundaries.
-for (const refused of [false, true]) test('parent action timing preserves phase boundaries, refused=' + refused, async t => {
+for (const refused of [false, true]) test('person and policy run before dispatch, refused=' + refused, async t => {
   let time = 0, readId = 0, sent = 0;
   const driver = { ping: async () => ({ build: 'a'.repeat(64) }), async request(method) {
     if (method === 'inputGateState') return { enabled: true };
@@ -35,20 +33,15 @@ for (const refused of [false, true]) test('parent action timing preserves phase 
     return { args };
   } });
   await safety.request('getApp', { selector: 'Fixture' });
+  time = 0;
   const pending = safety.request('click', { ...binding, readId: 1, args: [1] });
   const result = refused ? await pending.catch(error => error) : await pending;
-  assert.ok(result.timing, 'missing phase receipt');
-  assert.equal(result.timing.admissionReadMs, 2);
-  assert.equal(result.timing.personMs, 3);
-  assert.equal(result.timing.policyMs, 5);
-  assert.equal(result.timing.sendMs, refused ? 0 : 7);
-  assert.equal(result.timing.settleMs, refused ? 0 : 31);
-  assert.equal(result.timing.postReadMs, refused ? 0 : 11);
-  assert.equal(result.timing.driverMs, refused ? 0 : 50);
-  assert.equal(result.timing.totalMs, refused ? 10 : 60);
-  assert.equal(result.timing.nativeTimingAvailable, !refused);
+  assert.equal(time, refused ? 8 : 58);
   assert.equal(sent, refused ? 0 : 1);
-  assert.doesNotMatch(JSON.stringify(result.timing), /Draft|Fixture|test\.fixture|"person"/);
+  if (refused) assert.equal(result.code, 'POLICY_REFUSED');
+  // pipe1 (06955e2ed) attaches the parent's phases to the native receipt for the Glide bench timing.
+  else assert.deepEqual(result.timing, { sendMs: 7, settleMs: 31, postReadMs: 11, admissionMs: 0, admissionReadMs: 0,
+    personMs: 3, policyMs: 5, driverMs: 50, observeMs: 0, totalMs: 58, nativeTimingAvailable: true });
   if (!refused) {
     safety.setPolicy({ checkPause() {}, inspectHelperStep: () => true, beforeAction: () => assert.fail('inspection cannot admit input') });
     assert.equal(await safety.request('click', { ...binding, readId: 2, args: [1] },

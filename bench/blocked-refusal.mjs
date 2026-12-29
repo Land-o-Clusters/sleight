@@ -5,7 +5,7 @@
 // Run it under the shared live lock (bench/live-lock.sh). Prints one JSON line
 // per app: { app, error, raw }.
 import { spawn } from 'node:child_process';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 
 const apps = process.argv.slice(2);
 if (!apps.length) {

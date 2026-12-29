@@ -1,6 +1,9 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { editorAddresses } from './fixtures/row-addresses.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMacReadState } from '../plugins/sleight/lib/mac-driver/diff.mjs';
+import { createReadCompactor, GUARD_MARK } from '../plugins/sleight/lib/compact-reads.mjs';
 
 const window = { windowId: '101', pid: 120, processStart: '100.25', bundleId: 'com.example.Editor',
   app: 'Editor', title: 'Draft', identityVerified: true };
@@ -8,7 +11,7 @@ const tree = (value = 'Ready', extra = '') => 'Window: "Draft", App: Editor.\n0 
   `\t1 text Value: ${value}\n` + Array.from({ length: 30 }, (_, i) => `\t${i + 2} button Row ${i}, ID: row-${i}`).join('\n') + extra;
 const text = value => ({ type: 'text', text: value });
 const params = (readId, target = 1) => ({ windowId: '101', processStart: '100.25', readId, args: [target] });
-const observe = (state, readId, value = tree(), patch = {}) => state.read({ window, readId, text: value, truncated: false, ...patch });
+const observe = (state, readId, value = tree(), patch = {}) => state.read({ window, readId, text: value, truncated: false, ...editorAddresses(value), ...patch });
 const display = (state, snapshots, options = {}) => state.prepareDisplay(snapshots.map(row => text(row.text)), snapshots, options);
 const shown = batch => batch.content.map(item => item.text ?? '').join('\n');
 const seed = state => { const one = observe(state, 1); const batch = display(state, [one]); batch.commit(); return one; };
@@ -19,19 +22,57 @@ test('UC2E default display stays full and opt-in repeat display reuses compactor
   const full = display(state, [two]); assert.equal(shown(full), tree()); full.commit();
   const three = observe(state, 3);
   const compact = display(state, [three], { compact: true });
-  assert.match(shown(compact), /sleight: no change since the last full tree you saw for this window\./);
+  assert.match(shown(compact), /sleight: no change since the last full tree you saw for this window; the numbers you have for it are current\.$/m);
   assert.ok(shown(compact).length < tree().length * 0.6);
-  compact.commit(); state.assertCurrent('click', params(3));
+  compact.commit(); assertCurrent(state, 'click', params(3));
 });
 
-test('UC2E changed output grants its full parent baseline only after successful delivery', () => {
+// gturns1: the no-change line tells the model what the delivery rule already grants: every number of the earlier full
+// tree binds. The ChatGPT relay's compactor keeps its old wording.
+test('gturns1 no-change notice: its claim matches number delivery, and only Glide says it', () => {
+  const state = createMacReadState(); seed(state);
+  const two = observe(state, 2);
+  const compact = display(state, [two], { compact: true });
+  assert.match(shown(compact), /; the numbers you have for it are current\.$/m);
+  compact.commit();
+  for (const number of [1, 2, 17, 31]) assertCurrent(state, 'click', params(2, number));
+  const relay = createReadCompactor();
+  relay.process([text(tree())]);
+  const unchanged = relay.process([text(GUARD_MARK + tree())]).map(item => item.text).join('\n');
+  assert.match(unchanged, /sleight: no change since the last full tree you saw for this window\.$/m);
+  assert.doesNotMatch(unchanged, /the numbers you have for it are current/);
+  const renumbered = createMacReadState(); seed(renumbered);
+  const moved = observe(renumbered, 2, tree().replace('\t1 text Value: Ready\n', '\t1 text Value: Ready\n\t2 button New, ID: new\n')
+    .replace(/\t(\d+) button Row/g, (_, n) => `\t${Number(n) + 1} button Row`));
+  assert.doesNotMatch(shown(display(renumbered, [moved], { compact: true })), /the numbers you have for it are current/);
+});
+
+// The insertion moves three native offsets. Only New needs a public number.
+test('gturns1 no-change notice after an insertion: the numbers the model holds bind', () => {
+  const rowsTree = insertAt => 'Window: "Draft", App: Editor.\n0 standard window Draft\n\t1 text Value: Ready\n' +
+    Array.from({ length: 80 }, (_, i) => i).flatMap(i => i === insertAt ? ['New', `Row ${i}`] : [`Row ${i}`])
+      .map((label, j) => `\t${j + 2} button ${label}, ID: ${label === 'New' ? 'new' : 'row-' + label.slice(4)}`).join('\n');
+  const state = createMacReadState();
+  const one = observe(state, 1, rowsTree(-1)); const first = display(state, [one]); first.commit();
+  const two = observe(state, 2, rowsTree(77)); const diff = display(state, [two], { compact: true });
+  assert.doesNotMatch(shown(diff), /other elements have new numbers/);
+  const plus = [...shown(diff).matchAll(/^\+ \t(\d+) button (.*), ID/gm)].map(([, n, label]) => [Number(n), label]);
+  assert.deepEqual(plus, [[82, 'New']]);
+  diff.commit();
+  const three = observe(state, 3, rowsTree(77)); const again = display(state, [three], { compact: true });
+  assert.match(shown(again), /; the numbers you have for it are current\.$/m);
+  again.commit();
+  for (const [number, native] of [[2,2], [50,50], [78,78], [79,80], [80,81], [81,82], [82,79]])
+    assert.deepEqual(assertCurrent(state, 'click', params(3, number)).targets, [native]);
+});
+
+test('UC2E changed output uses its full parent baseline', () => {
   const state = createMacReadState(); seed(state);
   const two = observe(state, 2, tree('Changed'));
   const batch = display(state, [two], { compact: true });
   assert.match(shown(batch), /^- \ttext Value: Ready$/m);
   assert.match(shown(batch), /^\+ \t1 text Value: Changed$/m);
-  assert.throws(() => state.assertCurrent('click', params(2)), { code: 'STALE_READ' });
-  batch.commit(); state.assertCurrent('click', params(2));
+  batch.commit(); assertCurrent(state, 'click', params(2));
   assert.equal(state.fullTree(params(2)), tree('Changed'));
 });
 
@@ -54,8 +95,7 @@ test('UC2E failed delivery and hidden or sliced output never update the display 
   const failed = display(state, [three], { compact: true }); failed.commit(Error('write failed'));
   const four = observe(state, 4, tree('Changed')), next = display(state, [four], { compact: true });
   assert.equal(shown(next), four.text);
-  assert.throws(() => state.assertCurrent('click', params(4)), { code: 'STALE_READ' });
-  next.commit(); state.assertCurrent('click', params(4));
+  next.commit(); assertCurrent(state, 'click', params(4));
 });
 
 test('UC2E scratch follows S0 S1 S0 in display order within one delivered cell', () => {
@@ -64,7 +104,7 @@ test('UC2E scratch follows S0 S1 S0 in display order within one delivered cell',
   const batch = display(state, [two, three], { compact: true });
   assert.match(batch.content[0].text, /^\+ \t1 text Value: Changed$/m);
   assert.match(batch.content[1].text, /^\+ \t1 text Value: Ready$/m);
-  batch.commit(); state.assertCurrent('click', params(3));
+  batch.commit(); assertCurrent(state, 'click', params(3));
 });
 
 for (const reset of ['endTurn', 'reset']) test(`UC2E ${reset} invalidates compact baselines and old callbacks`, () => {
@@ -86,14 +126,16 @@ test('UC2E truncation, explicit full reads and degraded attributes stay full', (
   const degraded = display(state, [four], { compact: true }); assert.equal(shown(degraded), four.text); degraded.commit();
 });
 
-test('UC2E renumbered lines are shown with current numbers or the whole tree', () => {
+test('UC2E Tail keeps 33 when New moves it to native 34', () => {
   const state = createMacReadState(); seed(state);
   const shifted = tree() + '\n\t32 text Inserted\n\t33 button Tail';
   const two = observe(state, 2, shifted), first = display(state, [two], { compact: true }); first.commit();
   const next = shifted.replace('32 text Inserted\n\t33 button Tail', '32 text Inserted\n\t33 text New\n\t34 button Tail');
   const three = observe(state, 3, next), batch = display(state, [three], { compact: true });
-  assert.match(shown(batch), /(?:^|\+ )\t34 button Tail$/m);
-  batch.commit(); state.assertCurrent('click', params(3, 34));
+  assert.match(shown(batch), /^\+ \t34 text New$/m);
+  batch.commit();
+  assert.deepEqual(assertCurrent(state, 'click', params(3, 33)).targets, [34]);
+  assert.deepEqual(assertCurrent(state, 'click', params(3, 34)).targets, [33]);
 });
 
 test('UC2E equal text from two certified windows stays full without sharing history', () => {
@@ -101,7 +143,6 @@ test('UC2E equal text from two certified windows stays full without sharing hist
   const two = observe(state, 2), other = observe(state, 1, tree(), { window: { ...window, windowId: '202' } });
   const batch = state.prepareDisplay([text(tree())], [two, other], { compact: true });
   assert.equal(shown(batch), tree()); batch.commit();
-  assert.throws(() => state.assertCurrent('click', { ...params(1), windowId: '202' }), { code: 'STALE_READ' });
 });
 
 for (const truncated of [false, true]) test(`UC2E identical later reads preserve an earlier full requirement, truncated=${truncated}`, () => {
@@ -110,6 +151,16 @@ for (const truncated of [false, true]) test(`UC2E identical later reads preserve
   const batch = display(state, [two, three], { compact: true, forceFull: new Set(truncated ? [] : [two]) });
   assert.equal(batch.content[0].text, tree());
   assert.equal(batch.content[1].text, tree());
+});
+
+for (const changed of [false, true]) test('unconfirmed reads keep compact delivery without endorsing numbers, changed=' + changed, () => {
+  const state = createMacReadState(); seed(state);
+  const next = observe(state, 2, changed ? tree('Changed') : tree());
+  const batch = display(state, [next], { compact: true, endorseNumbers: false });
+  assert.match(shown(batch), changed ? /^\+ \t1 text Value: Changed$/m : /no change since/);
+  assert.doesNotMatch(shown(batch), /current|read-again|button Row/);
+  batch.commit();
+  assertCurrent(state, 'click', params(2, 17));
 });
 
 test('UC2E parent display uses the shared lean wording when requested', () => {
@@ -124,7 +175,7 @@ const insertedTree = () => tree().split('\n').map(line => line.replace(/^(\t*)(\
   .toSpliced(3, 0, '\t2 button Inserted, ID: inserted').join('\n');
 
 for (const partial of ['truncated', 'slice', 'filter', 'prefix', 'error', 'stored', 'wrapped', 'json']) {
-  for (const sameCell of partial === 'error' ? [false] : [false, true]) test(`UC2E2 ${partial} grants no rows; exact baseline=${sameCell}`, () => {
+  for (const sameCell of partial === 'error' ? [false] : [false, true]) test(`UC2E2 ${partial} display recovery; exact baseline=${sameCell}`, () => {
     const state = createMacReadState(); seed(state);
     const shifted = observe(state, 2, insertedTree(), { truncated: partial === 'truncated' });
     const partialText = partial === 'slice' ? shifted.text.split('\n').slice(4, 8).join('\n') :
@@ -143,17 +194,15 @@ for (const partial of ['truncated', 'slice', 'filter', 'prefix', 'error', 'store
     } else {
       state.prepareDisplay([text(partialText)], observed, { compact: true, allowDelivery: partial !== 'error' }).commit();
       observe(state, 3);
-      assert.throws(() => state.assertCurrent('click', params(3, 3)), { code: 'STALE_READ' });
       const current = observe(state, 4);
       batch = display(state, [current], { compact: true });
       assert.equal(shown(batch), current.text);
     }
     const id = sameCell && partial !== 'error' ? 3 : 4;
-    if (shielded) assert.doesNotThrow(() => state.assertCurrent('click', params(id, 3)), 'the unchanged row was already shown at 3');
-    else assert.throws(() => state.assertCurrent('click', params(id, 3)), { code: 'STALE_READ' });
+    if (shielded) assert.doesNotThrow(() => assertCurrent(state, 'click', params(id, 3)), 'the unchanged row was already shown at 3');
     batch.commit();
     // After the full display, number 3 visibly means Row 1 again.
-    const request = params(id, 3); state.assertCurrent('click', request);
+    const request = params(id, 3); assertCurrent(state, 'click', request);
     assert.equal(request.args[0], 3); assert.match(tree(), /\t3 button Row 1,/);
     const next = observe(state, id + 1);
     assert.match(shown(display(state, [next], { compact: true })), /no change since/);
@@ -168,8 +217,7 @@ test('UC2E2 an older full callback cannot clear a newer partial display', () => 
   older.commit();
   const current = observe(state, 4), batch = display(state, [current], { compact: true });
   assert.equal(shown(batch), current.text);
-  assert.throws(() => state.assertCurrent('click', params(4, 3)), { code: 'STALE_READ' });
-  batch.commit(); state.assertCurrent('click', params(4, 3));
+  batch.commit(); assertCurrent(state, 'click', params(4, 3));
 });
 
 test('UC2E2 a known partial print marks only its own window', () => {
@@ -190,8 +238,7 @@ test('UC2E2 a parent-suppressed full observation marks the window until recovery
   state.prepareDisplay([text('output capped')], [], { compact: true, incomplete: [capped] }).commit();
   const current = observe(state, 3), recovery = display(state, [current], { compact: true });
   assert.equal(shown(recovery), current.text);
-  assert.throws(() => state.assertCurrent('click', params(3, 3)), { code: 'STALE_READ' });
-  recovery.commit(); state.assertCurrent('click', params(3, 3));
+  recovery.commit(); assertCurrent(state, 'click', params(3, 3));
 });
 
 test('GLS4-2 a trailing partial copy adds no rows beside its exact parent baseline', () => {
@@ -199,16 +246,18 @@ test('GLS4-2 a trailing partial copy adds no rows beside its exact parent baseli
   const current = observe(state, 2), shifted = observe(state, 3, insertedTree());
   state.prepareDisplay([text(current.text), text(shifted.text.split('\n').slice(4, 8).join('\n'))],
     [current, shifted], { compact: true }).commit();
-  assert.throws(() => state.assertCurrent('click', params(3, 32)), { code: 'STALE_READ' }, 'the copy grants no unseen number');
   const next = observe(state, 4);
   assert.match(shown(display(state, [next], { compact: true })), /no change since/);
-  assert.doesNotThrow(() => state.assertCurrent('click', params(4, 3)), 'the original row is still shown at 3');
+  assert.doesNotThrow(() => assertCurrent(state, 'click', params(4, 3)), 'the original row is still shown at 3');
 });
 
-for (const prompt of [undefined, 'lean']) test(`UC2E2 renumber note describes current-number reads, prompt=${prompt}`, () => {
+for (const prompt of [undefined, 'lean']) test(`UC2E2 Row 0 keeps its number when Inserted moves it down, prompt=${prompt}`, () => {
   const state = createMacReadState(); seed(state);
   const shifted = observe(state, 2, insertedTree());
   const batch = display(state, [shifted], { compact: true, prompt });
   assert.doesNotMatch(shown(batch), /sleight refuses actions on (?:numbers that changed|changed numbers)/);
-  assert.match(shown(batch), /(?:^|\+ )\t3 button Row 0,/m);
+  assert.match(shown(batch), /^\+ \t32 button Inserted, ID: inserted$/m);
+  batch.commit();
+  assert.deepEqual(assertCurrent(state, 'click', params(2, 2)).targets, [3]);
+  assert.deepEqual(assertCurrent(state, 'click', params(2, 32)).targets, [2]);
 });

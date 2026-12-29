@@ -1,0 +1,119 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: client route asks the Glide app card as the relay elicitation, once per session, without Always allow
+ok 1 - client route asks the Glide app card as the relay elicitation, once per session, without Always allow
+  ---
+  duration_ms: 97.69125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: no client answer writes Always allow, and only accept grants
+    # Subtest: always action
+    ok 1 - always action
+      ---
+      duration_ms: 55.212333
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+    # Subtest: accept with an Always field
+    ok 2 - accept with an Always field
+      ---
+      duration_ms: 58.331584
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+    # Subtest: accept with a persist marker
+    ok 3 - accept with a persist marker
+      ---
+      duration_ms: 59.213834
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+    # Subtest: decline
+    ok 4 - decline
+      ---
+      duration_ms: 57.835208
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+    # Subtest: cancel
+    ok 5 - cancel
+      ---
+      duration_ms: 55.841542
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+    # Subtest: malformed
+    ok 6 - malformed
+      ---
+      duration_ms: 53.693459
+      type: 'test'
+      ...
+    1..6
+ok 2 - no client answer writes Always allow, and only accept grants
+  ---
+  duration_ms: 340.737708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a client that cannot show forms refuses the card without any dialog
+ok 3 - a client that cannot show forms refuses the card without any dialog
+  ---
+  duration_ms: 54.29875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a cell timeout withdraws its unanswered card, keeps the session and never grants
+ok 4 - a cell timeout withdraws its unanswered card, keeps the session and never grants
+  ---
+  duration_ms: 1057.130083
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: nobody at the Mac refuses the card without a session decision, so the next call asks again
+ok 5 - nobody at the Mac refuses the card without a session decision, so the next call asks again
+  ---
+  duration_ms: 56.835
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: an ended turn withdraws the pending card through the safety epoch
+ok 6 - an ended turn withdraws the pending card through the safety epoch
+  ---
+  duration_ms: 74.091083
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the dialog route passes the cell end to its card and is not wedged by it
+ok 7 - the dialog route passes the cell end to its card and is not wedged by it
+  ---
+  duration_ms: 1095.242292
+  type: 'test'
+  ...
+# Subtest: a withdrawn dialog closes its own osascript child and answers cancel
+ok 8 - a withdrawn dialog closes its own osascript child and answers cancel
+  ---
+  duration_ms: 0.789542
+  type: 'test'
+  ...
+1..8
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2922.25775

@@ -1,0 +1,462 @@
+TAP version 13
+# sleight: SLEIGHT_ACTION_LOG takes a file name or a path under ~/Library/Logs/sleight/; this one is ignored and the action log is off.
+# Subtest: a click that opens a sheet names the sheet
+ok 1 - a click that opens a sheet names the sheet
+  ---
+  duration_ms: 2.839958
+  type: 'test'
+  ...
+# Subtest: setValue shows the control's own value, or that it holds what was set without repeating it
+ok 2 - setValue shows the control's own value, or that it holds what was set without repeating it
+  ---
+  duration_ms: 0.964667
+  type: 'test'
+  ...
+# Subtest: a key with no effect reads as no visible change
+ok 3 - a key with no effect reads as no visible change
+  ---
+  duration_ms: 0.101
+  type: 'test'
+  ...
+# Subtest: typing names the focused field and never repeats the typed text
+ok 4 - typing names the focused field and never repeats the typed text
+  ---
+  duration_ms: 0.150375
+  type: 'test'
+  ...
+# Subtest: secure fields and text areas never show a value
+ok 5 - secure fields and text areas never show a value
+  ---
+  duration_ms: 0.351
+  type: 'test'
+  ...
+# Subtest: a check box, a window change, a menu, focus and other lines each get their own fact
+ok 6 - a check box, a window change, a menu, focus and other lines each get their own fact
+  ---
+  duration_ms: 0.287458
+  type: 'test'
+  ...
+# Subtest: names show only as generic control words; tab, link, menu item and window names become lengths
+ok 7 - names show only as generic control words; tab, link, menu item and window names become lengths
+  ---
+  duration_ms: 0.202708
+  type: 'test'
+  ...
+# Subtest: a menu tree is an open menu, not a new window, and a root that turns into a dialog is not a sheet (word-edit, 2026-10-18)
+ok 8 - a menu tree is an open menu, not a new window, and a root that turns into a dialog is not a sheet (word-edit, 2026-10-18)
+  ---
+  duration_ms: 0.153458
+  type: 'test'
+  ...
+# Subtest: without a read on either side there is nothing to verify
+ok 9 - without a read on either side there is nothing to verify
+  ---
+  duration_ms: 0.058125
+  type: 'test'
+  ...
+# Subtest: rendered outcomes are one short line per action, group actions that shared a read, and list what never ran
+ok 10 - rendered outcomes are one short line per action, group actions that shared a read, and list what never ran
+  ---
+  duration_ms: 0.111083
+  type: 'test'
+  ...
+# Subtest: a continued call shows the head without the action sleight sends again, and numbers the rest after it
+ok 11 - a continued call shows the head without the action sleight sends again, and numbers the rest after it
+  ---
+  duration_ms: 0.059625
+  type: 'test'
+  ...
+# Subtest: SLEIGHT_PROMPT=lean shortens every outcome phrase, on every line
+ok 12 - SLEIGHT_PROMPT=lean shortens every outcome phrase, on every line
+  ---
+  duration_ms: 0.690459
+  type: 'test'
+  ...
+# Subtest: outcome receipts time only the input span, excluding guard reads and later reads
+ok 13 - outcome receipts time only the input span, excluding guard reads and later reads
+  ---
+  duration_ms: 26.873875
+  type: 'test'
+  ...
+# Subtest: the guard records each action with the read that followed it, and sends no typed text
+ok 14 - the guard records each action with the read that followed it, and sends no typed text
+  ---
+  duration_ms: 11.051125
+  type: 'test'
+  ...
+# Subtest: actions with no read between them share the read that came after, and a stop is recorded as not run
+ok 15 - actions with no read between them share the read that came after, and a stop is recorded as not run
+  ---
+  duration_ms: 28.643667
+  type: 'test'
+  ...
+# Subtest: without the mark the guard writes no outcome records
+ok 16 - without the mark the guard writes no outcome records
+  ---
+  duration_ms: 8.053041
+  type: 'test'
+  ...
+# Subtest: the compactor shows outcomes in place of the UI-changed note only when they are on
+ok 17 - the compactor shows outcomes in place of the UI-changed note only when they are on
+  ---
+  duration_ms: 6.166708
+  type: 'test'
+  ...
+# Subtest: outcomes and the action log stay opt-in
+ok 18 - outcomes and the action log stay opt-in
+  ---
+  duration_ms: 0.365208
+  type: 'test'
+  ...
+# Subtest: the relay default leaves native outcome instrumentation off
+ok 19 - the relay default leaves native outcome instrumentation off
+  ---
+  duration_ms: 161.502292
+  type: 'test'
+  ...
+# Subtest: non-actions do not enter the turn uncertainty list
+ok 20 - non-actions do not enter the turn uncertainty list
+  ---
+  duration_ms: 10.381042
+  type: 'test'
+  ...
+# Subtest: turbo actions enter the turn summary only for explicit unconfirmed statuses
+ok 21 - turbo actions enter the turn summary only for explicit unconfirmed statuses
+  ---
+  duration_ms: 16.073333
+  type: 'test'
+  ...
+# Subtest: opt-in uncertainty reaches the model in action results and resets on the next turn
+ok 22 - opt-in uncertainty reaches the model in action results and resets on the next turn
+  ---
+  duration_ms: 181.474333
+  type: 'test'
+  ...
+# Subtest: tree reads retain completeness while failed reads without trees get none
+ok 23 - tree reads retain completeness while failed reads without trees get none
+  ---
+  duration_ms: 132.36625
+  type: 'test'
+  ...
+# Subtest: getState inventories and scalar results receive no completeness line
+ok 24 - getState inventories and scalar results receive no completeness line
+  ---
+  duration_ms: 128.375958
+  type: 'test'
+  ...
+# Subtest: AX action verbs carry uncertainty and never get read completeness
+ok 25 - AX action verbs carry uncertainty and never get read completeness
+  ---
+  duration_ms: 125.825042
+  type: 'test'
+  ...
+# Subtest: turn rotation retires pending read and action tracking before late replies
+ok 26 - turn rotation retires pending read and action tracking before late replies
+  ---
+  duration_ms: 32.638375
+  type: 'test'
+  ...
+# Subtest: turn end waits for pending input and resets its outcomes only after that input finishes
+ok 27 - turn end waits for pending input and resets its outcomes only after that input finishes
+  ---
+  duration_ms: 109.572084
+  type: 'test'
+  ...
+# Subtest: a checked interrupt includes the turn uncertainty without invoking a real engine
+ok 28 - a checked interrupt includes the turn uncertainty without invoking a real engine
+  ---
+  duration_ms: 105.3275
+  type: 'test'
+  ...
+# Subtest: the relay asks the guard for outcomes and shows them under SLEIGHT_OUTCOMES=1, and logs each action without typed text
+ok 29 - the relay asks the guard for outcomes and shows them under SLEIGHT_OUTCOMES=1, and logs each action without typed text
+  ---
+  duration_ms: 126.509292
+  type: 'test'
+  ...
+# Subtest: the relay logs each call's time and Claude's reads it sent as changed lines, not the guard's own (1.4.0 stats)
+ok 30 - the relay logs each call's time and Claude's reads it sent as changed lines, not the guard's own (1.4.0 stats)
+  ---
+  duration_ms: 170.115834
+  type: 'test'
+  ...
+# Subtest: outcomes can be disabled while the log still gets them
+ok 31 - outcomes can be disabled while the log still gets them
+  ---
+  duration_ms: 156.445542
+  type: 'test'
+  ...
+# Subtest: turn stats receive input-span receipts when outcomes are enabled
+ok 32 - turn stats receive input-span receipts when outcomes are enabled
+  ---
+  duration_ms: 92.079875
+  type: 'test'
+  ...
+# Subtest: with outcomes disabled and no log the relay sends no outcome mark
+ok 33 - with outcomes disabled and no log the relay sends no outcome mark
+  ---
+  duration_ms: 52.114292
+  type: 'test'
+  ...
+# sleight: could not write the action log; check its folder, file permissions and rotation lock.
+# Subtest: the log carries what was refused and why, with the category and not the notice text
+ok 34 - the log carries what was refused and why, with the category and not the notice text
+  ---
+  duration_ms: 82.892375
+  type: 'test'
+  ...
+# Subtest: turbo steps are logged by origin with their outcome category, never page text or typed values
+ok 35 - turbo steps are logged by origin with their outcome category, never page text or typed values
+  ---
+  duration_ms: 2.811375
+  type: 'test'
+  ...
+# Subtest: keyboard-only turbo refs retain per-step outcomes without typed content
+ok 36 - keyboard-only turbo refs retain per-step outcomes without typed content
+  ---
+  duration_ms: 1.643458
+  type: 'test'
+  ...
+# Subtest: the log rotates by size, keeps two old files, and refuses a symlink
+ok 37 - the log rotates by size, keeps two old files, and refuses a symlink
+  ---
+  duration_ms: 30.423541
+  type: 'test'
+  ...
+# (node:12161) ExperimentalWarning: vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: a call sleight continues after its stop shows each action once, numbered across the continuation, and logs no refusal
+ok 38 - a call sleight continues after its stop shows each action once, numbered across the continuation, and logs no refusal
+  ---
+  duration_ms: 90.930125
+  type: 'test'
+  ...
+# Subtest: typing with no known plain field target keeps its length out, and so does a secure field
+ok 39 - typing with no known plain field target keeps its length out, and so does a secure field
+  ---
+  duration_ms: 31.400625
+  type: 'test'
+  ...
+# Subtest: single-line lengths stay out regardless of the field name, and password names still count as secure
+ok 40 - single-line lengths stay out regardless of the field name, and password names still count as secure
+  ---
+  duration_ms: 41.302625
+  type: 'test'
+  ...
+# Subtest: a read the engine took without settling can't say "no visible change"
+ok 41 - a read the engine took without settling can't say "no visible change"
+  ---
+  duration_ms: 25.864291
+  type: 'test'
+  ...
+# Subtest: an action that completed keeps its outcome when a later guard check throws
+ok 42 - an action that completed keeps its outcome when a later guard check throws
+  ---
+  duration_ms: 10.864125
+  type: 'test'
+  ...
+# Subtest: an action stays recorded when Claude's own code throws after it
+ok 43 - an action stays recorded when Claude's own code throws after it
+  ---
+  duration_ms: 103.3145
+  type: 'test'
+  ...
+# Subtest: past the 30-record cap the guard counts what it dropped, and the log says how many
+ok 44 - past the 30-record cap the guard counts what it dropped, and the log says how many
+  ---
+  duration_ms: 21.735375
+  type: 'test'
+  ...
+# Subtest: with both switches off the guard code is the base build's, byte for byte
+ok 45 - with both switches off the guard code is the base build's, byte for byte
+  ---
+  duration_ms: 3.672666
+  type: 'test'
+  ...
+# Subtest: DP1 off pins the current guard, read and REPL bytes without close tracking
+ok 46 - DP1 off pins the current guard, read and REPL bytes without close tracking
+  ---
+  duration_ms: 2.053833
+  type: 'test'
+  ...
+# Subtest: with both switches off the guard carries none of the outcome code
+ok 47 - with both switches off the guard carries none of the outcome code
+  ---
+  duration_ms: 3.011125
+  type: 'test'
+  ...
+# sleight: could not write the action log; check its folder, file permissions and rotation lock.
+# sleight: could not write the action log; check its folder, file permissions and rotation lock.
+# sleight: could not write the action log; check its folder, file permissions and rotation lock.
+# Subtest: the REPL warmup installs the outcome code when a switch is on, so later calls reusing the setup have it
+ok 48 - the REPL warmup installs the outcome code when a switch is on, so later calls reusing the setup have it
+  ---
+  duration_ms: 71.854166
+  type: 'test'
+  ...
+# Subtest: the log path stays under ~/Library/Logs/sleight/
+ok 49 - the log path stays under ~/Library/Logs/sleight/
+  ---
+  duration_ms: 0.200917
+  type: 'test'
+  ...
+# Subtest: the log makes its file 0600, writes only a regular file, and never through a symlinked folder
+ok 50 - the log makes its file 0600, writes only a regular file, and never through a symlinked folder
+  ---
+  duration_ms: 14.866625
+  type: 'test'
+  ...
+# Subtest: a sheet or dialog that opened or closed is logged by its role only, never its title's length
+ok 51 - a sheet or dialog that opened or closed is logged by its role only, never its title's length
+  ---
+  duration_ms: 0.444333
+  type: 'test'
+  ...
+# sleight: could not write the action log; check its folder, file permissions and rotation lock.
+# sleight: could not write the action log; check its folder, file permissions and rotation lock.
+# sleight: could not write the action log; check its folder, file permissions and rotation lock.
+# sleight: could not rotate the action log; check its folder permissions and rotation lock.
+# sleight: could not rotate the action log; check its folder permissions and rotation lock.
+# sleight: could not rotate the action log; check its folder permissions and rotation lock.
+# sleight: could not rotate the action log; check its folder permissions and rotation lock.
+# Subtest: a log a throw can't break: Claude's reply still arrives when the log fails
+ok 52 - a log a throw can't break: Claude's reply still arrives when the log fails
+  ---
+  duration_ms: 33.315625
+  type: 'test'
+  ...
+# Subtest: rotation happens only under the lock file, so two sessions don't lose rows
+ok 53 - rotation happens only under the lock file, so two sessions don't lose rows
+  ---
+  duration_ms: 20.338167
+  type: 'test'
+  ...
+# Subtest: the log root is checked on every write: a symlinked or group-writable root is refused
+ok 54 - the log root is checked on every write: a symlinked or group-writable root is refused
+  ---
+  duration_ms: 17.074083
+  type: 'test'
+  ...
+# Subtest: a log path outside the folder says so once on stderr
+ok 55 - a log path outside the folder says so once on stderr
+  ---
+  duration_ms: 0.183
+  type: 'test'
+  ...
+# Subtest: a hard link at the log path is refused, so a row can never land in another file
+ok 56 - a hard link at the log path is refused, so a row can never land in another file
+  ---
+  duration_ms: 0.916667
+  type: 'test'
+  ...
+# Subtest: kind, key, role, reason, tool, app and origin come from fixed words or are cleaned, never Claude's raw text
+ok 57 - kind, key, role, reason, tool, app and origin come from fixed words or are cleaned, never Claude's raw text
+  ---
+  duration_ms: 1.832083
+  type: 'test'
+  ...
+# Subtest: past the cap extra actions do not resend the last record
+ok 58 - past the cap extra actions do not resend the last record
+  ---
+  duration_ms: 29.81025
+  type: 'test'
+  ...
+# Subtest: typed lengths leave the engine only for plain text areas, never ambiguous single-line fields
+ok 59 - typed lengths leave the engine only for plain text areas, never ambiguous single-line fields
+  ---
+  duration_ms: 7.960333
+  type: 'test'
+  ...
+# Subtest: scrubbing owner names happens after shell characters are stripped from call ids and app names
+ok 60 - scrubbing owner names happens after shell characters are stripped from call ids and app names
+  ---
+  duration_ms: 1.159625
+  type: 'test'
+  ...
+# Subtest: log failures warn once per session without exposing the path or blocking replies
+ok 61 - log failures warn once per session without exposing the path or blocking replies
+  ---
+  duration_ms: 0.582958
+  type: 'test'
+  ...
+# Subtest: a stale-lock contender rechecks age after claiming recovery and leaves a successor lock alone
+ok 62 - a stale-lock contender rechecks age after claiming recovery and leaves a successor lock alone
+  ---
+  duration_ms: 2.015208
+  type: 'test'
+  ...
+# Subtest: a dead recovery holder expires and a later write rotates without losing either row
+ok 63 - a dead recovery holder expires and a later write rotates without losing either row
+  ---
+  duration_ms: 1.672958
+  type: 'test'
+  ...
+# Subtest: a fresh recovery holder is left alone while rows keep appending
+ok 64 - a fresh recovery holder is left alone while rows keep appending
+  ---
+  duration_ms: 1.206042
+  type: 'test'
+  ...
+# Subtest: reclaim expiry never removes a fresh successor after observing a dead holder
+ok 65 - reclaim expiry never removes a fresh successor after observing a dead holder
+  ---
+  duration_ms: 3.0855
+  type: 'test'
+  ...
+# Subtest: rotation failures are counted and warn once per session while every row still appends
+ok 66 - rotation failures are counted and warn once per session while every row still appends
+  ---
+  duration_ms: 1.843667
+  type: 'test'
+  ...
+# Subtest: rotation lock open failure skips rotation, never the log row
+ok 67 - rotation lock open failure skips rotation, never the log row
+  ---
+  duration_ms: 1.679375
+  type: 'test'
+  ...
+# Subtest: rotation lock stat failure skips rotation, never the log row
+ok 68 - rotation lock stat failure skips rotation, never the log row
+  ---
+  duration_ms: 0.998625
+  type: 'test'
+  ...
+# Subtest: rotation recheck stat failure skips rotation, never the log row
+ok 69 - rotation recheck stat failure skips rotation, never the log row
+  ---
+  duration_ms: 0.8115
+  type: 'test'
+  ...
+# Subtest: rotation reclaim open failure skips rotation, never the log row
+ok 70 - rotation reclaim open failure skips rotation, never the log row
+  ---
+  duration_ms: 0.725416
+  type: 'test'
+  ...
+# Subtest: rotation reclaim unlink failure skips rotation, never the log row
+ok 71 - rotation reclaim unlink failure skips rotation, never the log row
+  ---
+  duration_ms: 1.091375
+  type: 'test'
+  ...
+# Subtest: sensitive names and IDs suppress typed lengths in both plain text area kinds
+ok 72 - sensitive names and IDs suppress typed lengths in both plain text area kinds
+  ---
+  duration_ms: 9838.234167
+  type: 'test'
+  ...
+# Subtest: a lock or recovery claim another session removes meanwhile is a lost race, not a rotation failure
+ok 73 - a lock or recovery claim another session removes meanwhile is a lost race, not a rotation failure
+  ---
+  duration_ms: 2.704542
+  type: 'test'
+  ...
+1..73
+# tests 73
+# suites 0
+# pass 73
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12422.157875

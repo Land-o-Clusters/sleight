@@ -1,0 +1,6 @@
+[
+  {
+    "before": "          await sleep(Math.min(Math.max(80, repeatGap - (now() - focusClickedAt)), deadline - now()));\n          if (now() < deadline) v = await look();\n",
+    "after": "          await sleep(Math.min(Math.max(80, repeatGap - (now() - focusClickedAt)), deadline - now()));\n          // Timers can fire a millisecond early by Date.now(), which skipped the repeat click (Linux preflight, 2026-11-12).\n          // At most three top-ups, so a clock that never moves still ends without the second click.\n          for (let topUp = 0; topUp < 3 && now() - focusClickedAt < repeatGap && now() < deadline; topUp++) {\n            await sleep(Math.min(repeatGap - (now() - focusClickedAt) + 1, deadline - now()));\n          }\n          if (now() < deadline) v = await look();\n"
+  }
+]

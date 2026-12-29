@@ -1,3 +1,5 @@
+import { assertCurrent } from './legacy-read.mjs';
+import { cachedSwiftc } from '../../bench/swift-cache.mjs';
 // Shared headless provider shape. Every window, tree, action and lease is synthetic.
 import { prepareMacInputRegistrar } from '../../plugins/sleight/lib/mac-driver/input-registrar.mjs';
 import { fakeWindows } from './windows-driver-fake.mjs';
@@ -20,7 +22,7 @@ export async function driverFixture(platform, createSafety, { preview = false, a
   const calls = [], actions = [], cards = [], leases = [], events = [];
   let readId = 0, paused = false, ended = false, changed = false, blocked;
   const window = platform === 'darwin' ? {
-    windowId: '101', pid: 41, processStart: '100.25', bundleId: 'org.example.Fixture',
+    windowId: '101', pid: 999999, processStart: '100.25', bundleId: 'org.example.Fixture',
     app: 'Fixture', title: 'Fixture', identityVerified: true, onScreen: true, minimized: false,
     bounds: { x: 0, y: 0, width: 500, height: 500 },
   } : { ...structuredClone(fakeWindows[0]), app: 'Fixture', title: 'Fixture' };
@@ -37,6 +39,9 @@ export async function driverFixture(platform, createSafety, { preview = false, a
       if (method === 'verifyWindowIdentity') return { window: observed };
       if (method === 'personState') return { window: observed, token: 'person-fixture', personTookOver: false };
       if (!['getAXState', 'getApp'].includes(method)) {
+        // Model the native process check before a Windows effect.
+        if (platform === 'win32' && params.processStart !== observed.processStart)
+          throw Object.assign(Error('IDENTITY_CHANGED'), { code: 'IDENTITY_CHANGED' });
         if (blocked) throw Object.assign(Error(blocked), { code: blocked });
         if (beforeInput) await beforeInput(method, params);
         actions.push([method, structuredClone(params.args)]);
@@ -110,7 +115,7 @@ export async function clipboardDriverFixture(t, platform, createSafety, { body, 
       order.push('policy');
       if (platform === 'darwin') {
         const snapshot = state.read({ window: action.window, text: action.text, readId: action.readId });
-        state.assertCurrent(action.method, { ...h.binding(), readId: snapshot.readId, args: action.args }, 1);
+        assertCurrent(state, action.method, { ...h.binding(), readId: snapshot.readId, args: action.args }, 1);
         return { args: action.args };
       }
       // Native-rule parity can isolate layout admission behind an allowing policy.
@@ -142,10 +147,10 @@ enum NSPasteboard {
 struct DriverFault: Error {
   let code: String
   var disposition = [String: Any]()
-  init(_ code: String) { self.code = code }
+  init(_ code: String, site: DriverSite = .unregistered) { self.code = code }
 }
 var count = 10
-let watch = DriverClipboardWatch(count: { count }, now: { 1 }, personInputSince: { _ in false })
+let watch = DriverClipboardWatch(count: { count })
 var admission: DriverClipboardWatch.Admission?
 while let line = readLine() {
   let command = try! JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
@@ -160,8 +165,9 @@ while let line = readLine() {
 }
 `;
   const file = join(directory, 'counter.swift'), binary = join(directory, 'counter');
-  writeFileSync(file, source + entry);
-  const compiled = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(directory, 'modules'), file, '-o', binary],
+  const sites = readFileSync(new URL('../../plugins/sleight/lib/mac-driver/native/DriverRefusalSites.swift', import.meta.url), 'utf8');
+  writeFileSync(file, source + '\n' + sites + entry);
+  const compiled = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(directory, 'modules'), file, '-o', binary],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   if (compiled.status !== 0) throw Error(compiled.stderr);
   const history = [];

@@ -103,13 +103,14 @@ function opener(t, result, options = {}) {
 }
 
 test('open_file acquires a persistent handle and returns its compacted window in the same result', async t => {
-  const h = opener(t, { content: [text('Opened note.txt in the background.')], _meta: { 'sleight/openedApp': 'org.example.editor' } });
+  const h = opener(t, { content: [text('Opened note.txt in the background.')], _meta: { 'sleight/openedApp': 'org.example.editor',
+    'sleight/openedFile': { path: '/tmp/note.txt', real: '/tmp/note.txt', size: 5 } } });
   await tick();
   const acquisition = h.sent.find(m => m.method === 'tools/call');
   assert.ok(acquisition, 'successful open must acquire the app');
   assert.match(acquisition.params.arguments.code, /var __sleightOpenedApp\d+ = await cua\.getApp\("org\.example\.editor"\)/);
   assert.equal(h.received.length, 0, 'the open waits for the window result');
-  h.reply(acquisition.id, [text(tree())]); await tick();
+  h.reply(acquisition.id, [text(tree('file:///tmp/note.txt'))]); await tick();
   assert.match(body(h, 1), /Opened note.txt/);
   assert.match(body(h, 1), /Window: "note.txt"/);
   assert.match(body(h, 1), /Window handle: `__sleightOpenedApp\d+`, already acquired/);
@@ -118,7 +119,7 @@ test('open_file acquires a persistent handle and returns its compacted window in
   assert.equal(h.received.filter(m => m.id === 1).length, 1);
 });
 
-test('failed open never acquires, and failed acquisition retains the successful open notice', async t => {
+test('failed open never acquires, and failed acquisition leaves the open unconfirmed', async t => {
   const failed = opener(t, { isError: true, content: [text('Open refused.')] }); await tick();
   assert.equal(failed.sent.length, 0);
   assert.match(body(failed, 1), /Open refused/);
@@ -126,7 +127,8 @@ test('failed open never acquires, and failed acquisition retains the successful 
   assert.ok(h.sent.length);
   h.reply(h.sent.at(-1).id, [text('Window read refused.')], true); await tick();
   assert.equal(h.received.find(m => m.id === 1).result.isError, true);
-  assert.match(body(h, 1), /Opened note.txt/);
+  assert.match(body(h, 1), /open unconfirmed/);
+  assert.doesNotMatch(body(h, 1), /Opened note.txt|Window handle:/);
   assert.match(body(h, 1), /Window read refused/);
 });
 

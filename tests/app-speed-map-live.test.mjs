@@ -20,7 +20,7 @@ beforeEach(t => {
 });
 
 async function setup(t, { confirmed = true, focusChanged = false, startupFailure = false, details, id = 'textedit', hostError, hosts, base = tmpdir(), samples, crashReports } = {}) {
-  const root = mkdtempSync(join(base, 'sleight-am1-test-'));
+  const root = mkdtempSync(join(base, 'sleight-'));
   t.after(() => removeTemp(root));
   const bank = join(root, 'bank'), calls = []; let unlocks = 0, approver;
   const plan = speedPlan({ ids: [id], runs: 1 });

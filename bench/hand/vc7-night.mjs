@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createOwnerWatch, ownerWords, parseInputLine, createInputDetector, QUIET_GAP_MS } from './owner-watch.mjs';
 import { ROOT, HOST_SOURCE, HELPER_SOURCE, RECORDER_SOURCE, TEXTEDIT, tilde, stamp as makeStamp, logsRoot } from './vc7-live.mjs';
+import { cursorTestFlags, readConsentHostSource } from '../consent-host-source.mjs';
 import { benchOutputPath } from '../runtime-options.mjs';
 
 const execute = promisify(execFile);
@@ -201,7 +202,10 @@ async function dryRun(opts) {
     console.log(`\n# ${step.check ? `check ${step.check}` : 'setup'}: ${step.id}, about ${step.est} min (timeout ${timeoutMs(step) / 60000} min): ${step.what}${skip}`);
     if (step.internal) {
       for (const [source, name] of [[HOST_SOURCE, 'consent-host'], [HELPER_SOURCE, 'capture-helper'], [RECORDER_SOURCE, 'capture-recorder']]) {
-        console.log('xcrun ' + helperCompileArgs(name === 'consent-host' ? name : 'benchmark-helper', { sources: [tilde(source)], binary: tilde(join(bin, name)), moduleCache: '<swift cache>' }).join(' '));
+        const host = name === 'consent-host';
+        const sources = host ? [tilde(join(bin, 'main.swift')), tilde(join(ROOT, 'plugins/sleight/lib/direct-browser/native/character-stage.swift'))] : [tilde(source)];
+        console.log('xcrun ' + helperCompileArgs(host ? name : 'benchmark-helper', { sources,
+          settingsFlags: host ? cursorTestFlags : [], binary: tilde(join(bin, name)), moduleCache: '<swift cache>' }).join(' '));
       }
       continue;
     }
@@ -380,7 +384,9 @@ async function main(argv) {
   const build = async () => {
     mkdirSync(bin, { recursive: true });
     const { compileSwift } = await import('./vc7-live.mjs');
-    const wanted = Object.fromEntries([[HOST_SOURCE, 'consent-host'], [HELPER_SOURCE, 'capture-helper'], [RECORDER_SOURCE, 'capture-recorder']].map(([s, n]) => [n, { source: s, sha: sha(s) }]));
+    const wanted = Object.fromEntries([[HOST_SOURCE, 'consent-host'], [HELPER_SOURCE, 'capture-helper'], [RECORDER_SOURCE, 'capture-recorder']].map(([source, name]) => [
+      name, { source, sha: name === 'consent-host' ? createHash('sha256').update(readConsentHostSource(source)).digest('hex') : sha(source) },
+    ]));
     const built = existsSync(join(bin, 'sources.json')) ? json(join(bin, 'sources.json')) : {};
     try {
       // One at a time: three parallel cold compiles on a loaded Mac can pass compileSwift's 300 s limit.

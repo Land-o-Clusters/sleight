@@ -22,7 +22,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 1));
 async function fixture(t, { selected = true, confirm = true, nativeChange, selectedTarget = { ...target, windowNumber: 22 }, rejectInput = false, ...options } = {}) {
   let text = document, active = 'org.test.editor', writes = [];
   const inputs = [], sent = [], received = [];
-  const native = { windowNumber: 22, hidIdleSeconds: 1000, status: 'ok' };
+  const native = { windowNumber: 22, targetQuietSeconds: 1000, status: 'ok' };
   const input = (app, kind, value) => {
     if (rejectInput) throw new Error('Fixture input rejected');
     inputs.push({ app, kind, value });
@@ -30,7 +30,7 @@ async function fixture(t, { selected = true, confirm = true, nativeChange, selec
     if (kind === 'click' && value === 4 || value === 'Escape') text = document;
     if (nativeChange === 'window') native.windowNumber = 23;
     if (nativeChange === 'focus') native.status = 'mismatch';
-    if (nativeChange === 'hid') native.hidIdleSeconds = 0;
+    if (nativeChange === 'hid') native.targetQuietSeconds = 0;
   };
   const raw = app => ({ getAXState: async () => { active = app; return app === 'org.test.editor' ? text : other; },
     click: async value => input(app, 'click', value), pressKey: async value => input(app, 'key', value),

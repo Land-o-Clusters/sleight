@@ -8,27 +8,13 @@ import { userInfo } from 'node:os';
 import { basename, dirname, join, resolve, win32 } from 'node:path';
 import { platformPaths } from './platform/paths.mjs';
 
-// Each command family the launcher gates, with the forms that only read. Every other form in a family is refused
-// unless a person started it, so a new writer is covered before anyone lists it here.
-const READS = {
-  hand: a => a.length === 1 && a[0] === 'status',
-  turbo: a => a.length === 1 && a[0] === 'status',
-  cursor: a => a.length === 1 && ['list', 'status'].includes(a[0]) || a.length === 2 && a[0] === 'check',
-  permissions: a => !a.length || a.length === 1 && ['list', 'memory'].includes(a[0]) || a.length === 2 && a[0] === 'memory' && a[1] === 'list',
-  allow: a => a.length === 1 && a[0] === 'list',
-  // run-now runs a saved routine or watch the person installed; it changes no setting.
-  routine: a => a.length === 1 && a[0] === 'list' || a[0] === 'run-now',
-  watch: a => a.length === 1 && ['list', 'notes'].includes(a[0]) || a[0] === 'run-now',
-  runs: a => a.length === 1 && a[0] === 'list' || a.length === 2 && a[0] === 'open' && /^\d{4}-\d{2}-\d{2}-[a-f0-9]{32}$/.test(a[1]),
-  replay: () => false, record: () => false,
-  menu: () => false, link: () => false, unlink: () => false,
-};
-export const GATED_COMMANDS = Object.keys(READS);
+import { isPersonSettingsCommand } from './settings-command-policy.mjs';
+export { GATED_COMMANDS } from './settings-command-policy.mjs';
 
 /** The command's name for the refusal line when args (the launcher's argv after the script) change settings. */
 export function settingsCommand(args) {
   const [family, ...rest] = args;
-  if (!Object.hasOwn(READS, family) || READS[family](rest)) return undefined;
+  if (!isPersonSettingsCommand(family, rest)) return undefined;
   // These permission arguments change the effect. Keep every flag, but bound
   // printed origins so a large site limit still fits in a terminal notice.
   if (family === 'permissions' && ['repair', 'sites', 'unblock'].includes(rest[0])) {
@@ -139,7 +125,10 @@ export function settingsRefusal(args, { stdin = process.stdin, stdout = process.
     if (stdin?.isTTY !== true || stdout?.isTTY !== true) return refusalLine(command, 'no terminal');
     if (AGENT_ENV.some(name => env?.[name])) return refusalLine(command, 'agent');
     const walked = ancestors({ freshMs });
-    if (walked?.ok !== true) return refusalLine(command, walked?.reason);
+    if (walked?.ok !== true) {
+      const hint = platform === 'darwin' && walked?.reason === 'unknown ancestor' ? ' Try Terminal.app outside your editor.' : '';
+      return refusalLine(command, walked?.reason) + hint;
+    }
   } catch { return refusalLine(command); }
   return undefined;
 }

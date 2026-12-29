@@ -9,7 +9,7 @@ let windows: [DriverObject] = (7...23).map { id in
     ["pid": 42, "windowId": String(id), "processStart": "start", "onScreen": true,
      "hidden": false, "minimized": false, "bounds": frame, "app": "Fixture", "title": "Fixture", "layer": 0]
 }
-let fixture: DriverObject = ["apps": [], "windows": windows, "trees": Dictionary(uniqueKeysWithValues: (7...23).map { (String($0), tree) })]
+let fixture: DriverObject = ["apps": [["pid": 42, "processStart": "start"]], "windows": windows, "trees": Dictionary(uniqueKeysWithValues: (7...23).map { (String($0), tree) })]
 let c = DriverCore(fixture: fixture)
 c.observeRead = { _ in DriverReadObservation(sample: { 0 }, geometryCoverage: true) }
 let runtime = DriverRuntime(core: c, nonce: nonce)

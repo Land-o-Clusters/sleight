@@ -8,7 +8,18 @@ import { isAbsolute, normalize } from 'node:path';
 import { getPlatform } from '../platform/index.mjs';
 import { observeSettingsFile, readSettingsBytes, trustedSettingsContent } from '../sealed-settings.mjs';
 
+// The dedicated benchmark server owns this override until its children are collected.
+// Keep it process-wide: stdin and process events can arrive outside the startup async context.
+let benchHandSettings;
+export function useHandSettingsPathForBench(path) {
+  if (benchHandSettings) throw Error('HAND_BENCH_SETTINGS_ALREADY_ACTIVE');
+  const scope = { path, readers: new WeakMap() };
+  benchHandSettings = scope;
+  return () => { if (benchHandSettings === scope) benchHandSettings = undefined; };
+}
+
 export const handConfigPath = (home = userInfo().homedir, { platform = process.platform, env } = {}) => {
+  if (benchHandSettings) return benchHandSettings.path;
   const adapter = getPlatform(platform);
   return adapter.join(adapter.paths({ home, env }).settings, 'hand.json');
 };
@@ -42,7 +53,7 @@ export function readHandConfig(path = handConfigPath(), uid = process.getuid?.()
     const bytes = enforced ? trustedSettingsContent(verified, 'hand.json', 'display') : platform === 'darwin' ? readSettingsBytes(path) : readFileSync(path, 'utf8');
     if (bytes === undefined) return { state: 'absent' };
     const data = JSON.parse(bytes);
-    if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(key => !['version', 'enabled', 'capture', 'stream', 'labels', 'style', 'character', 'record_runs', 'narration', 'voice', 'perch', 'lines', 'size', 'cast', 'stageAttention'].includes(key)) ||
+    if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(key => !['version', 'enabled', 'capture', 'stream', 'labels', 'style', 'character', 'record_runs', 'narration', 'voice', 'perch', 'lines', 'size', 'cast', 'stageAttention', 'personInput'].includes(key)) ||
         data.version !== 1 || typeof data.enabled !== 'boolean' || data.capture !== undefined && !CAPTURE_MODES.includes(data.capture) ||
         data.stream !== undefined && typeof data.stream !== 'boolean' || data.record_runs !== undefined && typeof data.record_runs !== 'boolean' || data.labels !== undefined && !['off', 'role', 'title'].includes(data.labels) ||
         data.style !== undefined && !CURSOR_STYLES.includes(data.style) || data.character !== undefined && !characterIdValid(data.character) || data.narration !== undefined && !NARRATION_MODES.includes(data.narration) ||
@@ -54,7 +65,8 @@ export function readHandConfig(path = handConfigPath(), uid = process.getuid?.()
       ...data.style !== undefined ? { style: data.style } : {}, ...data.character !== undefined ? { character: data.character } : {},
       ...data.perch !== undefined ? { perch: data.perch } : {}, ...data.lines !== undefined ? { lines: data.lines } : {},
       ...data.size !== undefined ? { size: data.size } : {}, ...data.cast !== undefined ? { cast: data.cast } : {},
-      ...data.stageAttention !== undefined ? { stageAttention: data.stageAttention } : {} };
+      ...data.stageAttention !== undefined ? { stageAttention: data.stageAttention } : {},
+ };
   } catch { return { state: 'unsafe' }; }
 }
 
@@ -113,10 +125,13 @@ export function createHandSettingReader({ now = Date.now, setting, ...options } 
   return reader;
 }
 
-const hotReaders = new WeakMap();
+let hotReaders = new WeakMap(), hotPath;
 export function handSettingReader(env = process.env) {
-  let read = hotReaders.get(env);
-  if (!read) { read = createHandSettingReader({ env }); hotReaders.set(env, read); }
+  const path = handConfigPath();
+  if (path !== hotPath) { hotPath = path; hotReaders = new WeakMap(); }
+  const readers = benchHandSettings?.readers ?? hotReaders;
+  let read = readers.get(env);
+  if (!read) { read = createHandSettingReader({ env, ...benchHandSettings ? { path: benchHandSettings.path } : {} }); readers.set(env, read); }
   return read;
 }
 export const cachedHandSetting = (env = process.env) => handSettingReader(env)();

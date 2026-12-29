@@ -1,0 +1,290 @@
+[
+  {
+    "tag_name": "v0.13.6",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-11-10T11:29:31Z"
+  },
+  {
+    "tag_name": "v0.13.5",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-11-01T16:42:24Z"
+  },
+  {
+    "tag_name": "v0.13.4",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-29T10:15:30Z"
+  },
+  {
+    "tag_name": "v0.13.3",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-28T18:51:59Z"
+  },
+  {
+    "tag_name": "v0.13.2",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-28T08:56:06Z"
+  },
+  {
+    "tag_name": "v0.13.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-25T13:58:37Z"
+  },
+  {
+    "tag_name": "v0.13.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-25T09:42:54Z"
+  },
+  {
+    "tag_name": "v0.12.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-23T09:11:57Z"
+  },
+  {
+    "tag_name": "v0.12.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-21T12:33:12Z"
+  },
+  {
+    "tag_name": "v0.11.8",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-21T09:55:02Z"
+  },
+  {
+    "tag_name": "v0.11.7",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-20T14:50:28Z"
+  },
+  {
+    "tag_name": "v0.11.6",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-19T18:37:16Z"
+  },
+  {
+    "tag_name": "v0.11.5",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-19T16:49:49Z"
+  },
+  {
+    "tag_name": "v0.11.4",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-14T15:35:48Z"
+  },
+  {
+    "tag_name": "v0.11.3",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-12T10:53:25Z"
+  },
+  {
+    "tag_name": "v0.11.2",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-10T20:51:22Z"
+  },
+  {
+    "tag_name": "v0.11.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-10T15:36:07Z"
+  },
+  {
+    "tag_name": "v0.11.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-10T11:14:02Z"
+  },
+  {
+    "tag_name": "v0.10.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-09T13:13:06Z"
+  },
+  {
+    "tag_name": "v0.10.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-08T22:10:48Z"
+  },
+  {
+    "tag_name": "v0.9.7",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-07T17:08:47Z"
+  },
+  {
+    "tag_name": "v0.9.6",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-06T13:51:20Z"
+  },
+  {
+    "tag_name": "v0.9.5",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-05T16:31:10Z"
+  },
+  {
+    "tag_name": "v0.9.4",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-05T13:43:18Z"
+  },
+  {
+    "tag_name": "v0.9.3",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-05T13:09:43Z"
+  },
+  {
+    "tag_name": "v0.9.2",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-05T09:03:58Z"
+  },
+  {
+    "tag_name": "v0.9.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-04T23:02:25Z"
+  },
+  {
+    "tag_name": "v0.9.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-04T21:52:46Z"
+  },
+  {
+    "tag_name": "v0.8.9",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-04T11:48:10Z"
+  },
+  {
+    "tag_name": "v0.8.8",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-03T12:07:56Z"
+  },
+  {
+    "tag_name": "v0.8.7",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-02T23:48:20Z"
+  },
+  {
+    "tag_name": "v0.8.6",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-02T22:15:57Z"
+  },
+  {
+    "tag_name": "v0.8.5",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-02T21:33:53Z"
+  },
+  {
+    "tag_name": "v0.8.4",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-02T20:18:25Z"
+  },
+  {
+    "tag_name": "v0.8.3",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-02T19:34:57Z"
+  },
+  {
+    "tag_name": "v0.8.2",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-02T15:52:58Z"
+  },
+  {
+    "tag_name": "v0.8.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-02T00:14:27Z"
+  },
+  {
+    "tag_name": "v0.8.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-01T23:42:21Z"
+  },
+  {
+    "tag_name": "v0.7.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-01T16:24:26Z"
+  },
+  {
+    "tag_name": "v0.6.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-28T14:50:26Z"
+  },
+  {
+    "tag_name": "v0.5.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-28T13:51:01Z"
+  },
+  {
+    "tag_name": "v0.4.2",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-28T10:20:53Z"
+  },
+  {
+    "tag_name": "v0.4.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-27T01:38:37Z"
+  },
+  {
+    "tag_name": "v0.4.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-27T00:15:53Z"
+  },
+  {
+    "tag_name": "v0.3.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-23T19:06:14Z"
+  },
+  {
+    "tag_name": "v0.2.1",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-22T15:38:39Z"
+  },
+  {
+    "tag_name": "v0.2.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-22T15:18:57Z"
+  },
+  {
+    "tag_name": "v0.1.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-22T15:09:35Z"
+  }
+]

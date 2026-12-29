@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "about": "Glide is the default for all five groups in 2.0. Set SLEIGHT_RUNTIME=engine to use the ChatGPT engine. Each own entry cites the paired round that qualified Glide.",
+  "groups": {
+    "native": {
+      "runtime": "own",
+      "evidence": {
+        "source": "night/int9pair-20261218T041357Z/r1",
+        "date": "2026-12-18",
+        "passes": { "own": 2, "engine": 2 },
+        "seconds": { "own": 19.400, "engine": 24.400 },
+        "timeRatio": 0.7951
+      },
+      "targets": "Mac apps that are not web browsers",
+      "bench": ["native-haiku", "cc-haiku:native"]
+    },
+    "safari": {
+      "runtime": "own",
+      "evidence": {
+        "source": "night/int9pair-20261218T041357Z/r1",
+        "date": "2026-12-18",
+        "passes": { "own": 3, "engine": 3 },
+        "seconds": { "own": 32.961, "engine": 41.843 },
+        "timeRatio": 0.7877
+      },
+      "targets": "Safari and Safari Technology Preview",
+      "bench": ["safari-haiku", "as3-safari", "cc-haiku:safari"]
+    },
+    "firefox": {
+      "runtime": "own",
+      "evidence": {
+        "source": "night/int9pair-20261218T041357Z/r1",
+        "date": "2026-12-18",
+        "passes": { "own": 4, "engine": 4 },
+        "seconds": { "own": 54.974, "engine": 102.016 },
+        "timeRatio": 0.5389
+      },
+      "targets": "Firefox, Firefox Developer Edition and Firefox Nightly",
+      "bench": ["firefox-haiku", "as3-firefox", "cc-haiku:firefox"]
+    },
+    "other-browsers": {
+      "runtime": "own",
+      "evidence": {
+        "source": "night/int9pair-20261218T041357Z/r1 (whole round, no task in this group)",
+        "date": "2026-12-18",
+        "passes": { "own": 9, "engine": 9 },
+        "seconds": { "own": 107.335, "engine": 168.259 },
+        "timeRatio": 0.6379
+      },
+      "targets": "Web browsers turbo does not drive (Arc, Opera, Zen, Orion and Chromium browsers turbo has not qualified)",
+      "bench": []
+    },
+    "turbo-browsers": {
+      "runtime": "own",
+      "evidence": {
+        "source": "night/int9pair-20261218T041357Z/r1 (whole round, no task in this group)",
+        "date": "2026-12-18",
+        "passes": { "own": 9, "engine": 9 },
+        "seconds": { "own": 107.335, "engine": 168.259 },
+        "timeRatio": 0.6379
+      },
+      "targets": "Chrome and Helium driven through js; browser_* tools stay on turbo in either runtime",
+      "bench": ["chrome-haiku", "chrome-opus"]
+    }
+  }
+}

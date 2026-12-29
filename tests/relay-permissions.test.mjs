@@ -188,8 +188,8 @@ async function brokenSiteRelay(mutate) {
   const module = readFileSync(relay, 'utf8').replace("from './permissions.mjs'", `from '${data(changed, permissions)}'`);
   return (await import(data(module, relay))).createRelay;
 }
-const brokenAreaRelay = position => brokenSiteRelay(source => source.replace('HTML content\\b(.*)$/gm)];',
-  `HTML content\\b(.*)$/gm)].slice(${position === 'before' ? '-1' : '0, 1'});`));
+const brokenAreaRelay = position => brokenSiteRelay(source => source.replace('(?:HTML content|web area)\\b(.*)$/gim)];',
+  `(?:HTML content|web area)\\b(.*)$/gim)].slice(${position === 'before' ? '-1' : '0, 1'});`));
 
 for (const mode of ['only', 'block']) {
   for (const position of ['before', 'after']) {

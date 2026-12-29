@@ -1,0 +1,12 @@
+{
+  "tasks": {
+    "chrome-haiku": [
+      "form-travel",
+      "form-settings"
+    ]
+  },
+  "groups": [],
+  "counts": {
+    "chrome-haiku": 5
+  }
+}

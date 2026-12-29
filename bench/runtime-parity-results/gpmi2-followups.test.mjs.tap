@@ -1,0 +1,192 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: real approve asks before an outside bundle can use a saved id: /private/tmp/sleight-lane-gpr1/ClaimedTextEdit.app
+ok 1 - real approve asks before an outside bundle can use a saved id: /private/tmp/sleight-lane-gpr1/ClaimedTextEdit.app
+  ---
+  duration_ms: 83.241959
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: real approve asks before an outside bundle can use a saved id: /Applications-evil/ClaimedTextEdit.app
+ok 2 - real approve asks before an outside bundle can use a saved id: /Applications-evil/ClaimedTextEdit.app
+  ---
+  duration_ms: 51.925458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: real approve asks before an outside bundle can use a saved id: /fixture/other/Applications/ClaimedTextEdit.app
+ok 3 - real approve asks before an outside bundle can use a saved id: /fixture/other/Applications/ClaimedTextEdit.app
+  ---
+  duration_ms: 52.764542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: real approve retains saved launch ceiling in /Applications
+ok 4 - real approve retains saved launch ceiling in /Applications
+  ---
+  duration_ms: 58.16725
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: real approve retains saved launch ceiling in /System/Applications
+ok 5 - real approve retains saved launch ceiling in /System/Applications
+  ---
+  duration_ms: 53.473292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: real approve retains saved launch ceiling in /System/Library/CoreServices
+ok 6 - real approve retains saved launch ceiling in /System/Library/CoreServices
+  ---
+  duration_ms: 62.824875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: real approve retains saved launch ceiling in ~/Applications
+ok 7 - real approve retains saved launch ceiling in ~/Applications
+  ---
+  duration_ms: 72.100459
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: an earlier typed app grant cannot approve an outside launch claiming that id
+ok 8 - an earlier typed app grant cannot approve an outside launch claiming that id
+  ---
+  duration_ms: 64.163875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: a physical Allow on a warning holds for the session
+ok 9 - a physical Allow on a warning holds for the session
+  ---
+  duration_ms: 78.251708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a later warning cannot reuse a typed grant, and a physical warning answer then holds
+ok 10 - a later warning cannot reuse a typed grant, and a physical warning answer then holds
+  ---
+  duration_ms: 91.819667
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: shared lease closes once and handoff leaves no relay app key: continue
+ok 11 - shared lease closes once and handoff leaves no relay app key: continue
+  ---
+  duration_ms: 85.450459
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: shared lease closes once and handoff leaves no relay app key: cancel
+ok 12 - shared lease closes once and handoff leaves no relay app key: cancel
+  ---
+  duration_ms: 66.201583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: Stop releases relay keys and preserves a runtime lease after unconfirmed renderer undo
+ok 13 - Stop releases relay keys and preserves a runtime lease after unconfirmed renderer undo
+  ---
+  duration_ms: 68.33925
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: handoff borrows a retained runtime app lease without taking its cleanup ownership
+ok 14 - handoff borrows a retained runtime app lease without taking its cleanup ownership
+  ---
+  duration_ms: 55.422125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: Glide refuses js_reset beside a pending call and Interrupt collects that call
+ok 15 - Glide refuses js_reset beside a pending call and Interrupt collects that call
+  ---
+  duration_ms: 91.554292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: Glide ordinary turn end reaches native cleanup without an engine drain
+ok 16 - Glide ordinary turn end reaches native cleanup without an engine drain
+  ---
+  duration_ms: 92.976458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: Glide idle turn end reaches native cleanup without an engine drain
+ok 17 - Glide idle turn end reaches native cleanup without an engine drain
+  ---
+  duration_ms: 93.128
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: the engine retains its pending-call turn-end refusal and drain wait
+ok 18 - the engine retains its pending-call turn-end refusal and drain wait
+  ---
+  duration_ms: 82.224292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: local tool admission uses the relay lease beside Glide and refuses beside a pending cell
+ok 19 - local tool admission uses the relay lease beside Glide and refuses beside a pending cell
+  ---
+  duration_ms: 119.489209
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: Glide never runs the relay stuck-menu Escape
+ok 20 - Glide never runs the relay stuck-menu Escape
+  ---
+  duration_ms: 63.84075
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: the relay result path gates a due Escape for Glide and retains the engine peer
+ok 21 - the relay result path gates a due Escape for Glide and retains the engine peer
+  ---
+  duration_ms: 74.048958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a delivered truncated read supplies keyboard identity through the real client
+ok 22 - a delivered truncated read supplies keyboard identity through the real client
+  ---
+  duration_ms: 88.772958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: full read timings expose both target samples for the architect live check
+ok 23 - full read timings expose both target samples for the architect live check
+  ---
+  duration_ms: 72.816125
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1855.243

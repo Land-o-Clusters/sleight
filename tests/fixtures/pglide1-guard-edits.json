@@ -1,0 +1,58 @@
+[
+  {
+    "before": "      const html = /^HTML content\\b/i.test(body);\n",
+    "after": "      const html = /^(?:HTML content|web area)\\b/i.test(body);\n"
+  },
+  {
+    "before": "      parent.surface.web ||= !!row && /^HTML content\\b/i.test(row[3]);\n",
+    "after": "      parent.surface.web ||= !!row && /^(?:HTML content|web area)\\b/i.test(row[3]);\n"
+  },
+  {
+    "before": "    const own = parts[0].replace(/^(?:standard window|HTML content|alert dialog|alertdialog|dialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form|group|container|button|link|text|heading|check box|text field|switch|image)(?: \\([^)]*\\))*(?: |$)/, '');\n",
+    "after": "    const own = parts[0].replace(/^(?:standard window|HTML content|web area|alert dialog|alertdialog|dialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form|group|container|button|link|text|heading|check box|text field|switch|image)(?: \\([^)]*\\))*(?: |$)/i, '');\n"
+  },
+  {
+    "before": "  const boundary = row => /^(?:HTML content|standard window|dialog|alert dialog|alertdialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form)\\b/.test(row.body);\n",
+    "after": "  const boundary = row => /^(?:HTML content|web area|standard window|dialog|alert dialog|alertdialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form)\\b/i.test(row.body);\n"
+  },
+  {
+    "before": "  if (!/^\\t*\\d+ (?:HTML content|sheet|dialog|alert)\\b/im.test(text)) return;\n",
+    "after": "  if (!/^\\t*\\d+ (?:HTML content|web area|sheet|dialog|alert)\\b/im.test(text)) return;\n"
+  },
+  {
+    "before": "  const CHOICE = /^(?:radio button|check ?box|switch|toggle button|slider|pop up button|menu button|disclosure triangle|tab|heading|HTML content|scroll area|standard window)\\b/i;\n",
+    "after": "  const CHOICE = /^(?:radio button|check ?box|switch|toggle button|slider|pop up button|menu button|disclosure triangle|tab|heading|HTML content|web area|scroll area|standard window)\\b/i;\n"
+  },
+  {
+    "before": "      web: !!parent?.web || /^HTML content\\b/i.test(body) };\n",
+    "after": "      web: !!parent?.web || /^(?:HTML content|web area)\\b/i.test(body) };\n"
+  },
+  {
+    "before": "    const root = !parent?.web && /^HTML content\\b/i.test(body);\n",
+    "after": "    const root = !parent?.web && /^(?:HTML content|web area)\\b/i.test(body);\n"
+  },
+  {
+    "before": "  const area = row => row.ancestors.find(at => /^HTML content\\b/i.test(at.body));\n",
+    "after": "  const area = row => row.ancestors.find(at => /^(?:HTML content|web area)\\b/i.test(at.body));\n"
+  },
+  {
+    "before": "  // The page root's own URL attribute, which the engine writes last on the row; a title can't follow it (review N2).\n  const address = page.find(row => row.root === 1)?.body.match(/, URL: ([^,]*)$/)?.[1] ?? '';\n",
+    "after": "  // DriverTree fields: Description, Help, Value, Details, Placeholder, ID, URL,\n  // Selected text, Secondary Actions. The engine can end at URL. Only the two\n  // actual trailing fields may follow it, in that order. Commas belong to URLs\n  // too. DriverTree escapes URL markers in every other web-area field. Only\n  // the trusted Glide admission path identifies that format. Legacy engine\n  // text cannot distinguish an own field from a title or Description suffix.\n  const address = (() => {\n    if (payment.treeFormat !== 'driver-escaped-url-v1') return '';\n    const body = page.find(row => row.root === 1)?.body ?? '';\n    if ((body.match(/URL: /g)?.length ?? 0) !== 1) return '';\n    const field = /(?:, |^(?:HTML content|web area)(?: \\([^)]*\\))* )URL: /i.exec(body);\n    if (!field) return '';\n    return /^(\\S+?)(?:, Selected text: `(?:\\\\`|[^`])*`)?(?:, Secondary Actions: [^\\r\\n]+)?$/.exec(body.slice(field.index + field[0].length))?.[1] ?? '';\n  })();\n"
+  },
+  {
+    "before": "                /^\\t*\\d+ (?:HTML content|dialog|sheet|alert|region)\\b/im.test(newest)) {\n",
+    "after": "                /^\\t*\\d+ (?:HTML content|web area|dialog|sheet|alert|region)\\b/im.test(newest)) {\n"
+  },
+  {
+    "before": "                !firstAction && /^\\t*\\d+ (?:HTML content|sheet|dialog|alert)\\b/im.test(newest) ||\n",
+    "after": "                !firstAction && /^\\t*\\d+ (?:HTML content|web area|sheet|dialog|alert)\\b/im.test(newest) ||\n"
+  },
+  {
+    "before": "  if (allow && site && allow.site === site && allow.shown === shown && allow.control === control) return { allowed: 'card', ...details };\n",
+    "after": "  if (allow && allow.site && site && allow.site === site && allow.shown === shown && allow.control === control) return { allowed: 'card', ...details };\n"
+  },
+  {
+    "before": "    if (target?.native && !spent.modal && !spent.dialog && now - spent.at <= 60000 && spent.site === site && modalShown === spent.shown)\n",
+    "after": "    if (target?.native && !spent.modal && !spent.dialog && now - spent.at <= 60000 && spent.site && site && spent.site === site && modalShown === spent.shown)\n"
+  }
+]

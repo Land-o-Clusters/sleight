@@ -1,0 +1,268 @@
+TAP version 13
+# Subtest: socket and folder are private and one relay serves consecutive calls
+ok 1 - socket and folder are private and one relay serves consecutive calls
+  ---
+  duration_ms: 8.167125
+  type: 'test'
+  ...
+# Subtest: socket progress frames can be split and coalesced with the final reply
+ok 2 - socket progress frames can be split and coalesced with the final reply
+  ---
+  duration_ms: 1.158417
+  type: 'test'
+  ...
+# Subtest: another uid and unavailable peer credentials are refused before dispatch
+ok 3 - another uid and unavailable peer credentials are refused before dispatch
+  ---
+  duration_ms: 3.165042
+  type: 'test'
+  ...
+# Subtest: the native peer check authenticates an actual Unix connection
+ok 4 - the native peer check authenticates an actual Unix connection
+  ---
+  duration_ms: 151.101042
+  type: 'test'
+  ...
+# Subtest: missing Apple tools fail before a compiler can open an installation dialog
+ok 5 - missing Apple tools fail before a compiler can open an installation dialog
+  ---
+  duration_ms: 0.130959
+  type: 'test'
+  ...
+# Subtest: folder ownership is checked against the operating system uid
+ok 6 - folder ownership is checked against the operating system uid
+  ---
+  duration_ms: 1.604375
+  type: 'test'
+  ...
+# Subtest: unsafe folders and occupied socket paths are refused without removal
+ok 7 - unsafe folders and occupied socket paths are refused without removal
+  ---
+  duration_ms: 2.190416
+  type: 'test'
+  ...
+# Subtest: idle exit collects the engine and removes only the owned socket
+ok 8 - idle exit collects the engine and removes only the owned socket
+  ---
+  duration_ms: 1.189959
+  type: 'test'
+  ...
+# Subtest: SIGTERM waits for engine collection and is idempotent
+ok 9 - SIGTERM waits for engine collection and is idempotent
+  ---
+  duration_ms: 1.179542
+  type: 'test'
+  ...
+# Subtest: SIGTERM during relay startup still collects the relay before returning
+ok 10 - SIGTERM during relay startup still collects the relay before returning
+  ---
+  duration_ms: 1.23
+  type: 'test'
+  ...
+# Subtest: SIGTERM while binding the socket closes it without starting an engine
+ok 11 - SIGTERM while binding the socket closes it without starting an engine
+  ---
+  duration_ms: 1.484417
+  type: 'test'
+  ...
+# Subtest: an active call does not expire as idle
+ok 12 - an active call does not expire as idle
+  ---
+  duration_ms: 1.764291
+  type: 'test'
+  ...
+# Subtest: shell calls cannot inject turn binding, approvals or arbitrary RPC
+ok 13 - shell calls cannot inject turn binding, approvals or arbitrary RPC
+  ---
+  duration_ms: 1.270709
+  type: 'test'
+  ...
+# Subtest: raw socket requests are validated even when the shell client is bypassed
+ok 14 - raw socket requests are validated even when the shell client is bypassed
+  ---
+  duration_ms: 1.771083
+  type: 'test'
+  ...
+# Subtest: local subcommand help exposes the MCP argument schemas without a session
+ok 15 - local subcommand help exposes the MCP argument schemas without a session
+  ---
+  duration_ms: 67.296625
+  type: 'test'
+  ...
+# Subtest: images become private cache files and error results return failure status
+ok 16 - images become private cache files and error results return failure status
+  ---
+  duration_ms: 0.534625
+  type: 'test'
+  ...
+# Subtest: the native peer helper refuses a regular file at fd 3 without output
+ok 17 - the native peer helper refuses a regular file at fd 3 without output
+  ---
+  duration_ms: 71.063208
+  type: 'test'
+  ...
+# Subtest: peer compilation ignores inherited compiler search paths
+ok 18 - peer compilation ignores inherited compiler search paths
+  ---
+  duration_ms: 43.061792
+  type: 'test'
+  ...
+# Subtest: the ninth live peer is refused before peer authentication
+ok 19 - the ninth live peer is refused before peer authentication
+  ---
+  duration_ms: 24.588167
+  type: 'test'
+  ...
+# Subtest: an absolute request deadline closes a peer that keeps dripping partial JSON
+ok 20 - an absolute request deadline closes a peer that keeps dripping partial JSON
+  ---
+  duration_ms: 60.987584
+  type: 'test'
+  ...
+# Subtest: oversize frames and a trailing second request never dispatch
+ok 21 - oversize frames and a trailing second request never dispatch
+  ---
+  duration_ms: 10.825208
+  type: 'test'
+  ...
+# Subtest: a concurrent call is refused until the active engine reply
+ok 22 - a concurrent call is refused until the active engine reply
+  ---
+  duration_ms: 2.82225
+  type: 'test'
+  ...
+# Subtest: identical js retries join a waiting approval without dispatching input again
+ok 23 - identical js retries join a waiting approval without dispatching input again
+  ---
+  duration_ms: 24.60275
+  type: 'test'
+  ...
+# Subtest: a disconnected caller leaves one pending approval for an identical retry
+ok 24 - a disconnected caller leaves one pending approval for an identical retry
+  ---
+  duration_ms: 1.65375
+  type: 'test'
+  ...
+# Subtest: shell stdout names the immediate card and its glove fallback while waiting
+ok 25 - shell stdout names the immediate card and its glove fallback while waiting
+  ---
+  duration_ms: 1.736583
+  type: 'test'
+  ...
+# Subtest: an image conversion failure replies once and releases the session for the next call
+ok 26 - an image conversion failure replies once and releases the session for the next call
+  ---
+  duration_ms: 1.54
+  type: 'test'
+  ...
+# Subtest: a timed-out relay call stays busy until its late engine reply
+ok 27 - a timed-out relay call stays busy until its late engine reply
+  ---
+  duration_ms: 53.43425
+  type: 'test'
+  ...
+# Subtest: shutdown escalates a relay that ignores EOF and SIGTERM
+ok 28 - shutdown escalates a relay that ignores EOF and SIGTERM
+  ---
+  duration_ms: 88.503541
+  type: 'test'
+  ...
+# Subtest: an outstanding approval is named when the engine ends by reply
+ok 29 - an outstanding approval is named when the engine ends by reply
+  ---
+  duration_ms: 78.838667
+  type: 'test'
+  ...
+# Subtest: an outstanding approval is named when the engine ends by error
+ok 30 - an outstanding approval is named when the engine ends by error
+  ---
+  duration_ms: 80.005917
+  type: 'test'
+  ...
+# Subtest: an outstanding approval is named when the engine ends by call deadline
+ok 31 - an outstanding approval is named when the engine ends by call deadline
+  ---
+  duration_ms: 79.59725
+  type: 'test'
+  ...
+# Subtest: shutdown collects an engine descendant when its relay is stubborn
+ok 32 - shutdown collects an engine descendant when its relay is stubborn
+  ---
+  duration_ms: 150.3435
+  type: 'test'
+  ...
+# Subtest: shutdown collects an engine descendant when its relay is exit
+ok 33 - shutdown collects an engine descendant when its relay is exit
+  ---
+  duration_ms: 152.360959
+  type: 'test'
+  ...
+# Subtest: a second deadline closes a wedged session and collects its engine group
+ok 34 - a second deadline closes a wedged session and collects its engine group
+  ---
+  duration_ms: 151.046292
+  type: 'test'
+  ...
+# Subtest: a write deadline frees all eight slots held by clients that never read replies
+ok 35 - a write deadline frees all eight slots held by clients that never read replies
+  ---
+  duration_ms: 115.809209
+  type: 'test'
+  ...
+# Subtest: a signal cancels initialization and stays handled through relay collection
+ok 36 - a signal cancels initialization and stays handled through relay collection
+  ---
+  duration_ms: 27.977708
+  type: 'test'
+  ...
+# Subtest: image output refuses a directory with broader permissions
+ok 37 - image output refuses a directory with broader permissions
+  ---
+  duration_ms: 0.364667
+  type: 'test'
+  ...
+# Subtest: a missing session names the session command
+ok 38 - a missing session names the session command
+  ---
+  duration_ms: 0.273791
+  type: 'test'
+  ...
+# Subtest: long socket paths fail with the macOS limit before binding
+ok 39 - long socket paths fail with the macOS limit before binding
+  ---
+  duration_ms: 0.991375
+  type: 'test'
+  ...
+# Subtest: post-listen ownership failure removes the socket bound by this startup
+ok 40 - post-listen ownership failure removes the socket bound by this startup
+  ---
+  duration_ms: 1.320292
+  type: 'test'
+  ...
+# Subtest: readiness retries the owned socket publication interval without spawning
+ok 41 - readiness retries the owned socket publication interval without spawning
+  ---
+  duration_ms: 52.812458
+  type: 'test'
+  ...
+# Subtest: session image output keeps at most fifty private images
+ok 42 - session image output keeps at most fifty private images
+  ---
+  duration_ms: 8.509583
+  type: 'test'
+  ...
+# Subtest: status measures native trust inside the live session for every probe
+ok 43 - status measures native trust inside the live session for every probe
+  ---
+  duration_ms: 1.712125
+  type: 'test'
+  ...
+1..43
+# tests 43
+# suites 0
+# pass 43
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2258.964417

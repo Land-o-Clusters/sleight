@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { createRelay } from '../plugins/sleight/lib/relay.mjs';
+import { createRelay, screenshotFrame } from '../plugins/sleight/lib/relay.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import { removeTemp } from '../scripts/temp-leftovers.mjs';
 
@@ -23,9 +23,10 @@ function fixture(t, simFocusNote = true, nativeMac = false) {
   const streams = Array.from({ length: 4 }, () => new PassThrough());
   const [clientIn, clientOut, serverIn, serverOut] = streams;
   const directory = mkdtempSync(join(tmpdir(), 'sleight-drag-frame-'));
-  const calls = [], replies = [];
+  const calls = [], replies = [], guarded = [];
   clientOut.on('data', bytes => replies.push(...bytes.toString().trim().split('\n').map(JSON.parse)));
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview: false, simFocusNote, nativeMac,
+    ...nativeMac ? { nativeSession: { numberDragInvocation(args) { guarded.push(args); return 'await app.drag(' + JSON.stringify(args.from) + ',' + JSON.stringify(args.to) + ');'; } } } : {},
     inputLease: new InputLease({ directory, holder: 'drag frame test' }),
     localTools: { tools: [{ name: 'drag', inputSchema: { type: 'object' } }], target: async () => ({ app: 'Safari', appId, title: null }),
       call: async (_name, args) => { calls.push(args); return { content: [] }; } } });
@@ -37,7 +38,11 @@ function fixture(t, simFocusNote = true, nativeMac = false) {
       _meta: { 'codex/toolSurface': { app: { appId: resultAppId } } } } }) + '\n');
     await settle();
   };
-  return { calls, replies, call, exchange };
+  const drag = async (id, args) => {
+    call(id, 'drag', args); await settle();
+    serverOut.write(JSON.stringify({ id, result: { content: [], isError: false } }) + '\n'); await settle();
+  };
+  return { calls, replies, call, exchange, guarded, drag };
 }
 
 for (const simFocusNote of [true, false]) test(`B r3 standalone screenshots register drag pixels, advice=${simFocusNote}`, async t => {
@@ -73,43 +78,44 @@ test('duplicate emitImage output still registers one screenshot', async t => {
   assert.deepEqual(f.calls[0].screenshot, [2560, 1800]);
 });
 
-test('own point-scaled frame records scale and maps screenshot coordinates to window points', async t => {
+test('own point-scaled frame keeps coordinate drags on guarded native dispatch', async t => {
   const f = fixture(t, false, true);
   await f.exchange(1, 'let app = await cua.getApp("Safari")', [header]);
   const frame = { windowBounds: { x: 0, y: 33, width: 1280, height: 900 },
     pixelWidth: 1280, pixelHeight: 900, scaleX: 1, scaleY: 1 };
-  const note = { type: 'text', text: 'Screenshot frame: 1280x900 pixels; window bounds (0, 33, 1280, 900) points; scale 1.0000x1.0000 pixels per point; origin top-left; window-only, overlays excluded.' };
+  const note = { type: 'text', text: 'Screenshot frame: click positions in this 1280x900 window picture as they are, top left 0,0. Not for clicks: window on screen 0,33 1280x900, scale 1.0000x1.0000.' };
   await f.exchange(2, 'await app.getScreenshot({scale:"point"})', [note, png(1280, 900)]);
-  f.call(3, 'drag', { app: 'Safari', from: [500, 400], to: [600, 500] }); await settle();
-  assert.deepEqual(f.calls[0].screenshotFrame, frame);
-  assert.deepEqual(f.calls[0].screenshotFrames, { [title]: frame });
-  const helper = { ObjC: { import() {} }, request: f.calls[0], bounds: { X: 0, Y: 33, Width: 1280, Height: 900 }, title };
-  runInNewContext(readFileSync(new URL('../plugins/sleight/lib/drag.js', import.meta.url), 'utf8'), helper);
-  assert.equal(JSON.stringify(runInNewContext('toPoints(request.from, screenshotScale(request, bounds, title))', helper)), '[500,400]');
+  assert.deepEqual(screenshotFrame([note, png(1280, 900)]), frame);
+  await f.drag(3, { app: 'Safari', from: [500, 400], to: [600, 500] });
+  assert.deepEqual(f.guarded, [{ app: 'Safari', from: [500, 400], to: [600, 500] }]);
+  assert.deepEqual(f.calls, [], 'no local drag helper receives screenshot metadata');
   await f.exchange(4, 'await app.getScreenshot()', [png()]);
-  f.call(5, 'drag', { app: 'Safari', from: [500, 400], to: [600, 500] }); await settle();
-  assert.equal(f.calls[1].screenshotFrame, undefined, 'unframed image must not inherit a stale scale');
-  assert.deepEqual(f.calls[1].screenshotFrames, {});
+  await f.drag(5, { app: 'Safari', from: [500, 400], to: [600, 500] });
+  assert.equal(f.guarded.length, 2); assert.equal(f.guarded[1].screenshotFrame, undefined);
+  assert.deepEqual(f.calls, []);
+
 });
 
 for (const variant of ['size', 'scale', 'bounds', 'duplicate']) test(`own frame note refuses invalid ${variant} association`, async t => {
   const f = fixture(t, false, true);
   await f.exchange(1, 'let app = await cua.getApp("Safari")', [header]);
-  let note = 'Screenshot frame: 1280x900 pixels; window bounds (0, 33, 1280, 900) points; scale 1.0000x1.0000 pixels per point; origin top-left; window-only, overlays excluded.';
+  let note = 'Screenshot frame: click positions in this 1280x900 window picture as they are, top left 0,0. Not for clicks: window on screen 0,33 1280x900, scale 1.0000x1.0000.';
   if (variant === 'size') note = note.replace('1280x900', '2560x1800');
   if (variant === 'scale') note = note.replace('1.0000x1.0000', '2.0000x2.0000');
-  if (variant === 'bounds') note = note.replace('1280, 900)', '-1280, 900)');
+  if (variant === 'bounds') note = note.replace('1280x900, scale', '-1280x900, scale');
   const content = [{ type: 'text', text: note }, png(1280, 900)];
   if (variant === 'duplicate') content.unshift({ type: 'text', text: note });
   await f.exchange(2, 'await app.getScreenshot()', content);
-  f.call(3, 'drag', { app: 'Safari', from: [500, 400], to: [600, 500] }); await settle();
-  assert.equal(f.calls[0].screenshot, undefined);
+  assert.equal(screenshotFrame(content), undefined);
+  await f.drag(3, { app: 'Safari', from: [500, 400], to: [600, 500] });
+  assert.deepEqual(f.guarded, [{ app: 'Safari', from: [500, 400], to: [600, 500] }]);
+  assert.deepEqual(f.calls, []);
 });
 
 test('engine results ignore a frame-note line and keep their screenshot association', async t => {
   const f = fixture(t, false);
   await f.exchange(1, 'let app = await cua.getApp("Safari")', [header]);
-  const note = 'Screenshot frame: 1280x900 pixels; window bounds (0, 33, 1280, 900) points; scale 2.0000x2.0000 pixels per point; origin top-left; window-only, overlays excluded.';
+  const note = 'Screenshot frame: click positions in this 1280x900 window picture as they are, top left 0,0. Not for clicks: window on screen 0,33 1280x900, scale 2.0000x2.0000.';
   await f.exchange(2, 'await app.getScreenshot()', [{ type: 'text', text: note }, png(1280, 900)]);
   f.call(3, 'drag', { app: 'Safari', from: [500, 400], to: [600, 500] }); await settle();
   assert.deepEqual(f.calls[0].screenshot, [1280, 900]);

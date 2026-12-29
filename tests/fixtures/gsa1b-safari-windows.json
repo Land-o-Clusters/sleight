@@ -1,0 +1,62 @@
+[
+  {
+    "recording": "gfx2-live/safari-haiku-form-travel-G-r1/observations/tasks/form-travel/trace-8154.jsonl:16",
+    "window": {
+      "app": "Safari",
+      "bounds": {
+        "height": 900,
+        "width": 1280,
+        "x": 0,
+        "y": 33
+      },
+      "bundleId": "com.apple.Safari",
+      "fullScreen": false,
+      "fullScreenTile": false,
+      "hidden": false,
+      "identityCorroboration": "pid-bounds-ax-title",
+      "identityVerified": true,
+      "layer": 0,
+      "minimized": false,
+      "onScreen": true,
+      "pid": 8030,
+      "processStart": "1794605226.932954",
+      "secureInput": false,
+      "title": "sleight benchmark — Sleight Gate db987aa1-492c-491e-80e4-c501fd8190d1",
+      "windowId": "1118901",
+      "windowIdentifier": "SafariWindow?IsSecure=false&UUID=8DE6C7A2-74B2-471D-9B16-248D325CA949",
+      "windowSubrole": "AXStandardWindow"
+    },
+    "text": "Window: \"sleight benchmark — Sleight Gate db987aa1-492c-491e-80e4-c501fd8190d1\", App: Safari.\n0 standard window sleight benchmark — Sleight Gate db987aa1-492c-491e-80e4-c501fd8190d1, ID: SafariWindow?IsSecure=false&UUID=8DE6C7A2-74B2-471D-9B16-248D325CA949, Secondary Actions: raise\n\t10 toolbar Secondary Actions: show menu\n\t\t17 container Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t\t20 text field (settable) Description: smart search field, Value: data:text/html,%3Ctitle%3ESleight%20Gate%20db987aa1-492c-491e-80e4-c501fd8190d1%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20db987aa1-492c-491e-80e4-c501fd8190d1%3C%2Fh1%3E, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: show menu, confirm, show default items, show alternate items",
+    "textRecording": "gfx2-live/safari-haiku-form-travel-G-r1/transcript.jsonl:16"
+  },
+  {
+    "recording": "gfx2-live/safari-haiku-form-settings-G-r1/observations/tasks/form-settings/trace-12975.jsonl:16",
+    "window": {
+      "app": "Safari",
+      "bounds": {
+        "height": 900,
+        "width": 1280,
+        "x": 0,
+        "y": 33
+      },
+      "bundleId": "com.apple.Safari",
+      "fullScreen": false,
+      "fullScreenTile": false,
+      "hidden": false,
+      "identityCorroboration": "pid-bounds-ax-title",
+      "identityVerified": true,
+      "layer": 0,
+      "minimized": false,
+      "onScreen": true,
+      "pid": 12917,
+      "processStart": "1794605365.783929",
+      "secureInput": false,
+      "title": "sleight benchmark — Sleight Gate 16da10f7-7883-46a2-8dcb-f0ff360027ea",
+      "windowId": "1118951",
+      "windowIdentifier": "SafariWindow?IsSecure=false&UUID=5F8CA293-2C47-42F1-B0D0-1E3FBB0E7F2E",
+      "windowSubrole": "AXStandardWindow"
+    },
+    "text": "Window: \"sleight benchmark — Sleight Gate 16da10f7-7883-46a2-8dcb-f0ff360027ea\", App: Safari.\n0 standard window sleight benchmark — Sleight Gate 16da10f7-7883-46a2-8dcb-f0ff360027ea, ID: SafariWindow?IsSecure=false&UUID=5F8CA293-2C47-42F1-B0D0-1E3FBB0E7F2E, Secondary Actions: raise\n\t10 toolbar Secondary Actions: show menu\n\t\t17 container Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t\t20 text field (settable) Description: smart search field, Value: data:text/html,%3Ctitle%3ESleight%20Gate%2016da10f7-7883-46a2-8dcb-f0ff360027ea%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2016da10f7-7883-46a2-8dcb-f0ff360027ea%3C%2Fh1%3E, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: show menu, confirm, show default items, show alternate items",
+    "textRecording": "gfx2-live/safari-haiku-form-settings-G-r1/transcript.jsonl:16"
+  }
+]

@@ -1,0 +1,38 @@
+Window: "sleight benchmark — Sleight Gate ad34eb56-c3e2-4d0d-bc74-0a25f931e86d", App: Safari.
+0 standard window sleight benchmark — Sleight Gate ad34eb56-c3e2-4d0d-bc74-0a25f931e86d, ID: SafariWindow?IsSecure=false&UUID=69C43193-96BE-43D8-AB64-28C9197C379F, Secondary Actions: raise
+	1 split group
+		2 splitter (disabled, collapsed, settable, float) Value: -1
+		3 tab group
+			4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=14252
+				5 container
+					6 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible
+						7 web area (collapsed) Description: Sleight Gate ad34eb56-c3e2-4d0d-bc74-0a25f931e86d, URL: data:text/html,%3Ctitle%3ESleight%20Gate%20ad34eb56-c3e2-4d0d-bc74-0a25f931e86d%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20ad34eb56-c3e2-4d0d-bc74-0a25f931e86d%3C%2Fh1%3E, Secondary Actions: show menu, AXScrollToVisible
+							8 heading (collapsed) Sleight Gate ad34eb56-c3e2-4d0d-bc74-0a25f931e86d, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+								9 text (collapsed) Sleight Gate ad34eb56-c3e2-4d0d-bc74-0a25f931e86d, Secondary Actions: show menu, AXScrollToVisible
+	10 toolbar Secondary Actions: show menu
+		11 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		12 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: show menu, Move next, Remove from toolbar
+		13 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			14 container ID: BackForwardSegmentedControl
+				15 button Description: Go back, Help: Show the previous page, ID: BackButton, Secondary Actions: show menu
+				16 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton, Secondary Actions: show menu
+		17 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			18 text field (focused, settable) Description: smart search field, Value: data:text/html,%3Ctitle%3ESleight%2http://127.0.0Gate%20ad34eb56-c3e2-4d0d-bc74-0a25f931e86d%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20ad34eb56-c3e2-4d0d-bc74-0a25f931e86d%3C%2Fh1%3E, Placeholder: Search or enter website name, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Selected text: `data:text/html,%3Ctitle%3ESleight%2http://127.0.0Gate%20ad34eb56-c3e2-4d0d-bc74-0a25f931e86d%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20ad34eb56-c3e2-4d0d-bc74-0a25f931e86d%3C%2Fh1%3E`, Secondary Actions: show menu, confirm, show default items, show alternate items
+			19 image Description: Website icon, ID: UnifiedFieldIcon?IsSymbolImage=true
+			20 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton
+		21 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		22 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		23 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	24 close button
+	25 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	26 minimize button
+27 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel
+	28 Apple
+	29 Safari, ID: _NS:1295
+	30 File, ID: _NS:1309
+	31 Edit, ID: _NS:1312
+	32 View, ID: SafariViewMenu
+	33 History, ID: _NS:1315
+	34 Bookmarks, ID: SafariBookmarksMenu
+	35 Window, ID: SafariWindowMenu
+	36 Help, ID: SafariHelpMenu

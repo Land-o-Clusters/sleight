@@ -1,0 +1,20 @@
+sleight: host Claude Code, with the sleight mod (Claude Code)
+
+Interrupted while running:
+
+⚠ tests/prompt-budget.test.mjs (tests/prompt-budget.test.mjs:1:1)
+✖ tests/prompt-budget.test.mjs (4980.535541ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 0
+ℹ cancelled 1
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4982.880583
+
+✖ failing tests:
+
+test at tests/prompt-budget.test.mjs:1:1
+✖ tests/prompt-budget.test.mjs (4980.535541ms)
+  'Promise resolution is still pending but the event loop has already resolved'

@@ -9,15 +9,17 @@ import { mkdtemp, rm, realpath, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
-import { traceTiming } from '../bench/timing.mjs';
+import { traceTiming, runtimeChildReceipt } from '../bench/timing.mjs';
 import { macDriverBuildInfo, prepareMacDriver } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { prepareNativeHelpers } from '../plugins/sleight/lib/direct-browser/host.mjs';
+import { prepareGlide } from '../bench/glide-preflight.mjs';
 import { DRIVER_CORE_METHODS, DRIVER_ACTION_METHODS } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
+import { withLauncher } from '../plugins/sleight/lib/launcher-command.mjs';
 
 const mutations = {
   wiring: ['runtime-select.mjs', 'localToolOptions, inputRegistrar, approvalScope,', 'localToolOptions, approvalScope,'],
   eager: ['launch.mjs', 'lazy: true', 'lazy: false'],
-  background: ['runtime-select.mjs', 'startMacInputPreparation(inputRegistrar, host.driver);', ''],
+  background: ['glide-host.mjs', 'if (!idle) startMacInputPreparation(inputRegistrar, driver);', ''],
   forged: ['mac-driver/input-registrar.mjs', 'registrars.get(value) === driver && driver !== undefined', 'true'],
   timeout: ['mac-driver/input-registrar.mjs', 'Error(MAC_PREPARING_NOTICE)', "Error('REPL_TIMEOUT: Glide preparation timed out.')"],
   budget: ['runtime-select.mjs', 'timeout_ms: timeoutMs }, { id }',
@@ -89,7 +91,7 @@ function native({ wait, failure, readDelayMs = 0, expectedCompileMs, retryAfterM
   } } };
 }
 
-function launch(t, f, { traceDirectory } = {}) {
+function launch(t, f, { traceDirectory, clipboardIO } = {}) {
   const prior = process.env.SLEIGHT_RUNTIME; process.env.SLEIGHT_RUNTIME = 'own';
   t.after(() => { if (prior === undefined) delete process.env.SLEIGHT_RUNTIME; else process.env.SLEIGHT_RUNTIME = prior; });
   const input = new PassThrough(), output = new PassThrough(), pending = new Map();
@@ -108,7 +110,7 @@ function launch(t, f, { traceDirectory } = {}) {
     permissions: { app() {}, page() {}, sitesLimited: () => false },
     lease: { acquire: () => 'lease', grant: () => ({ token: 'lease' }), renew() {}, renewGrant() {}, release() {}, close() {} },
     approvalStorage: { load: () => ({}), live: () => ({ list: () => [], allows: () => false }) },
-    relayOptions: { idleTurnEndMs: 0, runtimeHandClient: { enabled: false,
+    relayOptions: { idleTurnEndMs: 0, clipboardIO, runtimeHandClient: { enabled: false,
       beginGlideStop: async () => () => {}, close() {} } },
   } });
   // Observe rejection immediately; the failing-startup regression must not leak it.
@@ -147,7 +149,7 @@ test('GLINT3 backoff tells the model the failed build and retry time without cla
     const result = (await h.js('var backoffCellRan = true')).result;
     assert.equal(result.isError, true);
     assert.equal(result.content.at(-1).text,
-      'Glide helper failed to build. Next automatic try in 121 s. Run sleight-mcp --doctor for the cause. No cell code ran.');
+      withLauncher('Glide helper failed to build. Next automatic try in 121 s. Run sleight-mcp --doctor for the cause. No cell code ran.'));
     assert.doesNotMatch(plain(result), /Building Glide|still running|waits by itself|private compiler/);
     assert.equal(result.timing.preparation.status, 'backoff');
     assert.deepEqual(f.calls, []);
@@ -200,6 +202,25 @@ test('GLINT3 relay returns serving build identity outside model-authored output'
   assert.equal(result.runtimeReceipt.ping.build, result.runtimeReceipt.driverSourceBuild);
   assert.equal(result.runtimeReceipt.driverBuild, 'c'.repeat(64));
   assert.doesNotMatch(JSON.stringify(result.runtimeReceipt), /fake/);
+});
+
+test('GPM6 relay clipboard adapter keeps CB1 and transfers typed text without clipboard staging', { skip: replWorkerSkip }, async t => {
+  const f = native(), h = launch(t, f, { clipboardIO: () => assert.fail('Glide must never stage the clipboard') });
+  await h.startup;
+  const first = (await h.js('var app = await cua.getApp("Fixture");')).result;
+  assert.notEqual(first.isError, true, plain(first));
+  // Claude's own paste is a verb to swap, so its reply names typeText. The key chords stay clipboard refusals.
+  for (const [code, refusal] of [...['c', 'x', 'v'].map(key => [`await app.pressKey("super+${key}")`, /ACTION_UNSUPPORTED|clipboard/i]),
+    ['await app.paste("42")', /Glide doesn't paste\. Use app\.typeText\(text\) now/]]) {
+    const result = (await h.js(code)).result;
+    assert.equal(result.isError, true, plain(result));
+    assert.match(plain(result), refusal);
+  }
+  assert.deepEqual(f.sink, []);
+  const typed = (await h.js('await app.typeText("42"); void 0;')).result;
+  assert.notEqual(typed.isError, true, plain(typed));
+  assert.deepEqual(f.sink, ['42']);
+  assert.equal(f.calls.filter(method => method === 'pressKey' || method === 'paste').length, 0);
 });
 
 for (const failure of ['APPLE_TOOLS_MISSING', 'HOST_COMPILE_FAILED']) {
@@ -310,12 +331,28 @@ test('a long call waits 20 seconds for preparation and keeps its code unexecuted
   const wait = deferred(), f = native({ wait: wait.promise }), h = launch(t, f);
   try {
     await h.startup;
-    const started = performance.now();
-    const reply = (await h.js('var neverRan = true', 120000)).result;
-    const elapsed = performance.now() - started;
+    // Observe the real registrar arming the long wait. Advance only that
+    // timer and the elapsed clock, leaving startup and teardown on real time.
+    const set = globalThis.setTimeout;
+    // Whole milliseconds make the elapsed subtraction exact at any host uptime.
+    const armed = deferred(), started = Math.ceil(performance.now());
+    let elapsed = 0;
+    const clock = t.mock.method(performance, 'now', () => started + elapsed);
+    const timer = t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) => {
+      if (ms !== 20000) return set(fn, ms, ...args);
+      armed.resolve(() => { elapsed += ms; fn(...args); });
+      return undefined;
+    });
+    const cell = h.js('var neverRan = true', 120000);
+    const expire = await Promise.race([armed.promise, cell.then(() => assert.fail('returned before preparation timeout'))]);
+    timer.mock.restore();
+    expire();
+    const reply = (await cell).result;
+    clock.mock.restore();
+    assert.equal(reply.timing.preparation.waitMs, 20000);
     assert.equal(reply.isError, true);
     assert.match(plain(reply), /DRIVER_PREPARING/);
-    assert.ok(elapsed >= 19500 && elapsed < 24000, 'preparation wait ms=' + elapsed);
+    assert.ok(reply.timing.preparation.waitMs >= 19500 && reply.timing.preparation.waitMs < 24000, 'preparation wait ms=' + elapsed);
     assert.deepEqual(f.sink, []);
     wait.resolve();
     assert.match(plain((await h.js('nodeRepl.write(typeof neverRan)')).result), /undefined/);
@@ -390,6 +427,35 @@ test('warm production helper cache serves tools/list and the first cell without 
     binaryBytes: (await stat(seeded.binary)).size, preparation: result.timing.preparation }));
 });
 
+test('GPM6 bench preparation moves fixture compilation before the first tree-producing cell',
+  { skip: replWorkerSkip || process.platform !== 'darwin', timeout: 10000 }, async t => {
+    const root = trackTemp(await mkdtemp(join(await realpath(tmpdir()), 'sleight-gpm6-first-cell-')));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    let compiles = 0;
+    const prepare = cacheRoot => options => prepareMacDriver({ ...options, cacheRoot, prebuilt: () => null,
+      tools: async () => true, prepare: (options, selected) => prepareNativeHelpers({ ...options,
+        compile: async ({ binary }) => {
+          compiles++; await delay(250); await writeFile(binary, 'offline startup artifact', { mode: 0o700 });
+        } }, selected) });
+    const read = async (context, cacheRoot) => {
+      const f = native(), transport = await f.options.prepare({});
+      f.options.prepare = async options => ({ ...await prepare(cacheRoot)(options), spawn: transport.spawn });
+      const h = launch(context, f); await h.startup; await h.call('initialize', {}); await h.call('tools/list');
+      const began = performance.now();
+      const result = (await h.js('var app = await cua.getApp("Fixture"); await app.getAXState(); void 0;')).result;
+      const firstCellMs = performance.now() - began;
+      assert.notEqual(result.isError, true, plain(result)); assert.match(plain(result), /button Press/);
+      return { firstCellMs, preparation: result.timing.preparation };
+    };
+    let before, after;
+    await t.test('cold first cell', async context => { before = await read(context, join(root, 'cold')); });
+    await prepareGlide({ prepare: prepare(join(root, 'warm')) });
+    await t.test('prewarmed first cell', async context => { after = await read(context, join(root, 'warm')); });
+    assert.equal(compiles, 4, 'two helpers per bank; the warmed session must not compile');
+    assert.ok(before.preparation.compileMs >= 500); assert.equal(after.preparation.compileMs, 0);
+    t.diagnostic('GPM6 first tree cell ' + JSON.stringify({ fixtureCompileDelayMs: 250, before, after }));
+  });
+
 test('launch forwards the prepared capability through runOwnRuntime to the input sink', { skip: replWorkerSkip, timeout: 10000 }, async t => {
   const f = native(), h = launch(t, f);
   const start = await h.startup; assert.equal(start.error, undefined); await h.call('initialize', {});
@@ -410,8 +476,7 @@ test('cell receipts keep each action timing and ignore worker-authored diagnosti
   for (const action of result.timing.actions) {
     assert.equal(action.method, 'typeText');
     assert.equal(action.sendMs, 7); assert.equal(action.settleMs, 31); assert.equal(action.postReadMs, 11);
-    for (const key of ['admissionReadMs', 'personMs', 'policyMs', 'driverMs', 'totalMs'])
-      assert.ok(Number.isFinite(action[key]) && action[key] >= 0, key);
+    // strip1b deleted the parent's admission, person and policy phases; the native phases are the whole receipt.
   }
   const empty = (await h.js('nodeRepl.write("no action")')).result;
   assert.deepEqual(empty.timing.actions, []);
@@ -431,6 +496,11 @@ test('Glide startup trace delivers phase timings to the benchmark reader', { ski
   assert.equal(timing.glideActionPhases.settleMs, 31);
   assert.equal(timing.glideActionPhases.postReadMs, 11);
   assert.ok(timing.glidePreparation.compileMs >= 0);
+  const row = runtimeChildReceipt({ passed: true }, root, { runtime: 'own' });
+  assert.equal(row.runtimeReceiptStatus.status, 'verified');
+  assert.equal(row.runtimeReceipt.driverSourceBuild, macDriverBuildInfo().build);
+  assert.equal(row.runtimeReceipt.driverBuild, 'c'.repeat(64));
+  assert.equal(row.runtimeReceipt.ping.build, result.runtimeReceipt.ping.build);
 });
 
 test('pending and copied capabilities grant no input; bound aliases validate once', async () => {
@@ -474,7 +544,11 @@ test('Stop during preparation prevents the waiting cell from starting afterward'
   } finally { wait.resolve(); await h.startup; }
 });
 
-test('every input notice stays under the 2500 byte own-runtime budget', async () => {
+// gint43b: the budget moved from 2500 to 2550 with open()'s URL line in the description (+50 bytes), as prompt-budget's.
+// gfirst1: 2550 to 2600 for the getApp line's first-action sentence (+41 bytes). The preparing state is the longest and
+// was 2,550 on gint43c, one byte over, because only the before and failed states were sampled here. It is measured from
+// the production policy while a held ping keeps preparation running.
+test('every input notice stays under the 2600 byte own-runtime budget', async () => {
   assert.match(runtime.ownConfirmationPolicy(), /Input is unavailable/);
   const driver = { async ping() { throw Object.assign(Error('fixture'), { code: 'A'.repeat(64) }); } };
   const token = registrar.deferMacInputRegistrar(driver, 'a'.repeat(64));
@@ -483,8 +557,14 @@ test('every input notice stays under the 2500 byte own-runtime budget', async ()
     const policy = runtime.ownConfirmationPolicy(token, driver);
     assert.match(policy, /Input is unavailable/);
     const notices = runtime.ownRuntimeNotices(); notices[0] = policy;
-    assert.ok(Buffer.byteLength(notices.join('\n')) < 2500);
+    assert.ok(Buffer.byteLength(notices.join('\n')) < 2600);
   }
+  const held = { ping: () => new Promise(() => {}) };
+  const preparing = registrar.deferMacInputRegistrar(held, 'b'.repeat(64));
+  await registrar.waitForMacInputRegistrar(preparing, held, 10).catch(() => {});
+  const notices = runtime.ownRuntimeNotices(); notices[0] = runtime.ownConfirmationPolicy(preparing, held);
+  assert.match(notices[0], /DRIVER_PREPARING/);
+  assert.ok(Buffer.byteLength(notices.join('\n')) < 2600, `preparing ${Buffer.byteLength(notices.join('\n'))}`);
 });
 
 test('doctor bounds slow preparation and aborts its owned compile without querying health', { timeout: 10000 }, async () => {

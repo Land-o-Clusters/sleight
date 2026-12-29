@@ -3,6 +3,19 @@ import ApplicationServices
 import Carbon
 import Darwin
 import Foundation
+import IOKit
+
+// IOHIDSystem is independent of Quartz's per-event totals. An unavailable
+// reading supplies no evidence of quiet.
+private func deviceIdleSeconds() -> Double {
+    let service = IOServiceGetMatchingService(0, IOServiceMatching("IOHIDSystem"))
+    guard service != 0 else { return 0 }
+    defer { IOObjectRelease(service) }
+    guard let value = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString,
+        kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return 0 }
+    let seconds = value.doubleValue / 1e9
+    return seconds.isFinite && seconds >= 0 ? seconds : 0
+}
 
 // A single-row diagnostic. Dump mode never inspects apps, samples input, or posts.
 struct ProbeFault: Error {
@@ -550,7 +563,7 @@ final class ProbeSystem {
     let hidIdleBeforeMs: Double
     static func hidIdleMs() throws -> Double {
         // UInt32.max is the documented kCGAnyInputEventType, not the null event.
-        let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!)
+        let idle = min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!), deviceIdleSeconds())
         try probeRequire(idle.isFinite && idle >= 0, "HOST_STATE_UNAVAILABLE")
         return idle * 1000
     }

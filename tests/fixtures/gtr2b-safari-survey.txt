@@ -1,0 +1,161 @@
+Window: "sleight benchmark — Customer survey · Tidewell", App: Safari.
+0 standard window sleight benchmark — Customer survey · Tidewell, ID: SafariWindow?IsSecure=false&UUID=C8A3D306-2CBB-4392-94EB-16453D7D49D2
+	1 split group
+		2 tab group
+			3 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=7169
+				4 container
+					5 scroll area (collapsed)
+						6 web area (collapsed) Description: Customer survey · Tidewell, URL: http://127.0.0.1:5413/survey
+							7 container (collapsed)
+								8 text (collapsed) Tidewell
+								9 text (collapsed) Customer survey · about 4 minutes
+							10 container (collapsed)
+								11 heading (collapsed) How are we doing?, Value: 1
+									12 text (collapsed) How are we doing?
+								13 container (collapsed)
+									14 text (collapsed) Your answers help us decide what to build next.
+								15 container (collapsed)
+									16 text (collapsed) Reference code
+										17 text (collapsed) Reference code
+									18 text field (collapsed, settable) Reference code
+									19 text (collapsed) Email
+										20 text (collapsed) Email
+									21 text field (collapsed, settable) Email
+									22 text (collapsed) How much do you agree with each statement?
+									23 table (collapsed)
+										24 row (selectable, collapsed)
+											25 cell (collapsed)
+											26 cell (collapsed)
+												27 text (collapsed) Strongly disagree
+											28 cell (collapsed)
+												29 text (collapsed) Disagree
+											30 cell (collapsed)
+												31 text (collapsed) Neutral
+											32 cell (collapsed)
+												33 text (collapsed) Agree
+											34 cell (collapsed)
+												35 text (collapsed) Strongly agree
+										36 row (selectable, collapsed)
+											37 cell (selectable, collapsed)
+												38 text (collapsed) The app feels fast
+											39 cell (selectable, collapsed)
+												40 radio button (collapsed) The app feels fast: Strongly disagree, Description: The app feels fast: Strongly disagree, Value: 0
+											41 cell (selectable, collapsed)
+												42 radio button (collapsed) The app feels fast: Disagree, Description: The app feels fast: Disagree, Value: 0
+											43 cell (selectable, collapsed)
+												44 radio button (collapsed) The app feels fast: Neutral, Description: The app feels fast: Neutral, Value: 0
+											45 cell (selectable, collapsed)
+												46 radio button (collapsed) The app feels fast: Agree, Description: The app feels fast: Agree, Value: 0
+											47 cell (selectable, collapsed)
+												48 radio button (collapsed) The app feels fast: Strongly agree, Description: The app feels fast: Strongly agree, Value: 0
+										49 row (selectable, collapsed)
+											50 cell (selectable, collapsed)
+												51 text (collapsed) The design is easy to understand
+											52 cell (selectable, collapsed)
+												53 radio button (collapsed) The design is easy to understand: Strongly disagree, Description: The design is easy to understand: Strongly disagree, Value: 0
+											54 cell (selectable, collapsed)
+												55 radio button (collapsed) The design is easy to understand: Disagree, Description: The design is easy to understand: Disagree, Value: 0
+											56 cell (selectable, collapsed)
+												57 radio button (collapsed) The design is easy to understand: Neutral, Description: The design is easy to understand: Neutral, Value: 0
+											58 cell (selectable, collapsed)
+												59 radio button (collapsed) The design is easy to understand: Agree, Description: The design is easy to understand: Agree, Value: 0
+											60 cell (selectable, collapsed)
+												61 radio button (collapsed) The design is easy to understand: Strongly agree, Description: The design is easy to understand: Strongly agree, Value: 0
+										62 row (selectable, collapsed)
+											63 cell (selectable, collapsed)
+												64 text (collapsed) Support answers quickly
+											65 cell (selectable, collapsed)
+												66 radio button (collapsed) Support answers quickly: Strongly disagree, Description: Support answers quickly: Strongly disagree, Value: 0
+											67 cell (selectable, collapsed)
+												68 radio button (collapsed) Support answers quickly: Disagree, Description: Support answers quickly: Disagree, Value: 0
+											69 cell (selectable, collapsed)
+												70 radio button (collapsed) Support answers quickly: Neutral, Description: Support answers quickly: Neutral, Value: 0
+											71 cell (selectable, collapsed)
+												72 radio button (collapsed) Support answers quickly: Agree, Description: Support answers quickly: Agree, Value: 0
+											73 cell (selectable, collapsed)
+												74 radio button (collapsed) Support answers quickly: Strongly agree, Description: Support answers quickly: Strongly agree, Value: 0
+										75 row (selectable, collapsed)
+											76 cell (selectable, collapsed)
+												77 text (collapsed) It is good value for money
+											78 cell (selectable, collapsed)
+												79 radio button (collapsed) It is good value for money: Strongly disagree, Description: It is good value for money: Strongly disagree, Value: 0
+											80 cell (selectable, collapsed)
+												81 radio button (collapsed) It is good value for money: Disagree, Description: It is good value for money: Disagree, Value: 0
+											82 cell (selectable, collapsed)
+												83 radio button (collapsed) It is good value for money: Neutral, Description: It is good value for money: Neutral, Value: 0
+											84 cell (selectable, collapsed)
+												85 radio button (collapsed) It is good value for money: Agree, Description: It is good value for money: Agree, Value: 0
+											86 cell (selectable, collapsed)
+												87 radio button (collapsed) It is good value for money: Strongly agree, Description: It is good value for money: Strongly agree, Value: 0
+										88 column (collapsed)
+										89 column (collapsed)
+										90 column (collapsed)
+										91 column (collapsed)
+										92 column (collapsed)
+										93 column (collapsed)
+										94 container (collapsed)
+									95 container (collapsed)
+										96 text (collapsed) A few words about how you use Tidewell. Most people finish in a few minutes. There are no right or wrong answers, and every question about your experience matters to the team that builds the app.
+									97 text (collapsed) Which features do you use? (optional)
+									98 container (collapsed)
+										99 checkbox (collapsed) Calendar, Value: 0
+										100 text (collapsed)  Calendar
+									101 container (collapsed)
+										102 checkbox (collapsed) Shared notes, Value: 0
+										103 text (collapsed)  Shared notes
+									104 container (collapsed)
+										105 checkbox (collapsed) Reminders, Value: 0
+										106 text (collapsed)  Reminders
+									107 container (collapsed)
+										108 checkbox (collapsed) Reports, Value: 0
+										109 text (collapsed)  Reports
+									110 container (collapsed)
+										111 checkbox (collapsed) Integrations, Value: 0
+										112 text (collapsed)  Integrations
+									113 text (collapsed) How did you hear about us? (optional)
+									114 pop up button (collapsed) Value: Choose one
+									115 text (collapsed) Overall, how would you rate Tidewell?
+									116 container (collapsed) Overall, how would you rate Tidewell?, Description: Overall, how would you rate Tidewell?
+										117 container (collapsed) Description: 1 star
+											118 image (collapsed)
+										119 container (collapsed) Description: 2 stars
+											120 image (collapsed)
+										121 container (collapsed) Description: 3 stars
+											122 image (collapsed)
+										123 container (collapsed) Description: 4 stars
+											124 image (collapsed)
+										125 container (collapsed) Description: 5 stars
+											126 image (collapsed)
+									127 container (collapsed)
+										128 text (collapsed) No rating yet.
+									129 text (collapsed) How likely are you to recommend Tidewell to a friend?
+									130 container (collapsed) How likely are you to recommend Tidewell to a friend?, Description: How likely are you to recommend Tidewell to a friend?
+										131 checkbox (collapsed) 0, Value: 0
+										132 checkbox (collapsed) 1, Value: 0
+										133 checkbox (collapsed) 2, Value: 0
+										134 checkbox (collapsed) 3, Value: 0
+										135 checkbox (collapsed) 4, Value: 0
+										136 checkbox (collapsed) 5, Value: 0
+										137 checkbox (collapsed) 6, Value: 0
+										138 checkbox (collapsed) 7, Value: 0
+										139 checkbox (collapsed) 8, Value: 0
+										140 checkbox (collapsed) 9, Value: 0
+										141 checkbox (collapsed) 10, Value: 0
+									142 text (collapsed) Not at all likely
+									143 text (collapsed) Extremely likely
+									144 container (collapsed)
+										145 text (collapsed) Thanks for sticking with us. Two more short questions, then any comments you have.
+									146 text (collapsed) Have you contacted our support team in the last 3 months?
+									147 container (collapsed) Have you contacted our support team in the last 3 months?, Description: Have you contacted our support team in the last 3 months?
+										148 container (collapsed)
+											149 radio button (collapsed) Yes, Value: 0
+											150 text (collapsed)  Yes
+										151 container (collapsed)
+											152 radio button (collapsed) No, Value: 0
+											153 text (collapsed)  No
+									154 text (collapsed) Anything else you'd like to tell us?
+										155 text (collapsed) Anything else you'd like to tell us?
+									156 text entry area (collapsed, settable) Anything else you'd like to tell us?
+									157 container (collapsed)
+										158 text (collapsed) 0 / 100
+									159 button (collapsed) Send feedback

@@ -104,6 +104,93 @@ test('unsafe recovery guard refuses with repair command without touching its tar
   assert.equal(fs.readFileSync(target, 'utf8'), 'unchanged');
 });
 
+// A contending lstat can resolve the name before unlink and sample the inode
+// afterwards. Pin that inode across the actual release to replay the split.
+for (const [first, second] of [['A', 'B'], ['B', 'A']]) {
+  for (const operation of ['add', 'remove']) {
+    test(`writer release during lookup, ${operation} ${first} then ${second}, preserves both edits`, async t => {
+      const f = fixture(t);
+      if (operation === 'remove') assert.equal(await addAsync('C', 'low', { home: f.home }), true);
+      const edit = (app, io) => operation === 'add'
+        ? addAsync(app + 'new', 'low', { home: f.home, io })
+        : store.removePreapproved(app, { home: f.home, io });
+      let release, sampled = false, acquired = false;
+      assert.equal(await edit(first, { ...fs, unlinkSync(path) {
+        if (path !== f.lock) return fs.unlinkSync(path);
+        assert.equal(JSON.parse(fs.readFileSync(path, 'utf8')).pid, process.pid);
+        release = () => fs.unlinkSync(path);
+      } }), true);
+      assert.ok(release, 'first writer published and reached unlink');
+      assert.equal(await edit(second, { ...fs,
+        lstatSync(path, ...args) {
+          if (path !== f.lock || sampled) return fs.lstatSync(path, ...args);
+          const fd = fs.openSync(path, 'r');
+          try {
+            assert.equal(fs.fstatSync(fd).nlink, 1);
+            release();
+            const stat = fs.fstatSync(fd);
+            t.diagnostic(`${operation} at release: nlink=${stat.nlink} mode=${(stat.mode & 0o777).toString(8)}`);
+            assert.equal(stat.nlink, 0);
+            sampled = true;
+            return stat;
+          } finally { fs.closeSync(fd); }
+        },
+        openSync(path, flags, ...args) {
+          if (path === f.lock) assert.ok(flags & fs.constants.O_EXCL, 'never read a detached owner');
+          const fd = fs.openSync(path, flags, ...args);
+          if (path === f.lock) acquired = true;
+          return fd;
+        },
+      }), true);
+      assert.ok(sampled && acquired, 'second writer acquired a new exclusive lock');
+      assert.equal(fs.existsSync(f.lock), false);
+      assert.deepEqual(store.listPreapproved({ home: f.home }).map(a => [a.app, a.riskLevel]).sort(),
+        (operation === 'add' ? ['A', 'Anew', 'B', 'Bnew'] : ['C']).map(app => [app, 'low']));
+    });
+  }
+}
+
+test('a live replacement after a zero-link lookup remains the owner', async t => {
+  const f = fixture(t), record = JSON.stringify({ pid: process.pid });
+  fs.writeFileSync(f.lock, record, { mode: 0o600 });
+  let samples = 0;
+  const io = { ...fs, lstatSync(path, ...args) {
+    const stat = fs.lstatSync(path, ...args);
+    if (path === f.lock && ++samples === 1) stat.nlink = 0;
+    return stat;
+  } };
+  await assert.rejects(lockAsync(f.file, () => assert.fail('live replacement'), { io, timeoutMs: 30 }), /writer busy/);
+  assert.ok(samples >= 2);
+  assert.equal(fs.readFileSync(f.lock, 'utf8'), record);
+});
+
+for (const kind of ['zero links', 'hard link', 'symlink', 'directory', 'oversize', 'owner', 'mode']) {
+  test(`unsafe writer metadata after release still refuses: ${kind}`, {
+    skip: process.platform === 'win32' && ['owner', 'mode'].includes(kind),
+  }, async t => {
+    const f = fixture(t), record = JSON.stringify({ pid: await deadPID() });
+    fs.writeFileSync(f.lock, record, { mode: 0o600 });
+    let samples = 0;
+    const io = { ...fs, lstatSync(path, ...args) {
+      const stat = fs.lstatSync(path, ...args);
+      if (path !== f.lock) return stat;
+      if (++samples === 1 || kind === 'zero links') stat.nlink = 0;
+      else if (kind === 'hard link') stat.nlink = 2;
+      else if (kind === 'symlink') stat.isSymbolicLink = () => true;
+      else if (kind === 'directory') stat.isFile = () => false;
+      else if (kind === 'oversize') stat.size = 1025;
+      else if (kind === 'owner') stat.uid++;
+      else if (kind === 'mode') stat.mode |= 0o020;
+      return stat;
+    } };
+    await assert.rejects(lockAsync(f.file, () => assert.fail('unsafe lock'), { io, timeoutMs: 100 }),
+      /unreadable or unsafe writer lock/);
+    assert.equal(samples, 2);
+    assert.equal(fs.readFileSync(f.lock, 'utf8'), record);
+    assert.equal(fs.existsSync(f.lock + '.reclaim'), false);
+  });
+}
+
 test('simultaneous stale-lock reclaimers serialize additions and revocations', async t => {
   const f = fixture(t), moduleURL = source.href;
   for (const operation of ['add', 'remove']) {
@@ -144,6 +231,17 @@ test('parked platforms retain legacy dead-owner recovery without a flock depende
   assert.equal(exit, 0, stderr);
   assert.equal(fs.existsSync(f.lock), false);
   assert.equal(fs.existsSync(f.lock + '.reclaim'), false);
+});
+test('a pending Always allow for an app without a row cannot undo a later removal, and a removal of another app is no matter', async t => {
+  for (const [gone, left] of [['com.example.New', ['B']], ['com.example.Other', ['B', 'com.example.New']]]) {
+    const f = fixture(t); fs.writeFileSync(f.file, JSON.stringify({ version: 1, apps: [{ app: 'B', riskLevel: 'low' }] }), { mode: 0o600 });
+    fs.writeFileSync(f.lock, JSON.stringify({ pid: process.pid }), { mode: 0o600 });
+    const pending = addAsync('com.example.New', 'high', { home: f.home }).catch(error => error);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    fs.unlinkSync(f.lock); store.removePreapproved(gone, { home: f.home });
+    const done = await pending; if (left.length === 1) assert.match(String(done), /approval changed while waiting/); else assert.equal(done, true);
+    assert.deepEqual(store.listPreapproved({ home: f.home }).map(app => app.app), left);
+  }
 });
 for (const change of ['remove', 'lower']) test(`a pending Always allow cannot undo a later ${change}`, async t => {
   const f = fixture(t);

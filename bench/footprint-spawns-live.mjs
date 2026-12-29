@@ -145,7 +145,7 @@ async function surfaceWorker(surfaces, output, cancelFile) {
   cancellation.unref();
   try {
     available(); unlock = await acquireLiveLock(); available();
-    const { resolveServer } = await import('../plugins/sleight/lib/launch.mjs');
+    const { resolveServer } = await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs');
     const server = resolveServer({ ...process.env, SLEIGHT_SURFACES: surfaces });
     assert.ok(!server.error, server.error);
     server.env.BROWSER_USE_AVAILABLE_BACKENDS = 'chrome';

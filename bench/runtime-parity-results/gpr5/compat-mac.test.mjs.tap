@@ -1,0 +1,137 @@
+TAP version 13
+# Subtest: client reports its exact spawned child and collected close
+ok 1 - client reports its exact spawned child and collected close
+  ---
+  duration_ms: 40.287875
+  type: 'test'
+  ...
+# Subtest: the doctor result carries the engine version or the first problem line
+ok 2 - the doctor result carries the engine version or the first problem line
+  ---
+  duration_ms: 60.582333
+  type: 'test'
+  ...
+# Subtest: the raw engine checks pass on the recorded engine and name what broke
+ok 3 - the raw engine checks pass on the recorded engine and name what broke
+  ---
+  duration_ms: 492.265083
+  type: 'test'
+  ...
+# Subtest: the probe runs with the surfaces the launcher picks and says which (CF2)
+ok 4 - the probe runs with the surfaces the launcher picks and says which (CF2)
+  ---
+  duration_ms: 514.951958
+  type: 'test'
+  ...
+# Subtest: the launcher's own surface choice: SLEIGHT_SURFACES first, ChatGPT.app engines computer only
+ok 5 - the launcher's own surface choice: SLEIGHT_SURFACES first, ChatGPT.app engines computer only
+  ---
+  duration_ms: 0.345041
+  type: 'test'
+  ...
+# Subtest: the launcher check needs js and select_window
+ok 6 - the launcher check needs js and select_window
+  ---
+  duration_ms: 92.47525
+  type: 'test'
+  ...
+# Subtest: the docs diff compares against the last accepted version only
+ok 7 - the docs diff compares against the last accepted version only
+  ---
+  duration_ms: 6.286667
+  type: 'test'
+  ...
+# Subtest: the engine tier runs doctor, raw engine, launcher and diff in order
+ok 8 - the engine tier runs doctor, raw engine, launcher and diff in order
+  ---
+  duration_ms: 191.3535
+  type: 'test'
+  ...
+# Subtest: the engine tier stops before another launcher when bootstrap collection is unproved
+ok 9 - the engine tier stops before another launcher when bootstrap collection is unproved
+  ---
+  duration_ms: 103.402375
+  type: 'test'
+  ...
+# Subtest: approvals go only to Calculator and Safari on the benchmark allowlist
+ok 10 - approvals go only to Calculator and Safari on the benchmark allowlist
+  ---
+  duration_ms: 24.208167
+  type: 'test'
+  ...
+# Subtest: CF5: the compat session approves its host-worded Safari selection through the benchmark allowlist
+ok 11 - CF5: the compat session approves its host-worded Safari selection through the benchmark allowlist
+  ---
+  duration_ms: 0.442666
+  type: 'test'
+  ...
+# Subtest: the live tier waits for owner-away and the lock, and keeps the lock when cleanup failed
+ok 12 - the live tier waits for owner-away and the lock, and keeps the lock when cleanup failed
+  ---
+  duration_ms: 4.777542
+  type: 'test'
+  ...
+# Subtest: watch: unchanged versions only log, a new version records and notifies, failures keep retrying
+ok 13 - watch: unchanged versions only log, a new version records and notifies, failures keep retrying
+  ---
+  duration_ms: 6968.058583
+  type: 'test'
+  ...
+# Subtest: documentation-only watch saves the observed baseline without doctor, app reads, notifications or qualification
+ok 14 - documentation-only watch saves the observed baseline without doctor, app reads, notifications or qualification
+  ---
+  duration_ms: 302.462958
+  type: 'test'
+  ...
+# Subtest: documentation-only failure keeps the prior watch baseline and accepted version
+ok 15 - documentation-only failure keeps the prior watch baseline and accepted version
+  ---
+  duration_ms: 70.2055
+  type: 'test'
+  ...
+# Subtest: watch with live checks on retries them while they are pending
+ok 16 - watch with live checks on retries them while they are pending
+  ---
+  duration_ms: 474.506042
+  type: 'test'
+  ...
+# Subtest: the state lock: a live pid holds it, a young lock without a pid holds it, stale ones are replaced
+ok 17 - the state lock: a live pid holds it, a young lock without a pid holds it, stale ones are replaced
+  ---
+  duration_ms: 2.281708
+  type: 'test'
+  ...
+# Subtest: publish merges Mac and static results into one page with UTC dates and versions
+ok 18 - publish merges Mac and static results into one page with UTC dates and versions
+  ---
+  duration_ms: 9.173833
+  type: 'test'
+  ...
+# Subtest: a signal during a live check closes the session, quits what it launched, releases the lock and re-raises
+ok 19 - a signal during a live check closes the session, quits what it launched, releases the lock and re-raises
+  ---
+  duration_ms: 72.288916
+  type: 'test'
+  ...
+# --min-idle takes a whole number of seconds
+# Subtest: a signal during the browser check quits the Safari that check launched before releasing the lock
+ok 20 - a signal during the browser check quits the Safari that check launched before releasing the lock
+  ---
+  duration_ms: 68.71025
+  type: 'test'
+  ...
+# Subtest: main rejects a --min-idle that is not a whole number before starting anything
+ok 21 - main rejects a --min-idle that is not a whole number before starting anything
+  ---
+  duration_ms: 0.306458
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9563.986292

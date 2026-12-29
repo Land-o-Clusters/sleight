@@ -34,9 +34,9 @@ const expected = {
   CK2: [12, 4, 'diverge', 'Object handle targets have no verified window frame'],
   CK3: [8, 7, 'diverge', 'Unmapped numeric argument to an unsupported method'],
   MC1: [12, 6, 'diverge', 'Offline audit has no recorded response for a mapping read'],
-  MS1: [6, 6, 'pass', null], LB1: [4, 4, 'pass', null],
+  MS1: [6, 6, 'pass', null],
 };
-for (const id of ['DP1', 'DP2', 'DP7', 'CK2', 'CK3', 'MC1', 'MS1', 'LB1']) {
+for (const id of ['DP1', 'DP2', 'DP7', 'CK2', 'CK3', 'MC1', 'MS1']) {
   const spec = loadCheck(id), source = spec.source.replace(/^~/, homedir());
   test(`retained recording feedback audit ${id}`, { skip: !existsSync(source) && 'Retained benchmark recording is not installed' }, async t => {
     let recording;

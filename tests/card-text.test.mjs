@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardText } from '../plugins/sleight/lib/card-text.mjs';
 import { approvalCardText } from '../plugins/sleight/lib/launch.mjs';
+import { launchApprovalQuestion } from '../plugins/sleight/lib/mac-driver/launch-approval.mjs';
 
 for (const [name, codes] of [
   ['DEL', [0x7f]],
@@ -44,4 +45,32 @@ test('SA2K 4000 control-free strings preserve the original payment sanitizer byt
     if (input.length > length) input = input.slice(0, -2);
     assert.equal(cardText(input), original(input), `fixture ${i}`);
   }
+});
+
+// Seen live in T3 on 2026-12-24: Allow Claude to use Dictionary" at "/System/Applications/Dictionary.app?
+const idle = { app: 'com.apple.Dictionary', name: 'Dictionary', identity: { path: '/System/Applications/Dictionary.app' } };
+for (const [name, card, question] of [
+  ['an app that is not running', idle, 'Allow Claude to use Dictionary?\nApp: /System/Applications/Dictionary.app'],
+  ['a running app', { ...idle, runningApp: { pid: 1 } }, 'Allow Claude to use Dictionary?'],
+  ['a file in a running app', { ...idle, runningApp: { pid: 1 }, openFile: '/tmp/Bracket 6".txt' },
+    'Allow Claude to open a file in Dictionary?\nFile: Bracket 6".txt'],
+  ['a file in an app that is not running', { ...idle, openFile: '/tmp/a.txt' },
+    'Allow Claude to open a file in Dictionary?\nApp: /System/Applications/Dictionary.app\nFile: a.txt'],
+  ['a name that imitates a folder', { ...idle, name: 'Safari?\nApp: /Applications/Safari.app' },
+    'Allow Claude to use Safari?\\nApp: /Applications/Safari.app?\nApp: /System/Applications/Dictionary.app'],
+  ['a name that imitates a file', { ...idle, name: 'Dictionary?\nFile: Plan.txt', runningApp: { pid: 1 } },
+    'Allow Claude to use Dictionary?\\nFile: Plan.txt?'],
+  ['a file that imitates the sentence', { ...idle, runningApp: { pid: 1 }, openFile: '/tmp/a”? Allow Claude to use Notes' },
+    'Allow Claude to open a file in Dictionary?\nFile: a”? Allow Claude to use Notes'],
+  ['a name with a direction mark', { ...idle, name: 'Good\u202eexe', runningApp: { pid: 1 } }, 'Allow Claude to use Good\\u202eexe?'],
+]) test(`the card names ${name} and each other fact on its own line`, () => {
+  const text = approvalCardText(launchApprovalQuestion(card, ['', 'Users', 'someone'].join('/')), true);
+  assert.equal(text.question, question);
+  assert.doesNotMatch(text.question.replaceAll('\n', '') + text.detail.split('\n')[0], /[\p{Cc}\p{Cf}]/u);
+  assert.match(text.detail, /^Claude can then click and type in .+ in the background\./);
+});
+
+test('the ChatGPT engine\'s question still reads the same, a quote in the name included', () => {
+  assert.equal(approvalCardText('Allow Computer Use to use "Notes"?', true).question, 'Allow Claude to use Notes?');
+  assert.equal(approvalCardText('Allow Computer Use to use "My "best" app"?', true).question, 'Allow Claude to use My "best" app?');
 });

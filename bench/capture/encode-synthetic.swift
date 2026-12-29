@@ -7,7 +7,7 @@ typealias DriverObject = [String: Any]
 struct DriverFault: Error {
     let code: String
     let unhealthy: Bool
-    init(_ code: String, unhealthy: Bool = false) { self.code = code; self.unhealthy = unhealthy }
+    init(_ code: String, unhealthy: Bool = false, site: DriverSite = .unregistered) { self.code = code; self.unhealthy = unhealthy }
 }
 func driverInteger(_ value: Any?) -> Int? {
     guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite,

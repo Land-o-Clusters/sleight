@@ -1,0 +1,70 @@
+Window: "Cart · Tidewell Demo Shop", App: Firefox.
+0 standard window Cart · Tidewell Demo Shop, Secondary Actions: Raise
+	1 container Cart · Tidewell Demo Shop
+		2 toolbar Browser tabs
+			3 tab group
+				4 tab (selectable) Value: Sleight Gate 82dc604c-4059-4ac0-8852-66709890f226, Sleight Gate 82dc604c-4059-4ac0-8852-66709890f226
+Close tab
+				5 tab (selected) Value: Cart · Tidewell Demo Shop, Cart · Tidewell Demo Shop
+Close tab
+				6 button Open a new tab (⌘T)
+			7 separator
+			8 button List all tabs
+		9 toolbar Navigation
+			10 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			11 button Back
+			12 button (disabled) Forward
+			13 button (disabled) Reload
+			14 separator
+			15 container
+				16 button View site information
+				17 combo box (settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5420/t/handoff/shop/cart
+					18 text http://127.0.0.1:5420/t/handoff/shop/cart
+				19 button Bookmark this page (⌘D)
+			20 separator
+			21 button Account
+			22 button Extensions
+			23 button Description: Firefox, Help: Open application menu
+		24 toolbar
+		25 scroll area
+			26 HTML Content Description: Cart · Tidewell Demo Shop, URL: 127.0.0.1:5420/t/handoff/shop/cart
+				27 container
+					28 text Tidewell Demo Shop
+					29 link Shop, Value: 127.0.0.1:5420/t/handoff/shop/
+					30 link Cart, Value: 127.0.0.1:5420/t/handoff/shop/cart
+					31 link Sign in, Value: 127.0.0.1:5420/t/handoff/shop/account
+				32 container
+					33 heading Your cart, Value: 1
+						34 text Your cart
+					35 table
+						36 row
+							37 cell
+								38 text Item
+							39 cell
+								40 text Price
+						41 row
+							42 cell
+								43 text Fjord mug
+							44 cell
+								45 text $14.00
+						46 row
+							47 cell
+								48 text Total
+							49 cell
+								50 text $14.00
+					51 link Go to checkout, Value: 127.0.0.1:5420/t/handoff/shop/checkout/address
+	52 close button
+	53 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	54 minimize button
+55 menu bar
+	56 Firefox
+	57 File
+	58 Edit
+	59 View
+	60 History
+	61 Bookmarks
+	62 Tools
+	63 Window
+	64 Help
+
+The focused UI element is 26 HTML Content Description: Cart · Tidewell Demo Shop, URL: 127.0.0.1:5420/t/handoff/shop/cart

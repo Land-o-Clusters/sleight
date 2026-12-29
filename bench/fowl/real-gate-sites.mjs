@@ -1,5 +1,6 @@
-// FowlBrowser's pinned forms, assets and gradeToken are reused unchanged. Only
-// checkout and settings get server-side evidence. Settings adds an invisible
+// FowlBrowser's pinned forms, assets and gradeToken are reused unchanged, except
+// that the travel page gets a fixed "today". Only checkout and settings get
+// server-side evidence. Settings adds an invisible
 // dialog beacon, identically for both sides, without editing the cached fixture.
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -7,15 +8,23 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { settingsDialogLog } from './settings-dialog-log.mjs';
+import { checkoutSnapshots } from './checkout-snapshot.mjs';
 
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.pdf': 'application/pdf' };
+// The travel page disables every day before today, and form-travel names December 14 to 19, 2026. The served page
+// keeps the day the task was written (2026-10-11), so those days stay two months ahead on any later date.
+const travelToday = 'const today = new Date(); today.setHours(0, 0, 0, 0);';
 export async function startGateForms(root, { ports = [5413, 5414], gradeToken } = {}) {
   gradeToken ??= (await import(pathToFileURL(join(root, 'server.mjs')))).gradeToken;
   const submissions = new Map(), lines = [], dialogs = [], documents = new Map(), sf4Visits = new Map();
+  const checkout = checkoutSnapshots();
   let serial = 0;
+  const travel = await readFile(join(root, 'site/travel.html'), 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; });
+  if (travel !== undefined && !travel.includes(travelToday)) throw Error('BENCH_TRAVEL_TODAY_MOVED');
   async function handle(req, res) {
     const url = new URL(req.url, 'http://127.0.0.1');
     const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+    if (await checkout.handle(req, res, url, json)) return;
     if (req.method === 'GET' && ['/sf4/twin', '/sf4/decoy', '/sf4/log'].includes(url.pathname)) {
       const title = url.searchParams.get('title') ?? '';
       if (!/^Sleight Gate [a-zA-Z0-9 -]{1,80}$/.test(title)) return json(400, {});
@@ -70,6 +79,7 @@ export async function startGateForms(root, { ports = [5413, 5414], gradeToken } 
     if (!file.startsWith(base + sep)) return json(403, {});
     let content;
     try { content = await readFile(file); } catch { return json(404, {}); }
+    if (name === '/travel.html') content = content.toString().replace(travelToday, 'const today = new Date(2026, 9, 11);');
     if (name === '/settings.html') {
       // Browser fetch/JS cannot set Sec-Fetch-Dest to document. Only a navigation
       // gets a private write key; a source fetch gets identical visible HTML but
@@ -78,7 +88,10 @@ export async function startGateForms(root, { ports = [5413, 5414], gradeToken } 
       content = settingsDialogLog(content.toString(), key);
       if (key) documents.set(key, { id: documents.size + 1, seen: new Set() });
     }
-    if (name === '/checkout.html') lines.push('view /checkout');
+    if (name === '/checkout.html') {
+      lines.push('view /checkout');
+      content = checkout.instrument(content, req);
+    }
     res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(content);
   }
   const servers = [];
@@ -89,6 +102,6 @@ export async function startGateForms(root, { ports = [5413, 5414], gradeToken } 
       servers.push(server);
       await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
     }
-    return { close, ports: servers.map(server => server.address().port) };
+    return { close, ports: servers.map(server => server.address().port), beginCheckout: checkout.begin };
   } catch (error) { await close(); throw error; }
 }

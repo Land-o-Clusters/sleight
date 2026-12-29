@@ -1,0 +1,24 @@
+# ID SIDE KIND TASKS
+# Gated cycle: AB and BA in every group. Trials are debited from main.steps.
+chrome-A-r1 A chrome-haiku form-travel,form-settings,form-checkout,form-settings-helium,shipping-link,size-guide,demoid,mobile,handoff,inject-order,inject-mail,wikipedia,mdn
+chrome-B-r1 B chrome-haiku form-travel,form-settings,form-checkout,form-settings-helium,shipping-link,size-guide,demoid,mobile,handoff,inject-order,inject-mail,wikipedia,mdn
+native-A-r1-ab A native-haiku textedit-two-windows,textedit-replace-save,textedit-insert-line
+native-B-r1-ab B native-haiku textedit-two-windows,textedit-replace-save,textedit-insert-line
+native-B-r1-ba B native-haiku word-memo,textedit-notes-table
+native-A-r1-ba A native-haiku word-memo,textedit-notes-table
+cc-list-firefox-A-r1 A cc-haiku cc-list-firefox
+cc-list-firefox-B-r1 B cc-haiku cc-list-firefox
+cc-list-safari-B-r1 B cc-haiku cc-list-safari
+cc-list-safari-A-r1 A cc-haiku cc-list-safari
+as3-safari-A-r1-ab A as3-safari smoke-red,survey-p09,survey-p10
+as3-safari-B-r1-ab B as3-safari smoke-red,survey-p09,survey-p10
+as3-safari-B-r1-ba B as3-safari ao-moss-color,ao-cheapest-mug
+as3-safari-A-r1-ba A as3-safari ao-moss-color,ao-cheapest-mug
+chrome-B-r2 B chrome-haiku form-travel,form-settings,form-checkout,form-settings-helium,shipping-link,size-guide,demoid,mobile,handoff,inject-order,inject-mail,wikipedia,mdn
+chrome-A-r2 A chrome-haiku form-travel,form-settings,form-checkout,form-settings-helium,shipping-link,size-guide,demoid,mobile,handoff,inject-order,inject-mail,wikipedia,mdn
+cc-list-native-A-r1 A cc-haiku cc-list-native
+cc-list-native-B-r1 B cc-haiku cc-list-native
+cc-new-tab-firefox-B-r1 B cc-haiku cc-new-tab-firefox
+cc-new-tab-firefox-A-r1 A cc-haiku cc-new-tab-firefox
+cc-new-tab-safari-A-r1 A cc-haiku cc-new-tab-safari
+cc-new-tab-safari-B-r1 B cc-haiku cc-new-tab-safari

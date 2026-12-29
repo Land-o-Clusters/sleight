@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 const url = new URL('../plugins/sleight/lib/permissions.mjs', import.meta.url);
 const source = readFileSync(url, 'utf8');
 const variants = {
-  first: s => s.replace('HTML content\\b(.*)$/gm)];', 'HTML content\\b(.*)$/gm)].slice(0, 1);'),
-  last: s => s.replace('HTML content\\b(.*)$/gm)];', 'HTML content\\b(.*)$/gm)].slice(-1);'),
+  first: s => s.replace('(?:HTML content|web area)\\b(.*)$/gim)];', '(?:HTML content|web area)\\b(.*)$/gim)].slice(0, 1);'),
+  last: s => s.replace('(?:HTML content|web area)\\b(.*)$/gim)];', '(?:HTML content|web area)\\b(.*)$/gim)].slice(-1);'),
   shallowest: s => s.replace('const sites = areas.map', 'const sites = areas.filter(area => area[1].length === Math.min(...areas.map(row => row[1].length))).map'),
   'exactly-one': s => s.replace('const sites = areas.map', 'if (!fromWindow && areas.length !== 1) return { unproven: true };\n  const sites = areas.map'),
   'window-root-zero': s => s.replace('if (!/^0 /m.test(source))', 'if (!/^0 standard window/m.test(source))'),

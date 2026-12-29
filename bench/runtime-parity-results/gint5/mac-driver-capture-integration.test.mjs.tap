@@ -1,0 +1,66 @@
+TAP version 13
+# Subtest: capture registration compiles against RT2 and returns one stdio reply per request
+    # Subtest: combined reply contains full tree, geometry and a point JPEG by default through the real core
+    ok 1 - combined reply contains full tree, geometry and a point JPEG by default through the real core
+      ---
+      duration_ms: 157.401
+      type: 'test'
+      ...
+    # Subtest: explicit PNG at pixel scale stays available
+    ok 2 - explicit PNG at pixel scale stays available
+      ---
+      duration_ms: 13.08575
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: default parent reuse preserves combined captures through the production registrar and real client
+    ok 3 - default parent reuse preserves combined captures through the production registrar and real client
+      ---
+      duration_ms: 20.309584
+      type: 'test'
+      ...
+    # Subtest: screenshot alone retains the existing read map
+    ok 4 - screenshot alone retains the existing read map
+      ---
+      duration_ms: 11.061916
+      type: 'test'
+      ...
+    # Subtest: all four capture settings survive real request validation and the combined AX walk
+    ok 5 - all four capture settings survive real request validation and the combined AX walk
+      ---
+      duration_ms: 11.290542
+      type: 'test'
+      ...
+    # Subtest: denied clears the core's previous map
+    ok 6 - denied clears the core's previous map
+      ---
+      duration_ms: 8.685333
+      type: 'test'
+      ...
+    # Subtest: failure clears the core's previous map
+    ok 7 - failure clears the core's previous map
+      ---
+      duration_ms: 9.507084
+      type: 'test'
+      ...
+    # Subtest: wrong process-start binding refuses without capture
+    ok 8 - wrong process-start binding refuses without capture
+      ---
+      duration_ms: 7.984291
+      type: 'test'
+      ...
+    1..8
+ok 1 - capture registration compiles against RT2 and returns one stdio reply per request
+  ---
+  duration_ms: 31208.703708
+  type: 'test'
+  ...
+1..1
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 31288.785166

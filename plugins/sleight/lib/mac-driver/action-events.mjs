@@ -5,17 +5,17 @@ import { DRIVER_ACTION_METHODS } from './protocol.mjs';
 
 export const RUNTIME_ACTION_PROTOCOL = 'sleight.runtime-action/1';
 const actions = new Set([...DRIVER_ACTION_METHODS, 'stuckMenuEscape']);
-const kinds = new Set(['click', 'double', 'right', 'key', 'type', 'drag', 'scroll', 'select']);
-const phases = new Set(['act', 'done', 'failed']);
+const kinds = new Set(['click', 'double', 'right', 'key', 'type', 'drag', 'scroll', 'select', 'move']);
+const phases = new Set(['aim', 'act', 'done', 'failed']);
 const deliveries = new Set(['not-sent', 'sent-unverified', 'sent-verified', 'unknown']);
-const bases = new Set(['digest', 'notification', 'notification-none', 'captures']);
+const bases = new Set(['digest', 'notification', 'notification-none', 'captures', 'navigation-ready', 'page-loaded']);
 const opaque = () => randomBytes(16).toString('hex');
 const tuple = (value, size) => Array.isArray(value) && value.length === size &&
   value.every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 100000)
   ? value.map(n => Math.round(n * 100) / 100) : undefined;
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const kindOf = (method, args) => method === 'click' ? args?.[1]?.mouseButton === 'right' ? 'right' : args?.[1]?.clickCount > 1 ? 'double' : 'click'
-  : ({ doubleClick: 'double', rightClick: 'right', drag: 'drag', scroll: 'scroll', selectText: 'select', performSecondaryAction: 'click' })[method] ?? 'key';
+  : ({ doubleClick: 'double', rightClick: 'right', drag: 'drag', scroll: 'scroll', hover: 'move', selectText: 'select', performSecondaryAction: 'click' })[method] ?? 'key';
 
 // A projection of known geometry only. No labels, roles, app names, values or error messages.
 export function runtimeActionGeometry(input = {}) {
@@ -43,7 +43,7 @@ function outcome(result, error) {
 /** Private parent-owned feed. Each consumer has a bounded queue and at most one write in flight. */
 export function createRuntimeActionEvents({ defer = setImmediate, limit = 256 } = {}) {
   const context = new AsyncLocalStorage(), cells = new Map(), consumers = new Set(), wires = new Set();
-  const geometryConsumers = new Set();
+  const geometryConsumers = new Set(), settling = new Set();
   let closed = false, dropped = 0;
   const detach = (peer, droppedWrite = true) => {
     if (!consumers.delete(peer)) return;
@@ -76,7 +76,7 @@ export function createRuntimeActionEvents({ defer = setImmediate, limit = 256 } 
       peer.scheduled = false;
       if (!consumers.has(peer) || closed) return;
       const record = peer.queue.shift();
-      const key = record.type === 'action' ? `${record.call}:${record.index}` : undefined;
+      const key = record.type === 'action' && record.phase !== 'aim' ? `${record.call}:${record.index}` : undefined;
       const terminal = key && record.phase !== 'act' ? peer.active.get(key) : undefined;
       const failedWrite = () => {
         if (terminal && consumers.has(peer)) peer.active.set(key, terminal);
@@ -105,22 +105,55 @@ export function createRuntimeActionEvents({ defer = setImmediate, limit = 256 } 
         cells.set(cell, call);
       }
     }
-    return { call: call.call, index: call.index++, kind: kindOf(method, args), geometry: {}, acted: false, ended: false };
+    return { call: call.call, index: call.index++, method, kind: kindOf(method, args), geometry: {}, acted: false, ended: false };
   }
   function emit(t, phase, receipt) {
     if (t.ended) return;
-    if (phase === 'act') { if (t.acted) return; t.acted = true; }
+    if (phase === 'aim') {
+      if (t.acted || t.aimed || !t.geometry.point || !(t.geometry.window ?? t.fallback?.window)) return;
+      t.aimed = true;
+    } else if (phase === 'act') { if (t.acted) return; t.acted = true; }
     else {
       t.ended = true;
       for (const release of t.pending ?? []) release();
       t.pending?.clear();
     }
     publish({ type: 'action', call: t.call, index: t.index, source: 'native', timing: 'confirmed',
-      kind: t.kind, ...t.geometry, ...t.geometryTurn ? { geometryTurn: t.geometryTurn } : {}, phase, ...receipt ? { outcome: receipt } : {} });
+      kind: t.kind, ...!t.geometry.point && ['setValue', 'typeText', 'paste'].includes(t.method) ? {
+        cueKind: 'type', ...t.method === 'setValue' ? { cueDetail: 'setValue' } : {},
+      } : {},
+      ...t.fallback, ...t.geometry, ...phase === 'act' && t.aimed ? { aimed: true } : {}, ...t.geometryTurn ? { geometryTurn: t.geometryTurn } : {}, phase, ...receipt ? { outcome: receipt } : {} });
   }
   const api = {
     get enabled() { return !closed && consumers.size > 0; },
     get droppedConsumers() { return dropped; },
+    // Sequence the boundary behind this consumer's queued action receipts.
+    // Never drain a consumer on the input path.
+    observe(write, window) {
+      const peer = [...consumers].find(p => p.write === write);
+      if (!peer) return false;
+      if (peer.queue.length >= limit) { peer.missed = true; return false; }
+      peer.queue.push({ type: 'status', state: 'thinking', call: context.getStore()?.call ?? opaque(), window });
+      pump(peer); return true;
+    },
+    boundary(write, state) {
+      const peer = [...consumers].find(p => p.write === write);
+      if (!peer) return false;
+      // No terminal from this turn may arrive behind its handback, even
+      // when stdout wins the race and Stop follows in the same tick.
+      for (const finish of settling) finish();
+      if (!consumers.has(peer)) return false;
+      // Reserve one control slot behind all admitted targets. Never evict
+      // protection, or run the terminal ahead of pending action receipts.
+      const last = peer.queue.at(-1);
+      if (last?.type === 'boundary') {
+        if (state === 'handback') last.state = state;
+        return true;
+      }
+      const dropped = peer.missed || peer.queue.length >= limit;
+      peer.missed = false;
+      peer.queue.push({ type: 'boundary', state, dropped }); pump(peer); return true;
+    },
     connect(write) {
       if (closed || typeof write !== 'function') return () => {};
       const peer = { write, queue: [], active: new Map(), scheduled: false, busy: false }; consumers.add(peer);
@@ -141,21 +174,34 @@ export function createRuntimeActionEvents({ defer = setImmediate, limit = 256 } 
         finally {
           if (action || error?.code === 'APP_DECLINED') {
             const finish = () => {
+              settling.delete(finish);
+              if (t.ended) return;
               const phase = error?.code === 'APP_DECLINED' ? 'declined'
                 : error || t.wire && result == null ? 'failed' : 'done';
               emit(t, phase, { ...outcome(result, error), ...t.wire ? { eventRecord: 'missing' } : {} });
             };
             // fd 3 and stdout are independent pipes. Give an in-flight helper
             // terminal one turn to win without delaying the action reply.
-            if (t.wire && !t.ended) setImmediate(finish);
+            if (t.wire && !t.ended) { settling.add(finish); setImmediate(finish); }
             else finish();
           }
         }
       });
     },
-    async approval(fn) {
+    // Only the parent's already verified read bank may fill a missing
+    // window (notably a rect-only event or a failed helper pipe).
+    bindWindow(window, params) {
       const t = context.getStore();
-      if (t && !t.ended) publish({ type: 'status', state: 'waiting', detail: 'approval', call: t.call });
+      if (!t || !window?.identityVerified || window.windowId !== params?.windowId ||
+          window.processStart !== params?.processStart) return;
+      const b = window.bounds;
+      t.fallback = runtimeActionGeometry({ window: { id: Number(window.windowId), pid: window.pid,
+        rect: b && [b.x, b.y, b.width, b.height] } });
+    },
+    async approval(fn, pid) {
+      const t = context.getStore();
+      if (t && !t.ended) publish({ type: 'status', state: 'waiting', detail: 'approval', call: t.call,
+        ...positive(pid) ? { appPid: pid } : {} });
       try { return await fn(); }
       finally { if (t && !t.ended) publish({ type: 'status', state: 'thinking', call: t.call }); }
     },
@@ -198,14 +244,16 @@ export function createRuntimeActionEvents({ defer = setImmediate, limit = 256 } 
           const t = pending.get(value?.id);
           if (value?.protocol === RUNTIME_ACTION_PROTOCOL && value.nonce === nonce && t &&
               value.phase === 'waiting' && value.detail === 'person' && kinds.has(value.kind)) {
-            publish({ type: 'status', state: 'waiting', detail: 'person', call: t.call });
+            t.acted = t.aimed = false;
+            publish({ type: 'status', state: 'waiting', detail: 'person', call: t.call, ...runtimeActionGeometry(value) });
             continue;
           }
           if (value?.protocol !== RUNTIME_ACTION_PROTOCOL || value.nonce !== nonce || !t ||
               !phases.has(value.phase) || !kinds.has(value.kind)) continue;
           t.kind = value.kind; t.geometry = runtimeActionGeometry(value);
-          emit(t, value.phase, value.phase === 'act' ? undefined : outcome(value.outcome));
-          if (value.phase !== 'act') pending.delete(value.id);
+          const terminal = value.phase === 'done' || value.phase === 'failed';
+          emit(t, value.phase, terminal ? outcome(value.outcome) : undefined);
+          if (terminal) pending.delete(value.id);
         }
         if (buffer.length > 8192) wire.close();
       });

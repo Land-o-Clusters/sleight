@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { createCursorEvents, cursorRecord, createRendererSink } from '../plugins/sleight/lib/hand/events.mjs';
 import { readHandConfig, handSetting, createHandSettingReader } from '../plugins/sleight/lib/hand/settings.mjs';
 import { writeHandSetting } from '../plugins/sleight/lib/hand/command.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { createBrowserHand, workerHandClient } from '../plugins/sleight/lib/hand/browser-hand.mjs';
 import { withCursorCall } from '../plugins/sleight/lib/hand/events.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
@@ -135,15 +135,21 @@ test('hide keeps a running native call until its real result and close invents n
 
 test('idle discovery finds a renderer without another action and replays session plus current status', async t => {
   const dir = world(t), received = [], clients = [];
-  const sink = createRendererSink({ dir });
-  const events = createCursorEvents({ sink, setting: () => ({ stream: true }) }); t.after(() => events.close());
+  let clock = 0, idleRefreshes = 0;
+  const sink = createRendererSink({ dir, now: () => clock }), refresh = sink.refresh;
+  sink.refresh = force => { idleRefreshes++; return refresh(force); };
+  // The timer and sink both use a two-second interval. Advance their shared
+  // clock at each idle tick so an early wall-clock tick cannot miss the scan
+  // interval and consume the fixture's whole deadline. Socket I/O stays real.
+  const events = createCursorEvents({ sink, now: () => clock, setting: () => ({ stream: true }),
+    repeat(fn, ms) { assert.equal(ms, 2000); return setInterval(() => { clock += ms; fn(); }, 10); },
+  }); t.after(() => events.close());
   events.status('waiting', { app: 'Editor' }); await settle();
   const path = join(dir, 'late.sock');
   const server = net.createServer(c => { clients.push(c); c.on('data', d => received.push(d.toString())); });
   await new Promise(r => server.listen(path, r)); chmodSync(path, 0o600);
   t.after(() => { clients.forEach(c => c.destroy()); server.close(); });
-  const deadline = Date.now() + 4000;
-  while (!received.join('').includes('waiting')) { assert.ok(Date.now() < deadline); await new Promise(r => setTimeout(r, 10)); }
+  await until(() => idleRefreshes > 0 && received.join('').includes('waiting'));
   const lines = received.join('').trim().split('\n').map(JSON.parse);
   assert.deepEqual(lines.map(e => [e.type, e.state]), [['session', 'start'], ['status', 'waiting']]);
   assert.ok(lines[0].seq < lines[1].seq);

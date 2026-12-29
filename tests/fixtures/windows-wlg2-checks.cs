@@ -52,7 +52,7 @@ internal static class LifecycleReviewChecks
             Check(epoch.Track(root, 41, new HashSet<IntPtr> { child }));
             Check(!epoch.Track(root, 41, new HashSet<IntPtr>()));
             long first = epoch.Sample(root); int revoked = 0; string atDiagnostic = null;
-            epoch.Record(0x8004, child, 0, 0, 41, (r,h) => false, r => revoked++, (r,e,retained) => {
+            epoch.Record(0x800f, child, 0, 0, 41, (r,h) => false, r => revoked++, (r,e,retained) => {
                 atDiagnostic = revoked == 1 ? "revoked" : "live";
                 throw new Exception("diagnostic failure");
             });
@@ -77,7 +77,7 @@ internal static class LifecycleReviewChecks
                     IntPtr target = i == 1 ? root : i == 2 ? new IntPtr(999) : child;
                     TargetPid = i == 3 ? 42u : 41u;
                     if (i == 4) observed = null;
-                    if (i == 5) observed.TopologyGeneration = "2:tree";
+                    if (i == 5) observed.BindingId = "replacement";
                     if (i == 6) observed.ProcessStart = "2";
                     if (i == 7) observed.Refused = "ELEVATED_TARGET";
                     Observed = observed;
@@ -93,11 +93,11 @@ internal static class LifecycleReviewChecks
                 Check(DriverInput.Focus(Window()) == child);
                 if (flag == "1") {
                     Check((string)Snapshot(topology)["focusHwnd"] == "102");
-                    Event(topology, 0x8004, child);
+                    Event(topology, 0x800f, child);
                     Check((long)Snapshot(topology)["total"] == 1);
                     topology.Track(root, 41, new HashSet<IntPtr> { child }, Life(2));
                     Check((long)Snapshot(topology)["total"] == 0 && (string)Snapshot(topology)["focusHwnd"] == "0");
-                    Event(topology, 0x8004, child);
+                    Event(topology, 0x800f, child);
                     Event(topology, 0x8001, root);
                     // Same proof: only fresh can reset this ring.
                     topology.Track(root, 41, new HashSet<IntPtr> { child }, Life(2));
@@ -112,7 +112,7 @@ internal static class LifecycleReviewChecks
                     var token = DriverInventory.Bindings.Remember(Window());
                     Event(topology, kind, child);
                     string result = Decision(() => DriverInventory.Bindings.Resolve(token.BindingId, root, token.ProcessStart, h => token));
-                    Check(result == (kind == 0x800b || kind == 0x8005 ? "allowed" : "IDENTITY_CHANGED"));
+                    Check(result == (kind == 0x8001 || kind == 0x800f ? "IDENTITY_CHANGED" : "allowed"));
                     decisions.Add(result);
                 }
                 if (flag == "1") {

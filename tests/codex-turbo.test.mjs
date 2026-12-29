@@ -58,8 +58,8 @@ async function harness(t, { clientInfo = CODEX, mod = false, turbo = true, nativ
   if (process.env.INT22D_MUTANT === 'e') {
     const url = new URL('../plugins/sleight/lib/relay.mjs', import.meta.url);
     let body = readFileSync(url, 'utf8');
-    for (const before of ['    if (nativeRuntime && glideStopLatched) return;',
-      '    if (nativeRuntime && glideStopLatched) { reply(); return; }']) {
+    for (const before of ['    if (stopState.stopped()) return;',
+      '    if (nativeRuntime && stopState.stopped()) { reply(); return; }']) {
       assert.ok(body.includes(before), 'missing mutation anchor: ' + before); body = body.replace(before, '');
     }
     body = body.replace(/(from\s*|import\s*\()(['"])(\.[^'"]+)\2/g,
@@ -182,6 +182,23 @@ test('a call shaped like the model\'s, a subagent\'s or a stale one never binds 
     assert.deepEqual(begins(h.events), [], label);
     assert.equal(h.toServer.filter(m => m.params?.name === 'turn_started').length, 0, label);
   }
+});
+
+test('D225 an unavailable turn repeats its route and a fresh binding restores turbo tools', async t => {
+  const h = await harness(t);
+  await h.client(read(1));
+  assert.match(h.reply(1).result.content[0].text, /Use the engine browser path/);
+  await h.client(read(2));
+  assert.deepEqual(h.reply(2).result, h.reply(1).result);
+  assert.deepEqual(h.events, []);
+  async function listed(id) {
+    await h.client({ id, method: 'tools/list' });
+    await h.engine({ id: h.toServer.at(-1).id, result: { tools: ENGINE_TOOLS } });
+    return h.reply(id).result.tools.some(tool => tool.name === 'browser_read');
+  }
+  assert.equal(await listed(3), false);
+  await h.client(hookCall(4));
+  assert.equal(await listed(5), true);
 });
 
 test('one binding per Codex turn: a second prompt hook in the same turn keeps the first, a new turn rebinds', async t => {

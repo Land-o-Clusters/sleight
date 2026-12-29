@@ -1,5 +1,5 @@
 import { fixtureDocumentation } from './helpers/canonical-docs.mjs';
-// The save receipt, the no-require note and SLEIGHT_OPEN_RULES=short (Fable study, 2026-10-17).
+// The save receipt, the no-require note and the skill in an open_file result (Fable study, 2026-10-17).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
@@ -8,15 +8,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { createReadCompactor, fileReceipt, spotlightTypes, GUARD_MARK, GUARD_END } from '../plugins/sleight/lib/compact-reads.mjs';
-import { createRelay, usesRequire, requireOnly, openFileRules } from '../plugins/sleight/lib/relay.mjs';
-import { skillRules } from '../plugins/sleight/lib/launch.mjs';
+import { createRelay, usesRequire, requireOnly } from '../plugins/sleight/lib/relay.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const text = text => ({ type: 'text', text });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const body = result => result.content.map(c => c.text ?? '').join('\n');
-const skillPath = new URL('../plugins/sleight/skills/drive-mac-apps/SKILL.md', import.meta.url);
-const baseline = JSON.parse((await import('node:fs')).readFileSync(new URL('fixtures/prompt-default.json', import.meta.url)));
 
 function tempDir(t) {
   const dir = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-receipt-')));
@@ -120,43 +117,26 @@ test('a call that also uses the engine runs, with the note after its result', as
   assert.doesNotMatch(body(h.result(2)), /require/);
 });
 
-test('open rules keep every safety passage and drop what an open already did', () => {
-  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }]) {
-    const full = skillRules(skillPath, env).replace(/## Browsers\n[\s\S]*?(?=\n## |$)/, '').trim();
-    const short = openFileRules(full);
-    for (const passage of baseline.skillSafety) assert.ok(short.includes(passage), passage);
-    assert.ok(short.length < full.length * (env.SLEIGHT_PROMPT ? 0.9 : 0.8), `${short.length} of ${full.length}`);
-    assert.doesNotMatch(short, /select_window|tap coordinates|coordinates by screenshot multiplier|--doctor|trigger hover|Selected text:|Rows, text selected|Reorder rows/);
-    assert.doesNotMatch(short, /\n\n\n|## [^\n]*\n\n## /);
-    if (!env.SLEIGHT_PROMPT) {
-      assert.match(short, /`app\.typeText\(text\)`\/`app\.pressKey\(key\)`: no element\. `click\(target\)` first\./);
-      assert.doesNotMatch(short, /Long list:/);
-      assert.match(short, /End on the action's returned changes\. Read missing information: `await app\.getAXState\(\)`\./);
-      assert.match(short, /app\.paste\("text"\)/);
-      assert.match(short, /Submit in that call only when the user asked/);
-    }
-  }
-});
-
 const docs = '## Computer Use\nNative API reference.';
 const tree = 'Window: "note.txt", App: Example.\n0 standard window note.txt\n\t1 text area Value: draft';
 const rules = '# Rules\n\nNever create or edit preapproved.json.\n\n## Calls\n\n- When the task specifies an app, acquire it.\n- End on the action.\n\n## sleight\'s other tools\n\n- `notifications` presses buttons.\n\nIf `js` fails to start, run doctor.';
-for (const openRules of ['full', 'short']) test(`SLEIGHT_OPEN_RULES=${openRules} on an open_file result, then the first js result`, async t => {
-  const h = harness(t, { documentationTrust: fixtureDocumentation(docs), openRules, firstCallRules: rules,
+test('an open_file result carries the whole skill once, and the next js result does not repeat it', async t => {
+  const h = harness(t, { documentationTrust: fixtureDocumentation(docs), firstCallRules: rules,
     localTools: { tools: [{ name: 'open_file', inputSchema: { type: 'object' } }], call: async () => ({ content: [text('Opened note.txt.')],
-      _meta: { 'sleight/openedApp': 'org.example.editor' } }) } });
+      _meta: { 'sleight/openedApp': 'org.example.editor',
+        'sleight/openedFile': { path: '/tmp/note.txt', real: '/tmp/note.txt', size: 5 } } }) } });
   h.send({ id: 1, method: 'tools/call', params: { name: 'open_file', arguments: { app: 'Example', path: '/tmp/note.txt' } } });
   await tick();
-  h.reply(h.sent.at(-1).id, [text(docs), text(tree)]); await tick();
+  h.reply(h.sent.at(-1).id, [text(docs), text(tree.replace('0 standard window note.txt', '0 standard window note.txt, URL: file:///tmp/note.txt'))]); await tick();
   const opened = body(h.result(1));
   assert.match(opened, /Never create or edit preapproved\.json\./);
   assert.match(opened, /End on the action\./);
-  assert.equal(/When the task specifies an app|notifications|doctor/.test(opened), openRules === 'full');
+  for (const line of [/When the task specifies an app/, /notifications/, /doctor/]) assert.match(opened, line);
   h.call(2, 'await app.click(1)'); await tick();
   h.reply(2, [text('clicked')]); await tick();
   const next = body(h.result(2));
   assert.match(next, /Native API reference/);
-  assert.equal(next.includes(rules), openRules === 'short');
+  assert.equal(next.includes(rules), false);
   h.call(3, 'await app.click(1)'); await tick();
   h.reply(3, [text('clicked')]); await tick();
   assert.doesNotMatch(body(h.result(3)), /Never create/);

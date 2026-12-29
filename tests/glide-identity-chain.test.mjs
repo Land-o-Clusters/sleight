@@ -1,39 +1,14 @@
 import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { PassThrough } from 'node:stream';
 
-// The complete parent policy and worker transport run against an inert driver.
-// Mutations run this file in separate processes, without reaching macOS.
-const mutations = {
-  baseline: ['relay.mjs', 'const expected = helper === undefined ? { ...windowFromText(baseline), title: window.title } : windowFromText(baseline);',
-    'const expected = windowFromText(baseline);'],
-  guard: ['relay.mjs', 'expected, undefined, undefined, { careful: true, payment,',
-    'windowFromText(baseline), undefined, undefined, { careful: true, payment,'],
-  bounds: ['mac-safety.mjs', 'DRIVER_ACTION_METHODS.includes(operation) || expected.title !== app.title',
-    'expected.title !== app.title'],
-  pid: ['repl/identity.mjs', "['windowId', 'processStart', 'pid', 'bundleId']", "['windowId', 'processStart', 'bundleId']"],
-  start: ['repl/identity.mjs', "['windowId', 'processStart', 'pid', 'bundleId']", "['windowId', 'pid', 'bundleId']"],
-  number: ['repl/identity.mjs', "['windowId', 'processStart', 'pid', 'bundleId']", "['processStart', 'pid', 'bundleId']"],
-  surfaces: ['relay.mjs', "if (macInputSurfaceChanged(baseline, text)) stop('IDENTITY_CHANGED', 'surface');", ''],
-};
-let hook;
-if (process.env.GL6B_MUTANT) {
-  const [file, before, after] = mutations[process.env.GL6B_MUTANT];
-  const target = new URL('../plugins/sleight/lib/' + file, import.meta.url).href;
-  hook = registerHooks({ load(url, context, next) {
-    const loaded = next(url, context);
-    if (url !== target) return loaded;
-    assert.ok(String(loaded.source).includes(before), 'mutation anchor');
-    return { ...loaded, source: String(loaded.source).replace(before, after) };
-  } });
-}
+// The complete parent policy and worker transport run against an inert driver. D157 deleted the parent's window
+// identity, title, bounds and surface (sheet and menu-bar highlight) re-checks between actions, with the GL6B_MUTANT
+// variants that pinned them. The helper still binds each action to the acquired process start (last test).
 const { createOwnRuntime } = await import('../plugins/sleight/lib/runtime-select.mjs');
 const { createRelay } = await import('../plugins/sleight/lib/relay.mjs');
 const { prepareMacInputRegistrar } = await import('../plugins/sleight/lib/mac-driver/input-registrar.mjs');
-hook?.deregister();
 
 const window = { windowId: '101', processStart: '100.25', pid: 120, bundleId: 'org.test.Editor',
   app: 'Editor', title: 'Draft', identityVerified: true, onScreen: true, minimized: false,
@@ -41,9 +16,8 @@ const window = { windowId: '101', processStart: '100.25', pid: 120, bundleId: 'o
 const tree = 'Window: "Draft", App: Editor.\n0 standard window Draft\n' +
   Array.from({ length: 7 }, (_, i) => `\t${i + 1} button Item ${i + 1}`).join('\n');
 const text = result => result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
-const binding = { windowId: window.windowId, processStart: window.processStart };
 
-async function fixture(t, { postRead = false, resultTitle = false, externalAfterType, corroboration } = {}) {
+async function fixture(t, { postRead = false, resultTitle = false, externalAfterType, corroboration, onAction, onRead } = {}) {
   let live = structuredClone(window);
   if (corroboration) live.identityCorroboration = corroboration;
   let surface = '';
@@ -61,12 +35,14 @@ async function fixture(t, { postRead = false, resultTitle = false, externalAfter
       }
       if (method === 'rendererRestore') return { restored: true, token: params.args[0].lease.token };
       if (method === 'personState') return { token: 'fixture', personTookOver: false };
+      if (method === 'getAXState') onRead?.(calls, value => { surface = value; });
       if (method === 'getAXState') return { window: structuredClone(live), text: current.replaceAll('Draft', live.title) + surface, readId: ++readId, truncated: false };
       assert.ok(['typeText', 'pressKey', 'click'].includes(method), method);
       assert.equal(params.readId, readId, 'native action uses the latest admission read');
       const receipt = structuredClone(live);
       if (method === 'typeText') live.title = 'Draft (Edited)';
-      return { window: postRead || resultTitle ? structuredClone(live) : receipt, delivery: 'sent-unverified', retry: 'read-first',
+      const extra = onAction?.(method, params, value => { surface = value; }) ?? {};
+      return { window: postRead || resultTitle ? structuredClone(live) : receipt, delivery: 'sent-unverified', retry: 'read-first', ...extra,
         ...postRead ? { text: current.replaceAll('Draft', live.title), readId: ++readId, truncated: false } : {} };
     } };
   const runtime = createOwnRuntime({ driver, inputRegistrar: await prepareMacInputRegistrar(driver, 'a'.repeat(64)),
@@ -107,29 +83,6 @@ for (const options of [{ postRead: false }, { resultTitle: true }, { postRead: t
   });
 }
 
-for (const [name, patch] of Object.entries({ pid: { pid: 999 }, processStart: { processStart: '999.5' },
-  windowNumber: { windowId: '999' }, bounds: { bounds: { ...window.bounds, x: 25 } },
-  titleAndBounds: { title: 'Other', bounds: { ...window.bounds, width: 900 } } })) {
-  test(`external ${name} change refuses the next key before input`, { skip: replWorkerSkip }, async t => {
-    const f = await fixture(t, { postRead: true });
-    const typed = await f.js('await app.typeText("fixture"); void 0;');
-    assert.equal(typed.isError, false, text(typed));
-    f.patch(patch);
-    const result = await f.js('await app.pressKey("Command+s"); void 0;');
-    assert.equal(result.isError, true, text(result));
-    assert.match(text(result), /IDENTITY_CHANGED/);
-    assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-  });
-  test(`external ${name} change between two actions in one cell refuses the key`, { skip: replWorkerSkip }, async t => {
-    const f = await fixture(t, { postRead: true, externalAfterType: patch });
-    const result = await f.js('await app.typeText("fixture"); await app.pressKey("Command+s"); void 0;');
-    assert.equal(result.isError, true, text(result));
-    assert.match(text(result), /IDENTITY_CHANGED/);
-    assert.equal(f.calls.filter(row => row.method === 'typeText').length, 1);
-    assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-  });
-}
-
 test('an explicit session read refreshes a resized window before its next key', { skip: replWorkerSkip }, async t => {
   const f = await fixture(t);
   f.patch({ bounds: { ...window.bounds, x: 25 } });
@@ -138,45 +91,35 @@ test('an explicit session read refreshes a resized window before its next key', 
   assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 1);
 });
 
-test('a new sheet between actions still refuses input after a title change', { skip: replWorkerSkip }, async t => {
-  const f = await fixture(t);
+// GKS1B. The menu bar row and the selected Edit row are the shapes Glide read in
+// Safari after Command+A: gint26-run1 safari-haiku-shipping-link-G-r1 transcript,
+// line 28 ("27 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel" and
+// "\t31 menu bar item (selected, collapsed) Edit, ID: _NS:1312"), renumbered after this tree.
+const menuBar = '\n8 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel';
+const highlighted = (title, states = 'selected, collapsed', after = '') => menuBar + `\n\t9 menu bar item (${states}) ${title}, ID: _NS:1312` + after;
+const flashOnKey = (title, ownMenuTitle = 'Edit', states, after) => (method, params, setSurface) => {
+  if (method !== 'pressKey') return {};
+  setSurface(highlighted(title, states, after));
+  return ownMenuTitle ? { ownMenuTitle } : {};
+};
+
+test('Glide\'s own Edit highlight after Command+A does not stop text in the same cell', { skip: replWorkerSkip }, async t => {
+  const f = await fixture(t, { onAction: flashOnKey('Edit') });
+  f.surface(menuBar);
+  assert.equal((await f.js('await app.getAXState({ emit: false }); void 0;')).isError, false);
+  const result = await f.js('await app.pressKey("Command+a"); await app.typeText("fixture"); await app.pressKey("Return"); void 0;');
+  assert.equal(result.isError, false, text(result));
+  assert.deepEqual(f.calls.filter(row => ['typeText', 'pressKey'].includes(row.method)).map(row => row.method), ['pressKey', 'typeText', 'pressKey']);
+  assert.doesNotMatch(text(result), /ownMenuTitle/);
+});
+
+// D157 keeps the process check in the helper (strip1a: process start and PID). The parent's next key still names the
+// acquired process start after the app's window reports another one, so the helper can refuse it.
+test('a key after an external process change still carries the acquired process start', { skip: replWorkerSkip }, async t => {
+  const f = await fixture(t, { postRead: true });
   assert.equal((await f.js('await app.typeText("fixture"); void 0;')).isError, false);
-  f.surface('\n\t8 sheet Confirm');
-  const result = await f.js('await app.pressKey("Command+s"); void 0;');
-  assert.equal(result.isError, true, text(result));
-  assert.match(text(result), /IDENTITY_CHANGED/);
-  assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-});
-
-test('a tree-free receipt retains its own admission tree for the next surface check', { skip: replWorkerSkip }, async t => {
-  const f = await fixture(t);
-  f.surface('\n\t8 menu item (selected) Save');
-  assert.equal((await f.js('await app.getAXState({ emit: false }); void 0;')).isError, false);
-  // GL9 permits item metadata changes, while root removal now stops input.
-  // Clearing selection must become the next action's admission baseline.
-  f.surface('\n\t8 menu item (selectable) Save');
-  const typed = await f.js('await app.typeText("fixture"); void 0;');
-  assert.equal(typed.isError, false, text(typed));
-  f.surface('\n\t8 menu item (selected) Save');
-  const result = await f.js('await app.pressKey("Command+s"); void 0;');
-  assert.equal(result.isError, true, text(result));
-  assert.match(text(result), /IDENTITY_CHANGED/);
-  assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-});
-
-test('a removed sheet stops input before a tree-free action receipt', { skip: replWorkerSkip }, async t => {
-  const f = await fixture(t);
-  f.surface('\n\t8 sheet Confirm');
-  assert.equal((await f.js('await app.getAXState({ emit: false }); void 0;')).isError, false);
-  f.surface('');
-  const result = await f.js('await app.typeText("fixture"); void 0;');
-  assert.equal(result.isError, true, text(result));
-  assert.match(text(result), /IDENTITY_CHANGED step=surface/);
-  assert.equal(f.calls.filter(row => row.method === 'typeText').length, 0);
-});
-
-test('broken variants have exact source anchors', () => {
-  if (process.env.GL6B_MUTANT) return;
-  for (const [file, anchor] of Object.values(mutations))
-    assert.ok(readFileSync(new URL('../plugins/sleight/lib/' + file, import.meta.url), 'utf8').includes(anchor), file);
+  f.patch({ processStart: '999.5', pid: 999 });
+  await f.js('await app.pressKey("Command+s"); void 0;');
+  for (const row of f.calls.filter(call => ['typeText', 'pressKey'].includes(call.method)))
+    assert.equal(row.params.processStart, window.processStart, JSON.stringify(row.params));
 });

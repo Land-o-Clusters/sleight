@@ -1,0 +1,503 @@
+TAP version 13
+# Subtest: UC2D focused targets are accepted only on click, setValue and selectText
+ok 1 - UC2D focused targets are accepted only on click, setValue and selectText
+  ---
+  duration_ms: 1.082
+  type: 'test'
+  ...
+# Subtest: runtime description has nine API lines within the cut, and all runtime notices are pinned
+ok 2 - runtime description has nine API lines within the cut, and all runtime notices are pinned
+  ---
+  duration_ms: 0.847375
+  type: 'test'
+  ...
+# description 749 characters; 25 fix lines
+# Subtest: synonym app.read() reaches canonical getAXState
+ok 3 - synonym app.read() reaches canonical getAXState
+  ---
+  duration_ms: 15.364042
+  type: 'test'
+  ...
+# Subtest: synonym app.screenshot() reaches canonical getScreenshot
+ok 4 - synonym app.screenshot() reaches canonical getScreenshot
+  ---
+  duration_ms: 2.798584
+  type: 'test'
+  ...
+# Subtest: synonym app.type("draft") reaches canonical typeText
+ok 5 - synonym app.type("draft") reaches canonical typeText
+  ---
+  duration_ms: 1.763541
+  type: 'test'
+  ...
+# Subtest: synonym app.key("super+s") reaches canonical pressKey
+ok 6 - synonym app.key("super+s") reaches canonical pressKey
+  ---
+  duration_ms: 1.644042
+  type: 'test'
+  ...
+# Subtest: synonym app.press("Return") reaches canonical pressKey
+ok 7 - synonym app.press("Return") reaches canonical pressKey
+  ---
+  duration_ms: 1.718708
+  type: 'test'
+  ...
+# Subtest: synonym app.rightClick(38) reaches canonical rightClick
+ok 8 - synonym app.rightClick(38) reaches canonical rightClick
+  ---
+  duration_ms: 1.474
+  type: 'test'
+  ...
+# Subtest: synonym app.doubleClick(38) reaches canonical doubleClick
+ok 9 - synonym app.doubleClick(38) reaches canonical doubleClick
+  ---
+  duration_ms: 1.242125
+  type: 'test'
+  ...
+# Subtest: synonym app.click("38") reaches canonical click
+ok 10 - synonym app.click("38") reaches canonical click
+  ---
+  duration_ms: 1.236458
+  type: 'test'
+  ...
+# Subtest: synonym app.click(38,{button:"right"}) reaches canonical click
+ok 11 - synonym app.click(38,{button:"right"}) reaches canonical click
+  ---
+  duration_ms: 1.745375
+  type: 'test'
+  ...
+# Subtest: synonym app.click(38,{button:"r"}) reaches canonical click
+ok 12 - synonym app.click(38,{button:"r"}) reaches canonical click
+  ---
+  duration_ms: 1.462208
+  type: 'test'
+  ...
+# Subtest: synonym app.click(38,{button:"left"}) reaches canonical click
+ok 13 - synonym app.click(38,{button:"left"}) reaches canonical click
+  ---
+  duration_ms: 1.336041
+  type: 'test'
+  ...
+# Subtest: synonym app.click(38,{button:"middle"}) reaches canonical click
+ok 14 - synonym app.click(38,{button:"middle"}) reaches canonical click
+  ---
+  duration_ms: 2.239792
+  type: 'test'
+  ...
+# Subtest: synonym app.click(38,{button:"l"}) reaches canonical click
+ok 15 - synonym app.click(38,{button:"l"}) reaches canonical click
+  ---
+  duration_ms: 2.1435
+  type: 'test'
+  ...
+# Subtest: synonym app.click(38,{button:"m"}) reaches canonical click
+ok 16 - synonym app.click(38,{button:"m"}) reaches canonical click
+  ---
+  duration_ms: 2.88275
+  type: 'test'
+  ...
+# Subtest: synonym app.rightClick({x:100,y:200}) reaches canonical rightClick
+ok 17 - synonym app.rightClick({x:100,y:200}) reaches canonical rightClick
+  ---
+  duration_ms: 1.310791
+  type: 'test'
+  ...
+# Subtest: one-line target fix refuses the whole cell before dispatch
+ok 18 - one-line target fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.410083
+  type: 'test'
+  ...
+# Subtest: one-line click fix refuses the whole cell before dispatch
+ok 19 - one-line click fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.122209
+  type: 'test'
+  ...
+# Subtest: one-line doubleClick fix refuses the whole cell before dispatch
+ok 20 - one-line doubleClick fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.097541
+  type: 'test'
+  ...
+# Subtest: one-line rightClick fix refuses the whole cell before dispatch
+ok 21 - one-line rightClick fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.093084
+  type: 'test'
+  ...
+# Subtest: one-line setValue fix refuses the whole cell before dispatch
+ok 22 - one-line setValue fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.091667
+  type: 'test'
+  ...
+# Subtest: one-line typeText fix refuses the whole cell before dispatch
+ok 23 - one-line typeText fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.096625
+  type: 'test'
+  ...
+# Subtest: one-line pressKey fix refuses the whole cell before dispatch
+ok 24 - one-line pressKey fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.078792
+  type: 'test'
+  ...
+# Subtest: one-line scroll fix refuses the whole cell before dispatch
+ok 25 - one-line scroll fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.085083
+  type: 'test'
+  ...
+# Subtest: one-line drag fix refuses the whole cell before dispatch
+ok 26 - one-line drag fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.088125
+  type: 'test'
+  ...
+# Subtest: one-line selectText fix refuses the whole cell before dispatch
+ok 27 - one-line selectText fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.109625
+  type: 'test'
+  ...
+# Subtest: one-line performSecondaryAction fix refuses the whole cell before dispatch
+ok 28 - one-line performSecondaryAction fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.08
+  type: 'test'
+  ...
+# Subtest: one-line paste fix refuses the whole cell before dispatch
+ok 29 - one-line paste fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.0795
+  type: 'test'
+  ...
+# Subtest: one-line getAXState fix refuses the whole cell before dispatch
+ok 30 - one-line getAXState fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.095
+  type: 'test'
+  ...
+# Subtest: one-line getScreenshot fix refuses the whole cell before dispatch
+ok 31 - one-line getScreenshot fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.07975
+  type: 'test'
+  ...
+# Subtest: one-line getApp fix refuses the whole cell before dispatch
+ok 32 - one-line getApp fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.079292
+  type: 'test'
+  ...
+# Subtest: one-line listWindows fix refuses the whole cell before dispatch
+ok 33 - one-line listWindows fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.087625
+  type: 'test'
+  ...
+# Subtest: one-line method fix refuses the whole cell before dispatch
+ok 34 - one-line method fix refuses the whole cell before dispatch
+  ---
+  duration_ms: 0.074833
+  type: 'test'
+  ...
+# Subtest: numeric and button normalization preserves bounds and rejects conflicting or unknown options
+ok 35 - numeric and button normalization preserves bounds and rejects conflicting or unknown options
+  ---
+  duration_ms: 0.310417
+  type: 'test'
+  ...
+# Subtest: synonyms keep approval, identity, stale-number and confirmation refusals
+ok 36 - synonyms keep approval, identity, stale-number and confirmation refusals
+  ---
+  duration_ms: 24.500209
+  type: 'test'
+  ...
+# Subtest: target-free pressKey after click keeps the same binding and current read
+ok 37 - target-free pressKey after click keeps the same binding and current read
+  ---
+  duration_ms: 1.165709
+  type: 'test'
+  ...
+# Subtest: fourth session misuse appends the reference once, across worker resets
+ok 38 - fourth session misuse appends the reference once, across worker resets
+  ---
+  duration_ms: 0.35425
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: runtime first result budgets the reference and adapted skill on the same fixture
+ok 39 - runtime first result budgets the reference and adapted skill on the same fixture
+  ---
+  duration_ms: 115.859542
+  type: 'test'
+  ...
+# rti1 preview text 5083, wire 5667; candidate text 1110, wire 1671
+# first result UTF-8 text bytes: full 8863, compact 1110, removed 7753
+# first result JSON-RPC line bytes: full 9653, compact 1671, removed 7982
+# Subtest: recorded VF1 cells run against fake replies or return a fix before any request
+ok 40 - recorded VF1 cells run against fake replies or return a fix before any request
+  ---
+  duration_ms: 687.287167
+  type: 'test'
+  ...
+# VF1 replay {"api-misuse":{"runs":22,"fixes":9},"invalid-arguments":{"runs":1,"fixes":37}}; invalid arguments include 36 keyboard and 2 supplemental click-target results
+# Subtest: runtime adapter rejects literal misuse before the relay can split acquisition or execute an earlier click
+ok 41 - runtime adapter rejects literal misuse before the relay can split acquisition or execute an earlier click
+  ---
+  duration_ms: 60.740042
+  type: 'test'
+  ...
+# Subtest: runtime adapter puts aliases and numbered targets through relay guards as canonical calls
+ok 42 - runtime adapter puts aliases and numbered targets through relay guards as canonical calls
+  ---
+  duration_ms: 136.672792
+  type: 'test'
+  ...
+# Subtest: parenthesized receiver: rewrite or refuse, and flow rules inspect the canonical text
+ok 43 - parenthesized receiver: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 3.421167
+  type: 'test'
+  ...
+# Subtest: parenthesized acquisition: rewrite or refuse, and flow rules inspect the canonical text
+ok 44 - parenthesized acquisition: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 2.057584
+  type: 'test'
+  ...
+# Subtest: nested parentheses: rewrite or refuse, and flow rules inspect the canonical text
+ok 45 - nested parentheses: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.615
+  type: 'test'
+  ...
+# Subtest: parenthesized optional receiver: rewrite or refuse, and flow rules inspect the canonical text
+ok 46 - parenthesized optional receiver: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.774334
+  type: 'test'
+  ...
+# Subtest: parenthesized optional callee: rewrite or refuse, and flow rules inspect the canonical text
+ok 47 - parenthesized optional callee: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.555042
+  type: 'test'
+  ...
+# Subtest: parenthesized computed receiver: rewrite or refuse, and flow rules inspect the canonical text
+ok 48 - parenthesized computed receiver: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.562875
+  type: 'test'
+  ...
+# Subtest: container key: rewrite or refuse, and flow rules inspect the canonical text
+ok 49 - container key: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 3.287541
+  type: 'test'
+  ...
+# Subtest: nested type: rewrite or refuse, and flow rules inspect the canonical text
+ok 50 - nested type: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.916375
+  type: 'test'
+  ...
+# Subtest: destructured key: rewrite or refuse, and flow rules inspect the canonical text
+ok 51 - destructured key: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.846709
+  type: 'test'
+  ...
+# Subtest: extracted type: rewrite or refuse, and flow rules inspect the canonical text
+ok 52 - extracted type: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.515791
+  type: 'test'
+  ...
+# Subtest: computed key: rewrite or refuse, and flow rules inspect the canonical text
+ok 53 - computed key: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.362041
+  type: 'test'
+  ...
+# Subtest: computed optional key: rewrite or refuse, and flow rules inspect the canonical text
+ok 54 - computed optional key: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.623791
+  type: 'test'
+  ...
+# Subtest: computed type: rewrite or refuse, and flow rules inspect the canonical text
+ok 55 - computed type: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.46725
+  type: 'test'
+  ...
+# Subtest: optional receiver: rewrite or refuse, and flow rules inspect the canonical text
+ok 56 - optional receiver: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.340209
+  type: 'test'
+  ...
+# Subtest: optional type receiver: rewrite or refuse, and flow rules inspect the canonical text
+ok 57 - optional type receiver: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.359292
+  type: 'test'
+  ...
+# Subtest: optional call: rewrite or refuse, and flow rules inspect the canonical text
+ok 58 - optional call: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 2.990291
+  type: 'test'
+  ...
+# Subtest: optional container: rewrite or refuse, and flow rules inspect the canonical text
+ok 59 - optional container: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.869375
+  type: 'test'
+  ...
+# Subtest: computed container: rewrite or refuse, and flow rules inspect the canonical text
+ok 60 - computed container: rewrite or refuse, and flow rules inspect the canonical text
+  ---
+  duration_ms: 1.509333
+  type: 'test'
+  ...
+# Subtest: parenthesized alias with missing arguments gives a fix without a parse error or worker
+ok 61 - parenthesized alias with missing arguments gives a fix without a parse error or worker
+  ---
+  duration_ms: 0.150875
+  type: 'test'
+  ...
+# Subtest: callback parameter: canonical calls dispatch and aliases refuse
+ok 62 - callback parameter: canonical calls dispatch and aliases refuse
+  ---
+  duration_ms: 54.083875
+  type: 'test'
+  ...
+# Subtest: shadowed app parameter: canonical calls dispatch and aliases refuse
+ok 63 - shadowed app parameter: canonical calls dispatch and aliases refuse
+  ---
+  duration_ms: 52.631333
+  type: 'test'
+  ...
+# Subtest: destructured binding: canonical calls dispatch and aliases refuse
+ok 64 - destructured binding: canonical calls dispatch and aliases refuse
+  ---
+  duration_ms: 49.586708
+  type: 'test'
+  ...
+# Subtest: array binding: canonical calls dispatch and aliases refuse
+ok 65 - array binding: canonical calls dispatch and aliases refuse
+  ---
+  duration_ms: 49.651375
+  type: 'test'
+  ...
+# Subtest: acquisition promise callbacks preserve driver errors without API misuse advice
+ok 66 - acquisition promise callbacks preserve driver errors without API misuse advice
+  ---
+  duration_ms: 52.580875
+  type: 'test'
+  ...
+# Subtest: acquisition callback action with unknown delivery gives no duplicate-input advice
+ok 67 - acquisition callback action with unknown delivery gives no duplicate-input advice
+  ---
+  duration_ms: 49.428333
+  type: 'test'
+  ...
+# Subtest: facade exposes only canonical methods, including on containers, with no data-property throwers
+ok 68 - facade exposes only canonical methods, including on containers, with no data-property throwers
+  ---
+  duration_ms: 0.206542
+  type: 'test'
+  ...
+# Subtest: parse errors retain location, start no worker and do not count toward misuse escalation
+ok 69 - parse errors retain location, start no worker and do not count toward misuse escalation
+  ---
+  duration_ms: 0.6225
+  type: 'test'
+  ...
+# Subtest: reference failure keeps the real message and earlier action history
+ok 70 - reference failure keeps the real message and earlier action history
+  ---
+  duration_ms: 54.585208
+  type: 'test'
+  ...
+# Subtest: type failure keeps the real message and earlier action history
+ok 71 - type failure keeps the real message and earlier action history
+  ---
+  duration_ms: 51.827084
+  type: 'test'
+  ...
+# Subtest: computed argument failure keeps the real message and earlier action history
+ok 72 - computed argument failure keeps the real message and earlier action history
+  ---
+  duration_ms: 50.402167
+  type: 'test'
+  ...
+# Subtest: runtime JavaScript errors keep their messages without escalating API misuse
+ok 73 - runtime JavaScript errors keep their messages without escalating API misuse
+  ---
+  duration_ms: 47.649792
+  type: 'test'
+  ...
+# Subtest: length caps give fixes naming the actual maximum and accept the boundary
+ok 74 - length caps give fixes naming the actual maximum and accept the boundary
+  ---
+  duration_ms: 0.192625
+  type: 'test'
+  ...
+# Subtest: runtime transport preserves non-js and unchanged js lines byte for byte
+ok 75 - runtime transport preserves non-js and unchanged js lines byte for byte
+  ---
+  duration_ms: 0.185
+  type: 'test'
+  ...
+# Subtest: pre-relay rejection failures answer the original id with a JSON-RPC error
+ok 76 - pre-relay rejection failures answer the original id with a JSON-RPC error
+  ---
+  duration_ms: 13.487083
+  type: 'test'
+  ...
+# Subtest: runtime listener refuses an unexpected preflight error and serves the next cell
+ok 77 - runtime listener refuses an unexpected preflight error and serves the next cell
+  ---
+  duration_ms: 615.126792
+  type: 'test'
+  ...
+# Subtest: the real relay passes normalized alias text to flow rules before any action request
+ok 78 - the real relay passes normalized alias text to flow rules before any action request
+  ---
+  duration_ms: 817.040834
+  type: 'test'
+  ...
+# Subtest: RT11G/H keeps delivery, remapping notices and consequential refusal, consequential=false
+ok 79 - RT11G/H keeps delivery, remapping notices and consequential refusal, consequential=false
+  ---
+  duration_ms: 58.743625
+  type: 'test'
+  ...
+# Subtest: RT11G/H keeps delivery, remapping notices and consequential refusal, consequential=true
+ok 80 - RT11G/H keeps delivery, remapping notices and consequential refusal, consequential=true
+  ---
+  duration_ms: 50.436291
+  type: 'test'
+  ...
+# Subtest: a caught and printed misuse after input also reports earlier action requests
+ok 81 - a caught and printed misuse after input also reports earlier action requests
+  ---
+  duration_ms: 50.463209
+  type: 'test'
+  ...
+1..81
+# tests 81
+# suites 0
+# pass 81
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3356.061333

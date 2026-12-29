@@ -1,0 +1,14 @@
+Window: "sleight benchmark — Settings · Relaybox", App: Safari.
+0 standard window sleight benchmark — Settings · Relaybox, ID: SafariWindow?IsSecure=false&UUID=610359A8-FC23-44F2-B4DF-2B4712A7F6F9, Secondary Actions: Raise
+	1 split group
+		2 splitter (disabled, settable, float) -1
+		3 tab group
+			4 scroll area
+				5 HTML content Description: Settings · Relaybox, URL: 127.0.0.1:5413/settings
+					6 value indicator 37
+					7 container Save these settings?
+						8 heading Save these settings?, Value: 2
+							9 text Save these settings?
+						10 text Your notification settings will change for every device.
+						11 button Cancel
+						12 button Save settings

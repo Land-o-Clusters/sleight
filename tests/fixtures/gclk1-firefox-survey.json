@@ -1,0 +1,87 @@
+{
+  "source": "as3-firefox-survey-p10-G-r1",
+  "transcript": {
+    "48": [
+      "Glide scrolled the control into view.",
+      "fillBatch -> verified 3/3. rows: 176=verified, 186=verified, 191=verified."
+    ],
+    "53": "await app.click({ label: \"2 stars\" });\nawait app.getAXState();",
+    "55": [
+      "click({\"label\":\"2 stars\"}) → 149 sent, unverified",
+      "sleight: UI changed (value).",
+      "The focused UI element is 18 combo box (focused, expanded, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5413/survey, Selected text: `http://127.0.0.1:5413/survey`"
+    ],
+    "62": [
+      "\t\t\t\t28 scroll area",
+      "\t\t\t\t\t29 web area Description: Customer survey · Tidewell, URL: http://127.0.0.1:5413/survey",
+      "\t\t\t\t\t\t\t\t\t149 image Description: 2 stars"
+    ]
+  },
+  "trace": {
+    "127": {
+      "windowBounds": {
+        "height": 854,
+        "width": 1280,
+        "x": 4,
+        "y": 33
+      }
+    },
+    "134": {
+      "t": "2026-12-06T11:47:21.838Z",
+      "direction": "native-input",
+      "msg": {
+        "event": "pointer-scroll-drag",
+        "version": 1,
+        "call": 180,
+        "kind": 1,
+        "scroller": 28,
+        "posted": 1,
+        "writes": 0,
+        "barChanged": 0,
+        "readChanged": 0,
+        "frames": [
+          [
+            4,
+            118,
+            1280,
+            769
+          ],
+          [
+            4,
+            118,
+            1280,
+            769
+          ]
+        ],
+        "visible": [
+          [
+            4,
+            118,
+            1280,
+            769
+          ],
+          [
+            4,
+            118,
+            1280,
+            769
+          ]
+        ],
+        "points": [
+          [
+            644,
+            502.5
+          ]
+        ],
+        "roles": [
+          6,
+          6,
+          14,
+          7
+        ],
+        "failures": [],
+        "shadowHits": []
+      }
+    }
+  }
+}

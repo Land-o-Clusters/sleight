@@ -259,8 +259,34 @@ test('fixture: current release files agree when the matching heading is present'
   assert.equal(doctorVersionLine(), `sleight ${version}`);
 });
 
-test('repository release versions agree with the newest CHANGELOG release', () => {
-  const result = inspectReleaseVersion({ root: repo });
+// Until 2.1.0 ships, the changelog may have its one draft above the version the manifests name. The release tool still
+// refuses that, and the release commit brings the manifests up to it.
+const inProgress = (version, changelog = readFileSync(join(repo, 'CHANGELOG.md'), 'utf8')) => {
+  const [draft, released] = [...changelog.matchAll(/^##[ \t]+(.+)$/gm)].map(row => row[1].trim());
+  const known = draft === '2.1.0 (unreleased)' && released?.split(' ')[0] === version;
+  return error => !known || error !== `CHANGELOG.md: newest release 2.1.0, expected ${version}`;
+};
+test('only one 2.1.0 draft right above the manifests\' version may wait in the CHANGELOG', () => {
+  const kept = changelog => ['CHANGELOG.md: newest release 2.1.0, expected 2.0.0'].filter(inProgress('2.0.0', changelog)).length;
+  assert.equal(kept('## 2.1.0 (unreleased)\n\n## 2.0.0 (unreleased)\n'), 0);
+  for (const wrong of ['## 2.1.0 (unreleased)\n\n## 1.6.8 (2026-12-01)\n', '## 2.1.0 (unreleased)\n\n## 2.2.0 (unreleased)\n\n## 2.0.0 (unreleased)\n',
+    '## 2.1.0 (unreleased)\n\n##\t2.0.1 (unreleased)\n\n## 2.0.0 (unreleased)\n',
+    '## 2.1.0 (2026-12-30)\n\n## 2.0.0 (2026-12-28)\n', '## 2.1.0 (unreleased)\n']) assert.equal(kept(wrong), 1, wrong);
+});
+test('repository release versions agree with each other and the CHANGELOG', () => {
+  const { version } = JSON.parse(readFileSync(join(repo, plugin('claude')), 'utf8')), result = inspectReleaseVersion({ root: repo, expectedVersion: version });
   assert.deepEqual(result.manifests, manifests);
-  assert.equal(result.ok, true, result.errors.join('\n'));
+  assert.deepEqual(result.errors.filter(inProgress(version)), []);
+});
+
+test('2.0.0 manifests describe Glide and the optional ChatGPT engine', () => {
+  const result = inspectReleaseVersion({ expectedVersion: '2.0.0', root: repo });
+  assert.deepEqual(result.errors.filter(inProgress('2.0.0')), []);
+  const engines = /Glide engine or the optional ChatGPT engine/;
+  for (const path of result.manifests) {
+    const text = readFileSync(join(repo, path), 'utf8');
+    assert.doesNotMatch(text, /through the computer-use engine bundled with the ChatGPT desktop app/, path);
+    if (path !== market('codex')) assert.match(text, engines, path);
+    if (path === plugin('codex')) assert.match(JSON.parse(text).interface.longDescription, engines, path);
+  }
 });

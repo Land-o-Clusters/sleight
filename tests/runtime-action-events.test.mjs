@@ -33,7 +33,7 @@ test('UC2B waiting/person reaches the cursor feed without consuming the action r
   h.send(2, 'waiting', { detail: 'person', text: 'SECRET' });
   h.send(2, 'act'); h.send(2, 'done', { outcome: receipt });
   await flush();
-  assert.deepEqual(h.out.filter(row => row.type === 'status').map(row => [row.state, row.detail]), [['waiting', 'person'], ['done', undefined]]);
+  assert.deepEqual(h.out.filter(row => row.type === 'status').map(row => [row.state, row.detail]), [['waiting', 'person'], ['thinking', undefined]]);
   assert.deepEqual(h.out.filter(row => row.type === 'action').map(row => row.phase), ['aim', 'act', 'done']);
   assert.equal(h.receipts.length, 1);
   assert.doesNotMatch(JSON.stringify(h.out), /SECRET/);
@@ -83,7 +83,7 @@ test('native pre-input refusal has one failed outcome and no act', async t => {
   h.send(2, 'failed', { outcome: { delivery: 'not-sent', settled: false, basis: 'none' } });
   await flush();
   assert.deepEqual(h.out.filter(row => row.type === 'action').map(row => row.phase), ['failed']);
-  assert.equal(h.frames.filter(row => row !== 'hide').length, 0);
+  assert.deepEqual(h.frames.map(row => row.state), ['error']);
 });
 
 test('clipboard count changes survive the internal receipt without entering cursor records', async t => {
@@ -216,11 +216,11 @@ test('a reply before the in-flight helper terminal preserves the helper receipt'
   await flush();
   assert.deepEqual(h.records.map(row => row.phase), ['act', 'done']);
   assert.deepEqual(h.records[1].outcome, receipt);
-  assert.equal(h.out.filter(row => row.type === 'status').at(-1).state, 'done');
+  assert.equal(h.out.filter(row => row.type === 'status').at(-1).state, 'thinking');
 });
 
 for (const [drop, code] of [['timeout', 'DEADLINE_EXCEEDED'], ['crash', 'DRIVER_EXIT'], ['full-pipe', undefined]]) {
-  test(`a helper ${drop} after act ends according to its reply and hides the hand`, async t => {
+  test(`a helper ${drop} after act ends according to its reply and cues an error`, async t => {
     const h = harness(t), f = fakeDriver(t, h.feed, { drop });
     const call = h.feed.run('click', { args: [1] }, { cell: 'PRIVATE-CELL' }, () =>
       f.client.click({ windowId: '7', processStart: 'start', readId: 1 }, [1]));
@@ -228,12 +228,12 @@ for (const [drop, code] of [['timeout', 'DEADLINE_EXCEEDED'], ['crash', 'DRIVER_
     else assert.equal((await call).delivery, 'sent-unverified');
     await flush();
     assert.deepEqual(h.records.map(row => row.phase), ['act', code ? 'failed' : 'done']);
-    assert.equal(h.frames.at(-1), 'hide');
+    assert.equal(h.frames.at(-1).state, 'error');
     assert.deepEqual(h.records[1].outcome, {
       delivery: drop === 'full-pipe' ? 'sent-unverified' : 'unknown', settled: false, basis: 'none',
       eventRecord: 'missing',
     });
-    assert.equal(h.out.filter(row => row.type === 'status').at(-1).state, code ? 'error' : 'done');
+    assert.equal(h.out.filter(row => row.type === 'status').at(-1).state, 'error');
     assert.ok(h.out.every(row => !('eventRecord' in row) && !('outcome' in row)));
     assert.doesNotMatch(JSON.stringify([h.records, h.out, h.frames, h.receipts]), /PRIVATE-|SECRET|timed out|Driver/);
   });
@@ -248,13 +248,13 @@ test('successful replies without any helper events stay done across 40 direct re
   }
   assert.deepEqual(h.records.map(row => row.phase), Array(40).fill('done'));
   assert.ok(h.records.every(row => row.outcome.eventRecord === 'missing'));
-  assert.equal(h.out.filter(row => row.type === 'status' && row.state === 'done').length, 40);
-  assert.equal(h.frames.filter(row => row === 'hide').length, 40);
-  assert.equal(h.frames.filter(row => row !== 'hide').length, 0);
+  assert.equal(h.out.filter(row => row.type === 'status' && row.state === 'error').length, 40);
+  assert.equal(h.frames.filter(row => row.state === 'error').length, 40);
+  assert.equal(h.frames.filter(row => row.state !== 'error').length, 0);
   assert.equal(f.requests, 41);
 });
 
-test('later replies on a closed helper event channel still hide with a missing-record done', async t => {
+test('later replies on a closed helper event channel cue an error with a missing-record done', async t => {
   const h = harness(t), f = fakeDriver(t, h.feed, { drop: 'full-pipe' });
   for (let n = 0; n < 3; n++) {
     await f.client.request('click', { windowId: '7', processStart: 'start', readId: 1, args: [1] });
@@ -262,7 +262,7 @@ test('later replies on a closed helper event channel still hide with a missing-r
   }
   assert.deepEqual(h.records.map(row => row.phase), ['act', 'done', 'done', 'done']);
   assert.ok(h.records.filter(row => row.phase === 'done').every(row => row.outcome.eventRecord === 'missing'));
-  assert.equal(h.frames.filter(row => row === 'hide').length, 3);
+  assert.equal(h.frames.filter(row => row.state === 'error').length, 3);
 });
 
 test('parent terminal dedupes late helper records and releases pending slots after lost records', async t => {
@@ -279,7 +279,7 @@ test('parent terminal dedupes late helper records and releases pending slots aft
   }
   assert.deepEqual(h.records.map(row => row.phase), Array.from({ length: 40 }, () => ['act', 'done']).flat());
   assert.ok(h.records.filter(row => row.phase === 'done').every(row => row.outcome.eventRecord === 'missing'));
-  assert.equal(h.frames.filter(row => row === 'hide').length, 40);
+  assert.equal(h.frames.filter(row => row.state === 'error').length, 40);
 });
 
 for (const drop of ['full-pipe', 'crash', 'timeout']) {
@@ -292,11 +292,11 @@ for (const drop of ['full-pipe', 'crash', 'timeout']) {
     assert.deepEqual(h.records.map(row => row.phase), ['act', drop === 'full-pipe' ? 'done' : 'failed']);
     assert.equal(h.records[0].call, h.records[1].call);
     assert.equal(h.records[1].outcome.eventRecord, 'missing');
-    assert.equal(h.frames.at(-1), 'hide');
+    assert.equal(h.frames.at(-1).state, 'error');
   });
 }
 
-test('detaching mid-call ends every observed action and hides only that consumer', async t => {
+test('detaching mid-call ends every observed action and cues errors only for that consumer', async t => {
   const h = harness(t), detached = [], frames = [];
   const hand = createRuntimeHand({ client: { send: row => frames.push(row), hide: () => frames.push('hide') } });
   const disconnect = h.feed.connect(row => { detached.push(row); hand(row); });
@@ -312,7 +312,7 @@ test('detaching mid-call ends every observed action and hides only that consumer
   disconnect(); disconnect();
   assert.deepEqual(detached.map(row => row.phase), ['act', 'act', 'skipped', 'skipped']);
   assert.deepEqual(detached.map(row => row.index), [0, 1, 0, 1]);
-  assert.equal(frames.filter(row => row === 'hide').length, 2);
+  assert.equal(frames.filter(row => row.state === 'error').length, 2);
   finish(); await Promise.all(calls); await flush();
   assert.equal(detached.length, 4);
   assert.deepEqual(h.records.map(row => row.phase), ['act', 'act', 'done', 'done']);
@@ -336,7 +336,7 @@ test('closing the feed ends an action already delivered to its hand', async t =>
   h.wire.begin(41, 'click', {}); h.send(41, 'act'); await flush();
   h.feed.close(); h.feed.close();
   assert.deepEqual(h.records.map(row => row.phase), ['act', 'skipped']);
-  assert.equal(h.frames.at(-1), 'hide');
+  assert.equal(h.frames.at(-1).state, 'error');
 });
 
 for (const failure of ['false', 'throw', 'reject']) {
@@ -368,7 +368,7 @@ for (const reply of [undefined, null]) {
     await flush();
     assert.deepEqual(h.records.map(row => row.phase), ['act', 'failed']);
     assert.deepEqual(h.records[1].outcome, { delivery: 'unknown', settled: false, basis: 'none', eventRecord: 'missing' });
-    assert.equal(h.frames.at(-1), 'hide');
+    assert.equal(h.frames.at(-1).state, 'error');
   });
 }
 
@@ -482,7 +482,7 @@ for (const approvalScope of ['session', 'once']) {
     assert.equal(h.records[2].call, h.records[0].call);
     assert.deepEqual(h.records[2].outcome, { delivery: 'not-sent', settled: false, basis: 'none' });
     assert.deepEqual(requests, ['resolveApp']);
-    assert.equal(h.frames.at(-1), 'hide');
+    assert.equal(h.frames.at(-1).state, 'error');
     assert.doesNotMatch(JSON.stringify([h.records, h.out, h.frames, h.receipts]), /PRIVATE-|Fixture|SECRET/);
     if (approvalScope === 'session') {
       assert.equal((await call('getApp', { selector: 'Fixture' })).isError, true); await flush();

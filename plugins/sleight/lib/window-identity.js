@@ -324,9 +324,6 @@ function run(argv) {
       return ObjC.castRefToObject(value[0]);
     };
     const scalar = value => value === null ? null : ObjC.deepUnwrap(value);
-    const hidIdleSeconds = () => {
-      try { return Number($.CGEventSourceSecondsSinceLastEventType(1, 0xFFFFFFFF)); } catch { return null; }
-    };
     // macOS 27 omits AXDocument. A readable conflict still excludes the window;
     // an absent document needs the independent server number proof below.
     const documentMatches = window => {
@@ -396,7 +393,7 @@ function run(argv) {
     }
     if (matches.length !== 1) return JSON.stringify({ status: 'ok', matches: matches.length, headerMatches,
       appId: request.appId, title: request.title, url: request.url, epoch: windowEpoch, window: 0,
-      pid, processStart: Number(running.launchDate.timeIntervalSince1970), hidIdleSeconds: hidIdleSeconds() });
+      pid, processStart: Number(running.launchDate.timeIntervalSince1970) });
     const window = matches[0], windowNumber = number(window);
     if (!Number.isSafeInteger(windowNumber) || windowNumber <= 0) throw new Error('Window server identity unavailable');
     if (request.followTab) {
@@ -460,9 +457,9 @@ function run(argv) {
     }
     return JSON.stringify({ status: 'ok', matches: 1, headerMatches, appId: request.appId, title: request.title, ...(chrome ? { chrome } : {}),
       url: request.url, epoch: windowEpoch, window: index + 1, windowNumber, pid,
-      // The parent lease takes only a standard window (SLEIGHT_PARENT_LEASE), read before HID idle is sampled.
+      // The parent lease takes only a standard window, read before HID idle is sampled.
       windowSubrole,
-      processStart, hidIdleSeconds: hidIdleSeconds(), ...(focus ? { focus } : {}) });
+      processStart, ...(focus ? { focus } : {}) });
   } catch (error) { return JSON.stringify(closeCount ? { status: 'unknown', unknownReason }
     : { status: 'unknown', error: String(error.message || error) }); }
 }

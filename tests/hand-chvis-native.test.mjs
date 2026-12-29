@@ -1,7 +1,9 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { consentHostInputs } from '../bench/consent-host-source.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
@@ -15,9 +17,8 @@ let binary;
 function host() {
   if (binary) return binary;
   const source = process.env.CHVIS_BASELINE_SOURCE ?? new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
-  const file = join(root, 'host.swift'); writeFileSync(file, readFileSync(source));
   binary = join(root, 'host');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...consentHostInputs(root, source), '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr); return binary;
 }

@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
@@ -98,18 +99,22 @@ for (const separator of ['.', ',', ' ', '\u202f', '\u00a0'])
     assert.equal(paymentVerdict(amountText.replace(/\s+/g, ' '), evidence.page), separator === ',' ? 'allow' : 'confirm');
   });
 const { paymentFigureSweep } = await import('./fixtures/payment-figure-sweep.mjs');
+tableTest("direct-browser-v3-terms table 101", test => {
 for (const { text, amount } of paymentFigureSweep)
   test(`SA1P serialized browser sweep: ${JSON.stringify(text)}`, () => {
     const evidence = fixture({ amountText: amount, pageLines: [text] }).read();
     assert.equal(paymentVerdict(amount, evidence.page), 'confirm');
   });
+}, 1680);
 
 const { sa1tAsks, metadataRows, groupingCases } = await import('./fixtures/payment-figure-sweep.mjs');
+tableTest("direct-browser-v3-terms table 108", test => {
 for (const { text, amount } of sa1tAsks) test(`SA1T serialized browser asks: ${JSON.stringify(text)}`, () => {
   const evidence = fixture({ amountText: amount, pageLines: [text] }).read();
   assert.equal(evidence.page.amount, undefined);
   assert.equal(paymentVerdict(amount, evidence.page), 'confirm');
 });
+}, 73);
 for (const { raw, total, allow } of groupingCases) test(`SA1T serialized browser grouping ${raw} against ${total}`, () => {
   for (const amountText of allow ? [raw, raw + '.00'] : [raw]) {
     const evidence = fixture({ amountText, pageLines: ['Total ' + total] }).read();
@@ -126,11 +131,13 @@ for (const row of metadataRows) test(`SA1V serialized browser metadata: ${row}`,
 });
 
 const { sa1vAsks, sa1vUnits } = await import('./fixtures/payment-figure-sweep.mjs');
+tableTest("direct-browser-v3-terms table 129", test => {
 for (const [rows, allow] of [[sa1vAsks, false], [sa1vUnits, true]])
   for (const text of rows) test(`SA1V serialized browser ${allow ? 'allows' : 'asks'}: ${text}`, () => {
     const evidence = fixture({ amountText: '5.00', pageLines: [text, 'Total $5.00'] }).read();
     assert.equal(paymentVerdict('5.00', evidence.page), allow ? 'allow' : 'confirm');
   });
+}, 74);
 for (const amount of ['1.304', '1.200']) test(`SA1V browser never keeps the smaller user reading: ${amount}`, () => {
   const f = ruleFixture({ ...ruleTerms, amount });
   f.ctx.confirmPayments = 'never';
@@ -142,11 +149,13 @@ for (const amount of ['1.304', '1.200']) test(`SA1V browser never keeps the smal
 });
 
 const { joinedDecimals, conflictingCurrencies, compatibleCurrencies } = await import('./fixtures/payment-sa1x.mjs');
+tableTest("direct-browser-v3-terms table 145", test => {
 for (const text of [...joinedDecimals, ...conflictingCurrencies]) test(`SA1X serialized browser asks: ${text}`, () => {
   const evidence = fixture({ amountText: '5.00', pageLines: [text, 'Total $5.00'] }).read();
   assert.equal(evidence.page.amount, undefined);
   assert.equal(paymentVerdict('5.00', evidence.page), 'confirm');
 });
+}, 37);
 for (const text of compatibleCurrencies.filter(text => !text.includes('€')))
   test(`SA1X serialized browser compatible currency: ${text}`, () => {
     const evidence = fixture({ amountText: '5.00', pageLines: [text, 'Total $5.00'] }).read();
@@ -155,11 +164,13 @@ for (const text of compatibleCurrencies.filter(text => !text.includes('€')))
   });
 
 const { hashCases, currencyHashCases } = await import('./fixtures/payment-sa1z.mjs');
+tableTest("direct-browser-v3-terms table 158", test => {
 for (const [text, allow] of [...hashCases, ...currencyHashCases]) test(`SA1Z serialized browser ${allow ? 'allows' : 'asks'}: ${text}`, () => {
   const evidence = fixture({ amountText: '5.00', pageLines: [text, 'Total $5.00'] }).read();
   assert.equal(evidence.page.amount, allow ? '5.00' : undefined);
   assert.equal(paymentVerdict('5.00', evidence.page), allow ? 'allow' : 'confirm');
 });
+}, 614);
 for (const [text, allow] of [['№1.500,00', false], ['USD №1500', false], ['№1 500', false], ['Order №1042', true], ['Total №5', true]])
   test(`SA1Z serialized browser control label ${allow ? 'allows' : 'asks'}: ${text}`, () => {
     const evidence = fixture({ amountText: '5.00', pageLines: ['Total $5.00'], ownLabel: text }).read();

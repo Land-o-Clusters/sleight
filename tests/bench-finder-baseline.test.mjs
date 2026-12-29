@@ -331,3 +331,62 @@ test('ordinary native close preserves its existing single validation callback', 
   assert.equal(validations, 1);
   assert.equal(presses, 1);
 });
+
+test('Finder cleanup closes the retained window when another inventory entry has an unrecognized AX role', () => {
+  const f = trial({ windowCount: 0, cleanup: true });
+  // gfn1b-live/finder-rename cleanup recorded three entries, index 0 with
+  // a successful CFString role read unequal to AXWindow (the role was redacted).
+  const unknown = {};
+  f.current.unshift(unknown);
+  const role = f.api.finderRole;
+  f.api.finderRole = (window, detail) => {
+    if (window !== unknown) return role(window);
+    Object.assign(detail, { roleReadCode: 0, roleState: 'other-string', roleNativeType: 'cf-string', roleNativeWindowEqual: 'no' });
+    return null;
+  };
+  f.close();
+  assert.deepEqual(f.actions, [['close', f.owned]]);
+  assert.deepEqual(f.current, [unknown, f.area]);
+
+  // Loss of the retained window's own role still stops cleanup.
+  const invalid = trial({ windowCount: 0, cleanup: true });
+  invalid.owned.role = null;
+  assert.throws(invalid.close, /non-window-or-stale/);
+  assert.deepEqual(invalid.actions, []);
+});
+
+test('Finder setup closes only exact leftover fixture titles before taking its baseline', () => {
+  const f = trial();
+  f.request.finderLeftoverSweep = true;
+  // gfn1b-live-setupfail, identified by sleight-arch in the lane brief.
+  const title = 'Files-b11c1adf-139ad7932c4ddc90';
+  const leftover = { role: 'AXWindow', title };
+  const foreign = ['Documents', title + ' copy', title + '\n', title.toUpperCase()]
+    .map(title => ({ role: 'AXWindow', title }));
+  const panel = { role: 'AXScrollArea', title };
+  f.api.focused = () => f.baseline[1];
+  f.current.push(leftover, ...foreign, panel);
+  const close = f.api.closeButton;
+  f.api.closeButton = (...args) => {
+    assert.equal(args[0], leftover, 'only the fixture window can receive the press');
+    return close(...args);
+  };
+  assert.equal(f.open(), f.owned);
+  assert.equal(f.actions[0][0], 'close');
+  assert.deepEqual(f.actions[0], ['close', leftover]);
+  assert.ok([...foreign, panel].every(window => f.current.includes(window)));
+  assert.deepEqual(f.events.find(event => event.stage === 'finder-leftovers').finderLeftovers, [{ title, status: 'closed' }]);
+});
+
+test('Finder leftover notes require the pressed AX reference to leave the window list', () => {
+  const f = trial();
+  const leftover = { role: 'AXWindow', title: 'Files-b11c1adf-139ad7932c4ddc90' };
+  f.current.push(leftover);
+  f.api.closeButton = (window, validate) => {
+    validate();
+    window.title = 'Documents';
+  };
+  f.source.sweepFinderLeftovers(f.app, f.api, { check() {}, wait() {} });
+  assert.ok(f.current.includes(leftover));
+  assert.equal(f.events.some(event => event.finderLeftovers?.some(row => row.status === 'closed')), false);
+});

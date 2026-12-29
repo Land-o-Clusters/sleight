@@ -1,0 +1,143 @@
+Window: "Checkout · Northbound Supply", App: Firefox.
+0 standard window Checkout · Northbound Supply, Secondary Actions: raise
+	1 container (collapsed) Description: Checkout · Northbound Supply
+		2 toolbar Description: Browser tabs
+			3 tab group
+				4 tab (selected, checked, boolean) Checkout · Northbound Supply, Value: 1
+					5 text Checkout · Northbound Supply
+					6 button Close tab
+				7 button Description: Open a new tab (⌘T)
+			8 splitter
+			9 button Description: Search and manage tabs
+		10 toolbar Description: Navigation
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			12 button Description: Back
+			13 button (disabled) Description: Forward
+			14 button Description: Reload
+			15 splitter
+			16 container
+				17 button Description: View site information
+				18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5413/checkout
+					19 text http://127.0.0.1:5413/checkout
+				20 button Bookmark this page (⌘D)
+			21 splitter
+			22 button Description: Account
+			23 button Description: Extensions
+			24 button Description: Firefox, Help: Open application menu
+		25 toolbar
+		26 container
+			27 container
+				28 scroll area
+					29 web area (focused) Description: Checkout · Northbound Supply, URL: http://127.0.0.1:5413/checkout
+						30 container
+							31 container
+								32 text Northbound Supply
+							33 container
+								34 container
+									35 text Shop
+								36 container
+									37 text Journal
+								38 container
+									39 text Cart (2)
+						40 container
+							41 heading Checkout, Value: 1
+								42 text Checkout
+							43 container
+								44 text Canvas weekender bag and a waxed field jacket.
+							45 container
+								46 container
+									47 heading Contact, Value: 2
+										48 text Contact
+									49 container
+										50 container
+											51 text Reference code
+										52 text field (settable) Reference code
+									53 container
+										54 container
+											55 text Full name
+										56 text field (settable) Full name
+									57 container
+										58 container
+											59 text Email
+										60 text field (settable) Email
+									61 container
+										62 text Phone
+									63 text field (settable) Phone, Placeholder: (555) 555-5555
+									64 container
+										65 text US numbers only. We format it for you.
+								66 container
+									67 heading Shipping, Value: 2
+										68 text Shipping
+									69 container
+										70 text Address
+									71 combo box (collapsed, settable) Address, Placeholder: Start typing your street address
+									72 container
+										73 text Choose your address from the suggestions.
+									74 container
+										75 text Delivery
+									76 container Description: Delivery
+										77 container
+											78 radio button Standard 5–7 business days · Free, Value: 0
+											79 container
+												80 text Standard
+											81 text 5–7 business days · Free
+										82 container
+											83 radio button Express 2–3 business days · $12, Value: 0
+											84 container
+												85 text Express
+											86 text 2–3 business days · $12
+										87 container
+											88 radio button Overnight Next business day · $29, Value: 0
+											89 container
+												90 text Overnight
+											91 text Next business day · $29
+								92 container
+									93 heading Payment, Value: 2
+										94 text Payment
+									95 container
+										96 scroll area Secure card payment
+											97 web area Description: Secure card payment, URL: http://127.0.0.1:5414/payment.html?parent=http%3A%2F%2F127.0.0.1%3A5413
+												98 container
+													99 container
+														100 text Card number
+													101 text field (settable) Card number, Placeholder: 1234 1234 1234 1234
+												102 container
+													103 container
+														104 text Expiry (MM/YY)
+													105 text field (settable) Expiry (MM/YY), Placeholder: MM/YY
+												106 container
+													107 container
+														108 text CVC
+													109 text field (settable) CVC, Placeholder: 123
+												110 container
+													111 text Card details are handled by Paylock on a separate secure origin.
+									112 container
+										113 text Promo code
+									114 text field (settable) Promo code
+									115 button Apply
+									116 container
+								117 container
+									118 container
+										119 text Total $268.00
+									120 button Pay now
+						121 container Description: Cookie notice
+							122 container
+								123 text We use cookies to remember your cart and to measure how the shop is used. You can accept all cookies or keep only the essential ones.
+							124 button Only essential
+							125 button Accept all
+		126 container
+	127 close button
+	128 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	129 minimize button
+130 menu bar (collapsed) Secondary Actions: cancel
+	131 Apple
+	132 Firefox, ID: _NS:15
+	133 File
+	134 Edit
+	135 View
+	136 History
+	137 Bookmarks
+	138 Tools
+	139 Window
+	140 Help
+The focused UI element is 29 web area (focused) Description: Checkout · Northbound Supply, URL: http://127.0.0.1:5413/checkout

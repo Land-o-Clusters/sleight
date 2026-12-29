@@ -1,14 +1,14 @@
 // Model-free page watches use routine scheduling and locks, with a closed read-only query.
-import { existsSync, readFileSync, writeFileSync, renameSync, rmSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { RoutineStore, schedulePlan, ordinary, intervalSeconds } from './routines.mjs';
 import { watchQuery, readWatch } from './watch-read.mjs';
 import { notification } from './notification.mjs';
 import { transcriptPath } from './replay.mjs';
 import { terminalConfirm } from './terminal-confirm.mjs';
-import { randomUUID } from 'node:crypto';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { processStartTime, sameProcessStart } from './routine-lock.mjs';
-import { claimWatchNotice, queueWatchNotice, retireWatch, sweepRetiredWatches, withWatchLifecycle } from './routine-launcher.mjs';
+import { claimWatchNotice, installPause, isoTime, watchExpiry, queueWatchNotice, retireWatch, sweepRetiredWatches, withWatchLifecycle } from './routine-launcher.mjs';
 import { readSettingsBytes } from './sealed-settings.mjs';
 
 export function watchPlan(query, every, options = {}) {
@@ -16,26 +16,21 @@ export function watchPlan(query, every, options = {}) {
 }
 const readJSON = path => JSON.parse(readSettingsBytes(ordinary(path)));
 function save(path, value) {
-  ordinary(path);
-  const temporary = ordinary(path + '.' + randomUUID() + '.tmp');
-  let created = false;
-  try {
-    writeFileSync(temporary, JSON.stringify(value) + '\n', { flag: 'wx', mode: 0o600 });
-    created = true;
-    renameSync(temporary, path);
-  } finally { if (created) rmSync(temporary, { force: true }); }
+  writeFileAtomic(ordinary(path), JSON.stringify(value) + '\n', { mode: 0o600 });
 }
 const safeError = error => /^WATCH_[A-Z_]+$/.test(error?.message) ? error.message : 'WATCH_READ_FAILED';
 const notifyWatch = ({ id, status }) => notification(`sleight watch ${id}`, status);
 const validBinding = value => value && Object.keys(value).sort().join(',') === 'browser,incarnation,target' &&
   Object.values(value).every(item => typeof item === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(item));
 const noteFor = (id, state) => `Watch ${id}: ${state.matched ? 'matching' : 'not matching'} main-document accessibility names at ${state.at}.`;
-const isoTime = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
 const pauseNotice = error => ({
+  WATCH_INSTALL_MISSING: installPause,
+  WATCH_RETIREMENT_INVALID: 'Watch paused: invalid retirement record. Check the watch and use watch run-now ID.',
+  WATCH_TURBO_CONFIG_INVALID: 'Watch paused: Turbo settings could not be verified. Check Node and Turbo setup, then use watch run-now ID.',
+  WATCH_PACKAGE_MISMATCH: 'Watch paused: the saved Turbo package does not match this install. Start a new session, let Turbo finish setup, then use watch run-now ID.',
   WATCH_PROTECTED_FIELDS: 'Watch refused: the page has password or protected fields. Account pages need the user present; unattended account watching is unsupported.',
   WATCH_PUBLIC_HOST_REQUIRED: 'Watch refused: the page or an embedded origin was not marked public at creation, or an embedded document cannot be checked. Account pages need the user present; reinstall only for a public page.',
   WATCH_NEEDS_ONE_EXISTING_TAB: 'Watch needs one existing tab at its saved URL. Three consecutive missing-tab results remove the watch.',
-  WATCH_INSTALL_MISSING: 'Watch paused: the current sleight plugin install is unavailable. Check the installation, then use watch run-now.',
 })[error] ?? `Watch paused (${error}); check the page and use watch run-now.`;
 
 export class WatchStore extends RoutineStore {
@@ -55,6 +50,13 @@ export class WatchStore extends RoutineStore {
     if (typeof boot !== 'string' || !boot) throw Error('WATCH_BOOT_UNAVAILABLE');
     return { seconds: plan.seconds, publicOrigin: new URL(query.url).origin, boot,
       created: new Date(created).toISOString(), expires: new Date(created + intervalSeconds(expires) * 1000).toISOString() };
+  }
+  async remove(id, options) {
+    if (id === 'all') {
+      await this.sweep();
+      if (this.list().some(row => row.retired)) throw Error('Watch removal is unconfirmed. Retry before uninstalling.');
+    }
+    return super.remove(id, options);
   }
   async install(plan, query, options) {
     ordinary(this.root); mkdirSync(this.root, { recursive: true, mode: 0o700 });
@@ -109,15 +111,25 @@ export class WatchStore extends RoutineStore {
       catch { return [{ id: file, corrupt: true, status: 'corrupt' }]; }
     });
   }
+  pauseStatus(id) {
+    try { return { status: pauseNotice(safeError(Error(readJSON(join(this.paths(id).directory, 'paused.json')).error))) }; }
+    catch { return {}; }
+  }
   async listings() {
-    const rows = this.list().map(({ id, seconds, paused, script, created, expires, corrupt, retired, status }) =>
+    // Keep completed bootouts visible once, but show a recovered watch as paused immediately.
+    let entries = this.list();
+    const retiring = entries.filter(row => row.retired);
+    await this.sweep();
+    if (retiring.length) {
+      entries = this.list();
+      entries.push(...retiring.filter(old => !entries.some(row => row.id === old.id)));
+    }
+    return entries.map(({ id, seconds, paused, script, created, expires, corrupt, retired, status }) =>
       corrupt || retired ? { id, status } : ({ id, seconds, paused,
+      ...(paused && this.pauseStatus(id)),
       origin: new URL(script.url).origin, find: script.find,
       ageSeconds: isoTime(created) ? Math.max(0, Math.floor((this.now() - Date.parse(created)) / 1000)) : null,
       expires: isoTime(expires) ? expires : null }));
-    // Report the retirement reason once even when this list request completes the sweep.
-    await this.sweep();
-    return rows;
   }
   async notice(id, error) {
     const directory = this.paths(id).directory, pending = ordinary(join(directory, 'notice-pending.json'));
@@ -152,7 +164,7 @@ export class WatchStore extends RoutineStore {
     const wasRetiring = existsSync(retiring);
     await this.sweep();
     if (existsSync(retiring)) return { ok: false, error: 'WATCH_REMOVAL_UNCONFIRMED', installationRemoved: true, removed: false };
-    if (wasRetiring) return { ok: false, removed: true };
+    if (wasRetiring && !existsSync(paths.directory)) return { ok: false, removed: true };
     if (!existsSync(paths.directory)) return { ok: false, error: 'WATCH_NOT_FOUND' };
     const lock = this.lock(paths.directory, id);
     if (!lock) return { ok: false, busy: true };
@@ -165,9 +177,9 @@ export class WatchStore extends RoutineStore {
           return await this.retire(id, { ok: false, error: 'WATCH_EXPIRED' });
         const plan = this.load(id), statePath = ordinary(join(plan.directory, 'state.json'));
         if (plan.publicOrigin !== new URL(plan.script.url).origin) throw Error('WATCH_PUBLIC_HOST_REQUIRED');
-        if (!isoTime(plan.created) || !isoTime(plan.expires) || Date.parse(plan.expires) <= Date.parse(plan.created) ||
-            Date.parse(plan.expires) - Date.parse(plan.created) > 31 * 86400000) throw Error('WATCH_EXPIRY_INVALID');
-        if (this.now() >= Date.parse(plan.expires)) return await this.retire(id, { ok: false, error: 'WATCH_EXPIRED' });
+        const expiry = watchExpiry(plan);
+        if (expiry === undefined) throw Error('WATCH_EXPIRY_INVALID');
+        if (this.now() >= expiry) return await this.retire(id, { ok: false, error: 'WATCH_EXPIRED' });
         const boot = this.boot();
         if (!boot || !plan.boot) throw Error('WATCH_BOOT_UNAVAILABLE');
         if (!sameProcessStart(plan.boot, boot)) return await this.retire(id, { ok: false, error: 'WATCH_REBOOTED' });

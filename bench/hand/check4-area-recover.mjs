@@ -1,10 +1,10 @@
 // Recover an area refusal, or one Preview task whose fixture, server and sampler already proved collection.
-import { lstatSync, readdirSync, readFileSync, realpathSync, writeFileSync, rmdirSync, mkdtempSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { acquireLiveLock } from '../live-lock.mjs';
+import { acquireLiveLock, clearLiveLock } from '../live-lock.mjs';
 import { swiftModuleCache } from '../swift-cache.mjs';
 const execute = promisify(execFile);
 export function areaRecoveryPlan(bank, lock = '/tmp/sleight-live.lock') {
@@ -42,7 +42,7 @@ export function finishAreaRecovery(plan, restored) {
   const current = lstatSync(plan.lock);
   if (current.dev !== plan.ownedLock.dev || current.ino !== plan.ownedLock.ino) throw Error('Retained lock changed');
   writeFileSync(join(plan.bank, 'area-recovery.json'), JSON.stringify(restored, null, 2) + '\n', { mode: 0o600 });
-  rmdirSync(plan.lock);
+  clearLiveLock(plan.lock, { identity: plan.ownedLock });
   // Preserve the failed run and its original verdict. Only the cleanup state is repaired.
   plan.state.cleanupConfirmed = true;
   plan.state.areaRecovery = { restored: true, noTaskStarted: plan.collectedTasks.length === 0, collectedTasks: plan.collectedTasks };

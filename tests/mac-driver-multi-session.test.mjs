@@ -17,7 +17,7 @@ const workerOptions = { skip: !process.allowedNodeEnvironmentFlags.has('--allow-
   timeout: 60000 };
 const text = result => result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
 const helper = fileURLToPath(new URL('./fixtures/mac-driver-session.mjs', import.meta.url));
-const windowFor = index => ({ windowId: String(101 + index), pid: 120, processStart: '134059077770000001',
+const windowFor = index => ({ windowId: String(101 + index), pid: 5_000_120, processStart: '134059077770000001',
   bundleId: 'com.example.Editor' });
 const directory = t => {
   const dir = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-rt16c-')));
@@ -31,7 +31,7 @@ async function fixture(t, { index = 0, dir = directory(t), transport = false, pr
   let holding;
   const held = new Promise(resolve => { holding = resolve; });
   const lease = suppliedLease ?? new InputLease({ directory: dir, holder: `session-${index}` });
-  const options = { driver, lease,
+  const options = { driver, lease, browserLookup: async () => ({ ok: true, ids: ['org.fixture.Browser'] }),
     driverOptions: { platform: 'darwin', prepare: prepare ?? (async () => ({ status: 'ready', spawn({ nonce }) {
       const child = spawn(process.execPath, [helper, helperMode],
         { stdio: ['pipe', 'pipe', 'pipe'], env: { SLEIGHT_DRIVER_NONCE: nonce } });

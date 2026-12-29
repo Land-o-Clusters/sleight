@@ -58,14 +58,14 @@ test('a locator with both id and label never falls back to a bare line, which ha
 // textedit-save-4: the read before Cmd+S was an open Format menu, and the save note said "no earlier read".
 // otherFile: the read after the save shows b.txt, whose file is also written. firstApp: the only standard-window
 // read before the menu belongs to another app.
-function saveAfterMenu(t, { write = true, title = 'a.txt', otherFile = false, firstApp = 'TextEdit', code } = {}) {
+function saveAfterMenu(t, { write = true, title = 'a.txt', was = 'a.txt', otherFile = false, firstApp = 'TextEdit', code } = {}) {
   const dir = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-menusave-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'a.txt'), other = join(dir, 'b.txt');
   for (const path of [file, other]) { writeFileSync(path, 'before'); utimesSync(path, 1000, 1000); }
   const url = pathToFileURL(file).href;
   const c = createReadCompactor();
-  c.process([text(document('a.txt', url).replace('App: TextEdit.', `App: ${firstApp}.`))]);
+  c.process([text(document(was, url).replace('App: TextEdit.', `App: ${firstApp}.`))]);
   // The menu read is an action's result, which leaves no baseline behind it.
   const open = c.beginAction('await app.click({ label: "Format" })');
   c.process([text(GUARD_MARK + formatMenu('a.txt') + GUARD_END)], { action: open });
@@ -79,7 +79,9 @@ function saveAfterMenu(t, { write = true, title = 'a.txt', otherFile = false, fi
 test('a save after a menu read is confirmed from the same document\'s file changing during the call', t => {
   assert.match(saveAfterMenu(t), /saved: observed "file:.*a\.txt" \(its file on disk changed during this call\)/);
   assert.match(saveAfterMenu(t, { code: 'await app.click({ label: "Save" }); await app.getAXState();' }), /saved: observed "file:.*a\.txt"/);
-  assert.match(saveAfterMenu(t, { title: 'a.txt — Edited' }), /saved: observed/, 'an Edited marker on the title is the same document');
+  assert.match(saveAfterMenu(t, { was: 'a.txt — Edited' }), /saved: observed/, 'an Edited marker on the title is the same document');
+  // savemsg2: a read after the save that still says Edited is no save, whatever the file's time says.
+  assert.match(saveAfterMenu(t, { title: 'a.txt — Edited' }), /saved: not confirmed \(the document still shows as edited\)/);
   assert.match(saveAfterMenu(t, { code: 'await app.click({ id: "saveMenuItem", label: "Save" }); await app.getAXState();' }), /saved: observed "file:.*a\.txt"/,
     'a save given by { id, label } counts like the label form');
 });

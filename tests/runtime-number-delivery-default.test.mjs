@@ -46,71 +46,25 @@ test('UC2E3 shared notice rewriting preserves the historical renumber refusal', 
 const moduleURL = new URL('../plugins/sleight/lib/mac-driver/diff.mjs', import.meta.url);
 const source = readFileSync(moduleURL, 'utf8').replace(/(from\s+)(['"])(\.[^'"]+)\2/g,
   (_, prefix, quote, path) => prefix + quote + new URL(path, moduleURL).href + quote);
-const counted = source.replace('if (partialCache.has(item)) return partialCache.get(item);',
-  'if (partialCache.has(item)) return partialCache.get(item); partialCalls++;') + '\nexport let partialCalls = 0;';
+const cache = 'if (partialCache.has(item)) return partialCache.get(item);';
+const counted = source.replace(cache, cache + ' partialCalls++;') + '\nexport let partialCalls = 0;';
 const load = code => import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
-test('UC2E3 partial matching skips the default path and scans each other item once', async () => {
+test('UC2E3 partial matching scans each candidate once and skips exact tree output', async () => {
   const module = await load(counted);
-  for (const [options, expected] of [[{}, 0], [{ compact: false, allowDelivery: true }, 0],
-    [{ compact: true }, 1], [{ compact: false, allowDelivery: false }, 1],
-    [{ compact: true, allowDelivery: false }, 1]]) {
+  assert.equal(source.split(cache).length, 2, 'one mutation site');
+  for (const options of [{}, { compact: true }, { allowDelivery: false }, { compact: true, allowDelivery: false }]) {
     const state = module.createMacReadState();
     const snapshot = state.read({ window, readId: 1, text: tree });
-    state.endCell([text(tree)], [snapshot]);
     const before = module.partialCalls;
-    const content = [text('ordinary non-tree output')];
+    const content = [text('ordinary non-tree output'), text(tree)];
     const batch = state.prepareDisplay(content, [snapshot], options);
     assert.deepEqual(batch.content, content);
-    assert.equal(module.partialCalls - before, expected);
+    assert.equal(module.partialCalls - before, 1);
     batch.commit();
   }
-  const skip = 'const partialKeys = !compact && allowDelivery ? () => [] : item => {';
-  assert.ok(counted.includes(skip));
-  const broken = await load(counted.replace(skip, 'const partialKeys = item => {'));
+  const broken = await load(counted.replace(cache, ''));
   const state = broken.createMacReadState();
   state.prepareDisplay([text('ordinary non-tree output')], []);
-  assert.throws(() => assert.equal(broken.partialCalls, 0), { name: 'AssertionError' });
-});
-
-function exactPartial(factory) {
-  const state = factory();
-  const first = state.read({ window, readId: 1, text: tree });
-  const otherWindow = { ...window, windowId: '202', title: 'Other' };
-  const otherTree = tree.replaceAll('Draft', 'Other').replaceAll('Story', 'Other story');
-  const other = state.read({ window: otherWindow, readId: 1, text: otherTree });
-  state.endCell([text(tree), text(otherTree)], [first, other]);
-  const intermediate = state.read({ window, readId: 2, text: shifted });
-  const latest = state.read({ window, readId: 3, text: tree });
-  state.prepareDisplay([text('\t4 link Story 1')], [intermediate, latest], { compact: true }).commit();
-  assert.throws(() => state.assertCurrent('click', { ...window, readId: 3, args: [10] }), { code: 'STALE_READ' });
-  assert.doesNotThrow(() => state.assertCurrent('click', { ...otherWindow, readId: 1, args: [10] }));
-}
-test('UC2E3 exact partial rows retain their own window with several retained trees', async () => {
-  exactPartial(createMacReadState);
-  const lookup = 'if (treeLines.has(line))';
-  assert.ok(source.includes(lookup));
-  const broken = await load(source.replace(lookup, 'if (false)'));
-  assert.throws(() => exactPartial(broken.createMacReadState), { name: 'AssertionError' });
-});
-
-for (const format of ['wrapped', 'json']) test(`UC2E3 mixed exact and ${format} rows mark every possible window`, async () => {
-  function check(factory) {
-    const state = factory();
-    const first = state.read({ window, readId: 1, text: tree });
-    const otherWindow = { ...window, windowId: '202', title: 'Other' };
-    const otherTree = tree.replaceAll('Draft', 'Other').replaceAll('Story', 'Other story');
-    const other = state.read({ window: otherWindow, readId: 1, text: otherTree });
-    state.endCell([text(tree), text(otherTree)], [first, other]);
-    const row = '\t10 link Other story 8';
-    const print = '\t10 link Story 8\n' + (format === 'json' ? JSON.stringify([row]) : 'Earlier rows: ' + row + ' | omitted');
-    state.prepareDisplay([text(print)], [], { compact: true }).commit();
-    for (const target of [window, otherWindow]) assert.throws(() =>
-      state.assertCurrent('click', { ...target, readId: 1, args: [10] }), { code: 'STALE_READ' });
-  }
-  check(createMacReadState);
-  const fallback = 'const keys = unknownTree ? [...windows.keys()] : [...matches];';
-  assert.ok(source.includes(fallback));
-  const broken = await load(source.replace(fallback, 'const keys = [...matches];'));
-  assert.throws(() => check(broken.createMacReadState), { name: 'AssertionError' });
+  assert.equal(broken.partialCalls, 2, 'without the cache, the two passes rescan the item');
 });

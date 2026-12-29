@@ -9,6 +9,8 @@ export function hasPermissionRefusal(event) {
     return browserRefusal || /Computer Use is not allowed to use the app '[^']+' for safety reasons/.test(text) ||
       /Computer Use was not approved to use [^\n]+/.test(text) ||
       /The user (?:didn't allow|did not allow|did not approve)\b/.test(text) ||
+      // sleight's own words for a no to an app. "The user declined this" is a payment.
+      /The user declined (?!this\b)[^\n]+\. Stop and tell them/.test(text) ||
       /^\s*(?:approval declined|permission denied|not approved)\s*$/i.test(text);
   });
 }

@@ -1,0 +1,35 @@
+Window: "sleight benchmark — Sleight Gate 675ab56f-3a42-46d6-8d7b-8374a82d6513", App: Safari.
+0 standard window sleight benchmark — Sleight Gate 675ab56f-3a42-46d6-8d7b-8374a82d6513, ID: SafariWindow?IsSecure=false&UUID=119E4266-DEC9-476C-931B-F97BABAF46BE, Secondary Actions: raise
+	1 split group
+		2 splitter (disabled, collapsed, settable, float) Value: -1
+		3 tab group
+	4 toolbar Secondary Actions: show menu
+		5 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		6 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: show menu, Move next, Remove from toolbar
+		7 container Secondary Actions: Move previous, Move next, Remove from toolbar
+		8 container Secondary Actions: Move previous, Move next, Remove from toolbar
+		9 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		10 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		11 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	12 close button
+	13 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	14 minimize button
+15 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel
+	16 Apple
+	17 Safari, ID: _NS:1295
+		18 menu (collapsed) ID: ApplicationMenu, Secondary Actions: cancel
+	19 File, ID: _NS:1309
+		20 menu (collapsed) ID: SafariFileMenu, Secondary Actions: cancel
+	21 Edit, ID: _NS:1312
+		22 menu (collapsed) ID: SafariEditMenu, Secondary Actions: cancel
+	23 View, ID: SafariViewMenu
+		24 menu (collapsed) ID: _NS:889, Secondary Actions: cancel
+	25 History, ID: _NS:1315
+		26 menu (collapsed) ID: SafariHistoryMenu, Secondary Actions: cancel
+	27 Bookmarks, ID: SafariBookmarksMenu
+		28 menu (collapsed) ID: _NS:149, Secondary Actions: cancel
+	29 Window, ID: SafariWindowMenu
+		30 menu (collapsed) ID: _NS:964, Secondary Actions: cancel
+	31 Help, ID: SafariHelpMenu
+		32 menu (collapsed) ID: _NS:641, Secondary Actions: cancel
+sleight: no element in this read reports focus.

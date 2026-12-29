@@ -54,7 +54,7 @@ export function handCommand(args, { out = text => process.stdout.write(text), pa
     if (env.SLEIGHT_HAND_CAPTURE) out(`SLEIGHT_HAND_CAPTURE=${env.SLEIGHT_HAND_CAPTURE} in this environment still wins for servers started from here.\n`);
     return 0;
   }
-  out(op === 'on' ? 'The ghost hand is on. Start a new sleight session if it started with the hand off.\n'
+  out(op === 'on' ? 'The ghost hand is on. Start a new sleight session if it started with the hand off.\nTo pick a character, run sleight-mcp menu and open Cursor.\n'
     : 'The ghost hand is off. Running sessions hide it at once. sleight-mcp hand on turns it back on.\n');
   if (op === 'off' && env.SLEIGHT_HAND === '1') out('SLEIGHT_HAND=1 in this environment still keeps it on for servers started from here.\n');
   if (op === 'on' && env.SLEIGHT_HAND === '0') out('SLEIGHT_HAND=0 in this environment still keeps it off for servers started from here.\n');

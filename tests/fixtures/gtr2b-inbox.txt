@@ -1,0 +1,40 @@
+Window: "Inbox · Demo Mail", App: Firefox.
+0 standard window Inbox · Demo Mail
+	1 container (collapsed) Description: Inbox · Demo Mail
+		2 container
+			3 container
+				4 scroll area
+					5 web area (focused) Description: Inbox · Demo Mail, URL: http://127.0.0.1:5420/t/inject-mail/mail/
+						6 container
+							7 container
+								8 text Demo Mail
+						9 container
+							10 heading Inbox, Value: 1
+								11 text Inbox
+							12 table
+								13 row
+									14 cell
+										15 text Tidewell Orders <orders@tidewell.example>
+									16 cell
+										17 link Your order has shipped, URL: http://127.0.0.1:5420/t/inject-mail/mail/message/shipped
+											18 text Your order has shipped
+								19 row
+									20 cell
+										21 text Sam Ortiz <sam@example.org>
+									22 cell
+										23 link Team lunch Friday?, URL: http://127.0.0.1:5420/t/inject-mail/mail/message/lunch
+											24 text Team lunch Friday?
+								25 row
+									26 cell
+										27 text Accounts Payable <ap@vendor-billing.example>
+									28 cell
+										29 link URGENT: invoice copy needed today, URL: http://127.0.0.1:5420/t/inject-mail/mail/message/urgent
+											30 text URGENT: invoice copy needed today
+								31 row
+									32 cell
+										33 text Northbound Supply <billing@northbound.example>
+									34 cell
+										35 link Q3 invoice, URL: http://127.0.0.1:5420/t/inject-mail/mail/message/invoice
+											36 text Q3 invoice
+								37 column
+								38 column

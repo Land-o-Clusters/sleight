@@ -23,16 +23,6 @@ test('MC1 recorded e44 shape: a hidden radio under its own label receives the la
   assert.equal(delivered.length, 10);
 });
 
-test('MC1=0 preserves the exact old e44 refusal and sends only one attempt', async t => {
-  const saved = process.env.SLEIGHT_MC1; process.env.SLEIGHT_MC1 = '0';
-  t.after(() => { if (saved === undefined) delete process.env.SLEIGHT_MC1; else process.env.SLEIGHT_MC1 = saved; });
-  const f = mc1Fixture(); let attempts = 0;
-  await assert.rejects(backgroundClick(f.entry, f.locator, async () => {
-    attempts++; assert.deepEqual(input(f, f.label), []);
-  }), { message: changedMidClick });
-  assert.equal(attempts, 1);
-});
-
 test('MC1 re-render during the click settles the same node and retries once within the step', async () => {
   const f = mc1Fixture(); let attempts = 0, retries = 0, received = 0;
   await backgroundClick(f.entry, f.locator, async () => {

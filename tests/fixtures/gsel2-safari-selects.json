@@ -1,0 +1,104 @@
+{
+  "region": {
+    "source": {
+      "slot": "cc-haiku-cc-dropdown-safari-G-r1",
+      "transcriptLines": [
+        7,
+        12,
+        76
+      ],
+      "traceLines": [
+        70,
+        75,
+        76,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127
+      ]
+    },
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=15253",
+      "\t\t\t\t\t\t\t\t\t13 pop up button (collapsed) Region, Value: Choose a region"
+    ],
+    "open": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=15253",
+      "\t\t\t\t\t\t\t\t\t13 pop up button (expanded) Region, Value: Choose a region",
+      "\t\t\t\t20 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t21 menu item (selected, collapsed) Choose a region, ID: _popUpItemAction:",
+      "\t\t\t\t\t22 menu item (selectable, collapsed) Coast, ID: _popUpItemAction:",
+      "\t\t\t\t\t23 menu item (selectable, collapsed) Forest, ID: _popUpItemAction:"
+    ],
+    "refusals": [
+      "choose 13 \"Coast\" -> not done: the option refused the press (LIST_STILL_OPEN, open, press-option refused STALE_ELEMENT, close refused STALE_ELEMENT)",
+      "choose 13 \"Coast\" -> not done: the option refused the press (LIST_STILL_OPEN, open, press-option refused AX_UNAVAILABLE, close refused AX_UNAVAILABLE)"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T10:43:18.584Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":28,\"stage\":1,\"read\":4,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:43:18.680Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":28,\"stage\":2,\"read\":5,\"firstRead\":0,\"complete\":1,\"expandedMenus\":1,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:43:18.685Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"browser-input-window\",\"version\":1,\"call\":28,\"operation\":7,\"posted\":1,\"windowId\":0,\"afterMs\":97.11241663899273}}",
+      "{\"t\":\"2026-12-05T10:43:46.890Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":121,\"stage\":1,\"read\":35,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:43:46.946Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":121,\"stage\":2,\"read\":36,\"firstRead\":0,\"complete\":1,\"expandedMenus\":1,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:43:48.697Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":143,\"stage\":3,\"read\":44,\"firstRead\":36,\"complete\":1,\"expandedMenus\":1,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:43:48.697Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"ax-refusal\",\"version\":1,\"call\":143,\"operation\":7,\"kind\":1,\"site\":390097,\"ax\":-25200,\"attribute\":8}}",
+      "{\"t\":\"2026-12-05T10:43:50.398Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":162,\"stage\":3,\"read\":51,\"firstRead\":36,\"complete\":1,\"expandedMenus\":1,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:43:50.398Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"ax-refusal\",\"version\":1,\"call\":162,\"operation\":0,\"kind\":1,\"site\":390097,\"ax\":-25200,\"attribute\":8}}"
+    ]
+  },
+  "country": {
+    "source": {
+      "slot": "safari-haiku-form-travel-G-r1",
+      "transcriptLines": [
+        219,
+        226,
+        233
+      ],
+      "traceLines": [
+        225,
+        226,
+        227,
+        244,
+        245,
+        246,
+        260,
+        261,
+        262
+      ]
+    },
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=92967",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (collapsed) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "open": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=92967",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (focused, expanded) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t61 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t62 menu item (selected, collapsed) Choose a country, ID: _popUpItemAction:",
+      "\t\t\t\t\t63 menu item (selectable, collapsed) Canada, ID: _popUpItemAction:",
+      "\t\t\t\t\t64 menu item (selectable, collapsed) Chile, ID: _popUpItemAction:",
+      "\t\t\t\t\t65 menu item (selectable, collapsed) Japan, ID: _popUpItemAction:",
+      "\t\t\t\t\t66 menu item (selectable, collapsed) Kenya, ID: _popUpItemAction:",
+      "\t\t\t\t\t67 menu item (selectable, collapsed) Norway, ID: _popUpItemAction:",
+      "\t\t\t\t\t68 menu item (selectable, collapsed) Portugal, ID: _popUpItemAction:"
+    ],
+    "refusals": [
+      "choose 32 \"Japan\" -> not done: the option refused the press (LIST_STILL_OPEN, open, press-option refused STALE_ELEMENT, close refused STALE_ELEMENT)",
+      "1 click(65) \u2192 65 refused STALE_ELEMENT"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T10:21:57.756Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":320,\"stage\":1,\"read\":113,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:21:57.905Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":320,\"stage\":2,\"read\":114,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:21:57.905Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":320,\"reason\":5}}",
+      "{\"t\":\"2026-12-05T10:22:14.102Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":380,\"stage\":1,\"read\":134,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:22:14.228Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":380,\"stage\":2,\"read\":135,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:22:14.229Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":380,\"reason\":5}}",
+      "{\"t\":\"2026-12-05T10:22:29.349Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":432,\"stage\":1,\"read\":153,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:22:29.494Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":432,\"stage\":2,\"read\":154,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T10:22:29.494Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":432,\"reason\":5}}"
+    ]
+  }
+}

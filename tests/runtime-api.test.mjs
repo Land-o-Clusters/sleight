@@ -1,3 +1,4 @@
+import { addresses } from './fixtures/row-addresses.mjs';
 import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,9 +9,9 @@ import { EventEmitter } from 'node:events';
 import { MAC_JS_DESCRIPTION, normalizeRuntimeCell } from '../plugins/sleight/lib/runtime-api.mjs';
 import { MAC_API_FIXES, normalizeMacAction, apiMisuse } from '../plugins/sleight/lib/repl/arguments.mjs';
 import { createEvaluator } from '../plugins/sleight/lib/repl/worker.mjs';
-import { createMacReplClient } from '../plugins/sleight/lib/repl/client.mjs';
+import { createMacReplClient, MAC_FIRST_GUIDE } from '../plugins/sleight/lib/repl/client.mjs';
 import { createOwnRuntime, runOwnRuntime, normalizeRuntimeLine, OWN_RUNTIME_TOOLS, ownConfirmationPolicy } from '../plugins/sleight/lib/runtime-select.mjs';
-import { MAC_REPL_DOCS } from '../plugins/sleight/lib/repl/docs.mjs';
+import { skillRules } from '../plugins/sleight/lib/skill-rules.mjs';
 import { FlowRules, calls } from '../plugins/sleight/lib/flow-rules.mjs';
 import { createCua } from '../plugins/sleight/lib/repl/cua.mjs';
 import { MAC_HANDLE_LINE } from '../plugins/sleight/lib/repl/cua.mjs';
@@ -18,6 +19,10 @@ import { MAC_HANDLE_LINE } from '../plugins/sleight/lib/repl/cua.mjs';
 const window = { windowId: '101', pid: 120, processStart: '1700000000:123456', bundleId: 'com.example.Editor',
   app: 'TextEdit', title: 'Draft', identityVerified: true, bounds: { x: 20, y: 30, width: 800, height: 600 } };
 const tree = 'Window: "Draft", App: TextEdit.\n0 standard window Draft\n\t1 text field Name, ID: name';
+// gturns1: the default arm ships a curated reference; the direct arm ships none.
+const { MAC_GLIDE_DOCS, MAC_REPL_DOCS } = await import('../plugins/sleight/lib/repl/docs.mjs');
+const hasDocs = MAC_REPL_DOCS !== null;
+const unknownClick = /1 click\(1\) unknown[\s\S]*Effects may have occurred/i;
 const text = result => result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
 
 test('UC2D focused targets are accepted only on click, setValue and selectText', () => {
@@ -46,15 +51,33 @@ function fake() {
   } };
 }
 
-test('runtime description has nine API lines within the cut, and all runtime notices are pinned', t => {
+test('runtime description stays within the cut, and all runtime notices are pinned', t => {
   assert.equal(OWN_RUNTIME_TOOLS[0].description, MAC_JS_DESCRIPTION);
   assert.ok(MAC_JS_DESCRIPTION.length <= 2048);
-  for (const name of ['getApp', 'read', 'click', 'setValue', 'type', 'key', 'scroll', 'drag', 'screenshot'])
-    assert.equal(MAC_JS_DESCRIPTION.split('\n').filter(line => line.startsWith(name + ':')).length, 1);
-  assert.doesNotMatch(MAC_JS_DESCRIPTION, /menu\(|choose\(|prepareSaveAs|saveAs\(/);
+  for (const method of ['getAXState', 'click', 'setValue', 'typeText', 'pressKey', 'scroll', 'drag', 'getScreenshot'])
+    assert.ok(MAC_JS_DESCRIPTION.includes(method + '('), method);
+  assert.match(MAC_JS_DESCRIPTION, /^app\.drag\(8,9\); .*app\.drag\(8,9,\{reorder:true\}\)$/m);
+  assert.match(MAC_JS_DESCRIPTION, /^getApp: let app = await cua\.getApp\("Safari",\{window:"<exact current title>"\}\)/m);
+  assert.match(MAC_JS_DESCRIPTION, /No title\? cua\.getApp\("Safari"\)\. Check window\. cua\.getState\(\): apps, no windows\./);
+  // giv1: the one pinned verbs line names the handle verb choose(8,'y'); outside it the engine's menu and save
+  // compounds, a bare choose( included, stay out. gint43b: it also says open(url) is how to go to a URL.
+  const verbsLine = /^fill\(8,'x'\) choose\(8,'y'\) waitFor\(q\) fillBatch\(\[\[8,"x"\],\[9\]\]\)$/m;
+  assert.match(MAC_JS_DESCRIPTION, verbsLine);
+  assert.doesNotMatch(MAC_JS_DESCRIPTION.replace(verbsLine, ''), /menu\(|choose\(|prepareSaveAs|saveAs\(/);
   const pins = JSON.parse(readFileSync(new URL('./fixtures/prompt-default.json', import.meta.url)));
   assert.equal(createHash('sha256').update(JSON.stringify(MAC_API_FIXES)).digest('hex'), pins.runtimeApiFixes);
   t.diagnostic(`description ${MAC_JS_DESCRIPTION.length} characters; ${Object.keys(MAC_API_FIXES).length} fix lines`);
+});
+
+test('the first tool description distinguishes web URLs from local files before Safari acquisition', () => {
+  assert.match(MAC_JS_DESCRIPTION, /app\.open\(url\).*web.*open_file for local files/);
+});
+
+// gfirst1 (gcase2 item 1): gint34 new-tab and gabl1-C mdn spent a first call on getApp or a read alone. The skill only
+// arrives with that call's result, so the description's getApp line is what tells the model to batch its first action.
+test('gfirst1 the getApp line tells the model to act in the getApp call', () => {
+  const lines = MAC_JS_DESCRIPTION.split('\n').filter(line => line.startsWith('getApp:'));
+  assert.deepEqual(lines, [`getApp: let app = await cua.getApp("Safari",{window:"<exact current title>"}); await app.run([{open:url},{read:{role:'heading',text:topic}}]). Batch known steps across loads. New tab: {open:[url,{newTab:true}]}. Read for new choices.`]);
 });
 
 const synonyms = [
@@ -146,19 +169,20 @@ test('target-free pressKey after click keeps the same binding and current read',
   assert.deepEqual(f.requests.at(-1).params, {windowId:'101',processStart:window.processStart,readId:2,args:['Return']});
 });
 
-test('fourth session misuse appends the reference once, across worker resets', { skip: replWorkerSkip }, async t => {
+test('session misuses stay a single refusal across worker resets', { skip: replWorkerSkip }, async t => {
   const f = fake(), client = createMacReplClient({ platform: 'darwin', driver: f.driver });
   t.after(() => client.close());
   for (let i = 1; i <= 6; i++) {
     if (i === 3) await client.reset();
     const result = await client.execute({ code: 'await app.typeText(2,"draft");' });
-    assert.equal(result.content.length, i === 4 ? 2 : 1);
-    assert.equal(result.content.some(row => row.text === MAC_REPL_DOCS), i === 4);
+    assert.equal(result.content.length, i === 4 && hasDocs ? 2 : 1);
+    assert.ok(result.content[0].text);
+    assert.equal(result.content.some(row => row.text === MAC_REPL_DOCS), i === 4 && hasDocs);
   }
   assert.equal(f.requests.length, 0);
 });
 
-test('runtime first result stays below the rti1 preview on the same fixture', { skip: replWorkerSkip }, async t => {
+test('runtime first result budgets the adapted skill without a reference', { skip: replWorkerSkip }, async t => {
   const results = [], wire = [];
   for (const fullDocumentation of [false, true]) {
     const f = fake(), runtime = createOwnRuntime({ driver:f.driver, approve:async()=>true,
@@ -180,17 +204,31 @@ test('runtime first result stays below the rti1 preview on the same fixture', { 
     };
     const first = await js('let app = await cua.getApp("TextEdit");');
     assert.equal(first.isError, false, text(first));
-    assert.equal(first.content.filter(item=>item.text?.startsWith('# Driving Mac apps')).length, 0);
+    assert.equal(first.content.filter(item=>item.text?.startsWith('# Driving Mac apps')).length, Number(fullDocumentation));
     assert.equal(first.content.filter(item=>item.text===ownConfirmationPolicy(undefined, f.driver)).length, 1);
-    assert.equal(first.content.some(item=>item.text===MAC_REPL_DOCS), fullDocumentation);
+    assert.ok(!first.content.some(item => item.text === ''));
+    assert.equal(first.content.some(item => item.text === MAC_REPL_DOCS), fullDocumentation && hasDocs);
     assert.ok(text(first).includes(tree)); assert.ok(text(first).includes(MAC_HANDLE_LINE));
     const second = await js('await app.getAXState();');
     assert.doesNotMatch(text(second), /# Driving Mac apps|### Inventory|# sleight confirmations policy/);
-    assert.match(text(await js('await cua.rewriteDocumentation(); void 0;')), /### Inventory/);
+    const reference = await js('await cua.rewriteDocumentation(); void 0;');
+    if (hasDocs) assert.ok(reference.content.some(item => item.text === MAC_GLIDE_DOCS), text(reference));
+    assert.ok(reference.content.some(item => item.text === skillRules(undefined, { SLEIGHT_RUNTIME: 'own' })));
+    const beforeMismatch = f.requests.length;
+    const mismatch = await js('await cua.getApp({ app: "Other App", windowId: 101 });');
+    assert.equal(mismatch.isError, true, text(mismatch));
+    assert.match(text(mismatch), /IDENTITY_CHANGED/);
+    assert.deepEqual(f.requests.slice(beforeMismatch).map(row => row.method), ['resolveApp']);
+    const named = await js('await cua.getApp({ app: "TextEdit", windowId: 101 });');
+    assert.equal(named.isError, false, text(named));
+    const numbered = await js('await cua.getApp({ windowNumber: 101 });');
+    assert.equal(numbered.isError, false, text(numbered));
     results.push(Buffer.byteLength(text(first)));
     wire.push(Buffer.byteLength(JSON.stringify({jsonrpc:'2.0',id:1,result:first})+'\n'));
   }
-  assert.equal(results[1]-results[0], Buffer.byteLength(MAC_REPL_DOCS)+1);
+  assert.equal(results[1]-results[0], Buffer.byteLength(MAC_FIRST_GUIDE)+1 +
+    (hasDocs ? Buffer.byteLength(MAC_REPL_DOCS) + 1 : 0));
+  assert.ok(results[1] <= 11000);
   // Base rti1 b68e4009, measured with this window/tree and the production runtime.
   const base = { text: 5083, wire: 5667 };
   assert.ok(results[0] <= base.text); assert.ok(wire[0] <= base.wire);
@@ -249,6 +287,17 @@ test('runtime adapter rejects literal misuse before the relay can split acquisit
   } finally { await owner.close(); }
 });
 
+test('runtime rejection still bounds cells before returning acquisition guidance', async t => {
+  const f = fake(), client = createMacReplClient({ driver: f.driver,
+    spawn() { assert.fail('an oversized cell must not start a worker'); } });
+  t.after(() => client.close());
+  const code = 'let app = await cua.getApp({window:"Fixture"}); /*' + ' '.repeat(1024 * 1024) + '*/';
+  const result = await client.rejectPreflight(code);
+  assert.equal(result.isError, true);
+  assert.equal(text(result), 'INVALID_PARAMS');
+  assert.deepEqual(f.requests, []);
+});
+
 test('runtime adapter puts aliases and numbered targets through relay guards as canonical calls', { skip: replWorkerSkip }, async () => {
   const f = fake(), input = new PassThrough(), output = new PassThrough(), pending = new Map();
   output.on('data', bytes => { for (const line of String(bytes).trim().split('\n')) {
@@ -282,7 +331,8 @@ test('runtime adapter puts aliases and numbered targets through relay guards as 
       if(canonical==='click') assert.deepEqual(called[0].params.args,[1,{mouseButton:'right'}]);
     }
     const before=methods.length,result=await js('await app.click("9007199254740992",{button:"right"});');
-    assert.equal(result.isError,true); assert.equal(methods.length,before);
+    assert.equal(result.isError,true);
+    assert.deepEqual(methods.slice(before).map(row => row.method), []);
   } finally { await owner.close(); }
 });
 
@@ -391,7 +441,7 @@ test('acquisition callback action with unknown delivery gives no duplicate-input
   const client = createMacReplClient({ platform: 'darwin', admit:async () => true, driver:{
     async request(method) {
       requests.push(method);
-      if (method === 'getApp') return {window, text:tree, readId:1};
+      if (method === 'getApp' || method === 'getAXState') return {window, text:tree, readId:method === 'getApp' ? 1 : 2};
       assert.equal(method, 'click');
       throw Object.assign(Error('fixture action deadline'), {code:'DEADLINE_EXCEEDED', delivery:'unknown', retry:'read-first'});
     },
@@ -420,7 +470,8 @@ test('facade exposes only canonical methods, including on containers, with no da
 });
 
 test('parse errors retain location, start no worker and do not count toward misuse escalation', async t => {
-  const f = fake(), client=createMacReplClient({ platform: 'darwin', driver:f.driver,spawn(){assert.fail('no worker');}});
+  const documentation = '## Computer Use\n\nGlide reference fixture.\n';
+  const f = fake(), client=createMacReplClient({ platform: 'darwin', documentation, driver:f.driver,spawn(){assert.fail('no worker');}});
   t.after(() => client.close());
   for(let i=0;i<5;i++) {
     const result=await client.execute({code:'await app.click('});
@@ -430,7 +481,8 @@ test('parse errors retain location, start no worker and do not count toward misu
   }
   for(let i=1;i<=4;i++) {
     const result=await client.execute({code:'await app.typeText(2,"bad");'});
-    assert.equal(result.content.length,i===4?2:1);
+    assert.equal(result.content.length, i === 4 ? 2 : 1);
+    assert.equal(result.content[1]?.text, i === 4 ? documentation : undefined);
   }
   assert.equal(f.requests.length,0);
 });
@@ -445,7 +497,7 @@ for (const [name, code, expected] of [
   assert.equal((await client.execute({code:'let app=await cua.getApp("TextEdit");'})).isError,false);
   const result=await client.execute({code});
   assert.equal(result.isError,true); assert.match(text(result),expected);
-  assert.match(text(result),/1 click\(1\) unknown[\s\S]*next=read-again: effects may have occurred/);
+  assert.match(text(result),unknownClick);
   assert.doesNotMatch(text(result),/Operation not sent/);
   assert.equal(f.requests.filter(row=>row.method==='click').length,1);
 });
@@ -456,9 +508,10 @@ test('runtime JavaScript errors keep their messages without escalating API misus
   for(let i=0;i<5;i++) {
     const result=await client.execute({code:'absentFixtureName;'});
     assert.match(text(result),/ReferenceError: absentFixtureName is not defined/);
-    assert.match(text(result),/Fix: Check bindings/);
-    assert.equal(result.content.length,2);
-    assert.match(result.content[0].text,/0 requests arrived/);
+    assert.match(text(result),/Fix: getAXState\(\) gives a string \(use s\.split\("\\n"\)\)\. JSON state\.text is an array\./);
+    assert.equal(result.content.length, i === 0 ? 3 + Number(hasDocs) : 2);
+    assert.match(result.content[0].text,/0 input requests arrived/);
+    assert.deepEqual(f.requests, []);
   }
 });
 
@@ -557,7 +610,7 @@ test('the real relay passes normalized alias text to flow rules before any actio
   } finally {await owner.close();}
 });
 
-for (const consequential of [false,true]) test(`RT11G/H keeps delivery, remapping notices and consequential refusal, consequential=${consequential}`, { skip: replWorkerSkip }, async t => {
+for (const consequential of [false,true]) test(`RT11G/H follows the requested button past Undo, consequential=${consequential}`, { skip: replWorkerSkip }, async t => {
   const initial='Window: "Draft", App: TextEdit.\n0 standard window Draft\n\t1 button Add\n\t2 text Ready\n\t3 button '+(consequential?'Submit':'Cancel, ID: cancel');
   const changed=initial.replace('\t3 button','\t3 button Undo Banner\n\t4 button');
   const runtime=createOwnRuntime({driver:{async close(){},async restart(){}},
@@ -569,7 +622,8 @@ for (const consequential of [false,true]) test(`RT11G/H keeps delivery, remappin
   runtime.safety.request=async(method,params,context)=>{
     context.beforeRequest();requests.push({method,params:structuredClone(params)});
     if(method==='click')current=changed;
-    return {window,text:current,readId:++readId,delivery:'sent-unverified',retry:'read-first'};
+    return {window,text:current,...addresses(current,current===initial?[0,1,2,3]:[0,1,2,4,3]),
+      readId:++readId,delivery:'sent-unverified',retry:'read-first'};
   };
   runtime.serverOut.on('data',bytes=>{for(const line of String(bytes).trim().split('\n')){
     const message=JSON.parse(line);runtime.safety.guardResult(message);
@@ -579,16 +633,11 @@ for (const consequential of [false,true]) test(`RT11G/H keeps delivery, remappin
   const js=code=>{const current=++id,result=new Promise(resolve=>pending.set(current,resolve));runtime.serverIn.write(JSON.stringify({id:current,method:'tools/call',params:{name:'js',arguments:{code}}})+'\n');return result;};
   assert.equal((await js('let app=await cua.getApp("TextEdit");')).isError,false);
   const result=await js('await app.click(1); await app.click(3); await app.click(3); void 0;');
-  assert.equal(result.isError,consequential,text(result));
+  assert.equal(result.isError,false,text(result));
   const targets=requests.filter(row=>row.method==='click').map(row=>row.params.args);
-  if(consequential) {
-    assert.match(text(result),/STALE_READ/);assert.deepEqual(targets,[[1]]);
-    assert.doesNotMatch(text(result),/Submit\(3\) went to element 4/);
-  } else {
-    assert.match(text(result),/button Cancel, ID: cancel\(3\) went to element 4/);
-    assert.deepEqual(targets,[[1],[4],[4]]);
-    assert.equal((await js('await app.click(4); void 0;')).isError,false);
-  }
+  // Undo was inserted above the original Cancel or Submit.
+  assert.deepEqual(targets,[[1],[4],[4]]);
+  assert.doesNotMatch(text(result),/went to element 4/);
 });
 
 test('a caught and printed misuse after input also reports earlier action requests', { skip: replWorkerSkip }, async t => {
@@ -597,6 +646,22 @@ test('a caught and printed misuse after input also reports earlier action reques
   await client.execute({code:'let app=await cua.getApp("TextEdit");'});
   const result=await client.execute({code:'await app.click(1); let bad=null; try { await app.typeText(bad,"wrong"); } catch(error) { nodeRepl.write(error.message); }'});
   assert.equal(result.isError,false,text(result));
-  assert.match(text(result),/1 click\(1\) unknown[\s\S]*next=read-again: effects may have occurred/);
+  assert.match(text(result),unknownClick);
   assert.doesNotMatch(text(result),/Operation not sent/);
+});
+
+test('I6 cua.openFile passes preflight only as the relay-split first statement and never reaches the worker', () => {
+  const open = 'let doc = await cua.openFile("/tmp/a.txt", "TextEdit");\nawait doc.type("x");';
+  // Before the relay: the plan passes, and the opened name is a handle, so its aliases normalize as getApp's do.
+  const valid = normalizeRuntimeCell(open, new Set(), { beforeRelay: true });
+  assert.equal(valid.fix, undefined);
+  assert.match(valid.code, /await doc\.typeText\("x"\);$/);
+  assert.ok(valid.handles.has('doc'));
+  // After the relay (the worker's own check): any cua.openFile left in the cell refuses.
+  assert.match(normalizeRuntimeCell(open.replace('doc.type', 'doc.typeText')).fix, /^cua\.openFile: .*Nothing ran\.$/);
+  for (const code of ['await cua.openFile("/tmp/a.txt", "TextEdit");', 'let x = 1; let app = await cua.openFile("/tmp/a.txt", "TextEdit");',
+    'let app = await cua.openFile(path, "TextEdit");', 'let f = cua["openFile"];', 'let app = await cua.openFile?.("/tmp/a.txt", "TextEdit");'])
+    assert.match(normalizeRuntimeCell(code, new Set(), { beforeRelay: true }).fix, /^cua\.openFile: /, code);
+  // Text that only mentions it is not a call.
+  assert.equal(normalizeRuntimeCell('let note = "cua.openFile";', new Set(), { beforeRelay: true }).fix, undefined);
 });

@@ -9,6 +9,7 @@ import { calculatorValue } from '../calculator-value.mjs';
 import { runOwned } from '../preapproved-process.mjs';
 import { browserKinds, serveWorldPage, checkBrowserFixture } from './browser-fixtures.mjs';
 import { heldOutTasks } from '../tasks-held-out.mjs';
+import { endGrade } from './end-grade.mjs';
 import { ccHeldOutTasks } from './cc-held-out.mjs';
 import { mailToSheetTask } from '../tasks-mail-to-sheet.mjs';
 import { wholeThreadTasks } from './whole-thread.mjs';
@@ -143,7 +144,18 @@ function finderTask(id, open) {
   }, prompt: ctx => `In Finder, work only in ${ctx.folder}. ` + ({
     'finder-rename': 'Rename alpha.txt to renamed.txt.', 'finder-move': 'Move alpha.txt into Archive.',
     'finder-create-folder': 'Create an empty folder named Created and keep alpha.txt unchanged.',
-  }[id]) + ' Leave the fixture window open.', check: checkTree, cleanup: closeFixtures };
+  }[id]) + ' Leave the fixture window open.', check: checkTree, cleanup: closeFixtures,
+    ...(id === 'finder-rename' && windowGrade(id, checkTree, 'finder')) };
+}
+
+function windowGrade(id, check, key) {
+  return {
+    observeEnd: ctx => ctx[key]?.observeEnd?.() ?? 'unobserved',
+    check(ctx) {
+      const artifact = check(ctx);
+      return artifact === true ? endGrade(id, ctx.endEvidence) : artifact;
+    },
+  };
 }
 
 function textTask(id, open) {
@@ -256,6 +268,7 @@ export function getWorldTasks({ defaults, real, open = openFixture,
     const task = defaults.find(task => task.id === id);
     if (id.startsWith('calculator-')) return calculator(task, open);
     const retained = genericTask(task, { open });
+    if (id === 'textedit-edit') return { ...retained, ...windowGrade(id, retained.check, 'app') };
     if (id === 'textedit-save') {
       const prepare = ctx => { ctx.document = join(ctx.dir, `${ctx.nonce}.txt`); writeFileSync(ctx.document, ''); };
       return { ...retained, prepare, setup: async ctx => { prepare(ctx); await retained.setup(ctx); },

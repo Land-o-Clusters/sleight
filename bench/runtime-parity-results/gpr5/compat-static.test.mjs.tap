@@ -1,0 +1,179 @@
+TAP version 13
+# Subtest: a bundle built from the recorded engine passes every static check
+ok 1 - a bundle built from the recorded engine passes every static check
+  ---
+  duration_ms: 24.139042
+  type: 'test'
+  ...
+# Subtest: split documentation reaches the Mac API checks and private doc export
+ok 2 - split documentation reaches the Mac API checks and private doc export
+  ---
+  duration_ms: 21.29625
+  type: 'test'
+  ...
+# Subtest: launch-env reads environment.js only when launch.js imports it, never through a link
+ok 3 - launch-env reads environment.js only when launch.js imports it, never through a link
+  ---
+  duration_ms: 39.060875
+  type: 'test'
+  ...
+# Subtest: a Linux checker still selects the Mac document from the macOS bundle
+ok 4 - a Linux checker still selects the Mac document from the macOS bundle
+  ---
+  duration_ms: 78.676
+  type: 'test'
+  ...
+# Subtest: a missing split Mac doc fails even when the retired single doc exists
+ok 5 - a missing split Mac doc fails even when the retired single doc exists
+  ---
+  duration_ms: 13.978708
+  type: 'test'
+  ...
+# Subtest: an unknown documentation builder fails instead of guessing from filenames
+ok 6 - an unknown documentation builder fails instead of guessing from filenames
+  ---
+  duration_ms: 7.930916
+  type: 'test'
+  ...
+# Subtest: documentation discovery refuses symlinks and manifest paths outside the bundle
+ok 7 - documentation discovery refuses symlinks and manifest paths outside the bundle
+  ---
+  duration_ms: 24.315375
+  type: 'test'
+  ...
+# Subtest: the installed native API format has a separate conservative compatibility check
+ok 8 - the installed native API format has a separate conservative compatibility check
+  ---
+  duration_ms: 10.626084
+  type: 'test'
+  ...
+# Subtest: missing files, members and strings fail by sleight's names, never with engine text
+ok 9 - missing files, members and strings fail by sleight's names, never with engine text
+  ---
+  duration_ms: 12.435333
+  type: 'test'
+  ...
+# Subtest: a symbolic link among the files the check reads stops it
+ok 10 - a symbolic link among the files the check reads stops it
+  ---
+  duration_ms: 16.132625
+  type: 'test'
+  ...
+# Subtest: a changed js description or policy warns; a bundle without the engine stops early
+ok 11 - a changed js description or policy warns; a bundle without the engine stops early
+  ---
+  duration_ms: 17.756708
+  type: 'test'
+  ...
+# Subtest: helpers: plist strings, member definitions, finding the app
+ok 12 - helpers: plist strings, member definitions, finding the app
+  ---
+  duration_ms: 7.204166
+  type: 'test'
+  ...
+# Subtest: the appcast parser picks the newest default-channel release
+ok 13 - the appcast parser picks the newest default-channel release
+  ---
+  duration_ms: 0.638875
+  type: 'test'
+  ...
+# Subtest: downloads stop at the size limit, and the Sparkle signature is checked against the key
+ok 14 - downloads stop at the size limit, and the Sparkle signature is checked against the key
+  ---
+  duration_ms: 16.978042
+  type: 'test'
+  ...
+# Subtest: unpack uses unzip for a zip and 7-Zip twice for a disk image
+ok 15 - unpack uses unzip for a zip and 7-Zip twice for a disk image
+  ---
+  duration_ms: 0.860417
+  type: 'test'
+  ...
+# Subtest: the feed run checks a new release once, records it, and bounds incomplete attempts
+ok 16 - the feed run checks a new release once, records it, and bounds incomplete attempts
+  ---
+  duration_ms: 287.49625
+  type: 'test'
+  ...
+# Subtest: probe and run retry a failed build after a sleight change, then record the repaired result
+ok 17 - probe and run retry a failed build after a sleight change, then record the repaired result
+  ---
+  duration_ms: 177.773542
+  type: 'test'
+  ...
+# Subtest: matching-build skips preserve passes and errors; legacy failures retry once per sleight commit
+    # Subtest: pass-same
+    ok 1 - pass-same
+      ---
+      duration_ms: 28.545958
+      type: 'test'
+      ...
+    # Subtest: pass-changed
+    ok 2 - pass-changed
+      ---
+      duration_ms: 24.00225
+      type: 'test'
+      ...
+    # Subtest: pass-legacy
+    ok 3 - pass-legacy
+      ---
+      duration_ms: 29.4105
+      type: 'test'
+      ...
+    # Subtest: fail-same
+    ok 4 - fail-same
+      ---
+      duration_ms: 26.985917
+      type: 'test'
+      ...
+    # Subtest: fail-changed
+    ok 5 - fail-changed
+      ---
+      duration_ms: 79.147583
+      type: 'test'
+      ...
+    # Subtest: fail-legacy
+    ok 6 - fail-legacy
+      ---
+      duration_ms: 82.780625
+      type: 'test'
+      ...
+    # Subtest: error-changed
+    ok 7 - error-changed
+      ---
+      duration_ms: 30.191917
+      type: 'test'
+      ...
+    # Subtest: new-build
+    ok 8 - new-build
+      ---
+      duration_ms: 86.490292
+      type: 'test'
+      ...
+    # Subtest: new-version
+    ok 9 - new-version
+      ---
+      duration_ms: 86.949375
+      type: 'test'
+      ...
+    1..9
+ok 18 - matching-build skips preserve passes and errors; legacy failures retry once per sleight commit
+  ---
+  duration_ms: 499.4325
+  type: 'test'
+  ...
+# Subtest: --keep-docs keeps the docs and a diff in the state folder and reports only line counts
+ok 19 - --keep-docs keeps the docs and a diff in the state folder and reports only line counts
+  ---
+  duration_ms: 113.260375
+  type: 'test'
+  ...
+1..19
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1437.842167

@@ -1,0 +1,4 @@
+tests/gls5-partial-native.test.mjs
+tests/gls5-partial-runtime.test.mjs
+tests/gls5-resize-native.test.mjs
+tests/gls5-witness-cost.test.mjs

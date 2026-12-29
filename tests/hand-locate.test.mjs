@@ -134,7 +134,7 @@ test('the launcher locates on the persistent utility lane', async () => {
   await helper.handLocate({ pid: 10 }); await helper.handLocate({ pid: 10 });
   assert.deepEqual(lanes, ['hand']); assert.equal(requests[0].op, 'hand-locate');
   await helper.close();
-  const launch = readFileSync(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url), 'utf8');
+  const launch = readFileSync(new URL('../plugins/sleight/lib/legacy-engine/start.mjs', import.meta.url), 'utf8');
   assert.match(launch, /locate: request => appHealth.handLocate\(request\)/);
 });
 

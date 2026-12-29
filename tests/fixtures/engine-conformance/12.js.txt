@@ -1,0 +1,3 @@
+await app.setValue(74, "http://127.0.0.1:5413/settings");
+await app.pressKey("Return");
+await app.getAXState();

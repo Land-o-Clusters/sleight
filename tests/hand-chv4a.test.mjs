@@ -1,3 +1,5 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,7 +18,7 @@ const fixtureURL = new URL('../bench/hand/stage-fixture.swift', import.meta.url)
 const productURL = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
 if (['ignore-schedule-refusal', 'drop-double-evidence', 'drop-install-causes'].includes(variant)) {
   const url = new URL('../bench/hand/stage-live.mjs', import.meta.url);
-  const source = mutate(readFileSync(url, 'utf8'), {
+  const source = mutate(readConsentHostSource(url), {
     'drop-install-causes': ['installCauses: snapshot.installCauses, ', ''],
     'ignore-schedule-refusal': ['if (started.ok === false)', 'if (false)'],
     'drop-double-evidence': ['doubleInstalls: snapshot.doubleInstalls, ', ''],
@@ -27,7 +29,7 @@ if (['ignore-schedule-refusal', 'drop-double-evidence', 'drop-install-causes'].i
 }
 if (['merge-reaped-cpu', 'ignore-worker-lifetime', 'skip-decode-settle'].includes(variant)) {
   const url = new URL('../bench/hand/stage-measurement.mjs', import.meta.url);
-  const source = mutate(readFileSync(url, 'utf8'), {
+  const source = mutate(readConsentHostSource(url), {
     'merge-reaped-cpu': ['delta(a.microphoneWorker.cpuS, b.microphoneWorker.cpuS)', 'delta(a.childrenCpuS, b.childrenCpuS)'],
     'ignore-worker-lifetime': ['a.microphoneWorker.startID === b?.microphoneWorker?.startID', 'true'],
     'skip-decode-settle': ['if (session.ready?.parkedReady === true)', 'if (false)'],
@@ -46,7 +48,7 @@ function slice(source, a, b) {
 function swift(t, source) {
   const root = registerTemp(t, mkdtempSync(join(tmpdir(), 'chv4a-'))), main = join(root, 'main.swift'), binary = join(root, 'check');
   writeFileSync(main, 'import Foundation\nimport QuartzCore\nimport CryptoKit\n' + source);
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), main, '-o', binary],
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), main, '-o', binary],
     { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
   assertChildStatus(build, 0, build.stderr);
   const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -116,7 +118,7 @@ test('CHV4A live boundary preserves scheduling diagnostics and can query the fai
 });
 
 test('CHV4D legacy identities separate identical poses and retain real double-install timestamps', { skip: process.platform !== 'darwin' }, t => {
-  const product = mutate(readFileSync(productURL, 'utf8'), {
+  const product = mutate(readConsentHostSource(productURL), {
     'reuse-legacy-id': ['if let value = values[plan.stageBenchIdentity] { return value }', 'return -1'],
   });
   assert.match(product, /#if SLEIGHT_STAGE_BENCH\s+var stageBenchLegacyPlans = StageBenchPlanSequence\(\)/);

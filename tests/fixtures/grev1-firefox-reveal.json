@@ -1,0 +1,27 @@
+[
+  {
+    "slot": "handoff",
+    "trace": "gint34-glide-r1/trace-82804.jsonl:107-112",
+    "number": 56,
+    "role": "AXButton",
+    "name": "Add to cart",
+    "hit": [5, 6, 1, 1, 1]
+  },
+  {
+    "slot": "survey-p10",
+    "trace": "gint34-glide-r3/trace-5947.jsonl:112-119,149-160",
+    "number": 149,
+    "role": "AXImage",
+    "name": "2 stars",
+    "hit": [16, 6, 1, 1, 1],
+    "laterHit": [16, 16, 3, 0, 1]
+  },
+  {
+    "slot": "form-checkout",
+    "trace": "gint34-glide-r2/trace-90849.jsonl:142-147",
+    "number": 88,
+    "role": "AXRadioButton",
+    "name": "Overnight",
+    "hit": [24, 6, 1, 1, 1]
+  }
+]

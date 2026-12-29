@@ -1,6 +1,8 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,7 +10,7 @@ import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 
-let source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+let source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
 const mutations = {
   'no-backoff': ['backoff = min(30, backoff * 2)', 'backoff = 0.5'],
   'blocking-prefetch': ['let began = CACurrentMediaTime()\n        defer { prefetchAddedMs', 'let began = CACurrentMediaTime(); usleep(10_000)\n        defer { prefetchAddedMs'],
@@ -132,7 +134,7 @@ struct SlotRuntime {
     mutating func hide(_ reason: String, immediate: Bool, at: Double) -> [Int] { [] }
 }
 struct SlotArt { var file: String? = "fixture" }
-struct SlotFrame { var stage: [String: SlotArt]? = ["stage-lie": SlotArt()] }
+struct SlotFrame { var stage: [String: SlotArt]? = ["stage-lie": SlotArt()]; var rig: String? = nil }
 struct SlotCharacter { var frame = SlotFrame() }
 class AdmissionFixture {
     var stageSlot = StageSlot(root: ${JSON.stringify(join(folder, 'slots'))}), stage = SlotRuntime()
@@ -347,7 +349,7 @@ default: fatalError("unknown scenario")
 }
 print(String(data: try! JSONSerialization.data(withJSONObject: result), encoding: .utf8)!)
 `);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output],
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compile, 0, compile.stderr); binary = output; return binary;
 }

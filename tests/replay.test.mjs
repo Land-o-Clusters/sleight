@@ -1,3 +1,7 @@
+import { DRIVER_ACTION_METHODS } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
+import { VERB_NAMES } from '../plugins/sleight/lib/repl/intent-verbs.mjs';
+import { createPlanRunner, PLAN_VERBS, validatePlan } from '../plugins/sleight/lib/repl/plan-runner.mjs';
+import { normalizeMacAction } from '../plugins/sleight/lib/repl/arguments.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
@@ -82,6 +86,232 @@ function fakeClock() {
   let time = 0;
   return { now: () => time, sleep: async ms => { time += ms; } };
 }
+
+test('record and replay fill after Public summary and Internal note swap rows', async () => {
+  const header = 'Window: "Draft", App: Editor.\n0 standard window Draft\n';
+  const internal = 'text field Internal note, ID: internal', summary = 'text field Public summary, ID: public';
+  const acquire = 'let app = await cua.getApp("Editor")', fill = 'await app.fill(8,"Internal draft")';
+  const recorded = recordSteps([use('a', 'js', { code: acquire }), result('a', header + '8 ' + internal + '\n9 ' + summary),
+    use('b', 'js', { code: fill }), result('b', 'ok')]);
+  assert.equal(recorded.window.app, 'Editor');
+  const writes = [], calls = [];
+  const app = { fill(target, text) {
+    const id = typeof target === 'number' ? new Map([[8, 'public'], [9, 'internal']]).get(target)
+      : target.id ?? new Map([['Internal note', 'internal'], ['Public summary', 'public']]).get(target.label);
+    writes.push([id, text]);
+  } };
+  const call = async (tool, { code }) => {
+    calls.push(code);
+    if (code === acquire) return toolReply({}, header + '8 ' + summary + '\n9 ' + internal);
+    await runInNewContext('(async () => { ' + code + ' })()', { app });
+    return toolReply({}, 'ok');
+  };
+  assert.equal((await replayModule.replaySteps({ sleightReplay: 1, ...recorded }, { call })).ok, true);
+  assert.deepEqual(writes, [['internal', 'Internal draft']]);
+  calls.length = 0;
+  await assert.rejects(replayModule.replaySteps(scriptOf(step(acquire), step(fill)), { call }), /step 2 .*--allow-positions/);
+  assert.deepEqual(calls, []);
+});
+
+function recordedCell(code, tree = '8 text field Public summary, ID: public') {
+  return recordSteps([use('a', 'js', { code: 'let app = await cua.getApp("Editor")' }),
+    result('a', 'Window: "Draft", App: Editor.\n0 standard window Draft\n' + tree),
+    use('b', 'js', { code }), result('b', 'ok')]).steps.at(-1);
+}
+
+test('only acquisition preserves a row before the first input', () => {
+  const acquire = 'const app = await cua.getApp("Finder"); await app.click(101)';
+  assert.equal(recordedCell(acquire, '101 button More, ID: more').args.code, acquire.replace('101', '{"id":"more"}'));
+  for (const code of [
+    'const t = await app.getAXState(); if (/8 text field .*ID: internal/.test(t)) await app.fill(8,"draft")',
+    'const app = await cua.getApp("Finder"); await app.getAXState(); await app.click(101)',
+    'await app.getAXStateAndScreenshot(); await app.click(101)',
+    'await app.waitFor("Note"); await app.setValue(101,"draft")',
+    'await app.find("More"); await app.click(101)',
+  ]) {
+    const cell = recordedCell(code, '8 text field Public summary, ID: public\n101 button More, ID: more');
+    assert.equal(cell.args.code, code);
+    assert.ok(cell.positions.length);
+  }
+});
+
+test('a recorded fill follows Internal note when the editor swaps generated IDs', async () => {
+  const cell = recordedCell('await app.fill(8,"draft")',
+    '8 text field Internal note, ID: editor-0\n9 text field Public comment, ID: editor-1');
+  const writes = [];
+  const app = { fill(target, value) {
+    const fields = [{ label: 'Public comment', id: 'editor-0' }, { label: 'Internal note', id: 'editor-1' }];
+    writes.push([fields.find(field => field.id === target.id || field.label === target.label)?.label, value]);
+  } };
+  const outcome = await replayModule.replaySteps(scriptOf(cell), { call: async (_, { code }) => {
+    await runInNewContext('(async()=>{' + code + '})()', { app });
+    return toolReply({}, 'ok');
+  } });
+  assert.equal(outcome.ok, true);
+  assert.deepEqual(writes, [['Internal note', 'draft']]);
+});
+
+test('field verbs prefer a unique label and retain the ID for unnamed or duplicate fields', () => {
+  for (const method of ['fill', 'choose', 'selectText', 'setValue']) {
+    const code = 'await app.' + method + '(8,"value")';
+    for (const tree of ['8 text field ID: field', '8 text field Note, ID: field\n9 text field Note']) {
+      assert.equal(recordedCell(code, tree).args.code, code.replace('8', '{"id":"field"}'));
+    }
+    assert.equal(recordedCell(code, '8 text field Note, ID: field').args.code, code.replace('8', '{"label":"Note"}'));
+  }
+});
+
+test('plan rows stay positional before and after map changes, even with an apparent unique label', async () => {
+  for (const code of [
+    'await app.run([{click:{label:"More"},expect:{label:"Internal note"}},{fill:[8,"private draft"]}])',
+    'await app.run([{fill:[8,"private draft"]}])',
+    'await app.run([{ifVisible:"More",then:[{choose:[8,"yes"]}],else:[{click:8}]}])',
+  ]) {
+    const cell = recordedCell(code, code.includes('expect') ? '8 text field Public summary, ID: public' : '7 heading NOTE\n8 text field Note');
+    assert.equal(cell.args.code, code);
+    assert.ok(cell.positions.length);
+    await assert.rejects(replayModule.replaySteps(scriptOf(cell), { call: assert.fail }), /allow-positions/);
+  }
+});
+
+const planCode = 'await app.run([{click:{label:"Missing"},wait:0}])';
+async function stoppedProgress() {
+  const lines = [];
+  const run = createPlanRunner({ read: async () => ({ text: TREE }), write: line => lines.push(line), done() {} });
+  await run([{ click: { label: 'Missing' }, wait: 0 }]);
+  assert.match(lines.at(-1), /^run -> \{"status":"stopped"/);
+  return lines.at(-1);
+}
+
+test('successful tool reply with a stopped plan ends replay before Save', async () => {
+  const progress = await stoppedProgress(), calls = [];
+  const script = scriptOf(step('let app = await cua.getApp("Calculator")'), step(planCode), step('await app.pressKey("super+s")'));
+  const call = async (_, { code }) => {
+    calls.push(code);
+    return toolReply({}, code === planCode ? 'run -> {"status":"done"}\n' + progress + '\n' + TREE : TREE);
+  };
+  const result = await replayModule.replaySteps(script, { call });
+  assert.equal(result.ok, false);
+  assert.equal(result.step, 2);
+  assert.match(result.error, /step 1.*missing/);
+  assert.deepEqual(result.remaining, script.steps.slice(1));
+  assert.deepEqual(calls, script.steps.slice(0, 2).map(s => s.args.code));
+  assert.equal((await replayModule.replaySteps(script, { call: async () => toolReply({}, 'run -> {"status":"done"}') })).ok, true);
+});
+
+test('recording lists a stopped plan and omits the dependent save', async () => {
+  const recording = recordSteps([use('a', 'js', { code: 'let app = await cua.getApp("Calculator")' }), result('a', TREE),
+    use('p', 'js', { code: planCode }), result('p', await stoppedProgress()),
+    use('s', 'js', { code: 'await app.pressKey("super+s")' }), result('s', 'ok')]);
+  assert.equal(recording.steps.length, 1);
+  assert.match(recording.skipped.join(' '), /step 1.*missing/);
+});
+
+test('a loop or helper can read a changed map on its next invocation', () => {
+  for (const code of [
+    'for (let i=0;i<2;i++) { await app.click(8); await app.getAXState() }',
+    'async function again(){ await app.click(8); await app.waitFor("More") } await again(); await again()',
+  ]) {
+    const cell = recordedCell(code);
+    assert.equal(cell.args.code, code);
+    assert.ok(cell.positions.length);
+  }
+});
+
+test('a read after input retires numbers in a cell or plan', async () => {
+  for (const code of [
+    'await app.click("More"); const t=await app.getAXState(); if(t.includes("8 text field Internal note")) await app.fill(8,"draft")',
+    'await app.pressKey("Tab"); await app.waitFor("Note"); await app.setValue(8,"draft")',
+    'await app.typeText("hi"); await app.find("More"); await app.click(8)',
+    'await app.run([{click:"More"},{read:"Note"},{fill:[8,"draft"]}])',
+    'await app.run([{pressKey:"Tab"},{waitFor:"Note"},{click:8}])',
+  ]) {
+    const cell = recordedCell(code);
+    assert.equal(cell.args.code, code);
+    assert.ok(cell.positions.length);
+    await assert.rejects(replayModule.replaySteps(scriptOf(cell), { call: assert.fail }), /allow-positions/);
+  }
+  assert.match(recordedCell('await app.click("More"); await app.fill(8,"hi")').args.code, /"label":"Public summary"/);
+});
+
+test('array fill data survives recording and unknown fill receivers stay positional', async () => {
+  const code = 'const a=[0,0,0]; a.fill(1,1); await app.setValue({id:"note"},a.join(""))';
+  const cell = recordedCell(code, '1 button One, ID: one');
+  let value;
+  await runInNewContext('(async()=>{' + cell.args.code + '})()', { app: { setValue(_, text) { value = text; } } });
+  assert.equal(value, '011');
+  assert.deepEqual(cell.positions, []);
+  assert.deepEqual(portableCode(code, []).positions, []);
+  for (const source of ['other.fill(8,1)', 'app = other; app.fill(8,1)', '{ const app = other; app.fill(8,1) }']) {
+    const saved = recordedCell(source);
+    assert.equal(saved.args.code, source);
+    assert.ok(saved.positions.length);
+  }
+});
+
+test('focus, value and selection cannot distinguish two Note fields when recording', () => {
+  for (const first of ['text field (focused, settable) Note', 'text field Note, Value: draft', 'text field Note, Selected text: `draft`']) {
+    const cell = recordedCell('await app.setValue(8,"draft")', '8 ' + first + '\n9 text field (settable) Note');
+    assert.ok(cell.positions.length, first);
+    assert.match(cell.args.code, /setValue\(8,/);
+  }
+});
+
+test('a numeric list row is not a selector for its containing list', () => {
+  const code = 'await app.pickFromList(8,"Zurich")';
+  const cell = recordedCell(code, '7 list Cities\n\t8 row Amsterdam');
+  assert.equal(cell.args.code, code);
+  assert.ok(cell.positions.length);
+});
+
+test('recorded fill selects the title that Glide resolves instead of the description', () => {
+  const cell = recordedCell('await app.fill(8,"draft")', '8 text field (settable) Note, Description: Internal note');
+  assert.equal(cell.args.code, 'await app.fill({"label":"Note"},"draft")');
+  assert.deepEqual(cell.positions, []);
+});
+
+test('classify each driver, intent and plan verb and scan every row slot', async () => {
+  const primitive = { click: [], doubleClick: [], rightClick: [], hover: [], scroll: ['down', 8], drag: [9],
+    setValue: [8], selectText: ['word'], performSecondaryAction: ['Cancel'] };
+  const intent = { fill: [8], choose: ['blue'], fillBatch: [] };
+  const rows = { click: 8, fill: [8, 8], choose: [8, 'blue'], fillBatch: [[8, 'a'], [9]] };
+  const inventory = (all, targeted, others) => assert.deepEqual([...all].sort(), [...Object.keys(targeted), ...others].sort());
+  inventory(DRIVER_ACTION_METHODS, primitive, ['typeText', 'pressKey', 'paste', 'modifiers']);
+  inventory(VERB_NAMES, intent, ['open', 'find', 'findAll', 'waitFor', 'run']);
+  inventory(PLAN_VERBS, rows, ['open', 'form', 'pressKey', 'typeText', 'waitFor', 'read', 'ifVisible']);
+  const tree = ['8 text field Note, ID: internal\n9 button Next'];
+  const check = async (code, expected) => {
+    const { code: rewritten, positions } = portableCode(code, tree);
+    assert.equal(rewritten, expected ?? code, code);
+    assert.equal(Boolean(positions.length), !expected, code);
+    if (expected) assert.deepEqual(portableCode(expected, []).positions, [], expected);
+    let calls = 0;
+    const call = async () => { calls++; return toolReply({}, 'ok'); };
+    await assert.rejects(replayModule.replaySteps(scriptOf(step(code)), { call }), /--allow-positions/, code);
+    assert.equal(calls, 0);
+    await replayModule.replaySteps(scriptOf(step(code)), { call, allowPositions: true });
+    assert.equal(calls, 1);
+  };
+  for (const [verb, tail] of Object.entries({ ...primitive, ...intent, pickFromList: ['row'] })) {
+    const args = target => [target, ...verb === 'drag' && typeof target === 'object' ? [{ label: 'Next' }] : tail];
+    const code = target => 'await app.' + verb + '(' + JSON.stringify(args(target)).slice(1, -1) + ')';
+    if (verb in primitive) for (const target of [8, { id: 'internal' }]) normalizeMacAction(verb, args(target));
+    const spec = ['setValue', 'selectText', 'choose'].includes(verb) ? { label: 'Note' } : { id: 'internal' };
+    if (verb !== 'fillBatch') await check(code(8), ['fill', 'pickFromList'].includes(verb) ? undefined : code(spec));
+  }
+  for (const [verb, arg] of Object.entries(rows)) {
+    const plan = [{ [verb]: arg }];
+    validatePlan(plan);
+    const code = 'app.run(' + JSON.stringify(plan) + ')';
+    await check(code);
+  }
+  await check('app.run([{ifVisible:"ok",then:[{fill:[8,8]}],else:[{click:9}]}])');
+  for (const code of ['app.fillBatch([[8,"a"],[9]])', 'app.click(8,{key:"super"})', 'app.drag("a",9 + offset)',
+    'app.drag("a",{x:1,y:2})', 'app.run([{click:[8,9]}])', 'app.run(steps)', 'app.choose(99,"blue")',
+    'app.fill(n,"a")', 'app.run([{ifVisible:"ok",then:[{fillBatch:[[8]]}]}])']) await check(code);
+  const safe = 'app.fill({id:"note"},8); app.run([{waitFor:["ok",8]},{fill:["note",8]}]); app.typeText("app.click(8)"); Array(8).fill(8)';
+  assert.deepEqual(portableCode(safe, tree), { code: safe, positions: [] });
+});
 
 test('missing ID, label and line waits retry only the refused first input and report elapsed waits', async () => {
   for (const [key, kind, value] of [['id', 'ID', 'Seven'], ['label', 'label', 'All Clear'], ['line', 'line', 'Scientific, ID: menuAction:']]) {

@@ -168,7 +168,7 @@ test('preflight uses the real receipt reader and rejects changed entry bytes as 
   const root = live.createRunRoot('eqcfg-');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const pluginRoot = join(root, 'plugin'), files = ['lib/direct-browser/host.mjs', 'lib/direct-browser/native/peer-host.c',
-    'lib/direct-browser/native/consent-host.swift', 'lib/direct-browser/playwright-files.json', 'lib/launch.mjs', 'bin/sleight-mcp', 'hooks/register.tsx'];
+    'lib/direct-browser/native/consent-host.swift', 'lib/direct-browser/native/character-stage.swift', 'lib/direct-browser/playwright-files.json', 'lib/launch.mjs', 'bin/sleight-mcp', 'hooks/register.tsx'];
   const digest = value => createHash('sha256').update(value).digest('hex');
   for (const file of files) {
     mkdirSync(join(pluginRoot, file, '..'), { recursive: true });

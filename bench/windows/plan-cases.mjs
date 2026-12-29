@@ -1,4 +1,6 @@
 // Synthetic geometry only. These frames are never sent to a drawing mode.
+import { createHash } from 'node:crypto';
+
 const nonce = 'a'.repeat(64);
 const identity = { nonce, pid: 2147483647, windowId: 4294967295 };
 const act = (seq, kind = 'click', extra = {}) => ({ hand: 'act', ...identity, seq, kind,
@@ -9,7 +11,16 @@ const clock = dumpClock => ({ dumpClock });
 const spaced = frames => frames.flatMap((frame, i) => [clock(i * 2), frame]);
 const flags = ['--cursor-style=ring', '--seed=7'];
 
-export const SOURCE = 'plugins/sleight/lib/direct-browser/native/consent-host.swift';
+const native = 'plugins/sleight/lib/direct-browser/native/';
+export const SOURCE = native + 'consent-host.swift';
+
+export function swiftPlanSourceHash(source, readText) {
+  const normalized = path => readText(path).replaceAll('\r\n', '\n');
+  const entry = normalized(source);
+  const contents = source === SOURCE ? JSON.stringify([entry, normalized(native + 'character-stage.swift')]) : entry;
+  return createHash('sha256').update(contents).digest('hex');
+}
+
 export const cases = [
   { id: 'actions', flags, frames: spaced(['click', 'double', 'right', 'type', 'key', 'scroll', 'drag'].map((kind, i) =>
     act(i + 1, kind, { beats: 3, ...(kind === 'drag' ? { path: [[100, 100], [220, 120], [300, 200]] } : {}) }))) },

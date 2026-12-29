@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-
-const host = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 
 // A stageBench token is legal only in the taken branch of #if SLEIGHT_STAGE_BENCH.
 // #else and #elseif of that guard are outside, and so is every other region.
@@ -37,7 +35,7 @@ const pointerSite = `#if SLEIGHT_STAGE_BENCH
 #endif`;
 
 test('every stageBench token in consent-host sits inside SLEIGHT_STAGE_BENCH', () => {
-  let source = readFileSync(host, 'utf8');
+  let source = readConsentHostSource();
   if (process.env.CHV4O_GUARD_BROKEN === 'shipped-cause-field') {
     const field = '    var stageBenchInstallCause = "startup"';
     assert.ok(source.includes(field));

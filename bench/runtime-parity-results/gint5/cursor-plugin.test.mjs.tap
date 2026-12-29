@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: the Cursor manifest uses only keys Cursor's parser knows and matches the other manifests
+ok 1 - the Cursor manifest uses only keys Cursor's parser knows and matches the other manifests
+  ---
+  duration_ms: 0.54225
+  type: 'test'
+  ...
+# Subtest: one launcher serves every host: Cursor names the server plugin-sleight-computer, as when it imports the Claude plugin
+ok 2 - one launcher serves every host: Cursor names the server plugin-sleight-computer, as when it imports the Claude plugin
+  ---
+  duration_ms: 2.725959
+  type: 'test'
+  ...
+# Subtest: Cursor never reads the Claude mod's hooks or picks up a component nobody wrote for it
+ok 3 - Cursor never reads the Claude mod's hooks or picks up a component nobody wrote for it
+  ---
+  duration_ms: 0.148417
+  type: 'test'
+  ...
+# Subtest: Cursor reads Claude Code skills, while Codex lists only drive-mac-apps
+ok 4 - Cursor reads Claude Code skills, while Codex lists only drive-mac-apps
+  ---
+  duration_ms: 1.853917
+  type: 'test'
+  ...
+# Subtest: the repo is a Cursor marketplace named like the Claude one, so cursor-agent's loader keeps its plugin over the Claude import
+ok 5 - the repo is a Cursor marketplace named like the Claude one, so cursor-agent's loader keeps its plugin over the Claude import
+  ---
+  duration_ms: 0.38925
+  type: 'test'
+  ...
+# Subtest: Cursor's own clientInfo reads "Cursor", without the fixed 1.0.0 it sends
+ok 6 - Cursor's own clientInfo reads "Cursor", without the fixed 1.0.0 it sends
+  ---
+  duration_ms: 0.273958
+  type: 'test'
+  ...
+# Subtest: doctor: Cursor missing, Cursor without sleight, and each way sleight can be in Cursor
+ok 7 - doctor: Cursor missing, Cursor without sleight, and each way sleight can be in Cursor
+  ---
+  duration_ms: 0.443333
+  type: 'test'
+  ...
+# Subtest: doctor: a local plugin linked from outside plugins/local is a problem, since Cursor skips it
+ok 8 - doctor: a local plugin linked from outside plugins/local is a problem, since Cursor skips it
+  ---
+  duration_ms: 0.111917
+  type: 'test'
+  ...
+# Subtest: doctor: a Cursor marketplace by another name doesn't replace the Claude Code copy, so both count
+ok 9 - doctor: a Cursor marketplace by another name doesn't replace the Claude Code copy, so both count
+  ---
+  duration_ms: 0.082333
+  type: 'test'
+  ...
+# Subtest: doctor: an unreadable mcp.json is a problem line, not a crash
+ok 10 - doctor: an unreadable mcp.json is a problem line, not a crash
+  ---
+  duration_ms: 0.109
+  type: 'test'
+  ...
+# Subtest: a copy of the plugin in a throwaway Cursor home is found, and its server command resolves to the launcher
+ok 11 - a copy of the plugin in a throwaway Cursor home is found, and its server command resolves to the launcher
+  ---
+  duration_ms: 10.064
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 130.931375

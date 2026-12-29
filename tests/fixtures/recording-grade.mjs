@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -34,7 +35,7 @@ export function imageGrader(t) {
     const dir = mkdtempSync(join(tmpdir(), 'sleight-g13e-decoder-'));
     const executable = join(dir, 'grade');
     grader = { dir, executable, images: 0 };
-    const compiled = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'),
+    const compiled = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'),
       new URL('./recording-image-grade.swift', import.meta.url).pathname, '-o', executable], {
       encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL', env: { ...process.env, DEVELOPER_DIR: '/Applications/Xcode.app/Contents/Developer' } });
     assert.equal(compiled.status, 0, `${compiled.error?.code ?? compiled.signal ?? ''}\n${compiled.stderr}`);

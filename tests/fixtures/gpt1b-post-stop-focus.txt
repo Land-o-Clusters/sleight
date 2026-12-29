@@ -1,0 +1,2 @@
+The focused UI element is 22 text field (focused, collapsed, settable) Email, Value: noor
+The focused UI element is 35 text field (focused, collapsed, settable) Full name, Value: Mira Ok

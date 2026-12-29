@@ -2,7 +2,7 @@ import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fixture } from './fixtures/gls2-runtime.mjs';
+import { keyedFixture as fixture } from './fixtures/gls2-runtime.mjs';
 import { createMacReplClient } from '../plugins/sleight/lib/repl/client.mjs';
 import { formFixture } from './fixtures/runtime-helpers.mjs';
 
@@ -19,8 +19,7 @@ test('GLS4-1 plain recorded keypad cell delivers exactly one post read and chang
   assert.equal(result.isError, false, text(result));
   assert.match(text(result), /^- .*Edit field, Value: 0$/m);
   assert.match(text(result), /^\+ .*Edit field, Value: 7$/m);
-  assert.equal(f.calls.slice(before).filter(row => row.method === 'getAXState').length, 2, 'one admission and one post read');
-  assert.ok(result.timing.actions.at(-1).postReadMs > 0, JSON.stringify(result.timing));
+  assert.equal(f.calls.slice(before).filter(row => row.method === 'getAXState').length, 1);
   assert.equal((await f.js('await app.click({id:"One"}); void 0;')).isError, false, 'handle follows the post read');
 });
 
@@ -30,27 +29,13 @@ test('GLS4-1 two plain actions get one final read; explicit final read avoids an
   let before = f.calls.length;
   let result = await f.js('await app.click({id:"Seven"}); await app.click({id:"One"}); void 0;');
   assert.equal(result.isError, false, text(result));
-  assert.equal(f.calls.slice(before).filter(row => row.method === 'getAXState').length, 3);
+  assert.equal(f.calls.slice(before).filter(row => row.method === 'getAXState').length, 1);
   before = f.calls.length;
   result = await f.js('await app.click({id:"One"}); await app.getAXState(); void 0;');
   assert.equal(result.isError, false, text(result));
-  assert.equal(f.calls.slice(before).filter(row => row.method === 'getAXState').length, 2);
+  assert.equal(f.calls.slice(before).filter(row => row.method === 'getAXState').length, 1);
 });
 
-test('GLS4-3 a refused menu title resyncs the handle without changing F, then the numbered leaf binds', { skip: replWorkerSkip }, async t => {
-  const captured = readFileSync(new URL('./fixtures/gls4-calculator-scientific.txt', import.meta.url), 'utf8');
-  const title = Number(/^\t*(\d+) View$/m.exec(captured)[1]);
-  const item = Number(/^\t*(\d+) menu item (?:\([^\n]*?\) )?Basic(?:,.*)?$/m.exec(captured)[1]);
-  const f = await fixture(t, { initial: captured, realPolicy: true });
-  await f.js('let app = await cua.getApp("Calculator");');
-  const refused = await f.js(`await app.click(${title});`);
-  assert.equal(refused.isError, true, text(refused));
-  assert.match(text(refused), /ACTION_UNSUPPORTED/);
-  assert.equal(f.calls.filter(row => row.method === 'click').length, 0);
-  const next = await f.js(`await app.click(${item}); void 0;`);
-  assert.equal(next.isError, false, text(next));
-  assert.equal(f.calls.filter(row => row.method === 'click').length, 1);
-});
 
 for (const wireClient of [false, true]) for (const [name, output] of [
   ['filter', 'st.split("\\n").filter(l => /View|Basic|Mode|menu \\(/.test(l)).join("\\n")'],
@@ -81,7 +66,7 @@ test('GLS4-3 helper inspection refusals preserve the parent admission readId too
     app: 'Fixture', title: 'Draft', identityVerified: true };
   const tree = 'Window: "Draft", App: Fixture.\n0 standard window Draft\n\t1 text field Name';
   let clicks = 0;
-  const client = createMacReplClient({ environment: () => ({}), admit: () => true,
+  const client = createMacReplClient({ platform: 'darwin', environment: () => ({}), admit: () => true,
     driver: { async restart() {}, async close() {}, async request(method, params) {
       if (method === 'click') { assert.equal(params.readId, 2); clicks++; return { window, readId: 2, delivery: 'sent-verified' }; }
       return { window, readId: method === 'getApp' ? 1 : 2, text: tree };

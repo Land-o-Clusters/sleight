@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+  "dirty": false,
+  "testFile": "tests/gph3-hover-native.test.mjs",
+  "testSha256": "c39d1a1316d4252c6f92ad05bdcfef6993c886e0c444cdc17d25a238c3476f09",
+  "exitCode": 0,
+  "output": "gph3-hover-native.test.mjs.tap",
+  "outputSha256": "10bb9310b0ab7780737822b0f24e7655f932b3be1c13234ba11748824292f904",
+  "rawOutputSha256": "10bb9310b0ab7780737822b0f24e7655f932b3be1c13234ba11748824292f904",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

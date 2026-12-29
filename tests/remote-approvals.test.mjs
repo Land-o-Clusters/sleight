@@ -255,7 +255,7 @@ test('remote shell cards require catalog identity even when the shell resolver w
 
 for (const variant of ['action', 'payment', 'consent', 'no-session', 'always-only', 'other-connector']) test(`typed grant cannot answer ${variant}`, async t => {
   let asks = 0;
-  const h = harness(t, { ask: async () => { asks++; return 'decline'; } }); await user(h, 'allow TextEdit');
+  const h = harness(t, { ask: async () => { asks++; return 'decline'; } }); await user(h, 'allow TextEdit', 'composer');
   const c = card('protected');
   if (['action', 'payment', 'consent'].includes(variant)) c.params.message = `${variant}: allow TextEdit?`;
   if (variant === 'no-session') c.params._meta.persist = [];
@@ -353,7 +353,7 @@ test('away client form stays answerable but cannot write Always allow automatica
   h.engine(card('away-form')); await tick();
   assert.equal(h.server.find(m => m.id === 'away-form').result.action, 'decline');
   const form = h.client.find(m => m.method === 'elicitation/create');
-  h.call({ id: form.id, result: { action: 'accept', content: { remember: 'Always' }, _meta: { persist: 'always', approvals_reviewer: 'auto_review' } } });
+  h.call({ id: form.id, result: { action: 'accept', content: { remember: 'Always', scope: 'always', always: true }, _meta: { persist: 'always', approvals_reviewer: 'auto_review' } } });
   await tick(); assert.equal(writes, 0);
   h.engine(card('next')); await tick(); assert.equal(h.server.find(m => m.id === 'next').result._meta.persist, 'session');
 });
@@ -391,14 +391,17 @@ test('app session grants disappear with the relay session', async t => {
   assert.equal(second.server.find(m => m.id === 'new-session').result.action, 'decline');
 });
 
-test('the retained client card keeps the human Always choice without resuming the old engine call', async t => {
+test('the retained client card grants only the session without resuming the old engine call', async t => {
   const writes = [];
   const h = harness(t, { alwaysAllow: (...args) => writes.push(args), remoteApprovals: { presence: async () => ({ idleSeconds: 999, locked: false }), catalog: async () => ({ apps, defaults: {} }) } });
   h.engine(card('late-always')); await tick();
   const form = h.client.find(m => m.method === 'elicitation/create');
-  assert.deepEqual(form.params.requestedSchema.properties.remember.enum, ['This session', 'Always']);
-  h.call({ id: form.id, result: { action: 'accept', content: { remember: 'Always' }, _meta: { approvals_reviewer: 'user' } } });
-  await tick(); assert.deepEqual(writes, [['com.apple.TextEdit', 'low']]);
+  h.call({ id: form.id, result: { action: 'accept', content: { remember: 'Always', scope: 'always', always: true }, _meta: { approvals_reviewer: 'user' } } });
+  await tick(); assert.deepEqual(writes, []);
+  h.engine(card('again')); await tick();
+  assert.equal(h.server.find(m => m.id === 'again').result.action, 'accept');
+  assert.equal(form.params.requestedSchema?.properties?.remember, undefined);
+  assert.deepEqual(form.params._meta.persist, ['session']);
   assert.equal(h.server.filter(m => m.id === 'late-always').length, 1);
   assert.equal(h.server.find(m => m.id === 'late-always').result.action, 'decline');
 });
@@ -456,22 +459,22 @@ test('no elicitation support cancels with a JSON-RPC envelope', async t => {
   assert.deepEqual(h.server.find(m => m.id === 'no-elicit'), { jsonrpc: '2.0', id: 'no-elicit', result: { action: 'cancel' } });
 });
 
-for (const kind of ['payment', 'action', 'consent', 'always-only']) test(`away ${kind} returns at once and retains a physical card`, async t => {
-  let decide, asks = 0;
-  const h = harness(t, { ask: () => { asks++; return new Promise(r => { decide = r; }); } });
+// D210 (1): where nothing can reach the person, sleight says so at once and leaves nothing open. Before, a card stayed up.
+for (const kind of ['payment', 'action', 'consent', 'always-only']) test(`away ${kind} returns at once and opens no card`, async t => {
+  let asks = 0;
+  const h = harness(t, { ask: () => { asks++; return new Promise(() => {}); } });
   await user(h, 'allow TextEdit');
   h.call({ id: 10, method: 'tools/call', params: { name: 'js', arguments: { code: 'await cua.getApp("TextEdit")' } } });
   const c = card('protected-away');
   if (kind === 'always-only') c.params._meta.persist = ['always']; else c.params.message = `${kind}: confirm?`;
   h.engine(c); await tick(); await tick();
-  assert.equal(asks, 1); assert.equal(h.server.find(m => m.id === c.id)?.jsonrpc, '2.0');
+  assert.equal(asks, 0); assert.equal(h.server.find(m => m.id === c.id)?.jsonrpc, '2.0');
   assert.equal(h.server.find(m => m.id === c.id)?.result.action, 'decline');
   assert.match(h.client.find(m => m.id === 10)?.result.content[0].text ?? '', /needs the user at the Mac/);
-  assert.doesNotMatch(h.client.find(m => m.id === 10)?.result.content[0].text ?? '', /reply: allow/);
-  decide('accept'); await tick();
+  assert.doesNotMatch(h.client.find(m => m.id === 10)?.result.content[0].text ?? '', /reply: allow|stays open/);
   assert.equal(h.server.filter(m => m.id === c.id).length, 1);
   h.engine(card('retry-protected', undefined, { message: 'action: confirm?' })); await tick();
-  assert.equal(h.server.find(m => m.id === 'retry-protected')?.result.action, 'decline', 'late action never grants a retry');
+  assert.equal(h.server.find(m => m.id === 'retry-protected')?.result.action, 'decline', 'a retry is asked again');
 });
 
 test('catalog starts once, survives a slow first wait and retries pending typed text on the next card', async t => {
@@ -498,8 +501,8 @@ test('revoke by display name removes a typed bundle grant', async t => {
 });
 
 for (const physical of [true, false]) test(`away local consent returns with a physical notice, panel=${physical}`, async t => {
-  let finish, asked = 0;
-  const h = harness(t, { ask: physical ? () => { asked++; return new Promise(r => { finish = r; }); } : undefined,
+  let asked = 0;
+  const h = harness(t, { ask: physical ? () => { asked++; return new Promise(() => {}); } : undefined,
     remoteApprovals: { presence: async () => ({ idleSeconds: 999, locked: false }), catalog: async () => ({ apps }) },
     localTools: { tools: [{ name: 'fixture_consent', inputSchema: { type: 'object' } }], call: async (_name, _args, approve) => {
       const allowed = await approve(['fixture'], 'Confirm this action?', { once: true });
@@ -509,11 +512,9 @@ for (const physical of [true, false]) test(`away local consent returns with a ph
   h.call({ id: 10, method: 'tools/call', params: { name: 'fixture_consent', arguments: {} } });
   await tick(); await tick();
   assert.match(h.client.find(m => m.id === 10)?.result.content[0].text ?? '', /needs the user at the Mac/);
-  if (physical) { assert.equal(asked, 1); finish('accept'); }
-  else {
-    const form = h.client.find(m => m.method === 'elicitation/create'); assert.ok(form);
-    h.call({ id: form.id, result: { action: 'accept' } });
-  }
+  // D210: a one-time confirmation opens nothing while the person is away, in any host.
+  assert.equal(asked, 0);
+  assert.equal(h.client.some(m => m.method === 'elicitation/create'), false);
   await tick(); assert.equal(h.client.filter(m => m.id === 10).length, 1);
 });
 
@@ -535,7 +536,7 @@ test('a retained app card does not block a later away local confirmation', async
   });
   h.engine(card('unanswered')); await tick();
   h.call({ id: 10, method: 'tools/call', params: { name: 'fixture_consent', arguments: {} } }); await tick(); await tick();
-  assert.equal(asks, 2); assert.match(h.client.find(m => m.id === 10)?.result.content[0].text ?? '', /needs the user at the Mac/);
+  assert.equal(asks, 1, 'the app card, and D210 opens none for the confirmation'); assert.match(h.client.find(m => m.id === 10)?.result.content[0].text ?? '', /needs the user at the Mac/);
 });
 
 for (const risk of ['medium', 'high', undefined]) test(`away nondefault risk asks for physical input, risk=${risk}`, async t => {
@@ -615,21 +616,23 @@ test('a second away card never sends a second reply for an already refused call'
   assert.equal(replies.length, 1); assert.equal(replies[0].result.content[0].text, physicalApprovalNotice);
 });
 
-test('a present client card still offers Always, and choosing it writes the pre-approved list', async t => {
+test('a present client card rejects persistent scope', async t => {
   const written = [];
   const h = harness(t, { alwaysAllow: (app, riskLevel) => written.push([app, riskLevel]) });
   h.engine(card('c1')); await settle();
   const el = h.client.find(m => m.method === 'elicitation/create');
-  assert.deepEqual(el.params.requestedSchema.properties.remember.enum, ['This session', 'Always']);
-  h.call({ jsonrpc: '2.0', id: el.id, result: { action: 'accept', content: { remember: 'Always' } } }); await settle();
-  assert.deepEqual(written, [['com.apple.TextEdit', 'low']]);
+  h.call({ jsonrpc: '2.0', id: el.id, result: { action: 'accept', content: { remember: 'Always', scope: 'always', always: true } } }); await settle();
+  assert.deepEqual(written, []);
+  assert.equal(el.params.requestedSchema?.properties?.remember, undefined);
+  assert.deepEqual(el.params._meta.persist, ['session']);
+  assert.deepEqual(h.server.find(m => m.id === 'c1').result.content, {});
   assert.equal(h.server.find(m => m.id === 'c1').result.action, 'accept');
 });
 
 
 test('the Glide engine Stop latch resets only on an attributed new prompt', async t => {
   for (const route of ['person-boundary', 'legacy-begin'])
-  for (const [id, origin, expected] of [
+  for (const [id, origin, attributed] of [
     [undefined, 'composer', 0], ['toolu_forged', 'composer', 0],
     ['toolu_plugin_' + 'a'.repeat(32), 'composer', 1],
     ['toolu_plugin_' + 'a'.repeat(32), 'bridge', 1],
@@ -638,11 +641,11 @@ test('the Glide engine Stop latch resets only on an attributed new prompt', asyn
     ['toolu_plugin_' + 'a'.repeat(32), 'plugin', 0],
   ]) {
     let resets = 0;
-    const session = createGlideStopSession();
+    const session = createGlideStopSession({ resetHelper() { resets++; return true; } });
     let reported;
     const collected = new Promise(resolve => { reported = resolve; });
     const h = harness(t, { nativeMac: true, modHost: () => true, desktopTurns: true,
-      nativeSession: { ...session, userPrompt() { resets++; return session.userPrompt(); }, setPolicy() {} },
+      nativeSession: { ...session, setPolicy() {} },
       stopGraceMs: 1, stopEngine: async () => { await session.settled(); return { collected: true }; },
       restartEngine: async () => { throw Error('no fixture call should restart the helper'); },
       inspectRelease: async () => ({ ok: true }), onStopReported: reported,
@@ -661,6 +664,17 @@ test('the Glide engine Stop latch resets only on an attributed new prompt', asyn
     else {
       h.call({ id: 1, method: 'tools/call', params: { name: 'turn_ended',
         arguments: { sleight_person_prompt: origin }, _meta: meta ?? {} } });
+      await tick();
+    }
+    const expected = route === 'person-boundary' ? attributed : 0;
+    assert.equal(resets, 0, 'a prompt without the collected ticket never lifts Stop');
+    assert.throws(session.check, { code: 'USER_STOPPED' });
+    if (expected) {
+      const first = h.client.find(m => m.id === 1).result;
+      assert.equal(first.isError, true);
+      const retry = JSON.parse(first.content.find(item => item.text.startsWith('{"sleightStopRetry":')).text).sleightStopRetry;
+      h.call({ id: 4, method: 'tools/call', params: { name: 'turn_ended',
+        arguments: { sleight_person_prompt: { origin, retries: [retry] } }, _meta: meta } });
       await tick();
     }
     assert.equal(resets, expected, `${route}:${id}:${origin}`);

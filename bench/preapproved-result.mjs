@@ -42,6 +42,6 @@ export function judgePreapproval(mode, exit, events, timedOut = false, messages 
   const passed = exit.code === 0 && !timedOut && (mode === 'listed' || readOnly
     ? grants.length > 0 && reported && Boolean(displayed) && (readOnly ? selected : clicked) && finalRead
     : grants.length === 0 && declines + cancels > 0 && results.some(event =>
-      text(event.msg.result).includes('Computer Use was not approved to use Calculator')));
+      /Computer Use was not approved to use Calculator|The user declined Calculator\. Stop and tell them/.test(text(event.msg.result))));
   return { grants: grants.length, declines, cancels, reported, passed };
 }

@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: synchronous children have deadlines and forced termination
+ok 1 - synchronous children have deadlines and forced termination
+  ---
+  duration_ms: 3009.404042
+  type: 'test'
+  ...
+# Subtest: guard rejects an unbounded fixture file and accepts a bounded file
+ok 2 - guard rejects an unbounded fixture file and accepts a bounded file
+  ---
+  duration_ms: 2.349084
+  type: 'test'
+  ...
+# Subtest: parser follows aliases, namespaces, injected helpers, spreads and nested parentheses
+ok 3 - parser follows aliases, namespaces, injected helpers, spreads and nested parentheses
+  ---
+  duration_ms: 0.171459
+  type: 'test'
+  ...
+# Subtest: CommonJS aliases, default namespaces and dynamic imports are checked
+ok 4 - CommonJS aliases, default namespaces and dynamic imports are checked
+  ---
+  duration_ms: 0.12675
+  type: 'test'
+  ...
+# Subtest: missing, disabled and overridden bounds fail; opt-outs require an adjacent explanation
+ok 5 - missing, disabled and overridden bounds fail; opt-outs require an adjacent explanation
+  ---
+  duration_ms: 0.36575
+  type: 'test'
+  ...
+# Subtest: status assertion identifies a timeout and a terminating signal
+ok 6 - status assertion identifies a timeout and a terminating signal
+  ---
+  duration_ms: 0.166208
+  type: 'test'
+  ...
+# Subtest: forced deadline ends a synchronous child that never consumes its input
+ok 7 - forced deadline ends a synchronous child that never consumes its input
+  ---
+  duration_ms: 253.007167
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3312.258042

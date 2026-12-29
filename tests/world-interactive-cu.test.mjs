@@ -325,7 +325,7 @@ test('round adapter carries the original task and budget into the interactive ar
 
 macTest('script PTY runs a fake Claude with TTY input and derives its result from JSONL', async t => {
   const armDir = mkdtempSync(join(tmpdir(), 'sleight-cu-pty-')); t.after(() => removeTemp(armDir));
-  const command = join(armDir, 'fake-claude');
+  const command = join(armDir, 'fake-claude.cjs');
   writeFileSync(command, `#!${process.execPath}\n` + `
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const args = process.argv.slice(2), id = args[args.indexOf('--session-id') + 1];

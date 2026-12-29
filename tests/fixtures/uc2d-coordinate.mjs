@@ -11,7 +11,7 @@ export const coordinate = { coordinateTest: true, withCapture: true, args: [[80,
 export const button = { ...fakeInventory.trees[42].children[0], AXParent: { AXRole: 'AXWindow', pid: 321 } };
 export const changedTargets = [
   ['list scroll', { hit: { ...button, AXTitle: 'Another row' } }],
-  ['sheet with the same label', { hit: button, hitPath: '42/sheet/ok' }],
+  ['sheet with the same label', { hit: button, hitPath: '42/replaced' }],
   ['same-app overlay', { hit: { ...button, AXRole: 'AXGroup' } }],
   ['identical pixels and changed state', { hit: { ...button, AXSelected: true }, pixelsMatch: true }],
   ['target moved 60 points', { hit: { ...button, frame: { ...button.frame, y: button.frame.y + 60 } } }],

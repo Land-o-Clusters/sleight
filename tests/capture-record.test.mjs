@@ -173,7 +173,7 @@ function fakes(t, { list = windowList, codecs = { prores422hq: true, hevc: true 
   return {
     calls,
     options: {
-      home: HOME, user: 'ownername', hold: join(mkdtempSync(join(tmpdir(), 'sleight-capture-hold-')), 'absent'),
+      home: HOME, user: 'ownername', hold: join(registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-capture-hold-'))), 'absent'),
       buildRecorder: async () => '/fake/recorder',
       listWindows: async binary => { calls.list += 1; assert.equal(binary, '/fake/recorder'); return list; },
       codecs: async () => codecs,
@@ -259,6 +259,10 @@ test('record never overwrites an earlier take', async t => {
 });
 
 test('record refuses while the hold file exists', async t => {
+  // The outer check may skip its wait. This fixture exercises the default refusal.
+  const inherited = process.env.SLEIGHT_IGNORE_HOLD;
+  delete process.env.SLEIGHT_IGNORE_HOLD;
+  t.after(() => { if (inherited !== undefined) process.env.SLEIGHT_IGNORE_HOLD = inherited; });
   const out = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-capture-')));
   const hold = join(out, 'hold');
   mkdirSync(hold);

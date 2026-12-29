@@ -4,7 +4,7 @@ Turbo uses the running Node runtime, built-in modules and the pinned Playwright 
 The exact vendor file hashes live in inspectors/playwright-files.json. LICENSE, NOTICE and ThirdPartyNotices.txt remain intact.
 The loader verifies every retained file and refuses extra, missing, changed or linked files.
 
-The plugin distributes native/peer-host.c and native/consent-host.swift as source. The process observer still supplies the selected
+The plugin distributes native/peer-host.c, native/consent-host.swift and native/character-stage.swift as source. The process observer still supplies the selected
 browser's PID, start time and executable evidence. The consent host supplies authenticated payment and connection controls.
 Both compile locally at first use with Apple's command-line tools. No signed or notarized native binary is distributed.
 

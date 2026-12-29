@@ -12,7 +12,7 @@ import { loadRecording } from '../replay/recording.mjs';
 import { buildIdentity, liveIteration, replayControl } from '../replay/run.mjs';
 import { engineIteration, readReplayEngine } from '../replay/engine-identity.mjs';
 import { createReplayRecorder } from '../replay/evidence.mjs';
-import { buildCheck4, prepareMabel, HOST } from './check4-build.mjs';
+import { buildCheck4, prepareMabel, readHostSource } from './check4-build.mjs';
 import { allowedCheck4Replay, prepareCheck4Replay, recordedCoverage } from './check4-fixtures.mjs';
 import { runTasks, check4RunVerdict, check4CostOptions } from './check4.mjs';
 import { taskResult } from './check4-measurement.mjs';
@@ -178,7 +178,7 @@ export async function runCheck4(opts, plan) {
   if (!opts.ownerAway || process.platform !== 'darwin') throw Error('Live check 4 needs macOS and --owner-away');
   const model = plan.drive === 'model';
   const bankBytes = model ? null : readFileSync(opts.recordings), tasks = model ? plan.tasks : bankTasks(JSON.parse(bankBytes), plan);
-  const sourceHash = hash(readFileSync(HOST)), identity = { build: buildIdentity(repo, 'check4'), sourceHash,
+  const sourceHash = hash(readHostSource()), identity = { build: buildIdentity(repo, 'check4'), sourceHash,
     ...(plan.continuationFrom ? { continuationFrom: plan.continuationFrom } : {}),
     ...(plan.recordWindowFrames ? { recordWindowFrames: true } : {}),
     smoke: plan.smoke, singleTask: plan.singleTask, ...(plan.costsDeferred ? { costsDeferred: true } : {}),
@@ -247,7 +247,7 @@ export async function runCheck4(opts, plan) {
         const { dev, ino } = statSync('/tmp/sleight-live.lock');
         result = await runModelBench(task, { dir, repo, smoke: plan.smoke, config: { binary: binaries.host, character: mabel.folder,
           ...(plan.recordWindowFrames ? { recordWindowFrames: true } : {}),
-          lock: { dev, ino, ownerPid: process.pid } }, signal: controller.signal, spawnChild: taskSpawn,
+          lock: { dev, ino, ownerPid: process.pid, token: unlock.delegation() } }, signal: controller.signal, spawnChild: taskSpawn,
           startSampler: async config => {
             const sampler = jsonChild(binaries.sampler, ['--status', config.status, '--pids', config.pids], {}, { spawnChild: taskSpawn });
             sampler.child.stdout.on('data', chunk => appendFileSync(join(dir, 'sampler.jsonl'), chunk, { mode: 0o600 }));
@@ -290,7 +290,10 @@ export async function runCheck4(opts, plan) {
     state.cleanupConfirmed = canUnlock;
     await checkpoint();
     if (unlock && canUnlock) await unlock();
-    else if (unlock) console.error('Cleanup unproved. Retained /tmp/sleight-live.lock and check 4 evidence.');
+    else if (unlock) {
+      await unlock.keep('Check 4 cleanup unproved');
+      console.error('Cleanup unproved. Retained /tmp/sleight-live.lock and check 4 evidence.');
+    }
   }
   console.log(check4Markdown(state)); return state;
 }

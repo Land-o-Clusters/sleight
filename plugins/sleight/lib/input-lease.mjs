@@ -2,18 +2,50 @@
 // JSON holds the actual lease and is removed on release. Keep the lock sidecar:
 // unlinking an open coordinator would let two processes lock different inodes.
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, unlinkSync, chmodSync, lstatSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync, chmodSync, lstatSync, statSync } from 'node:fs';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDocumentRead } from './document-scope.mjs';
 import { isInventoryRead } from './inventory-read.mjs';
+import { aliveProcess, processStartTime } from './routine-lock.mjs';
 import { parseModule } from '../vendor/meriyah/dist/meriyah.min.mjs';
 
 export const LEASE_MS = 30000;
 const validKey = key => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
-const publicLease = (key, { token: _token, ...record }, now) => ({ key, ...record, active: record.expires > now });
+const publicLease = (key, { token: _token, ...record }, active) => ({ key, ...record, active });
+// Deadlines use the clock every process of this boot shares. On macOS process.hrtime reads mach_continuous_time (libuv
+// 1.48 in Node 22.5 through 1.52 in Node 26.15): it counts sleep, and setting the Mac's clock doesn't move it.
+const continuousMs = () => Number(process.hrtime.bigint()) / 1e6;
+let cachedBoot;
+// Names the boot that clock counts from. Elsewhere, or if macOS doesn't say, leases stay on the wall clock.
+function currentBoot() {
+  if (cachedBoot !== undefined) return cachedBoot;
+  cachedBoot = null;
+  if (process.platform === 'darwin') try {
+    const text = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid'], { encoding: 'utf8', timeout: 2000, killSignal: 'SIGKILL' }).trim();
+    if (/^[0-9A-Fa-f-]{36}$/.test(text)) cachedBoot = text;
+  } catch { /* see above */ }
+  return cachedBoot;
+}
 const sameFile = (a, b) => Boolean(a && b && a.dev === b.dev && a.ino === b.ino);
+const validOwnerProcess = value => value && typeof value === 'object' && !Array.isArray(value) &&
+  Number.isSafeInteger(value.pid) && value.pid > 0 && value.pid <= 2147483647 &&
+  typeof value.processStart === 'string' && value.processStart.trim().length > 0 && value.processStart.length <= 128;
+let cachedOwnerProcess;
+function currentOwnerProcess() {
+  if (cachedOwnerProcess === undefined) {
+    const processStart = processStartTime(process.pid);
+    cachedOwnerProcess = processStart ? Object.freeze({ pid: process.pid, processStart }) : null;
+  }
+  return cachedOwnerProcess;
+}
+// Only a positive absence frees a reservation. Permission errors and every live
+// PID, including a reused PID, retain it. Its start time need not be queried.
+// Executing here already proves this PID is live. Renewals need no self probe.
+const leaseProcessInfo = pid => pid === process.pid || aliveProcess(pid) ? { pid } : null;
 function coordinatorIdentity(path) {
   try {
     const stat = lstatSync(path, { bigint: true });
@@ -136,26 +168,58 @@ export function isLeaseRead(code = '') {
 
 export class InputLease {
   constructor({ directory = join(homedir(), 'Library', 'Application Support', 'sleight', 'leases'),
-    holder = `session ${randomUUID()} (pid ${process.pid})`, now = Date.now } = {}) {
+    holder = `session ${randomUUID()} (pid ${process.pid})`, now = Date.now, clock = now === Date.now ? continuousMs : now, boot,
+    ownerProcess = currentOwnerProcess(), processInfo = leaseProcessInfo } = {}) {
+    if (ownerProcess != null && !validOwnerProcess(ownerProcess)) throw new Error('Input lease: invalid lease record; stop actions.');
     this.directory = directory;
     this.holder = holder;
     this.now = now;
+    this.clock = clock;
+    // Here, like the owner's start time: never a child process while the lock is held.
+    this.boot = boot === undefined ? currentBoot() : boot;
+    this.written = new Map();
+    this.ownerProcess = ownerProcess ? { ...ownerProcess } : undefined;
+    this.processInfo = processInfo;
     this.owned = new Map();
+  }
+  deadline() {
+    // `expires` is for sleight 1.6 and earlier 2.0 builds, the injected guards and Glide's helper, which read the wall clock.
+    return { expires: this.now() + LEASE_MS, ...this.boot ? { boot: this.boot, until: this.clock() + LEASE_MS } : {} };
+  }
+  // Milliseconds left. An older sleight's record has only its wall-clock expiry. One from an earlier boot is over.
+  remaining(record) {
+    if (record.boot === undefined || !this.boot) return record.expires - this.now();
+    return record.boot === this.boot ? record.until - this.clock() : 0;
+  }
+  // Whether the lease file is still the one this session wrote last. Anyone who takes a lease writes a new file, so this
+  // also notices an older sleight that went by the wall clock. It reads no content and takes no lock.
+  untouched(key) {
+    const was = this.written.get(key), now = was && statSync(join(this.directory, key + '.json'), { bigint: true, throwIfNoEntry: false });
+    return Boolean(now) && now.ino === was.ino && now.mtimeNs === was.mtimeNs;
   }
   read(path) {
     let value;
     try { value = JSON.parse(readFileSync(path, 'utf8')); }
     catch (err) { if (err.code === 'ENOENT') return undefined; throw new Error('Input lease: invalid lease file; stop actions.'); }
     if (typeof value.holder !== 'string' || typeof value.token !== 'string' || !Number.isFinite(value.expires) ||
-        !value.window || typeof value.window.appId !== 'string' || !['window', 'app', 'desktop'].includes(value.scope)) {
+        !value.window || typeof value.window.appId !== 'string' || !['window', 'app', 'desktop'].includes(value.scope) ||
+        value.boot !== undefined && (typeof value.boot !== 'string' || !Number.isFinite(value.until)) ||
+        value.ownerProcess !== undefined && !validOwnerProcess(value.ownerProcess)) {
       throw new Error('Input lease: invalid lease record; stop actions.');
     }
     return value;
   }
+  ownerGone(record) {
+    // Legacy and broker records carry no process lifetime. Their expiry remains
+    // authoritative; never infer an owner from display text such as "(pid N)".
+    if (!record.ownerProcess) return false;
+    try { return this.processInfo(record.ownerProcess.pid) === null; }
+    catch { return false; }
+  }
   refusal(record) {
     return new Error(record
-      ? `Input lease: held by ${record.holder}; ${Math.max(0, Math.ceil((record.expires - this.now()) / 1000))} s remaining. Stop actions and retry after that turn ends or the lease expires.`
-      : 'Input lease: another session is updating this window lease. Stop actions and retry with a fresh read.');
+      ? `Input lease: held by ${record.holder}; ${Math.max(0, Math.ceil(this.remaining(record) / 1000))} s remaining. Stop actions and retry after that turn ends or the lease expires.`
+      : "Input lease: another session is updating sleight's leases at this moment. Try the call again.");
   }
   disposeCoordinator() {
     const db = this.db ?? this.failedDb;
@@ -192,13 +256,14 @@ export class InputLease {
     }
     throw new Error('Input lease: coordinator changed repeatedly while opening; stop actions.');
   }
-  transact(key, operation) {
-    const path = join(this.directory, key + '.json');
-    const db = this.coordinator();
+  beginTransaction(path, db) {
     try { db.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE'); }
     catch (err) {
       if (err.errcode === 5 || /locked|busy/i.test(err.message)) {
-        const refusal = this.refusal(this.read(path)); refusal.leaseBusy = true; throw refusal;
+        // Name a holder only if the file shows one. A busy database says nothing about this window.
+        const record = this.read(path), key = basename(path, '.json');
+        const refusal = this.refusal(record && record.token !== this.owned.get(key) && this.remaining(record) > 0 ? record : undefined);
+        refusal.leaseBusy = true; throw refusal;
       }
       throw err;
     }
@@ -211,25 +276,31 @@ export class InputLease {
       catch (closeError) { throw new AggregateError([err, closeError], 'Input lease: coordinator changed and cleanup failed; stop actions.'); }
       throw err;
     }
-    let value, failure, failed = false;
+  }
+  transact(key, operation) {
+    const path = join(this.directory, key + '.json');
+    const db = this.coordinator();
+    this.beginTransaction(path, db);
+    let value;
     try { value = operation(path, this.read(path)); }
-    catch (err) { failure = err; failed = true; }
+    catch (err) { this.finishTransaction(db, [err]); }
+    this.finishTransaction(db);
+    return value;
+  }
+  finishTransaction(db, failures = []) {
     try { db.exec('ROLLBACK'); }
     catch (err) {
-      const errors = failed ? [failure, err] : [err];
+      const errors = [...failures, err];
       try { this.disposeCoordinator(); } catch (closeError) { errors.push(closeError); }
       if (errors.length > 1) throw new AggregateError(errors, 'Input lease: operation or rollback failed; stop actions.', { cause: err });
       throw err;
     }
-    if (failed) throw failure;
-    return value;
+    if (failures.length) throw failures[0];
   }
   store(path, record) {
-    const temporary = path + '.' + randomUUID();
-    try {
-      writeFileSync(temporary, JSON.stringify(record) + '\n', { mode: 0o600, flag: 'wx' });
-      renameSync(temporary, path);
-    } finally { try { unlinkSync(temporary); } catch (err) { if (err.code !== 'ENOENT') throw err; } }
+    writeFileAtomic(path, JSON.stringify(record) + '\n', { mode: 0o600 });
+    const { ino, mtimeNs } = statSync(path, { bigint: true });
+    this.written.set(basename(path, '.json'), { ino, mtimeNs });
   }
   acquire(window, scope = 'window') {
     return this.acquireGrant(window, scope).key;
@@ -238,30 +309,42 @@ export class InputLease {
     if (!window?.appId || !['window', 'app', 'desktop'].includes(scope)) throw new Error('Input lease: missing bundle ID or invalid scope.');
     const key = leaseKey(window, scope);
     return this.transact(key, (path, record) => {
-      const own = this.owned.get(key);
-      for (const name of readdirSync(this.directory).filter(n => n.endsWith('.json'))) {
-        const other = this.read(join(this.directory, name));
-        if (!other || other.expires <= this.now() || this.owned.get(name.slice(0, -5)) === other.token) continue;
-        const otherScope = other.scope || 'window';
-        const overlaps = scope === 'desktop' || otherScope === 'desktop' ||
-          (other.window.appId === window.appId && (scope === 'app' || otherScope === 'app' || name === key + '.json'));
-        if (overlaps) throw this.refusal(other);
-      }
-      const token = record && record.token === own ? own : randomUUID();
-      const next = { holder: this.holder, token, expires: this.now() + LEASE_MS, window, scope };
+      const next = this.nextGrant(key, window, scope, record, this.records());
+      const token = next.token;
       this.store(path, next);
       this.owned.set(key, token);
-      return { ...publicLease(key, next, this.now()), token };
+      return { ...publicLease(key, next, true), token };
     });
+  }
+  *records() {
+    for (const name of readdirSync(this.directory)) {
+      if (name.endsWith('.json')) yield [name, this.read(join(this.directory, name))];
+    }
+  }
+  nextGrant(key, window, scope, record, entries) {
+    const own = this.owned.get(key);
+    for (const [name, other] of entries) {
+      if (!other || this.remaining(other) <= 0 || this.owned.get(name.slice(0, -5)) === other.token) continue;
+      const otherScope = other.scope || 'window';
+      const overlaps = scope === 'desktop' || otherScope === 'desktop' ||
+        (other.window.appId === window.appId && (scope === 'app' || otherScope === 'app' || name === key + '.json'));
+      if (!overlaps) continue;
+      if (this.ownerGone(other)) { unlinkSync(join(this.directory, name)); continue; }
+      throw this.refusal(other);
+    }
+    const token = record && record.token === own ? own : randomUUID();
+    return { holder: this.holder, token, ...this.deadline(), window, scope,
+      ...this.ownerProcess ? { ownerProcess: this.ownerProcess } : {} };
   }
   inspect(key) {
     if (!validKey(key)) throw new Error('Input lease: invalid lease key.');
-    return this.transact(key, (_path, record) => record ? publicLease(key, record, this.now()) : null);
+    return this.transact(key, (_path, record) => record ?
+      publicLease(key, record, this.remaining(record) > 0 && !this.ownerGone(record)) : null);
   }
   withGrant(key, token, operation) {
     if (!validKey(key) || typeof token !== 'string' || !token) throw new Error('Input lease: invalid lease key or token.');
     return this.transact(key, (path, record) => {
-      if (!record || record.token !== token || record.expires <= this.now()) {
+      if (!record || record.token !== token || this.remaining(record) <= 0 || this.ownerGone(record)) {
         throw new Error('Input lease: ownership lost or expired; stop actions and read the window again.');
       }
       return operation(path, record);
@@ -269,9 +352,9 @@ export class InputLease {
   }
   renewGrant(key, token) {
     return this.withGrant(key, token, (path, record) => {
-      const next = { ...record, expires: this.now() + LEASE_MS };
+      const next = { ...record, ...this.deadline() };
       this.store(path, next);
-      return publicLease(key, next, this.now());
+      return publicLease(key, next, true);
     });
   }
   releaseGrant(key, token) {
@@ -282,10 +365,10 @@ export class InputLease {
   }
   renew(keys = this.owned.keys()) {
     for (const key of keys) this.transact(key, (path, record) => {
-      if (!record || record.token !== this.owned.get(key) || record.expires <= this.now()) {
+      if (!record || record.token !== this.owned.get(key) || this.remaining(record) <= 0 || this.ownerGone(record)) {
         throw new Error('Input lease: ownership lost or expired; stop actions and read the window again.');
       }
-      this.store(path, { ...record, expires: this.now() + LEASE_MS });
+      this.store(path, { ...record, ...this.deadline() });
     });
   }
   grant(key) {
@@ -310,15 +393,16 @@ export class InputLease {
     if (errors.length === 1) throw errors[0];
     if (errors.length > 1) throw new AggregateError(errors, 'Input lease: release and coordinator cleanup failed.');
   }
-  releaseChecked() {
-    const tokens = new Set(this.owned.values());
-    this.release();
+  releaseChecked(keys = this.owned.keys()) {
+    const selected = [...keys];
+    const tokens = new Set(selected.map(key => this.owned.get(key)).filter(Boolean));
+    this.release(selected);
     let names;
     try { names = readdirSync(this.directory); }
     catch (error) { if (error.code !== 'ENOENT') throw error; names = []; }
     for (const name of names.filter(name => name.endsWith('.json'))) {
       if (tokens.has(this.read(join(this.directory, name))?.token)) throw new Error('Input lease: owned record remains after release.');
     }
-    if (this.owned.size) throw new Error('Input lease: owned reservations remain.');
+    if (selected.some(key => this.owned.has(key))) throw new Error('Input lease: owned reservations remain.');
   }
 }

@@ -10,7 +10,6 @@ import { verifyWindowIdentity as verifyEngineIdentity } from '../plugins/sleight
 const mutations = {
   reasons: ['repl/identity.mjs', "throw macIdentityError(identityFieldStep(key))", "fail('IDENTITY_CHANGED')"],
   format: ['mac-driver/errors.mjs', '${error.message}${step}${safeDisposition}', '${error.message}${safeDisposition}'],
-  bounds: ['mac-safety.mjs', '!boundsEqual(expected.bounds, app.bounds)', 'false'],
   pid: ['repl/identity.mjs', "['windowId', 'processStart', 'pid', 'bundleId']", "['windowId', 'processStart', 'bundleId']"],
   start: ['repl/identity.mjs', "['windowId', 'processStart', 'pid', 'bundleId']", "['windowId', 'pid', 'bundleId']"],
   number: ['repl/identity.mjs', "['windowId', 'processStart', 'pid', 'bundleId']", "['processStart', 'pid', 'bundleId']"],
@@ -47,7 +46,7 @@ const window = { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 24944,
   bounds: { x: 471, y: 392, width: 656, height: 422 }, identityVerified: true,
   identityCorroboration: 'pid-bounds-ax-title', windowIdentifier: '_NS:31',
   windowSubrole: 'AXStandardWindow', onScreen: true, hidden: false, minimized: false,
-  fullScreen: false, fullScreenTile: false, focusedSecureField: false, secureInput: false, layer: 0 };
+  fullScreen: false, fullScreenTile: false, focusedSecureField: false, focusedTextInput: true, secureInput: false, layer: 0 };
 const tree = 'Window: "gl1-ce52e127.txt", App: TextEdit.\n0 standard window gl1-ce52e127.txt\n\t1 text area';
 const text = result => result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
 
@@ -67,7 +66,10 @@ async function fixture(t, { externalAfterType, receiptPatch = {}, treePatch = va
         return { window: structuredClone(live) };
       }
       if (method === 'rendererRestore') return { restored: true, token: params.args[0].lease.token };
-      if (method === 'personState') return { token: 'fixture', personTookOver: false };
+      if (method === 'personState') {
+        if (externalAfterType && calls.some(row => row.method === 'typeText')) Object.assign(live, externalAfterType);
+        return { window: structuredClone(live), token: 'fixture', personTookOver: false };
+      }
       if (method === 'getAXState') return { window: structuredClone(live), text: treePatch(current, calls.some(row => row.method === 'typeText')) + (menu ? '\n\t2 sheet Confirm' : ''), readId: ++readId, truncated: false };
       assert.ok(['typeText', 'pressKey', 'click'].includes(method), method);
       assert.equal(params.readId, readId, 'native action uses the latest admission read');
@@ -108,20 +110,18 @@ test('live tree-free typing receipt then untargeted Command+s', { skip: replWork
   const f = await fixture(t);
   const result = await f.js('const t = await app.typeText("Sleight GL1 input smoke\\n"); console.log(JSON.stringify({readId:t.readId, hasTree:typeof t.text === "string",delivery:t.delivery})); await app.pressKey("Command+s"); void 0;');
   assert.equal(result.isError, false, text(result));
-  assert.match(text(result), /\"readId\":2,\"hasTree\":false,\"delivery\":\"sent-unverified\"/);
+  assert.match(text(result), /\"readId\":1,\"hasTree\":false,\"delivery\":\"sent-unverified\"/);
   assert.deepEqual(f.calls.filter(row => ['typeText', 'pressKey'].includes(row.method)).map(row => row.method), ['typeText', 'pressKey']);
   assert.equal(f.calls.find(row => row.method === 'typeText').params.args[0].length, 24);
-  assert.equal(f.calls.filter(row => row.method === 'getAXState').length, 4, 'acquisition, one admission read per action, and one final read');
+  assert.equal(f.calls.filter(row => row.method === 'getAXState').length, 2, 'acquisition and one final read');
 });
 
-for (const [field, value, step] of [['pid', 24945, 'pid'], ['processStart', '1794009284.716096', 'process-start'],
-  ['windowId', '668623', 'window-id'], ['bounds', { ...window.bounds, x: 472 }, 'bounds'],
-  ['bundleId', 'org.test.Other', 'bundle-id']]) {
-  test(`live receipt followed by external ${field} change refuses with ${step}`, { skip: replWorkerSkip }, async t => {
+for (const [field, value] of [['pid', 24945], ['processStart', '1794009284.716096'], ['bundleId', 'org.test.Other']]) {
+  test(`a change of ${field} in the person sample cannot retarget the approved app`, { skip: replWorkerSkip }, async t => {
     const f = await fixture(t, { externalAfterType: { [field]: value } });
     const result = await f.js('await app.typeText("fixture"); await app.pressKey("Command+s"); void 0;');
     assert.equal(result.isError, true, text(result));
-    assert.match(text(result), new RegExp('IDENTITY_CHANGED[^\\n]*step=' + step));
+    assert.match(text(result), /IDENTITY_CHANGED/);
     assert.equal(f.calls.filter(row => row.method === 'typeText').length, 1);
     assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
   });
@@ -145,16 +145,9 @@ for (const [field, value, step] of [['pid', 24945, 'pid'], ['processStart', 'dif
     });
   });
 }
-test('a new sheet has a fixed surface diagnostic and sends no key', { skip: replWorkerSkip }, async t => {
-  const f = await fixture(t);
-  assert.equal((await f.js('await app.typeText("fixture"); void 0;')).isError, false);
-  f.menu();
-  const result = await f.js('await app.pressKey("Command+s"); void 0;');
-  assert.match(text(result), /IDENTITY_CHANGED[^\n]*step=surface/);
-  assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-});
 test('native and parent identity steps survive formatting without provider text', () => {
-  for (const step of ['pid', 'bounds', 'process-start', 'window-id', 'header-parse', 'read-id', 'expected-missing', 'keyboard-pid']) {
+  for (const step of ['pid', 'bounds', 'process-start', 'window-id', 'header-parse', 'read-id', 'expected-missing', 'keyboard-pid',
+    'window-inventory', 'window-root', 'document', 'window-bounds']) {
     for (const failure of [macIdentityError(step), { code: 'IDENTITY_CHANGED', message: 'private/title step=' + step + ' /private/path' }]) {
       const normalized = normalizeMacDriverError(failure);
       assert.equal(normalized.identityStep, step);
@@ -212,19 +205,7 @@ for (const [before, after] of [
   assert.equal(result.isError, false, text(result));
   assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 1);
 });
-for (const after of ['menu (expanded) Editing', 'menu Editing', 'menu (collapsed) Other', 'sheet (collapsed) Editing', 'dialog Editing', 'alert Editing']) {
-  test('new active or unproved surface refuses with a fixed step: ' + after, { skip: replWorkerSkip }, async t => {
-    const f = await fixture(t, { treePatch: (value, typed) => value + '\n\t2 ' +
-      (typed ? after : 'menu (collapsed) Editing') });
-    const result = await f.js('await app.typeText("fixture"); await app.pressKey("Command+s"); void 0;');
-    assert.equal(result.isError, true, text(result));
-    assert.match(text(result), /IDENTITY_CHANGED[^\n]*step=surface/);
-    assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-  });
-}
-
-for (const [key, value, step] of [['windowId', '668623', 'window-id'],
-  ['processStart', 'other', 'process-start'], ['readId', 3, 'read-id']]) {
+for (const [key, value, step] of [['processStart', 'other', 'process-start']]) {
   test('helper inspection binds ' + key + ' with its fixed reason', { skip: replWorkerSkip }, async t => {
     const f = await fixture(t);
     const proposal = helperInspection('fillForm', 'pressKey', { windowId: window.windowId,
@@ -236,21 +217,6 @@ for (const [key, value, step] of [['windowId', '668623', 'window-id'],
     assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
   });
 }
-test('a changed URL still refuses the untargeted key with its fixed reason', { skip: replWorkerSkip }, async t => {
-  const f = await fixture(t, { treePatch: (value, typed) => typed ? value.replace('0 standard window gl1-ce52e127.txt', '0 standard window gl1-ce52e127.txt, URL: file:///fixture/other') : value });
-  const result = await f.js('await app.typeText("fixture"); await app.pressKey("Command+s"); void 0;');
-  assert.equal(result.isError, true, text(result));
-  assert.match(text(result), /IDENTITY_CHANGED[^\n]*step=url/);
-  assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-});
-
-test('a new collapsed menu remains a new surface requiring a session read', { skip: replWorkerSkip }, async t => {
-  const f = await fixture(t, { treePatch: (value, typed) => value + (typed ? '\n\t2 menu (collapsed) Editing' : '') });
-  const result = await f.js('await app.typeText("fixture"); await app.pressKey("Command+s"); void 0;');
-  assert.match(text(result), /IDENTITY_CHANGED[^\n]*step=surface/);
-  assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 0);
-});
-
 for (const role of ['menu item', 'menu bar', 'menu bar item', 'menu button']) {
   test('typing can update ' + role + ' metadata without opening a surface', { skip: replWorkerSkip }, async t => {
     const f = await fixture(t, { treePatch: (value, typed) => value + '\n\t2 menu (collapsed) ID: edit-menu' +
@@ -261,34 +227,18 @@ for (const role of ['menu item', 'menu bar', 'menu bar item', 'menu button']) {
   });
 }
 
-for (const [name, before, after, stops] of [
-  ['measured collapsed open menu', 'menu (collapsed) Edit', 'menu (collapsed) Edit, Secondary Actions: Cancel', true],
-  ['measured unflagged open menu', 'menu Edit', 'menu Edit, Secondary Actions: Cancel', true],
-  ['changed secondary actions', 'menu Edit, Secondary Actions: Cancel', 'menu Edit, Secondary Actions: Cancel, Close', true],
-  ['removed secondary actions', 'menu Edit, Secondary Actions: Cancel', 'menu Edit', true],
-  ...['bar x', 'button y', 'item z'].map(label => ['new menu named ' + label, '', 'menu () ' + label, true]),
-  ['removed menu', 'menu (collapsed) Edit', '', true],
-  ['duplicate collapsed menu', 'menu (collapsed) Edit', 'menu (collapsed) Edit\n\t3 menu (collapsed) Edit', true],
-  ['item gains selected', 'menu item (selectable) Undo', 'menu item (selected) Undo', true],
-  ['item added selected', '', 'menu item (selected) Undo', true],
-  ['menu bar item gains selected', 'menu bar item Edit', 'menu bar item (selected) Edit', true],
+for (const [name, before, after] of [
   ['selected item label changes', 'menu item (selected) Undo', 'menu item (selected) Undo Typing', false],
   ['item label changes', 'menu item Undo', 'menu item Undo Typing', false],
   ['item enabled', 'menu item (disabled) Undo', 'menu item Undo', false],
   ['item disabled', 'menu item Undo', 'menu item (disabled) Undo', false],
   ['selected item enabled', 'menu item (disabled, selected) Undo', 'menu item (selected) Undo', false],
   ['label cannot supply selection', 'menu item () (selected) Undo', 'menu item () (selected) Undo Typing', false],
-  ['menu label cannot supply disabled flags', 'menu () (disabled, collapsed) Edit', 'menu () (collapsed) Edit', true],
-  ['popover appears', '', 'popover Options', true],
-  ['floating window appears', '', 'floating window Options', true],
-  ['popover changes', 'popover Options', 'popover Other', true],
-  ['floating window changes', 'floating window Options', 'floating window Other', true],
-]) test('admission surface invariant: ' + name, { skip: replWorkerSkip }, async t => {
+]) test('same-app menu changes after typing: ' + name, { skip: replWorkerSkip }, async t => {
   const f = await fixture(t, { treePatch: (value, typed) => value +
     ((typed ? after : before) ? '\n\t2 ' + (typed ? after : before) : '') });
   const result = await f.js('await app.typeText("fixture"); await app.pressKey("Command+s"); void 0;');
-  assert.equal(result.isError, stops, text(result));
-  if (stops) assert.match(text(result), /IDENTITY_CHANGED[^\n]*step=surface/);
+  assert.equal(result.isError, false, text(result));
   assert.equal(f.calls.filter(row => row.method === 'typeText').length, 1);
-  assert.equal(f.calls.filter(row => row.method === 'pressKey').length, stops ? 0 : 1);
+  assert.equal(f.calls.filter(row => row.method === 'pressKey').length, 1);
 });

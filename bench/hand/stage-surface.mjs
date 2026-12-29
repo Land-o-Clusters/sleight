@@ -52,7 +52,9 @@ export function stageSurfaceObservation(snapshot, receipt, { surface = 'quiet', 
     return { ...w, invalidates: !server || opaqueContent,
       reason: server ? opaqueContent ? 'opaque WindowServer content covers panel' : 'WindowServer cursor or system overlay' : 'foreign app content' };
   });
-  return { ...evidence, valid: !interfering.some(w => w.invalidates), interfering, overlapping };
+  const blocker = interfering.find(w => w.invalidates);
+  const reason = blocker && `${blocker.reason} from ${JSON.stringify(blocker.owner ?? 'unknown')} (pid ${blocker.pid}, window ${blocker.id}, level ${blocker.layer})`;
+  return { ...evidence, valid: !blocker, ...(blocker ? { reason } : {}), interfering, overlapping };
 }
 export async function collectSurfaceCheck({ session, helper, surface, requiresPanel, boundary, now = Date.now, log = console.log }) {
   const startedAtMs = now(), snapshot = await session.request({ bench: 'query' });
@@ -67,12 +69,12 @@ export function stageSurfaceChecksValid(checks, boundaries, surface, requiresPan
 }
 
 // Include failed and discarded payloads: an invalid first boundary never reaches a completed phase.
-export function stageRecurringWindows(evidence) {
+export function recordedStageSurfaces(evidence) {
   const checks = new Map();
   const read = value => {
     if (!value || typeof value !== 'object') return;
     if (Array.isArray(value)) { value.forEach(read); return; }
-    if (Array.isArray(value.interfering) && typeof value.boundary === 'string' && Number.isFinite(value.observedAtMs)) {
+    if (typeof value.requiresPanel === 'boolean' && typeof value.boundary === 'string' && Number.isFinite(value.observedAtMs)) {
       const key = JSON.stringify([value.observedAtMs, value.pid, value.panelID, value.surface, value.requiresPanel, value.boundary]);
       checks.set(key, value);
     }
@@ -82,6 +84,9 @@ export function stageRecurringWindows(evidence) {
       else if (child && typeof child === 'object') Object.values(child).forEach(read);
     }
     read(value.control);
+    read(value.before);
+    read(value.after);
+    read(value.controlFailure?.evidence);
   };
   for (const run of evidence.runs ?? []) {
     for (const rows of Object.values(run.baselines ?? {})) read(rows);
@@ -89,8 +94,11 @@ export function stageRecurringWindows(evidence) {
   }
   for (const attempt of [...evidence.collection?.attempts ?? [], ...evidence.collection?.inProgress ? [evidence.collection.inProgress] : []])
     read(attempt.evidence);
-  const invalid = [...checks.values()].sort((a, b) => a.observedAtMs - b.observedAtMs)
-    .map(check => ({ ...check, ...stageSurfaceObservation(check, check, check) })).filter(check => !check.valid);
+  return [...checks.values()].sort((a, b) => a.observedAtMs - b.observedAtMs)
+    .map(check => ({ ...check, ...stageSurfaceObservation(check, check, check) }));
+}
+export function stageRecurringWindows(evidence) {
+  const invalid = recordedStageSurfaces(evidence).filter(check => !check.valid);
   if (invalid.length < 2) return [];
   const [first, second] = invalid;
   return first.interfering.filter(w => w.invalidates && second.interfering.some(other =>

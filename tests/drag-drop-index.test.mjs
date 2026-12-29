@@ -43,8 +43,6 @@ test('DPd resolves the second of two blank lines through consecutive AX ranges',
   h.area.lineRange = n => n === 1 ? { location: 4, length: 1 } : n === 2 ? { location: 5, length: 0 } : { location: 0, length: 4 };
   h.area.rect = (i, n) => i === 4 || i === 5 ? { X: 10, Y: i === 4 ? 120 : 140, Width: 0, Height: 14 } : rect(i, n);
   assert.equal(h.drop({ x: 20, y: 146 }, 'abc\n\n'), 5);
-  vm.runInContext('dp7 = false', h.context);
-  assert.throws(() => h.drop({ x: 20, y: 146 }, 'abc\n\n'), /cannot find where the drop point falls/);
 });
 
 for (const newline of ['\n', '\r\n']) {
@@ -103,12 +101,6 @@ for (const [name, y] of [['below the last line', 150], ['between lines', 117], [
     assert.throws(() => fixture().drop({ x: 20, y }), /cannot find where the drop point falls/);
   });
 }
-
-test('DP7 off keeps the old refusal and makes no line-range queries', () => {
-  const h = fixture(); vm.runInContext('dp7 = false', h.context);
-  assert.throws(() => h.drop({ x: 20, y: 126 }), /cannot find where the drop point falls/);
-  assert.deepEqual(h.queries, []);
-});
 
 test('DP7 rejects missing caret geometry and never swallows an AX timeout', () => {
   const h = fixture(), rect = h.area.rect;

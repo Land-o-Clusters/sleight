@@ -1,3 +1,14 @@
+import { GLIDE_POPUP_GUIDE, GLIDE_POPUP_READ, GLIDE_POPUP_REFUSAL } from '../bench/fowl/origin-hook.mjs';
+import { GLIDE_CHECKOUT_NOTICES, GLIDE_CHECKOUT_NUMBER_NOTICE } from '../plugins/sleight/lib/glide-checkout.mjs';
+import { CROSS_WINDOW_MOVE_NOTICES, CROSS_WINDOW_MOVE_REASONS } from '../plugins/sleight/lib/mac-driver/cross-window-text-move.mjs';
+import { MAC_NEW_WINDOW_NOTICE, MAC_LATE_WINDOW_NOTICE, MAC_WINDOW_APPEARED_NOTICE, MAC_WINDOW_SHOWN_AGAIN_NOTICE, MAC_TAB_COUNT_NOTICE } from '../plugins/sleight/lib/repl/cua.mjs';
+import { MAC_MENU_BELIEF_SUPERSEDED_NOTICE, MAC_MENU_BELIEF_RECOVERY_NOTICE, MAC_BELIEF_RECOVERY_RELEASED_NOTICE } from '../plugins/sleight/lib/mac-driver/errors.mjs';
+import { macTargetDiagnostics } from '../plugins/sleight/lib/repl/target-steps.mjs';
+import { macTextReceiverCodes, MAC_TEXT_FILL_RECOVERY } from '../plugins/sleight/lib/mac-driver/text-receiver.mjs';
+import { COMPOUND_MENU_NOTICES, KEY_SURFACE_NOTICE, SETTINGS_ACTION_NOTICES } from '../plugins/sleight/lib/mac-driver/compound/notes.mjs';
+import { evaluateAppPolicy } from '../plugins/sleight/lib/app-policy.mjs';
+import { MAC_LAUNCH_REFUSALS, MAC_LAUNCH_REREAD_NOTICE, MAC_SELECTION_DROPPED_NOTICE } from '../plugins/sleight/lib/mac-safety.mjs';
+import { launchApprovalQuestion } from '../plugins/sleight/lib/mac-driver/launch-approval.mjs';
 import { macIdentityDiagnostics } from '../plugins/sleight/lib/repl/identity-steps.mjs';
 import { turboStartupNotices } from '../plugins/sleight/lib/direct-browser/worker.mjs';
 import { macFocusDiagnostics } from '../plugins/sleight/lib/repl/focus-steps.mjs';
@@ -8,14 +19,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { PassThrough } from 'node:stream';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { skillRules, localToolDefinitions } from '../plugins/sleight/lib/launch.mjs';
+import { skillRules as installedSkillRules, localToolDefinitions } from '../plugins/sleight/lib/launch.mjs';
 import { batchingDescription, createRelay, promptNotice } from '../plugins/sleight/lib/relay.mjs';
 import { compactJsDescription } from '../plugins/sleight/lib/tool-description.mjs';
-import { FIRST_WINDOW_RULE, FIRST_WINDOW_LEAN_RULE } from '../plugins/sleight/lib/engine-app-docs.mjs';
 import { guardedCode } from '../plugins/sleight/lib/document-scope.mjs';
 import { WINDOWS_REPL_DOCS, windowsReplTools } from '../plugins/sleight/lib/windows-repl/docs.mjs';
+import { MAC_GLIDE_DOCS } from '../plugins/sleight/lib/repl/docs.mjs';
+import { WINDOWS_DRIVER_ERRORS, formatWindowsDriverError } from '../plugins/sleight/lib/windows-driver/errors.mjs';
 import { WINDOWS_SAFETY_UNAVAILABLE, WINDOWS_REPL_NODE_UNSUPPORTED } from '../plugins/sleight/lib/windows-repl/client.mjs';
 import { WINDOWS_FORBIDDEN_NOTICES } from '../plugins/sleight/lib/blocked-apps-windows.mjs';
 import { WINDOWS_STUCK_ESCAPE_NOTE } from '../plugins/sleight/lib/windows-driver/safety.mjs';
@@ -26,17 +39,20 @@ import { handoffMessages } from '../plugins/sleight/lib/direct-browser/handoff.m
 import { closedSubmitWarning, shortStepOutcomes } from '../plugins/sleight/lib/direct-browser/act.mjs';
 import { guardUnavailableReason } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
 import { turboFirstRules } from '../plugins/sleight/lib/turbo-first-rules.mjs';
-import { nativeArgumentError } from '../plugins/sleight/lib/native-arguments.mjs';
+import { nativeArgumentError, glideArgumentError } from '../plugins/sleight/lib/native-arguments.mjs';
 import { QUIT_KEY_REFUSAL } from '../plugins/sleight/lib/quit-key.mjs';
 import { pendingTabNote } from '../plugins/sleight/lib/browser-turn-input.mjs';
-import { MAC_DRIVER_READ_NOTICES } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
-import { PERSON_WAIT_NOTICE, PERSON_POINTER_NOTICE, MAC_DRIVER_TARGET_NOTICES, MAC_DRIVER_PARAM_NOTICE } from '../plugins/sleight/lib/mac-driver/errors.mjs';
-import { ownRuntimeNotices, ownRuntimeStopNotices, ownRuntimeMenuNotices, ownRuntimeLedgerNotices, ownRuntimeReadRefusals } from '../plugins/sleight/lib/runtime-select.mjs';
-import { MAC_DRIVER_ERRORS, MAC_DRIVER_NEXT, MAC_KEYBOARD_RECOVERY, macDriverStopNotices, GLIDE_STOP_SESSION_NOTICE, GLIDE_INTERRUPT_NOTICE } from '../plugins/sleight/lib/mac-driver/errors.mjs';
+import { MAC_DRIVER_READ_NOTICES, MAC_DRIVER_CONTAINER_KEY_NOTICE } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
+import { PERSON_WAIT_NOTICE, PERSON_POINTER_NOTICE, MAC_DRIVER_TARGET_NOTICES, MAC_DRIVER_PARAM_NOTICE, MAC_INPUT_SOURCE_UNKNOWN_NOTICE, MAC_DRIVER_BINDING_DIAGNOSTICS, MAC_DRIVER_COORDINATE_DIAGNOSTICS, MAC_DRIVER_GUARD_ARGUMENT_NOTICE, MAC_BOUND_PRESS_DIAGNOSTIC, formatMacDriverError } from '../plugins/sleight/lib/mac-driver/errors.mjs';
+
+const skillRules = (path, env, platform) => installedSkillRules(path, { SLEIGHT_RUNTIME: 'engine', ...env }, platform);
+
+import { ownRuntimeNotices, ownRuntimeHoverNotices, ownRuntimeMenuNotices, ownRuntimeLedgerNotices, ownRuntimeReadRefusals, ownRuntimeLaunchNotices } from '../plugins/sleight/lib/runtime-select.mjs';
+import { MAC_DRIVER_ERRORS, MAC_DRIVER_NEXT, MAC_KEYBOARD_RECOVERY, macDriverStopNotices, GLIDE_STOP_SESSION_NOTICE, GLIDE_INTERRUPT_NOTICE, MAC_TEXT_DIVERGENCE_NOTICES } from '../plugins/sleight/lib/mac-driver/errors.mjs';
 import { STRICT_TEXT_REFUSAL } from '../plugins/sleight/lib/mac-driver/preserve.mjs';
-import { MAC_SAFETY_NOTICES } from '../plugins/sleight/lib/mac-safety.mjs';
+import { MAC_SAFETY_NOTICES, MAC_LAUNCH_NOTICE, MAC_ACTION_RECOVERY_NOTICES } from '../plugins/sleight/lib/mac-safety.mjs';
 import { SETTINGS_BUILD_POLICY, settingsSealNote } from '../plugins/sleight/lib/sealed-settings.mjs';
-import { PREAPPROVED_PROBLEM_NOTICE, PREAPPROVED_DUPLICATE_NOTICE } from '../plugins/sleight/lib/preapproved.mjs';
+import { PREAPPROVED_PROBLEM_NOTICE, PREAPPROVED_DUPLICATE_NOTICE, preapprovedEnrollNotice } from '../plugins/sleight/lib/preapproved.mjs';
 import * as localToolPolicy from '../plugins/sleight/lib/local-tool-policy.mjs';
 import { MAC_PREPARING_NOTICE, MAC_COMPILE_BACKOFF_NOTICE } from '../plugins/sleight/lib/mac-driver/input-registrar.mjs';
 import { siteConsentQuestion } from '../plugins/sleight/lib/engine-site-consent.mjs';
@@ -71,8 +87,87 @@ test('the I4 budget gate rejects activation without the notice or signing Team',
 const firstRule = 'execute exactly one of the API calls shown below, optionally assigning its result to a variable. Do not add other API calls, waits, or snapshots to that invocation.';
 const hash = text => createHash('sha256').update(text).digest('hex');
 const baseline = JSON.parse(readFileSync(new URL('fixtures/prompt-default.json', import.meta.url)));
+test('Glide guard argument refusals have a conditional pin and a bounded signature', () => {
+  const notices = [MAC_DRIVER_GUARD_ARGUMENT_NOTICE,
+    glideArgumentError('scroll', [4, 'down', { pixels: 'bad' }]),
+    glideArgumentError('drag', [4, 4])];
+  assert.equal(hash(JSON.stringify(notices)), baseline.macGlideGuardArguments);
+  assert.ok(notices.every(notice => Buffer.byteLength(notice) <= 160));
+});
+test('GLR1S conditional AX value notices have their own hash and byte bound', () => {
+  const source = readFileSync(new URL('../plugins/sleight/lib/mac-driver/native/DriverSemantic.swift', import.meta.url), 'utf8');
+  const notices = [...source.matchAll(/DriverFault\("(?:ACTION_UNSUPPORTED|ACTION_UNCONFIRMED)", "([^"]+)"(?:, site: \.\w+)?\)/g)]
+    .map(match => match[1]).filter(text => /setValue text|requested AXValue/.test(text));
+  assert.equal(notices.length, 2);
+  assert.ok(Buffer.byteLength(notices.join('\n')) <= 250);
+  assert.equal(hash(notices.join('\n')), baseline.glr1sValueNotices);
+});
+test('input-witness unknown notice has a separate conditional pin', () => {
+  assert.equal(hash(MAC_INPUT_SOURCE_UNKNOWN_NOTICE), baseline.macInputWitnessNotice);
+  assert.ok(Buffer.byteLength(MAC_INPUT_SOURCE_UNKNOWN_NOTICE) <= 80);
+});
+test('the Mac reference arm, Windows recovery guidance and driver notices retain their pins', () => {
+  const rule = 'Person input: read again and continue from their change. Pause only when the guard pauses.';
+  assert.ok(WINDOWS_REPL_DOCS.includes(rule));
+  assert.doesNotMatch(WINDOWS_REPL_DOCS, /Stop on person takeover/);
+  // The default reference covers batch input, opening files and waiting for pages or text.
+  // Person-input recovery stays in the driver notices below.
+  assert.equal(hash(JSON.stringify(MAC_GLIDE_DOCS)), baseline.personInputMacDocs);
+  assert.equal(Buffer.byteLength(MAC_GLIDE_DOCS), 1482);
+  assert.equal(hash(WINDOWS_REPL_DOCS), baseline.personInputWindowsDocs);
+  assert.equal(hash(JSON.stringify(WINDOWS_DRIVER_ERRORS)), baseline.windowsDriverErrorNotices);
+  for (const errors of [MAC_DRIVER_ERRORS, WINDOWS_DRIVER_ERRORS]) {
+    assert.equal(errors.PERSON_TOOK_OVER.next, 'read-again');
+    assert.match(errors.PERSON_TOOK_OVER.message, /Read the window again, then continue/);
+  }
+  assert.doesNotMatch(formatWindowsDriverError({ code: 'PERSON_TOOK_OVER' }), /next=stop-tell-user/);
+});
+test('Glide parity tools retain their serialized and description byte ceilings', async t => {
+  const { parityRuntime } = await import('./fixtures/gpm7-runtime.mjs');
+  const f = await parityRuntime(t);
+  const tools = (await f.request('tools/list')).result.tools.filter(tool => ['menu_bar', 'notifications', 'app_handoff'].includes(tool.name));
+  assert.equal(tools.length, 3);
+  assert.ok(Buffer.byteLength(JSON.stringify(tools)) <= 1934);
+  assert.ok(tools.reduce((sum, tool) => sum + Buffer.byteLength(tool.description), 0) <= 1073);
+});
+test('Glide launch causes and path questions have conditional pins', () => {
+  assert.equal(hash(JSON.stringify(MAC_LAUNCH_REFUSALS)), baseline.macLaunchRefusals);
+  assert.ok(Object.values(MAC_LAUNCH_REFUSALS).every(value => Buffer.byteLength(value) < 200));
+  const question = launchApprovalQuestion({ app: '<app>', name: '<name>', identity: { path: '<path>' } });
+  assert.equal(hash(question), baseline.macLaunchQuestion);
+  assert.ok(Buffer.byteLength(question) < 100);
+  const open = launchApprovalQuestion({ app: '<app>', name: '<name>', openFile: '/private/fixture/<file>' });
+  assert.equal(hash(open), baseline.macOpenFileQuestion);
+  assert.ok(Buffer.byteLength(open) < 100);
+  const bundleQuestion = launchApprovalQuestion({ app: '<app>', name: '<name>', identity: { path: '<path>' } },
+    undefined, { bundleId: true });
+  const bundleOpen = launchApprovalQuestion({ app: '<app>', name: '<name>', openFile: '/private/fixture/<file>' },
+    undefined, { bundleId: true });
+  assert.equal(hash(bundleQuestion), baseline.macLaunchBundleQuestion);
+  assert.equal(hash(bundleOpen), baseline.macOpenFileBundleQuestion);
+  assert.ok(Buffer.byteLength(bundleQuestion) < 100);
+  assert.ok(Buffer.byteLength(bundleOpen) < 100);
+});
+test('the launch reread notice has a conditional pin and adds no startup text', () => {
+  assert.equal(hash(MAC_LAUNCH_REREAD_NOTICE), baseline.macLaunchRereadNotice);
+  assert.ok(Buffer.byteLength(MAC_LAUNCH_REREAD_NOTICE) < 80);
+  assert.ok(!ownRuntimeNotices().includes(MAC_LAUNCH_REREAD_NOTICE));
+});
+test('the dropped selection notice has a conditional pin and adds no startup text', () => {
+  assert.equal(hash(MAC_SELECTION_DROPPED_NOTICE), baseline.macSelectionDroppedNotice);
+  assert.ok(Buffer.byteLength(MAC_SELECTION_DROPPED_NOTICE) <= 90);
+  assert.ok(!ownRuntimeNotices().includes(MAC_SELECTION_DROPPED_NOTICE));
+  if (budget) assert.equal(taggedNoticeInventory().filter(row => row.text === MAC_SELECTION_DROPPED_NOTICE).length, 1);
+});
 test('044e3606 configured session instruction snapshots retain the original prompt hashes', () => {
   const pinned = JSON.parse(readFileSync(new URL('fixtures/turbo-instructions-044e3606.json', import.meta.url)));
+  const historical = JSON.parse(readFileSync(new URL('fixtures/turbo-instructions-044e3606-hashes.json', import.meta.url)));
+  assert.equal(hash(pinned.off), historical.skill);
+  assert.equal(hash(pinned.on), historical.browserFullRules);
+  assert.equal(hash(turboFirstRules(pinned.on)), historical.browserFirstRules);
+});
+test('combined configured session instructions retain the current 2.0 prompt hashes', () => {
+  const pinned = JSON.parse(readFileSync(new URL('fixtures/turbo-instructions-gint12.json', import.meta.url)));
   assert.equal(hash(pinned.off), baseline.skill);
   assert.equal(hash(pinned.on), baseline.browserFullRules);
   assert.equal(hash(turboFirstRules(pinned.on)), baseline.browserFirstRules);
@@ -93,13 +188,70 @@ test('Glide preparation progress is conditional, pinned and bounded', () => {
 });
 test('Glide identity diagnostics have a conditional pin and a 32 byte per-error ceiling', () => {
   const diagnostics = macIdentityDiagnostics();
+  assert.equal(diagnostics.filter(value => value === ' step=document;').length, 1);
   assert.equal(hash(JSON.stringify(diagnostics)), baseline.macIdentityDiagnostics);
   assert.ok(diagnostics.every(value => Buffer.byteLength(value) <= 32));
   assert.ok(!ownRuntimeNotices().some(value => diagnostics.includes(value)));
 });
+test('TARGET_CHANGED diagnostics have a conditional pin and a 35 byte per-error ceiling', () => {
+  const diagnostics = macTargetDiagnostics();
+  assert.equal(new Set(diagnostics).size, diagnostics.length);
+  const additions = [' step=text-input-source;', ' step=text-retype;', ' step=scroll-owner;', ' step=web-viewport;', ' step=field-receiver;',
+    ' step=relay-open-field;', ' step=keyboard-stroke-plan;', ' step=keyboard-reservation;', ' step=window-root;',
+    ' step=firefox-secure-focus;', ' step=firefox-focus-unreadable;'];
+  for (const step of additions) assert.equal(diagnostics.filter(value => value === step).length, 1, step);
+  assert.equal(hash(JSON.stringify(diagnostics)), baseline.macTargetDiagnostics);
+  assert.ok(diagnostics.every(value => Buffer.byteLength(value) <= 35));
+  assert.ok(!ownRuntimeNotices().some(value => diagnostics.includes(value)));
+});
+test('guarded text recovery names each divergence and has a conditional pin', () => {
+  const notices = Object.values(MAC_TEXT_DIVERGENCE_NOTICES);
+  const { 'text-input-source': inputSource, 'text-retype': retype, ...prior } = MAC_TEXT_DIVERGENCE_NOTICES;
+  assert.equal(inputSource, 'Input source unknown. Read the window again before continuing.');
+  assert.equal(retype, 'Typing this field again was refused after a receiver change.');
+  assert.equal(hash(JSON.stringify(prior)), baseline.macTextDivergenceNotices);
+  assert.ok(notices.every(notice => Buffer.byteLength(notice) <= 100));
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+test('GPT1B receiver facts and fill guidance are bounded and conditional', () => {
+  const codes = macTextReceiverCodes({ role: 'AXSecureTextField', subrole: 'AXSystemFloatingWindow',
+    sameWindow: 'unknown', attachedPopup: 'unknown', oldPartial: 'unknown' });
+  assert.ok(Buffer.byteLength(codes) > 0 && Buffer.byteLength(codes) <= 160);
+  assert.ok(Buffer.byteLength(MAC_TEXT_FILL_RECOVERY) <= 80);
+  assert.ok(!ownRuntimeNotices().some(notice => notice.includes('receiverRole=') || notice.includes(MAC_TEXT_FILL_RECOVERY)));
+});
+test('Glide CG and AX binding diagnostics have a conditional pin and bounded template', () => {
+  assert.equal(hash(JSON.stringify(MAC_DRIVER_BINDING_DIAGNOSTICS)), baseline.macDriverBindingDiagnostics);
+  assert.ok(Buffer.byteLength(MAC_DRIVER_BINDING_DIAGNOSTICS.join('')) < 160);
+  assert.ok(!ownRuntimeNotices().some(value => MAC_DRIVER_BINDING_DIAGNOSTICS.includes(value)));
+});
+test('GCP1 coordinate PID diagnostics have a conditional pin and bounded template', () => {
+  assert.equal(hash(JSON.stringify(MAC_DRIVER_COORDINATE_DIAGNOSTICS)), baseline.macCoordinateHitDiagnostics);
+  assert.ok(Buffer.byteLength(MAC_DRIVER_COORDINATE_DIAGNOSTICS.join('')) < 160);
+  assert.ok(!ownRuntimeNotices().some(value => MAC_DRIVER_COORDINATE_DIAGNOSTICS.includes(value)));
+});
+test('GCP1B rendered worst-case coordinate PID refusals have a pinned size ceiling', () => {
+  const rendered = [
+    { case: 'get-pid-failed', axError: -2147483648 },
+    { case: 'foreign-pid', pid: 2147483647, bundleId: 'a'.repeat(255), sleightProcess: 'unknown' },
+  ].map(coordinateHit => formatMacDriverError({ code: 'TARGET_CHANGED', message: 'TARGET_CHANGED step=coordinate-pid',
+    delivery: 'not-sent', retry: 'safe', targetRole: 'container', coordinateHit }));
+  assert.equal(hash(JSON.stringify(rendered)), baseline.macCoordinateHitRenderedDiagnostics);
+  assert.ok(rendered.every(line => Buffer.byteLength(line) <= 500));
+  const bundle = rendered[1].split('bundleId=')[1].split(' ')[0];
+  assert.equal(bundle, 'a'.repeat(77) + '...');
+  assert.ok(rendered.every(line => Buffer.byteLength(line.slice(line.indexOf(' hit='), line.indexOf(' found='))) <= 160));
+});
+test('GLR1B bound press has a conditional diagnostic pin and no startup text', () => {
+  assert.equal(hash(MAC_BOUND_PRESS_DIAGNOSTIC), baseline.macBoundPressDiagnostic);
+  assert.ok(Buffer.byteLength(MAC_BOUND_PRESS_DIAGNOSTIC) <= 24);
+  assert.ok(!ownRuntimeNotices().includes(MAC_BOUND_PRESS_DIAGNOSTIC));
+});
 test('Glide focus diagnostics retain fixed steps within a conditional 32 byte per-error ceiling', () => {
   const diagnostics = macFocusDiagnostics().map(value => ' step=' + value.split('step=')[1] + ';');
-  assert.equal(hash(JSON.stringify(diagnostics)), baseline.macFocusDiagnostics);
+  const additions = [' step=gate-ticket;', ' step=activation-unowned;', ' step=belief-released;'];
+  for (const step of additions) assert.equal(diagnostics.filter(value => value === step).length, 1, step);
+  assert.equal(hash(JSON.stringify(diagnostics.filter(value => !additions.includes(value)))), baseline.macFocusDiagnostics);
   assert.ok(diagnostics.every(value => Buffer.byteLength(value) <= 32));
 });
 test('GLS4 fixed focus and read refusal recovery has conditional pins and no startup text', () => {
@@ -115,6 +267,13 @@ test('SA1C invalid local arguments have one conditional notice and no startup te
   assert.equal(hash(localToolPolicy.LOCAL_TOOL_ARGUMENT_NOTICE), baseline.localToolArgumentNotice);
   assert.ok(Buffer.byteLength(localToolPolicy.LOCAL_TOOL_ARGUMENT_NOTICE) <= 80);
   assert.ok(!JSON.stringify(localToolDefinitions({})).includes(localToolPolicy.LOCAL_TOOL_ARGUMENT_NOTICE));
+});
+test('GTO2B Glide local refusal has a conditional pin and no tool description text', { skip }, () => {
+  const notice = localToolPolicy.GLIDE_LOCAL_TARGET_NOTICE;
+  assert.equal(hash(notice), baseline.glideLocalTargetNotice);
+  assert.ok(Buffer.byteLength(notice) <= 120);
+  assert.equal(taggedNoticeInventory().filter(row => row.text === notice).length, 1);
+  assert.ok(!JSON.stringify(localToolDefinitions({})).includes(notice));
 });
 test('Windows Escape session refusal has a conditional pin and a 100 byte ceiling', () => {
   assert.equal(hash(WINDOWS_ESCAPE_SESSION_NOTICE), baseline.windowsEscapeSessionNotice);
@@ -138,6 +297,14 @@ test('approval recovery has a conditional notice pin and adds zero text to healt
   assert.ok(preapprovedNotices.every(text => text.includes('~/Library/Application Support/sleight/preapproved.json')));
   // These are mutually exclusive, once per session, on a tool result. Ordinary default and lean totals stay fixed.
   assert.ok(Math.max(...preapprovedNotices.map(text => text.length)) <= 200);
+});
+// GT1: once per enrolled app, on the result of the call that recorded the team. Names only the bundle id and team.
+test('signer enrollment has a conditional notice pin and adds zero text to healthy sessions', () => {
+  const template = preapprovedEnrollNotice('com.example.App', 'ABCDEFGHIJ')
+    .replace('com.example.App', '<app>').replace('ABCDEFGHIJ', '<team>');
+  assert.equal(hash(template), baseline.preapprovedEnrollNotice);
+  assert.equal(Buffer.byteLength(preapprovedEnrollNotice('com.apple.TextEdit', 'ABCDEFGHIJ')), 89);
+  assert.ok(!ownRuntimeNotices().includes(template));
 });
 test('conditional Stop faults and release guidance have pinned bounded inventories', () => {
   const errors = JSON.stringify({ errors: MAC_DRIVER_ERRORS, next: MAC_DRIVER_NEXT, interrupt: GLIDE_INTERRUPT_NOTICE, stop: stopNoticeInventory(), params: MAC_DRIVER_PARAM_NOTICE });
@@ -163,13 +330,31 @@ const appPolicyNotices = Object.values(JSON.parse(readFileSync(new URL('../plugi
   .flatMap(({ sentence, overrideSentence, cardRisk }) => [sentence, ...overrideSentence ? [overrideSentence] : [], cardRisk]);
 test('runtime app policy wording has a separate conditional pin and adds no startup text', () => {
   assert.equal(hash(JSON.stringify(appPolicyNotices)), baseline.macAppPolicyNotices);
-  assert.equal(appPolicyNotices.length, 17);
+  assert.equal(appPolicyNotices.length, 10);
   assert.ok(appPolicyNotices.every(text => text.length < 250));
+  const focus = evaluateAppPolicy({ bundleId: 'com.apple.TextEdit', executableName: 'TextEdit', windowTitle: 'Document',
+    processAncestry: [{ kind: 'non-app' }], secureInput: false, focusedSecureField: null, operation: 'typeText' }).sentence;
+  assert.equal(hash(focus), baseline.macAppPolicyFocusNotice);
+  assert.ok(Buffer.byteLength(focus) <= 150);
 });
+test('Glide puts known plans in Calls and keeps dependent reads and confirmations', () => {
+  const rules = installedSkillRules(skillPath, { SLEIGHT_RUNTIME: 'own' });
+  const calls = rules.split('## Calls')[1].split('\n## ')[0];
+  assert.match(calls, /app\.run\(\[.*across page loads/i);
+  assert.match(calls, /Read first if a choice needs new content/);
+  assert.match(calls, /Stop at a required confirmation/);
+  assert.match(calls, /Use the returned state and choices after autocomplete/);
+  assert.doesNotMatch(rules, /End on the action|Re-read after autocomplete/);
+});
+
 test('own runtime notices have a separate pin and add no engine startup text', () => {
   assert.ok(ownRuntimeNotices().includes(MAC_SAFETY_NOTICES.permissions));
   assert.equal(hash(JSON.stringify(ownRuntimeNotices())), baseline.ownRuntimeNotices);
-  assert.ok(Buffer.byteLength(ownRuntimeNotices().join('\n')) < 2500);
+  assert.ok(Buffer.byteLength(ownRuntimeNotices().join('\n')) < 2550); // gint43b: +50 for open()'s URL line
+});
+test('launch restoration reports have a conditional pin and a 200 byte budget', () => {
+  assert.equal(hash(JSON.stringify(ownRuntimeLaunchNotices())), baseline.ownRuntimeLaunchNotices);
+  assert.ok(Buffer.byteLength(ownRuntimeLaunchNotices().join('\n')) < 200);
 });
 test('native menu mechanism has a conditional pin and adds no startup text', () => {
   assert.equal(hash(JSON.stringify(ownRuntimeMenuNotices())), baseline.ownRuntimeMenuNotices);
@@ -177,15 +362,20 @@ test('native menu mechanism has a conditional pin and adds no startup text', () 
   assert.ok(Buffer.byteLength(ownRuntimeMenuNotices().join('\n')) <= 140);
   assert.ok(ownRuntimeMenuNotices().every(notice => !ownRuntimeNotices().includes(notice)));
 });
-test('conditional Stop availability has its own pin and adds no startup text', () => {
-  assert.equal(hash(JSON.stringify(ownRuntimeStopNotices())), baseline.ownRuntimeStopNotices);
-  assert.ok(Buffer.byteLength(ownRuntimeStopNotices().join('\n')) <= 100);
-  assert.ok(ownRuntimeStopNotices().every(notice => !ownRuntimeNotices().includes(notice)));
+test('Glide never advertises running without a Stop surface', () => {
+  assert.doesNotMatch(ownRuntimeNotices().join('\n'), /Stop control unavailable/);
 });
 test('strict text refusal is pinned separately and adds no startup text', () => {
   assert.equal(hash(STRICT_TEXT_REFUSAL), baseline.strictTextNotice);
   assert.ok(Buffer.byteLength(STRICT_TEXT_REFUSAL) <= 200);
 });
+test('unqualified Glide hover has a conditional pin and no advertised tool', () => {
+  const notices = ownRuntimeHoverNotices();
+  assert.equal(hash(JSON.stringify(notices)), baseline.ownRuntimeHoverNotices);
+  assert.ok(Buffer.byteLength(notices.join('\n')) < 400);
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+
 test('own-driver conditional read notices have a separate pin and no startup text', () => {
   assert.equal(hash(JSON.stringify(MAC_DRIVER_READ_NOTICES)), baseline.macDriverNotices);
   assert.ok(Object.values(MAC_DRIVER_READ_NOTICES).every(text => text.length < 80));
@@ -227,7 +417,7 @@ const nativeRecovery = ['pressKey', 'typeText'].flatMap(method => [
   nativeArgumentError(method, [52, 'fixture']), nativeArgumentError(method, []),
 ]);
 const noticeTexts = () => [...noticeInventory(), ...sharedNoticeInventory(), ...taggedNoticeInventory(), ...hookNoticeInventory()]
-  .map(e => e.text).concat(FIRST_WINDOW_RULE, FIRST_WINDOW_LEAN_RULE, nativeRecovery, appPolicyNotices, preapprovedNotices, shellGuardReason, siteConsentNotice);
+  .map(e => e.text).concat(nativeRecovery, appPolicyNotices, preapprovedNotices, shellGuardReason, siteConsentNotice);
 
 test('SF6 recovery notices preserve the refusal prefix and add only conditional guidance', () => {
   for (const [i, signature] of ['pressKey(key: string, options?: PressKeyOptions)', 'typeText(text: string)'].entries()) {
@@ -253,6 +443,8 @@ test('SF6 recovery notices preserve the refusal prefix and add only conditional 
 // INT6 keeps RB1 compression and restores SW1 safety wording.
 // SKL1 and INT27W: native browser navigation grows by 77 default and 111 lean characters.
 const navigationChars = { default: 77, lean: 111 };
+// Compare lean against the same reference after removing 702 default-only tool characters.
+const defaultToolSavings = 702;
 const leanRatio = 32976 / 45084;
 // AD3Q adds only this conditional refusal, inventoried once with its separator.
 // Preserve the previous ceilings for all existing prompt text.
@@ -262,7 +454,93 @@ const quitNoticeChars = 225 + 1;
 const typeTextNoticeChars = 343 + 2;
 // GL6 distinguishes a refused action from earlier delivered input in its cell.
 const failedActionNotice = 'failed action sent no input';
-const conditionalNoticeChars = quitNoticeChars + typeTextNoticeChars + failedActionNotice.length + 1;
+const dragNoticeChars = budget ? taggedNoticeInventory().filter(row => row.path.startsWith('mac-driver/number-drag.mjs:')).map(row => row.text).join('\n').length + 1 : 0;
+const glideSelectionNotices = budget ? noticeInventory().map(row => row.text).filter(text =>
+  text.startsWith('Selected without a window number;') || text.startsWith('Bound to selected window:')) : [];
+const glideSelectionNoticeChars = glideSelectionNotices.join('\n').length + 1;
+test('Glide window selection notices stay conditional within 160 bytes', { skip }, () => {
+  assert.equal(glideSelectionNotices.length, 2);
+  assert.equal(hash(JSON.stringify(glideSelectionNotices)), baseline.glideWindowSelectionNotices);
+  assert.ok(Buffer.byteLength(glideSelectionNotices.join('\n')) <= 160);
+});
+const gbr3NamedFocusNotices = (budget ? taggedNoticeInventory() : []).filter(row => row.text.includes('Glide set AXFocused on the named element')).map(row => row.text);
+const glideWebControlNotices = (budget ? taggedNoticeInventory() : [])
+  .filter(row => row.path.startsWith('driver-client.mjs:') &&
+    (row.text.startsWith('Glide scrolled the control') || row.text.startsWith('Glide pressed the Safari select')) ||
+    row.path.startsWith('mac-driver/errors.mjs:') && row.text.startsWith('Target is outside the window.'))
+  .map(row => row.text);
+test('Glide web-control result notices are conditional and bounded', { skip }, () => {
+  assert.equal(glideWebControlNotices.length, 3);
+  assert.ok(Buffer.byteLength(glideWebControlNotices.join('\n')) <= 150);
+});
+const glideWebControlNoticeChars = glideWebControlNotices.join('\n').length + 1;
+const glidePointerNotices = (budget ? taggedNoticeInventory() : [])
+  .filter(row => row.path.startsWith('mac-driver/pointer-result.mjs:')).map(row => row.text);
+const glidePointerNoticeChars = glidePointerNotices.join('\n').length + 1;
+test('Glide pointer outcomes and advice stay conditional and bounded', { skip }, () => {
+  assert.ok(glidePointerNotices.length > 0);
+  assert.equal(budget.budget({}).conditional.glidePointer.ordinary.characters, 0);
+  assert.equal(budget.budget({}).conditional.glidePointer.results.characters, glidePointerNoticeChars - 1);
+  assert.ok(Buffer.byteLength(glidePointerNotices.join('\n')) <= 640);
+});
+const glideActionRecoveryNotices = Object.values(MAC_ACTION_RECOVERY_NOTICES);
+const glideActionRecoveryChars = glideActionRecoveryNotices.join('\n').length + 1;
+test('Glide action recovery notices are inventoried only for refusals', { skip }, () => {
+  const { glideActionRecovery } = budget.budget({}).conditional;
+  assert.equal(glideActionRecovery.ordinary.characters, 0);
+  assert.equal(glideActionRecovery.refusals.characters, glideActionRecoveryChars - 1);
+  assert.ok(glideActionRecovery.refusals.bytes <= 384);
+  for (const notice of glideActionRecoveryNotices) {
+    assert.equal(taggedNoticeInventory().filter(row => row.path.startsWith('mac-safety.mjs:') && row.text === notice).length, 1);
+  }
+});
+// Integration adds a first-statement refusal and two direct-save result
+// templates. Charge their exact inventoried text only to those outcomes.
+// I6 (gi1f) adds cua.openFile's first-statement refusal and its failed-open line, charged the same way.
+const integratedNoticeChars = budget ? taggedNoticeInventory('lean').filter(row =>
+  row.path.startsWith('window-acquisition.mjs:') && row.text.startsWith('getApp window:') ||
+  row.path.startsWith('open-file-acquisition.mjs:') && row.text.startsWith('cua.openFile:') ||
+  row.path.startsWith('compact-reads.mjs:') && /^<value> -> saved(?: \(.*|$)/s.test(row.text))
+  .concat(noticeInventory('lean').filter(row => row.text === 'No confirmed open; nothing else in this call ran.'))
+  .reduce((sum, row) => sum + row.text.length + 1, 0) : 0;
+// ff2 (study ff1): the no-change line after a click or Return and the repeat line print only on those results.
+const ff2Notices = (budget ? taggedNoticeInventory() : []).filter(row => row.path.startsWith('compact-reads.mjs:') &&
+  /^sleight: (?:nothing changed in this window after |this call repeats the last call's input )/.test(row.text)).map(row => row.text);
+const ff2NoticeChars = ff2Notices.join('\n').length + 1;
+test('ff2 no-change and repeat lines are conditional, the same in lean, and bounded', { skip }, () => {
+  assert.equal(ff2Notices.length, 3);
+  assert.deepEqual((budget ? taggedNoticeInventory('lean') : []).map(row => row.text).filter(text => ff2Notices.includes(text)), ff2Notices);
+  assert.ok(Buffer.byteLength(ff2Notices.join('\n')) <= 360);
+});
+// opens21 adds only these two recovery paths. Count each once, including its separator.
+const openRecovery = [
+  'Glide lost its helper after the file request. The file may be open. Check its window before trying again.',
+  ' The app is hidden. Use macOS open -a with the app name to bring it back, then retry select_window.',
+];
+const openRecoveryChars = openRecovery.reduce((n, text) => n + text.length + 1, 0);
+const conditionalNoticeChars = openRecoveryChars + ff2NoticeChars + integratedNoticeChars + glideActionRecoveryChars + glidePointerNoticeChars + glideWebControlNoticeChars + gbr3NamedFocusNotices.join('\n').length + 1 + quitNoticeChars + typeTextNoticeChars + failedActionNotice.length + 1 + dragNoticeChars +
+  localToolPolicy.GLIDE_LOCAL_TARGET_NOTICE.length + 1 + glideSelectionNoticeChars + MAC_SELECTION_DROPPED_NOTICE.length + 1;
+function checkLeanCeiling(characters) {
+  assert.ok(characters - conditionalNoticeChars - navigationChars.lean <= 32976, 'lean prompt exceeds 32976 characters');
+}
+test('only the two conditional open notices are excluded from the ordinary prompt', { skip }, () => {
+  for (const mode of [undefined, 'lean']) {
+    const notices = taggedNoticeInventory(mode).filter(row => row.path.startsWith('mac-safety.mjs:'));
+    for (const text of openRecovery) assert.equal(notices.filter(row => row.text === text).length, 1);
+  }
+  assert.equal(openRecoveryChars, 206);
+  const total = budget.budget({}).total.lean.characters;
+  checkLeanCeiling(total);
+  // Grow only the ordinary text. Neither the notice inventory nor its exclusion changes.
+  const room = 32976 - (total - conditionalNoticeChars - navigationChars.lean);
+  checkLeanCeiling(total + room);
+  assert.throws(() => checkLeanCeiling(total + room + 1), /lean prompt exceeds/);
+});
+test('Glide drag shape refusals are conditional, inventoried and bounded', { skip }, () => {
+  assert.ok(dragNoticeChars > 0 && dragNoticeChars < 440);
+  assert.equal(budget.budget({}).conditional.glideDrag.ordinary.characters, 0);
+  assert.equal(budget.budget({}).conditional.glideDrag.refusals.characters, dragNoticeChars - 1);
+});
 test('GL6 failure delivery adds one conditional receipt phrase and no startup text', { skip }, () => {
   assert.equal(failedActionNotice.length, 27);
   assert.equal(taggedNoticeInventory().filter(row => row.text.includes(failedActionNotice)).length, 1);
@@ -287,62 +565,6 @@ test('TY1C counts all recovery choices and progress without any typed text', { s
   assert.equal((prefix + unknownRecovery).length, 185);
 });
 const leanSkill = () => skillRules(skillPath, { SLEIGHT_PROMPT: 'lean' });
-
-test('SF3 stays net-flat in every prompt ceiling with all safety and notice pins', { skip }, t => {
-  const candidate = skillRules(skillPath, { SLEIGHT_SF3: '1' });
-  assert.notEqual(candidate, skillRules(skillPath, {}));
-  for (const env of [{}, { SLEIGHT_LEAN_CALLS: '1' }, { SLEIGHT_LEAN_FIRST: '1' },
-    { SLEIGHT_SCREENSHOT_READS: '0' }, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_BROWSER_CORE: '1' }]) {
-    const off = skillRules(skillPath, env), on = skillRules(skillPath, { ...env, SLEIGHT_SF3: '1' });
-    const section = /## Browsers\n[\s\S]*?(?=\n## |$)/;
-    for (const rules of [on, on.replace(section, '').trim()]) {
-      const previous = rules === on ? off : off.replace(section, '').trim();
-      assert.ok(Buffer.byteLength(rules) <= Buffer.byteLength(previous), JSON.stringify(env));
-      assert.ok(rules.trim().split(/\s+/).length <= previous.trim().split(/\s+/).length);
-    }
-    const native = on.replace(section, '').trim();
-    assert.ok(Buffer.byteLength(native) + baseline.nativeRuleBudget.pf5BrowserSectionBytes - 1 <= baseline.nativeRuleBudget.ceiling);
-    for (const passage of [...baseline.skillSafety, ...(env.SLEIGHT_PROMPT === 'lean' ? [] : baseline.nativeSafety)])
-      assert.ok(on.includes(passage), passage);
-    const normal = budget.budget(env), candidate = budget.budget({ ...env, SLEIGHT_SF3: '1' });
-    for (const variant of ['default', 'lean']) {
-      const metadata = readFileSync(skillPath, 'utf8').match(/^---\n[\s\S]*?\n---\n+/)[0];
-      const delivered = metadata + skillRules(skillPath, { ...env, SLEIGHT_SF3: '1',
-        SLEIGHT_PROMPT: variant === 'lean' ? 'lean' : undefined });
-      const skillRow = candidate.rows.find(row => row.source === 'skill')[variant];
-      assert.equal(skillRow.bytes, Buffer.byteLength(delivered));
-      assert.equal(skillRow.characters, [...delivered].length);
-      for (const [index, row] of candidate.rows.entries()) for (const measure of ['characters', 'bytes'])
-        assert.ok(row[variant][measure] <= normal.rows[index][variant][measure]);
-      assert.ok(candidate.total[variant].characters <= normal.total[variant].characters);
-      for (const [key, value] of Object.entries(candidate.conditional.turboFirst[variant])) {
-        if (typeof value !== 'object') continue;
-        for (const measure of ['characters', 'bytes'])
-          assert.ok(value[measure] <= normal.conditional.turboFirst[variant][key][measure]);
-      }
-      t.diagnostic(`${JSON.stringify(env)} ${variant}: ${JSON.stringify(candidate.total[variant])}`);
-    }
-  }
-  assert.equal(hash(candidate), baseline.sf3Skill);
-  assert.equal(hash(JSON.stringify(noticeTexts())), baseline.notices);
-  assert.doesNotThrow(() => budget.budget({ SLEIGHT_SKILL: 'none' }), 'the inventory measures both skills even when delivery is disabled');
-});
-
-test('SF3 reaches the engine-path first rules and keeps browser rules deferred', t => {
-  for (const extra of [{}, { SLEIGHT_LEAN_FIRST: '1' }, { SLEIGHT_LEAN_CALLS: '1' }]) {
-    const h = placement(t, { ...extra, SLEIGHT_SF3: '1' });
-    h.call(1, 'let app = await cua.getApp("Editor")');
-    const first = h.reply(1, '## Computer Use\nNative reference.\nWindow: "Draft", App: Editor');
-    assert.match(first, /Forms: unique observed/);
-    assert.match(first, /Never retry stale numbers\./);
-    assert.match(first, /Pick shown options\./);
-    assert.match(first, /Stop at a required confirmation\./);
-    assert.match(first, /Otherwise stop before the final click\./);
-    assert.doesNotMatch(first, /sleight\.fillForm|tab\.getJsDialog/);
-    h.call(2, 'await app.getAXState()');
-    assert.doesNotMatch(h.reply(2, 'Native state'), /Forms: unique observed/);
-  }
-});
 
 test('native rules fit the 1.4.2 ceiling even with PF5 browser wording', t => {
   const rules = skillRules(skillPath, {});
@@ -421,7 +643,7 @@ test('make-character description stays below 60 tokens even at one token per UTF
 });
 
 test('outcome reporting guidance costs no default skill tokens', () => {
-  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_LEAN_CALLS: '1' }])
+  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }])
     assert.doesNotMatch(skillRules(skillPath, env), /Report read completeness and unverified actions/);
 });
 
@@ -471,7 +693,7 @@ function placement(t, env = {}) {
   const replies = [];
   clientOut.on('data', bytes => replies.push(...bytes.toString().trim().split('\n').map(JSON.parse)));
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview: false,
-    firstCallRules: skillRules(skillPath, env), leanFirst: env.SLEIGHT_LEAN_FIRST === '1' });
+    firstCallRules: skillRules(skillPath, env) });
   t.after(() => { relay.dispose(); for (const stream of [clientIn, clientOut, serverIn, serverOut]) stream.destroy(); });
   return {
     call(id, code, name = 'js') { clientIn.write(JSON.stringify({ id, method: 'tools/call', params: { name, arguments: { code } } }) + '\n'); },
@@ -483,7 +705,7 @@ function placement(t, env = {}) {
   };
 }
 
-for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_LEAN_CALLS: '1' }, { SLEIGHT_LEAN_FIRST: '1' }]) {
+for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }]) {
   const variant = JSON.stringify(env);
   test(`native acquisition keeps every pinned safety passage and defers browser rules: ${variant}`, t => {
     const h = placement(t, env);
@@ -495,13 +717,8 @@ for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_LEAN_CALLS: '1' }, 
     assert.match(first, /Write text with `nodeRepl\.write\(\.\.\.\)`/);
     assert.doesNotMatch(first, /sleight\.fillForm|sleight\.dragTo|downloadMedia|tab\.getJsDialog/);
     // Engine-path browser sessions (Firefox, Safari) never see the Browsers section, so the form batching rule is outside it.
-    if (env.SLEIGHT_PROMPT === 'lean') {
-      assert.match(first, /`setValue` independent visible fields in one call\. Autocomplete last\./);
-      assert.match(first, /Re-read after autocomplete, field-adding selection/);
-    } else {
-      assert.match(first, /`setValue` independent visible fields in one call\. Autocomplete last\./);
-      assert.match(first, /Re-read after autocomplete, field-adding selection/);
-    }
+    assert.match(first, /`setValue` independent visible fields in one call\. Autocomplete last\./);
+    assert.match(first, /Re-read after autocomplete, field-adding selection/);
     assert.match(first, /async validation/);
     assert.match(first, /Stop at a required confirmation\./);
     // A native-first session can act in a browser before its first browser result: the submit rule and
@@ -546,39 +763,6 @@ for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_LEAN_CALLS: '1' }, 
   }
 }
 
-test('lean calls teach persistent handles and action endings only under the experiment flag', () => {
-  for (const prompt of [undefined, 'lean']) {
-    const normal = skillRules(skillPath, { SLEIGHT_PROMPT: prompt });
-    const selected = skillRules(skillPath, { SLEIGHT_PROMPT: prompt, SLEIGHT_LEAN_CALLS: '1' });
-    if (prompt !== 'lean') {
-      assert.match(selected, /Keep the app handle across calls/);
-      assert.match(selected, /End on the action/);
-    } else assert.equal(selected, normal, 'the lean skill has no native call guidance to replace');
-    assert.ok(selected.split(/\s+/).length <= (prompt === 'lean' ? 519 : 1066));
-    assert.equal(skillRules(skillPath, { SLEIGHT_PROMPT: prompt, SLEIGHT_LEAN_CALLS: '0' }), normal);
-  }
-});
-
-test('lean calls change only the js description in both prompt variants', t => {
-  function tools(leanCalls, prompt) {
-    const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();
-    let result;
-    clientOut.on('data', data => { result = JSON.parse(data.toString()); });
-    const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, leanCalls, prompt });
-    t.after(() => { relay.dispose(); for (const stream of [clientIn, clientOut, serverIn, serverOut]) stream.destroy(); });
-    clientIn.write(JSON.stringify({ id: 1, method: 'tools/list' }) + '\n');
-    serverOut.write(JSON.stringify({ id: 1, result: { tools: [{ name: 'js', description: firstRule }, { name: 'js_reset', description: 'Reset' }] } }) + '\n');
-    return result.result.tools;
-  }
-  for (const prompt of [undefined, 'lean']) {
-    const normal = tools(false, prompt), selected = tools(true, prompt);
-    assert.match(selected[0].description, /keep the app handle across calls/);
-    assert.match(selected[0].description, /End on the action/);
-    assert.ok(selected[0].description.startsWith(normal[0].description));
-    assert.deepEqual(selected[1], normal[1]);
-  }
-});
-
 test('the default skill explains masked field reads without claiming a fill succeeded', () => {
   const skill = skillRules(skillPath, {});
   assert.match(skill, /engine masks protected field reads as `<redacted>`/);
@@ -610,7 +794,7 @@ test('both skill variants explain browser routing and script input within their 
     assert.match(skill, /selectors, locators or page coordinates.*reads back/s);
     if (env.SLEIGHT_PROMPT === 'lean') assert.doesNotMatch(skill, /sleight\.reorder/);
     else assert.match(skill, /nodeRepl\.write\(await sleight\.reorder\(tab,list,order\)\)/);
-    assert.match(skill, /Downloads: `locator\.downloadMedia\(\{\}\)`, never `tab\.click` \(stalls later downloads\)\./);
+    assert.match(skill, /Downloads: `locator\.downloadMedia\(\{\}\)`, never `tab\.click`(?: \(stalls later downloads\))?\./);
     assert.match(skill, /`tab\.click\(index\)`, not a locator, then answer it: `\(await tab\.getJsDialog\(\)\)\.accept\(\)`/);
     assert.ok(skill.trim().split(/\s+/).length <= limit, 'skill word budget');
   }
@@ -636,23 +820,10 @@ test('the default skill retains extension selection and lean retains precise saf
   assert.match(lean, /Before `hover`, try `Help:`/);
 });
 
-test('nosavestop changes only the final stop clause and keeps the default prompt hashes', () => {
-  assert.equal(hash(batchingDescription(firstRule, true)), baseline.batch);
-  assert.equal(hash(batchingDescription(firstRule, 'merge')), baseline.merge);
-  const clause = ', but end the call after a shortcut that opens or names a window (Cmd+N, Cmd+O, or Cmd+S on an untitled document): sleight stops the rest of a call when its window changes.';
-  for (const prompt of [undefined, 'lean']) {
-    const normal = batchingDescription(firstRule, true, prompt);
-    assert.ok(normal.endsWith(clause));
-    const expected = normal.slice(0, -clause.length) + '. sleight waits for the sheet a shortcut opens.';
-    assert.equal(batchingDescription(firstRule, 'nosavestop', prompt), expected);
-    assert.equal(batchingDescription('different engine wording', 'nosavestop', prompt), 'different engine wording');
-  }
-});
-
-test('the launcher selects nosavestop without changing default, disabled or merge settings', async () => {
+test('the launcher selects merge, off or the default wording', async () => {
   const { firstCallBatchSetting } = await import('../plugins/sleight/lib/relay.mjs');
-  for (const [value, expected] of [['nosavestop', 'nosavestop'], ['merge', 'merge'], ['0', false],
-    [undefined, true], ['1', true], ['NOSAVESTOP', true]]) {
+  for (const [value, expected] of [['nosavestop', true], ['merge', 'merge'], ['0', false],
+    [undefined, true], ['1', true]]) {
     assert.equal(firstCallBatchSetting?.(value), expected);
   }
 });
@@ -737,45 +908,58 @@ test('hook notices pin literal settings writes and launcher refusals', { skip },
   assert.ok(notices.some(entry => entry.text.includes('Use the replay tool in this session.')));
 });
 
-test('the offline budget command measures all sources and stays about 30 percent under', { skip }, () => {
+test('the offline budget command measures all sources and stays about 30 percent under', { skip }, t => {
   const result = spawnSync(process.execPath, ['bench/prompt-budget.mjs', '--json'], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr);
   const report = JSON.parse(result.stdout);
+  for (const variant of ['default', 'lean']) {
+    const { notices, shared, marked } = report.details[variant];
+    t.diagnostic(`${variant} total ${report.total[variant].characters} characters, ${notices.length + shared.length + marked.length} notices`);
+  }
   assert.ok(report.rows.some(row => row.source === 'skill'));
   assert.ok(report.rows.some(row => row.source === 'js rewrite'));
   assert.ok(report.rows.some(row => row.source === 'relay notices'));
   assert.ok(report.rows.some(row => row.source === 'tool descriptions'));
   assert.ok(report.rows.some(row => row.source === 'shared notices'));
   assert.equal(taggedNoticeInventory().filter(row => row.text === QUIT_KEY_REFUSAL).length, 1);
-  assert.ok(report.total.lean.characters - conditionalNoticeChars - navigationChars.lean <= 32976, JSON.stringify(report.total));
-  assert.ok(report.total.lean.characters - conditionalNoticeChars - navigationChars.lean <= (report.total.default.characters - conditionalNoticeChars - navigationChars.default) * leanRatio, JSON.stringify(report.total));
+  checkLeanCeiling(report.total.lean.characters);
+  assert.ok(report.total.lean.characters - conditionalNoticeChars - navigationChars.lean <= (report.total.default.characters - conditionalNoticeChars - navigationChars.default + defaultToolSavings) * leanRatio, JSON.stringify(report.total));
+});
+
+test('the prompt budget measures the ChatGPT engine skills without either engine installed', { skip }, t => {
+  const exists = fs.existsSync;
+  const mocked = t.mock.method(fs, 'existsSync', path => (
+    path === '/Applications/ChatGPT.app' ||
+    (typeof path === 'string' && path.endsWith('/plugins/cache/openai-bundled/unified-computer-use'))
+  ) ? false : exists(path));
+  syncBuiltinESMExports();
+  try {
+    const { rows } = budget.budget({});
+    const skill = rows.find(row => row.source === 'skill');
+    const metadata = readFileSync(skillPath, 'utf8').match(/^---\n[\s\S]*?\n---\n+/)[0];
+    for (const variant of ['default', 'lean']) {
+      const expected = metadata + skillRules(skillPath, { SLEIGHT_PROMPT: variant === 'lean' ? 'lean' : undefined });
+      assert.equal(skill[variant].bytes, Buffer.byteLength(expected));
+    }
+  } finally {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test('the delivered default js prompt stays pinned within Claude Code’s description budget', () => {
   const engine = readFileSync(new URL('fixtures/engine-js-description.txt', import.meta.url), 'utf8').trimEnd();
-  const description = compactJsDescription(engine, true, false);
+  const description = compactJsDescription(engine, true);
   assert.equal(hash(description), baseline.js);
   assert.ok(description.length <= 2048);
 });
 
-test('SF4 keeps the initial description within the existing byte ceiling in default and lean modes', t => {
-  const engine = readFileSync(new URL('fixtures/engine-js-description.txt', import.meta.url), 'utf8').trimEnd();
-  for (const batch of [true, 'merge', 'nosavestop']) for (const lean of [false, true]) {
-    const off = compactJsDescription(engine, batch, lean);
-    const on = compactJsDescription(engine, batch, lean, false, { firstWindow: true });
-    assert.ok(Buffer.byteLength(on) <= Buffer.byteLength(off));
-    assert.ok(on.length <= 2048);
-    assert.match(on, /`select_window` for the named window only, else stop/);
-    t.diagnostic(`${batch}/${lean}: ${Buffer.byteLength(off)} -> ${Buffer.byteLength(on)} UTF-8 bytes`);
-  }
-});
-
-// PB1 (2026-10-17): the compactor's notes, the document guard's stops and the stop notes were outside the count.
 test('the budget counts compactor, guard and stop notes marked as notices', { skip }, () => {
   const texts = taggedNoticeInventory().map(entry => entry.text).join('\n');
   for (const text of [SCROLL_LOOP_NOTE, TEXTLESS_NOTE, 'UI changed (window)', 'sleight: <value> earlier reads of the same window in this call left out',
     'sleight: the click on <value> moved it from position', 'sleight: clicking also swapped', 'sleight: typed text landed in',
-    'sleight: lines changed since the last full tree', 'sleight: this call ran <value>', 'Native access stopped: use the handle',
+    'sleight: lines changed since the last full tree', 'sleight: lines changed (- removed, + added):',
+    'sleight: this call ran <value>', 'Native access stopped: use the handle',
     'that object names no element', 'Input lease stopped this action: app changed.', 'Copy/Cut used the native clipboard.',
     'sleight sent one Escape to <value> to close a stuck menu']) assert.ok(texts.includes(text), text);
   const others = [...noticeInventory(), ...sharedNoticeInventory()].map(entry => entry.text);
@@ -829,7 +1013,8 @@ test('AO prompt inventory counts browser_open and first-call guidance only under
     const js = r => r.rows.find(row => row.source === 'js rewrite')[variant].characters;
     assert.equal(js(on) - js(off), 83);
   }
-  assert.ok(on.total.lean.characters - typeTextNoticeChars <= (on.total.default.characters - typeTextNoticeChars) * leanRatio, JSON.stringify(on.total));
+  const charged = integratedNoticeChars + typeTextNoticeChars + glidePointerNoticeChars + glideActionRecoveryChars + ff2NoticeChars;
+  assert.ok(on.total.lean.characters - charged <= (on.total.default.characters - charged + defaultToolSavings) * leanRatio, JSON.stringify(on.total));
 });
 
 test('INT6 first browser request includes native handoff within the 1.4.2 ceiling', { skip }, () => {
@@ -838,48 +1023,25 @@ test('INT6 first browser request includes native handoff within the 1.4.2 ceilin
     const surface = report.conditional.turboFirst[variant];
     assert.ok(surface.withNativeHandoff.bytes <= 11736, JSON.stringify(surface));
   }
-  assert.equal(report.conditional.turboFirst.default.withNativeHandoff.bytes, 10885);
-  assert.equal(report.conditional.turboFirst.lean.withNativeHandoff.bytes, 11176);
-  assert.ok(report.total.default.characters - conditionalNoticeChars - navigationChars.default <= 45912);
+  assert.equal(report.conditional.turboFirst.default.withNativeHandoff.bytes, 10762);
+  assert.equal(report.conditional.turboFirst.lean.withNativeHandoff.bytes, 11053);
+  assert.ok(report.total.default.characters - conditionalNoticeChars - navigationChars.default <= 45912 - defaultToolSavings);
   assert.ok(report.total.lean.characters - conditionalNoticeChars - navigationChars.lean <= 32976);
 });
 
 import { withMT } from './fixtures/mt-env.mjs';
-test('PF7 batch wording is default-off with its own catalog hash and unchanged schemas and notices', { skip }, async t => {
-  const saved = process.env.SLEIGHT_FORM_BATCH;
-  t.after(() => { if (saved === undefined) delete process.env.SLEIGHT_FORM_BATCH; else process.env.SLEIGHT_FORM_BATCH = saved; });
-  await withMT(undefined, async () => {
-    delete process.env.SLEIGHT_FORM_BATCH;
-    const before = browserTools('bfixture');
-    for (const value of ['0', 'true', 'yes']) {
-      process.env.SLEIGHT_FORM_BATCH = value;
-      assert.deepEqual(browserTools('bfixture'), before);
-    }
-    process.env.SLEIGHT_FORM_BATCH = '1';
-    const after = browserTools('bfixture');
-    assert.deepEqual(after.map(t => t.inputSchema), before.map(t => t.inputSchema));
-    assert.deepEqual(after.filter(t => t.name !== 'browser_fill'), before.filter(t => t.name !== 'browser_fill'));
-    assert.equal(hash(JSON.stringify(after)), baseline.browserToolsFormBatch);
-    assert.equal(JSON.stringify(after).length - JSON.stringify(before).length, 32);
-    assert.match(after.find(t => t.name === 'browser_fill').description, /same call as the last field/);
-    assert.match(after.find(t => t.name === 'browser_fill').description, /select\/listbox\/combobox/);
-    assert.match(after.find(t => t.name === 'browser_fill').description, /only when user asked/);
-    assert.equal(hash(JSON.stringify(noticeTexts())), baseline.notices);
-  });
-  await withMT('0', async () => assert.equal(hash(JSON.stringify(browserTools('bfixture'))), baseline.browserToolsLegacy));
-});
 for (const mode of [undefined, '0']) test(`MT browser descriptions stay pinned inside existing budgets, switch=${mode}`, async () => withMT(mode, async () => {
   const tools = browserTools('bfixture');
   // TX1 changes both wording variants; MT=0 is not an unchanged pre-TX1 arm.
   assert.equal(hash(JSON.stringify(tools)), mode === '0' ? baseline.browserToolsLegacy : baseline.browserToolsMT);
-  assert.equal(tools.find(tool => tool.name === 'browser_act').description.length, mode === '0' ? 1006 : 1103);
+  assert.equal(tools.find(tool => tool.name === 'browser_act').description.length, mode === '0' ? 1006 : 1089);
   // Both catalogs stay below the p170 sizes (6445 default, 6162 legacy).
-  assert.equal(JSON.stringify(tools).length, mode === '0' ? 6101 : 6242);
+  assert.equal(JSON.stringify(tools).length, mode === '0' ? 6101 : 6099);
   const descriptions = tools.map(tool => tool.description).join('\n');
   for (const prompt of [undefined, 'lean']) {
     const combined = skillRules(skillPath, { SLEIGHT_PROMPT: prompt }).length + descriptions.length;
     // HO1 pins the combined skill and description sizes in both MT variants.
-    assert.equal(combined, mode === '0' ? (prompt === 'lean' ? 5886 : 8657) : (prompt === 'lean' ? 6027 : 8798));
+    assert.equal(combined, mode === '0' ? (prompt === 'lean' ? 5864 : 8659) : (prompt === 'lean' ? 5862 : 8657));
   }
   assert.ok(JSON.stringify(tools).length < 8000);
   for (const tool of tools) assert.ok(tool.description.length <= 2048, tool.name);
@@ -894,11 +1056,11 @@ test('PF3 keeps every 1.5.0 input schema and pins both first and full turbo guid
   assert.equal(hash(full), baseline.browserFullRules);
   assert.equal(hash(turboFirstRules(full)), baseline.browserFirstRules);
   const measured = budget.budget({}).conditional.turboFirst.default;
-  assert.equal(measured.catalog.characters, 6240);
-  assert.equal(measured.rules.characters, 4332);
-  assert.equal(measured.deferredCharacters, 2549);
-  assert.equal(measured.combined.characters, 10573);
-  assert.equal(Buffer.byteLength(JSON.stringify(browserTools('bbench')) + '\n' + turboFirstRules(full)), 10573);
+  assert.equal(measured.catalog.characters, 6097);
+  assert.equal(measured.rules.characters, 4356);
+  assert.equal(measured.deferredCharacters, 2548);
+  assert.equal(measured.combined.characters, 10454);
+  assert.equal(Buffer.byteLength(JSON.stringify(browserTools('bbench')) + '\n' + turboFirstRules(full)), 10454);
   // This counts the browser catalog + skill, not host framing, native tools or Haiku tokens.
   assert.ok(measured.combined.characters <= 11736, 'below the same df27db01 surface');
   assert.ok(measured.combined.characters < 14166, 'below p160 a3706679');
@@ -927,9 +1089,110 @@ test('GL1A 15: the Glide refusal stays outside every prompt inventory', { skip }
   assert.doesNotMatch(texts.join('\n'), /glide-engine|GLIDE_ENGINE_LINE|That is sleight's Glide engine/);
 });
 
-test('Glide action ledger and delivery recovery have a conditional pin under 600 bytes', () => {
+// gturns1: 608 to 775 bytes. The use-read line says the read below is current (two wordings) and the direct arm's
+// bare token is listed on its own. slp1: 752 to 798, the reads-wait line after a one-row "sent, unverified".
+test('Glide keeps the 784-byte ledger and adds one conditional read-again line', () => {
   const notices = ownRuntimeLedgerNotices();
   assert.equal(hash(JSON.stringify(notices)), baseline.ownRuntimeLedgerNotices);
-  assert.ok(Buffer.byteLength(notices.join('\n')) < 600);
+  assert.equal(Buffer.byteLength(notices.filter(line => !line.startsWith('next=read-again')).join('\n')), 784);
+  assert.deepEqual(notices.filter(line => line.startsWith('next=read-again')),
+    ['next=read-again: Call app.getAXState() before using these numbers.']);
+  assert.equal(Buffer.byteLength(notices.join('\n')), 851);
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+
+test('background menu result notes have a conditional pin and add no startup text', () => {
+  assert.equal(hash(JSON.stringify(COMPOUND_MENU_NOTICES)), baseline.compoundMenuNotices);
+  assert.ok(Buffer.byteLength(COMPOUND_MENU_NOTICES.join('\n')) <= 180);
+  assert.ok(COMPOUND_MENU_NOTICES.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+
+test('settings action notes are conditional and stay within 240 bytes', () => {
+  const notices = Object.values(SETTINGS_ACTION_NOTICES);
+  assert.equal(hash(JSON.stringify(notices)), baseline.settingsActionNotices);
+  assert.ok(Buffer.byteLength(notices.join('\n')) <= 240);
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+
+test('key surface notice pins its conditional read requirement', () => {
+  assert.equal(hash(KEY_SURFACE_NOTICE), baseline.keySurfaceNotice);
+  assert.ok(Buffer.byteLength(KEY_SURFACE_NOTICE) <= 80);
+});
+
+test('background launch refusal has a conditional pin and adds no startup text', () => {
+  assert.equal(hash(MAC_LAUNCH_NOTICE), baseline.macLaunchNotice);
+  assert.ok(Buffer.byteLength(MAC_LAUNCH_NOTICE) < 200);
+  assert.ok(!ownRuntimeNotices().includes(MAC_LAUNCH_NOTICE));
+});
+
+// GKW2 adds one conditional result sentence and no startup instructions.
+test('GKW2 focused container delivery notice has a conditional pin', () => {
+  assert.equal(hash(MAC_DRIVER_CONTAINER_KEY_NOTICE), baseline.macDriverContainerKeyNotice);
+  assert.ok(Buffer.byteLength(MAC_DRIVER_CONTAINER_KEY_NOTICE) <= 100);
+});
+
+test('GXW1 outcome advice stays conditional with a source hash', () => {
+  assert.equal(hash(JSON.stringify(CROSS_WINDOW_MOVE_NOTICES)), baseline.gxw1MoveNotices);
+  assert.ok(Buffer.byteLength(CROSS_WINDOW_MOVE_NOTICES.join('\n')) <= 220);
+  assert.ok(CROSS_WINDOW_MOVE_NOTICES.every(line => !skillRules().includes(line)));
+});
+test('GXW1 boundary advice stays conditional and bounded with a source hash', () => {
+  const notices = JSON.stringify(CROSS_WINDOW_MOVE_REASONS);
+  assert.equal(hash(notices), baseline.gxw1MoveReasons);
+  assert.ok(Buffer.byteLength(notices) <= 260);
+  assert.ok(Object.values(CROSS_WINDOW_MOVE_REASONS).every(line => !skillRules().includes(line)));
+});
+
+test('GNT4 window and recovery guidance is conditional and pinned under 180 bytes', () => {
+  const notices = [MAC_MENU_BELIEF_RECOVERY_NOTICE, MAC_NEW_WINDOW_NOTICE];
+  assert.ok(Buffer.byteLength(notices.join('\n')) <= 180);
+  assert.equal(hash(JSON.stringify(notices)), baseline.gnt4WindowRecoveryNotices);
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+
+test('GNT4b real activation recovery notice has a conditional pin under 80 bytes', () => {
+  assert.equal(hash(MAC_MENU_BELIEF_SUPERSEDED_NOTICE), baseline.gnt4bRecoveryNotice);
+  assert.ok(Buffer.byteLength(MAC_MENU_BELIEF_SUPERSEDED_NOTICE) <= 80);
+  assert.ok(!ownRuntimeNotices().includes(MAC_MENU_BELIEF_SUPERSEDED_NOTICE));
+});
+
+test('GBF1 window and tab receipts use bounded conditional wording', () => {
+  const notices = [MAC_WINDOW_APPEARED_NOTICE, MAC_WINDOW_SHOWN_AGAIN_NOTICE, MAC_TAB_COUNT_NOTICE];
+  assert.equal(hash(JSON.stringify(notices)), baseline.gbf1WindowNotices);
+  assert.ok(Buffer.byteLength(notices.join('\n')) <= 160);
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+test('GAI3b late window and abandoned recovery notices are conditional and pinned', () => {
+  const notices = [MAC_LATE_WINDOW_NOTICE, MAC_BELIEF_RECOVERY_RELEASED_NOTICE];
+  assert.ok(Buffer.byteLength(notices.join('\n')) <= 140);
+  assert.equal(hash(JSON.stringify(notices)), baseline.gai3bNotices);
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+
+
+test('GBR3 named focus notice is conditional and pinned under 64 bytes', { skip }, () => {
+  assert.equal(gbr3NamedFocusNotices.length, 1);
+  assert.equal(hash(gbr3NamedFocusNotices[0]), baseline.gbr3NamedFocusNotice);
+  assert.ok(Buffer.byteLength(gbr3NamedFocusNotices[0]) <= 64);
+});
+
+test('GPP1 benchmark popup guidance stays conditional and bounded', () => {
+  const notices = [GLIDE_POPUP_GUIDE, GLIDE_POPUP_READ, GLIDE_POPUP_REFUSAL];
+  assert.ok(Buffer.byteLength(notices.join('\n')) <= 450);
+  assert.equal(hash(JSON.stringify(notices)), baseline.gpp1PopupNotices);
+  assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
+});
+
+test('checkout coordinate refusal stays conditional and names only a bounded number', () => {
+  const notice = GLIDE_CHECKOUT_NUMBER_NOTICE;
+  assert.equal(hash(notice), baseline.glideCheckoutNumberNotice);
+  assert.ok(Buffer.byteLength(notice.replace('<number>', String(Number.MAX_SAFE_INTEGER))) <= 64);
+  assert.ok(!ownRuntimeNotices().includes(notice));
+});
+
+test('GCL1 checkout notices have a conditional source pin', () => {
+  const notices = Object.values(GLIDE_CHECKOUT_NOTICES);
+  assert.equal(hash(JSON.stringify(notices)), baseline.gcl1CheckoutNotices);
+  assert.ok(Buffer.byteLength(notices.join('\n')) <= 300);
   assert.ok(notices.every(notice => !ownRuntimeNotices().includes(notice)));
 });

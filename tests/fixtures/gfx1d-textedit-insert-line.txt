@@ -1,0 +1,23 @@
+Window: "Source-2d6a9643.txt", App: TextEdit.
+0 standard window Source-2d6a9643.txt, ID: _NS:31, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-11-13T16-56-55-417Z/sleight-textedit-insert-line-1/Source-2d6a9643.txt, Secondary Actions: raise
+	1 scroll area ID: _NS:8, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+		2 text entry area (focused, settable) Value:  Second 2d6a9643 first line , ID: First Text View, Secondary Actions: show menu
+		3 scroll bar (disabled, settable, float) Value: 0.1851851791143417, ID: _NS:24
+		4 scroll bar (disabled, settable, float) Value: 0.615384578704834, ID: _NS:27
+	5 close button
+	6 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	7 minimize button
+	8 menu button (disabled) Edited, Description: document actions, Secondary Actions: show menu
+	9 image Source-2d6a9643.txt
+	10 text (disabled) —
+	11 text Source-2d6a9643.txt
+12 menu bar (collapsed) ID: _NS:834, Secondary Actions: cancel
+	13 Apple
+	14 TextEdit, ID: _NS:839
+	15 File, ID: _NS:861
+	16 Edit, ID: _NS:887
+	17 Format, ID: _NS:946
+	18 View, ID: _NS:979
+	19 Window, ID: _NS:989
+	20 Help, ID: _NS:999
+The focused UI element is 2 text entry area (focused, settable) Value:  Second 2d6a9643 first line , ID: First Text View, Secondary Actions: show menu

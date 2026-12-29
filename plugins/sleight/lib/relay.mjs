@@ -1,10 +1,12 @@
-import { checkSessionMenu } from './session-menu.mjs';
-import { macIdentityError, identityFieldStep, identityErrorStep } from './repl/identity-steps.mjs';
+import { paneFrame } from './pane-frame.mjs';
+import { macIdentityError } from './repl/identity-steps.mjs';
 import { unsupportedCodeLines } from './code-line-terminators.mjs';
 import { parseCell, withCellCache } from './code-ast.mjs';
 import { dispatchInspection, sameGuardedCalls } from './dispatched-calls.mjs';
 import { codeInspectionRefusal } from './flow-rules.mjs';
-import { parseTypedApps, isPresent, predictApps, upfrontAsk, remoteApprovalNotice, physicalApprovalNotice, noPromptNotice, notOfferedNotice, panelCantAnswerNotice, resolveApp } from './remote-approvals.mjs';
+import { parseTypedApps, isPresent, predictApps, upfrontAsk, remoteApprovalNotice, physicalApprovalNotice, noPromptNotice, notOfferedNotice, panelCantAnswerNotice, unansweredNotice, declinedNotice, appEndedNotice, appNamed, resolveApp, unmatchedAllow, unmatchedAllowNotice } from './remote-approvals.mjs';
+import { NO_BEATS_LATER_YES, appQuestion, createAppAccess } from './app-access.mjs';
+import { withLauncher } from './launcher-command.mjs';
 import { turboFirstRules } from './turbo-first-rules.mjs';
 // A stdio relay between Claude Code and the computer-use server.
 //
@@ -31,11 +33,8 @@ import { turboFirstRules } from './turbo-first-rules.mjs';
 // App approvals: the server asks before each action on an app and never
 // remembers an answer for a session itself. In Codex, the host remembers "Allow
 // for this session" and answers the repeats. Claude Code's prompt can only
-// accept or decline, so the relay plays that part: once the user accepts an app,
-// later approval requests for the same app and risk level are answered with the
-// same accept, for the life of this process (one Claude Code session). A
-// different app, a riskier request or a new session reaches the user. Declines
-// and cancels are never remembered, and nothing is stored on disk.
+// accept or decline, so the relay plays that part. app-access.mjs remembers the
+// answers and decides whether an app may be used now.
 // `approvalScope: 'once'` turns this off.
 //
 // `ask`, when given, asks the user about app approvals instead of forwarding
@@ -66,19 +65,21 @@ import { turboFirstRules } from './turbo-first-rules.mjs';
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Script } from 'node:vm';
-import { DRIVER_ACTION_METHODS } from './mac-driver/protocol.mjs';
-import { macInputSurfaceChanged } from './mac-driver/surfaces.mjs';
 import { helperInspection, validateHelperInspection } from './repl/helpers.mjs';
-import { enginePayment } from './payment-gate.mjs';
-import { MAC_DRIVER_NEXT, GLIDE_STOP_SESSION_NOTICE, GLIDE_STOP_PERSON_NOTICE } from './mac-driver/errors.mjs';
+import { chosenOptionPage, closedSelectOptionTree, dialogKeyTexts, enginePayment, macDragPaymentSource, openerRow, openSelectOption, unseenPagePayment } from './payment-gate.mjs';
+import { morePresses, samePaymentPage } from './glide-payment-page.mjs';
+import { unpricedPurchase } from './glide-purchase-refusal.mjs';
+import { GLIDE_URL_FORMAT, GLIDE_CHECKOUT_NOTICES, glideCheckoutTarget, glideCheckoutNumberNotice, glideCheckoutOutcome, GLIDE_PAYMENT_POINT_NOTICE } from './glide-checkout.mjs';
+import { MAC_DRIVER_NEXT, glidePaymentNotice, UNATTENDED_PAYMENT, GLIDE_MANUAL_PURCHASE_NOTICE, GLIDE_STOP_SESSION_NOTICE, GLIDE_STOP_PERSON_NOTICE, GLIDE_ROW_RETURNED, macGuardArgumentError } from './mac-driver/errors.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isV3Frontend, isV3Bridge, failure as turboFailure } from './direct-browser/worker.mjs';
+import { createRequire } from 'node:module';
 import { browserBundleId } from './direct-browser/browsers.mjs';
-import { engineBrowserOpen as engineBrowserOpenSetting, engineOpenTool, widenTurboOpen, turboRoute, parseEngineOpen, siteOf, acquisitionCode, openCode,
-  openedNote, invalidAppReply, invalidAppNote, notBrowserNote, unknownBrowserNote, browserWindowProblem, withBrowserOpenFirst, CLEANUP_NOTE, DOCUMENT_SCOPE_NOTE, STOPPED_NOTE } from './engine-browser-open.mjs';
+import { isTurboProfileId } from './direct-browser/browser-identity.mjs';
+import { engineBrowserOpen as engineBrowserOpenSetting, turboRoute, parseEngineOpen, siteOf, acquisitionCode, openCode,
+  openedNote, invalidAppReply, invalidAppNote, notBrowserNote, unknownBrowserNote, browserWindowProblem, CLEANUP_NOTE, DOCUMENT_SCOPE_NOTE, STOPPED_NOTE } from './engine-browser-open.mjs';
 import { pageSite, pageSiteRefusal } from './permissions.mjs';
 import { siteConsentKey, siteConsentQuestion } from './engine-site-consent.mjs';
-import { DOCUMENT_TOOL, WINDOW_HEADER, elementLines, documentKey, documentLabel, windowFromText, lastWindowFromText, isDocumentRead, withoutEcho, readCode, guardedCode, WINDOWS_MARK, GUARD_READY, GUARD_MARK, GUARD_END, GUARD_OMIT_MARK, menuRoot, selectedMenuEntry } from './document-scope.mjs';
+import { DOCUMENT_TOOL, WINDOW_HEADER, documentKey, documentLabel, windowFromText, lastWindowFromText, isDocumentRead, withoutEcho, readCode, guardedCode, WINDOWS_MARK, GUARD_READY, GUARD_MARK, GUARD_END, GUARD_OMIT_MARK, menuRoot, selectedMenuEntry } from './document-scope.mjs';
 import { cardText } from './card-text.mjs';
 import { ChangeReview, REVIEW_TOOL, isChangeCancel } from './change-review.mjs';
 import { FLOW_TOOL } from './flow-rules.mjs';
@@ -86,25 +87,29 @@ import { hasWrite, writeCodeTrace } from './write-trace.mjs';
 import { NATIVE_HANDOFF_TOOL, openNativeHandoffUi } from './native-handoff.mjs';
 import { createHandoffWaiter, HANDOFF_WAIT_MS, handoffMessages } from './direct-browser/handoff.mjs';
 import { browserCall, browserReply, nativeBindings, browserLeaseNote } from './browser-call.mjs';
-import { nativeArgumentsProblem } from './native-arguments.mjs';
+import { nativeArgumentsProblem, glideArgumentError } from './native-arguments.mjs';
 import { BrowserRecovery } from './browser-recovery.mjs';
-import { selectedBrowserCode } from './browser-discovery.mjs';
 import { rewritePaymentPolicy } from './payment-policy.mjs';
-import { guardWindowsAction, windowsDriverResult } from './windows-driver/guard.mjs';
+import { guardWindowsAction, windowsDriverResult, windowsGuardTree } from './windows-driver/guard.mjs';
 import { requestedSubmitRules } from './requested-submit.mjs';
 import { rewriteWorkflow } from './workflow-docs.mjs';
+import { NativeIndex, PublicRow } from './mac-driver/row-space.mjs';
 import { createPaymentMessages, PAYMENT_ALLOWED, PAYMENT_WAITING } from './payment-gate.mjs';
-import { rewriteBrowserInstructions, isNativeGetState, WINDOWS_LINE, FIRST_WINDOW_RULE, FIRST_WINDOW_LEAN_RULE, withFirstCallWindows, withInventoryNote } from './engine-app-docs.mjs';
+import { rewriteBrowserInstructions, isNativeGetState, WINDOWS_LINE } from './engine-app-docs.mjs';
 import { rewriteTabError, isTabBinding } from './tab-errors.mjs';
 import { isLeaseRead, isFilteredRead } from './input-lease.mjs';
+import { LEASE_LOST } from './call-lease.mjs';
 import { evaluateWrite } from './evaluate-write.mjs';
 import { verifyWindowIdentity } from './window-identity.mjs';
 import { guardStopMark, splitMenuActions, takeGuardStop, withoutStopTree, hasWholeTree, menuRemainder, dialogRemainder, dialogRefusal, returnRefusal, windowGone, stopNote, continuedNote, menuIdentity,
   unchangedMenuWindow, menuWindowRefusal, idleSample, tabRefusal, tabRemainder, tabFocusRefusal, shownStandardWindows, parentLeaseRefusal, parentLeaseGate,
-  failedActionText, paletteRefusal, oneTabAdded, landingRefusal, replaceLastTree, lastHeader, COVER_ROLES } from './menu-continuation.mjs';
-import { checkedStop, stopText } from './checked-stop.mjs';
+  failedActionText, oneTabAdded, landingRefusal, replaceLastTree, lastHeader, COVER_ROLES } from './menu-continuation.mjs';
+import { checkedStop, quoted, stopText } from './checked-stop.mjs';
+import { resumeByCardOnly, stopRecovery, stopRecoveryCard, stopRecoveryUnsaved, stopRecoveryThread, stopRecoveryNoMod, stopRecoveryUnknown } from '../hooks/stop-notice.mjs';
+import { modToolUseId, modAttributed as attributedToMod, verifyPersonPrompt, verifyResumeCard, RESUME_YES } from './mod-attribution.mjs';
+import { fitsAfterWait, resumeQuestion, stoppedStep, ENGINE_RUNNING, INPUT_HELD, NEWER_STOP, STOP_LEFT, RESUME_DECLINED, RESUME_READ_FIRST, RESUME_STILL_STOPPED, RESUME_UNFINISHED } from './resume-card.mjs';
+import { createStopState } from './mac-driver/stop.mjs';
 import { TurnOutcomes, unconfirmedInput } from './turn-outcomes.mjs';
-import { resultCompleteness, filteredRead } from './read-completeness.mjs';
 import { stripHandBindings } from './hand/bindings.mjs';
 import { narrationLine } from '../hooks/narration.mjs';
 import { cursorRecord } from './hand/events.mjs';
@@ -115,7 +120,7 @@ import { stripDP1Trace } from './dp1-trace.mjs';
 import { createStuckEscapes } from './stuck-escape.mjs';
 import { isInventoryRead } from './inventory-read.mjs';
 import { createReadCompactor, dropAcquisitionTree, hasFullTree, filteredReadCode, filteredReadMark, failureReason, TEXTLESS_NOTE } from './compact-reads.mjs';
-import { flatTool, fitBranch } from './tool-schema.mjs';
+import { fitBranch } from './tool-schema.mjs';
 import { promptNotice } from './prompt-notice.mjs';
 export { promptNotice };
 import { dropRepeatedText } from './repeated-text.mjs';
@@ -130,6 +135,7 @@ import { validateLocalArguments, localTargetPolicy } from './local-tool-policy.m
 import { OWN_HOST_LINE, AUTH_DIALOG_LINE, isOwnHost, ownLine, mentionsOwnHost, namesOwnHost as appNamesOwnHost, getAppTargets, ownHostPid as isOwnHostPid } from './own-host.mjs';
 import { ownedHelperPid } from './owned-helpers.mjs';
 import { clipboardCode, clipboardPlan, clipboardActions, createClipboardSession, createNativeClipboardIO } from './clipboard.mjs';
+import { clipboardChord, clipboardSecondaryAction } from './clipboard-policy.mjs';
 import { fillFormCode } from './fill-form.mjs';
 import { dragToCode } from './drag-to.mjs';
 import { pickFromListCode } from './pick-from-list.mjs';
@@ -139,7 +145,7 @@ import { reorderCode, rewriteDragAttempt } from './reorder.mjs';
 import { offscreenNotes, withOffscreenNotes } from './offscreen-click.mjs';
 import { isBrowserRead } from './browser-read.mjs';
 import { tabCleanupCode, cleanupTabsBefore, cleanupTimeoutNote } from './browser-tab-cleanup.mjs';
-import { ReplWarmup, replSetupCode, browserWarmupUseCode } from './repl-warmup.mjs';
+import { ReplWarmup, replSetupCode } from './repl-warmup.mjs';
 import { documentationOrigin } from './documentation-origin.mjs';
 import { TabClickResults } from './tab-click-result.mjs';
 import { openedTabNote, tabReuseCode, readOpened, createdTabCall, parseOpenedPayload } from './tab-reuse.mjs';
@@ -148,17 +154,18 @@ import { TurnJournal, writeReceipt } from './turn-receipts.mjs';
 import { TurnStats, unavailableStatsFrame } from './turn-stats.mjs';
 import { simulatorScreenshotNote } from './simulator-focus.mjs';
 import { splitTextSave } from './text-save.mjs';
-import { autoPrintCode, noOutputNotice } from './no-output.mjs';
+import { noOutputNotice } from './no-output.mjs';
 import { withoutPageCallbacks } from './page-callbacks.mjs';
-import { leanCallDescription } from './lean-calls.mjs';
 import { initializationAdvice } from './initialization-guidance.mjs';
 import { syntaxErrorHint, syntaxOrigin } from './syntax-errors.mjs';
-import { compactJsDescription, engineJsVariant } from './tool-description.mjs';
 import { createLightReturn, createCloseRead, lightReturnCode } from './light-return.mjs';
 import { createTabProbe, nativeTabPlan } from './tab-probe.mjs';
 import { hostLabel, isGrokClient } from './host-label.mjs';
-import { TURN_START, TURN_START_TOOL, codexCallTurn, codexTurnClient, codexTurnFrame } from './codex-turn.mjs';
+import { TURN_START_TOOL, codexCallTurn, codexHookCall, codexTurnClient, codexTurnFrame } from './codex-turn.mjs';
 import { rootWindowId, popupWindows } from './popup-window.mjs';
+import { windowAcquisition, windowLeaseRead } from './window-acquisition.mjs';
+import { treeRowFields } from './tree-fields.mjs';
+import { openFileAcquisition } from './open-file-acquisition.mjs';
 
 // App handles have getAXState but no getState; only cua has getState. 13 of 27 sleight runs wrote app.getState
 // in their first call and 8 errored, losing a turn each (Fable study, 2026-10-17 11:53Z pass).
@@ -216,7 +223,7 @@ export function unawaitedAction(code, handles) { return unawaitedCall(code, hand
 
 // The methods an engine handle takes. Input methods act on the app; read methods only look. One list for the unawaited-action
 // check and for the handles a call uses (recovery must see every handle an action goes through, GA1).
-const INPUT_METHODS = 'click|drag|dragTo|scroll|selectText|setValue|performSecondaryAction|paste|press|pressKey|typeText|pickFromList';
+const INPUT_METHODS = 'click|drag|dragTo|scroll|selectText|setValue|performSecondaryAction|paste|press|pressKey|typeText|pickFromList|fill|fillBatch|choose|open|run';
 const HANDLE_METHODS = `${INPUT_METHODS}|doubleClick|rightClick|getAXState|getAXStateAndScreenshot|getScreenshot|waitFor|getJsDialog`;
 const UNAWAITED_CALL = new RegExp(String.raw`(?:^|[;{}\n])\s*((?:(?:const|let|var)\s+)?[A-Za-z_$][\w$]*\s*=\s*)?([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\.(?:${INPUT_METHODS})\()`, 'g');
 
@@ -259,30 +266,10 @@ function requireNote(refused, saved, prompt) {
     (saved ? " The save result's `on disk:` field already gives the saved file's size and kind." : ''), prompt);
 }
 
-// The skill's rules for an open_file result under SLEIGHT_OPEN_RULES=short: without what open_file already
-// did (acquiring, choosing a window, opening a document), tap coordinates, the drag, hover and banner tools,
-// the list-picker recipe, and the doctor line. Full rules arrive on the next js result.
-// Every safety passage stays word for word, and a heading left empty goes too.
-const OPEN_DROPS = /^(?:- When the task specifies an app|- After renumbering|- If acquisition returns an empty tree|- After an empty acquisition tree|- Among windows|- A window other than the one getApp shows|- Other window than getApp shows|- Multiply tap coordinates|- Multiply coordinates by screenshot multiplier|- List exceeds visible rows|- Long list:|- Acquire a document that's already open|- Reorder rows or move selected text|- Engine events don't trigger hover|(?:- )?In a browser, |(?:- )?Browser: `setValue` address bar|- `notifications` presses|Rows, text selected in |If `js` fails to start|Startup(?: failure)?: )/;
-export function openFileRules(rules) {
-  if (typeof rules !== 'string') return rules;
-  const blocks = [];
-  for (const line of rules.split('\n')) {
-    const starts = !blocks.length || !line.trim() || /^(?:- |#)/.test(line) || !blocks.at(-1).at(-1).trim() || /^#/.test(blocks.at(-1)[0]);
-    if (starts) blocks.push([line]); else blocks.at(-1).push(line);
-  }
-  const kept = blocks.filter(block => !OPEN_DROPS.test(block[0]));
-  const out = kept.filter((block, i) => {
-    if (!/^#/.test(block[0])) return true;
-    const next = kept.slice(i + 1).find(b => b[0].trim());
-    return next && !/^#/.test(next[0]);
-  });
-  return out.map(block => block.join('\n')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-}
-
 const META_KEY = 'x-codex-turn-metadata';
-const HIDDEN_TOOLS = new Set(['js_add_node_module_dir']);
-const TURN_END_TOOL = 'turn_ended';
+import { HIDDEN_TOOLS, TURN_END_TOOL, presentTools } from './tool-list.mjs';
+export { promptTool } from './tool-list.mjs';
+const nameLauncher = content => { content.at(-1).text = withLauncher(content.at(-1).text); };
 // The engine tells the model to send only an acquisition first. In 798 of 799 benchmark sessions the
 // first call held no action, though sleight acquires and checks the window before any that follow
 // (batching study, 2026-10-09). Rewritten only while the engine's sentence is exactly this.
@@ -294,14 +281,33 @@ const FIRST_CALL_RULE = 'execute exactly one of the API calls shown below, optio
 const FIRST_CALL_BATCH = 'start with one of the API calls shown below, assigning the app to a variable. For a Mac app you can name, start with `let app = await cua.getApp("Calculator")` (its name or bundle ID): it returns that app\'s UI state. Use cua.getState() only to find an app or browser you can\'t name. When you already know the first actions on that app, put them after it in the same call: sleight acquires the app and checks its window before they run. Chain every later action whose target you already know (keys, text, `{ id }` or `{ label }` clicks) in one call too, but end the call after a shortcut that opens or names a window (Cmd+N, Cmd+O, or Cmd+S on an untitled document): sleight stops the rest of a call when its window changes.';
 const selectedMenuItem = text => selectedMenuEntry(text)?.number;
 const OPEN_MENU = /^\t*(\d+) menu (?:[^\n]*, )?Secondary Actions: [^\n]*\bCancel\b/m;
+const OPEN_MENUS = new RegExp(OPEN_MENU.source, 'gm'), depthOf = line => /^\t*/.exec(line)[0].length;
+// giv2 (GTF1-3): Safari gives a collapsed select an empty "menu Secondary Actions: Cancel" child. That menu is closed,
+// and the note sent a model to Cancel it and to a screenshot (speed3-verbs as3-safari-survey-p09-E-r1, rows 126 and 127).
+// Returns the first menu that is open: one with items, or one whose parent is not a collapsed pop up button.
+export function openMenuRow(text) {
+  if (typeof text !== 'string') return undefined;
+  for (const match of text.matchAll(OPEN_MENUS)) {
+    const depth = depthOf(match[0]), after = text.slice(match.index).split('\n', 2)[1];
+    const empty = after === undefined || !/^\t*\d+ /.test(after) || depthOf(after) <= depth;
+    const parent = depth ? text.slice(0, match.index).split('\n').reverse().find(line => /^\t*\d+ /.test(line) && depthOf(line) < depth) : undefined;
+    if (empty && parent && depthOf(parent) === depth - 1 && /^\t*\d+ pop up button \((?:[^)]*, )?collapsed[,)]/.test(parent)) continue;
+    return match[1];
+  }
+}
+const hasOpenMenu = text => openMenuRow(text) !== undefined;
+function highlightedTitle(tree, number) {
+  const line = tree.split('\n').find(row => row.trimStart().startsWith(number + ' '));
+  return line && !/\([^)]*\bexpanded\b|Secondary Actions: .*\bcancel\b/i.test(line);
+}
 
 // An open menu in front of a window reads as "0 menu Secondary Actions: Cancel". Escape left it open in
 // 3 of 3 tries in the head-to-head (TextEdit and Finder, 2026-10-09), and its Cancel action closed it.
 // `shown` counts earlier stuck-menu notes for this window. In word-edit-1 (2026-10-17) the short note
 // repeated through 15 calls of Escape and clicks while typing never reached the document.
 export function openMenuNote(text, prompt, shown = 0) {
-  const menu = typeof text === 'string' && OPEN_MENU.exec(text);
-  if (menu) return promptNotice(`sleight: a menu is open (element ${menu[1]}). Escape doesn't always close a menu in a background app; \`await app.performSecondaryAction(${menu[1]}, "Cancel")\` does.`, prompt);
+  const menu = openMenuRow(text);
+  if (menu) return promptNotice(`sleight: a menu is open (element ${menu}). Escape doesn't always close a menu in a background app; \`await app.performSecondaryAction(${menu}, "Cancel")\` does.`, prompt);
   const entry = selectedMenuEntry(text), number = entry?.number;
   if (!number) return;
   // Escape and clicking the menu-bar item left Word's Table menu open or reopened it, and its Cancel action closed it
@@ -340,7 +346,7 @@ export function dropStaleMenuNotes(head, rest) {
   if (at < 0) return head;
   const tree = text.slice(at), header = headerLine(tree);
   // A compacted view keeps only the root line, so a root with a Cancel action counts as a menu here.
-  if (!/^0 /m.test(tree) || /^0 [^\n]*\bSecondary Actions: [^\n]*\bCancel\b/m.test(tree) || menuRoot(tree) || OPEN_MENU.test(tree)) return head;
+  if (!/^0 /m.test(tree) || /^0 [^\n]*\bSecondary Actions: [^\n]*\bCancel\b/m.test(tree) || menuRoot(tree) || hasOpenMenu(tree)) return head;
   // A last tree, whole or a diff, that adds a selected menu-bar item and no menu: the menu closed and the
   // stuck-menu note covers what is left, so only an earlier "is open" note goes. word-edit-1 kept both (2026-10-17).
   const stuck = !!selectedMenuItem(tree) || /^\+ \t*\d+ (?:menu bar item )?\([^)]*\bselected\b[^)]*\)/m.test(tree);
@@ -378,7 +384,7 @@ function resultTrees(content) {
   });
   return trees;
 }
-const isMenuTree = tree => menuRoot(tree) || OPEN_MENU.test(tree);
+const isMenuTree = tree => menuRoot(tree) || hasOpenMenu(tree);
 const WINDOW_ROOT = /^0 (?:(?:standard|floating|system|dialog) window|window|sheet|dialog)\b/m;
 export const menuWindowKey = window => window && JSON.stringify([window.title, window.app]);
 const commentless = code => String(code ?? '').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*/g, ' ');
@@ -474,16 +480,16 @@ export function treeFreeFirstAction(code) {
   return !!first && (['pressKey', 'typeText', 'paste'].includes(first[1]) || (!!first[2] && ['click', 'doubleClick', 'rightClick', 'scroll', 'drag'].includes(first[1])));
 }
 export function firstCallBatchSetting(value) {
-  return ['merge', 'nosavestop'].includes(value) ? value : value !== '0';
+  return value === 'merge' ? value : value !== '0';
 }
 // Element numbers written as literals in a call's code. Others were computed in the call. A list number passed to
 // pickFromList counts, so the helper checks it against the line Claude saw (CC2).
 export function literalNumbers(code) {
-  return [...new Set([...String(code ?? '').matchAll(/\.(?:click|setValue|selectText|performSecondaryAction|scroll|pickFromList)\(\s*(\d+)\s*[,)]/g)].map(m => Number(m[1])))];
+  return [...new Set([...String(code ?? '').matchAll(/\.(?:click|setValue|selectText|performSecondaryAction|scroll|pickFromList|fill|choose)\(\s*(\d+)\s*[,)]/g)].map(m => Number(m[1])))];
 }
 // The action names in a call's code, in order, when the code runs each once: no loops or sleight helpers.
 export function guardActions(code) {
-  if (typeof code !== 'string' || /\b(?:for|while|do)\b|\.(?:forEach|map|reduce|some|every|pickFromList)\(|\bsleight\s*\./.test(code)) return;
+  if (typeof code !== 'string' || /\b(?:for|while|do)\b|\.(?:forEach|map|reduce|some|every|pickFromList|fillBatch|run)\(|\bsleight\s*\./.test(code)) return;
   return [...code.matchAll(/\.(click|drag|scroll|selectText|setValue|performSecondaryAction|paste|pressKey|typeText)\s*\(/g)].map(m => m[1]);
 }
 // A call's leading `let h = await cua.getApp("X")`, and the same without the declaration.
@@ -500,36 +506,17 @@ function reachesGetApp(code) {
   return /\bgetApp\b/.test(bare) || /\[\s*(["'`])getApp\1\s*\]/.test(text) || /\bcua\s*(?:\?\.)?\s*\[/.test(bare);
 }
 function numberedHandles(code) {
-  return [...new Set([...String(code ?? '').matchAll(/([A-Za-z_$][\w$]*)?\.(?:click|setValue|selectText|performSecondaryAction|scroll|pickFromList)\(\s*\d+\s*[,)]/g)].map(m => m[1]))];
+  return [...new Set([...String(code ?? '').matchAll(/([A-Za-z_$][\w$]*)?\.(?:click|setValue|selectText|performSecondaryAction|scroll|pickFromList|fill|choose)\(\s*\d+\s*[,)]/g)].map(m => m[1]))];
 }
-export function batchingDescription(description, variant = true, prompt, windows = false, firstWindow = false) {
+export function batchingDescription(description, variant = true, prompt) {
   const text = prompt === 'lean' ? (variant === 'merge' ?
     'start with `let app = await cua.getApp("<app>")`; batch known actions: sleight acquires the app and checks its window before they run. Do not end a call only to read the window before an action you already know: sleight waits for the app after each click, shortcut or Return, follows a Save or Open panel, a new window or a document saved under a name the call typed, and stops the rest of the call if any other window appears.' :
     'start with `let app = await cua.getApp("<app>")`; batch known actions: sleight acquires the app and checks its window before they run. Chain known actions, but end the call after a shortcut that opens or names a window (Cmd+N, Cmd+O, or Cmd+S on an untitled document): sleight stops the rest of a call when its window changes.') :
     variant === 'merge' ? FIRST_CALL_MERGE : FIRST_CALL_BATCH;
-  const stops = variant === 'nosavestop' ? text.replace(
-    ', but end the call after a shortcut that opens or names a window (Cmd+N, Cmd+O, or Cmd+S on an untitled document): sleight stops the rest of a call when its window changes.',
-    '. sleight waits for the sheet a shortcut opens.') : text;
-  const replacement = firstWindow ? (prompt === 'lean' ? FIRST_WINDOW_LEAN_RULE : FIRST_WINDOW_RULE) + ' sleight acquires the app and checks its window first. ' +
-    (variant === 'merge' ? 'Batch known actions; sleight waits after clicks, shortcuts or Return, follows panels, new windows and names saved by this call; any other window stops it.' :
-      variant === 'nosavestop' ? 'sleight waits for the sheet a shortcut opens.' :
-        'Batch known actions; end after Cmd+N, Cmd+O or Cmd+S on an untitled document: sleight stops when its window changes.')
-    : windows ? withFirstCallWindows(stops) : stops;
-  return typeof description === 'string' && description.includes(FIRST_CALL_RULE) ? description.replace(FIRST_CALL_RULE, replacement) : description;
+  return typeof description === 'string' && description.includes(FIRST_CALL_RULE) ? description.replace(FIRST_CALL_RULE, text) : description;
 }
 // Both browser-guard sites refuse native access with this text.
 const NATIVE_DENIED = /* lean notice */ 'Native access stopped: use the handle returned by cua.getApp directly, after a standalone native app read. No native lease for this browser call.';
-// SLEIGHT_PROMPT=lean descriptions of the tools sleight adds. Each tool keeps its default text.
-const LEAN_TOOL_DESCRIPTIONS = {
-  app_handoff: "Non-browser: wait Continue, reread app. Away: end turn, ask user to sign in and reply. Never request passwords/codes. Cancel keeps app open.",
-  document_scope: 'Ask the user to approve the last observed document or window for this session, after a js call with only let app = await cua.getApp("App") (or { windowId: 123 }). Actions need an approved matching Window and URL; window changes stop them. A mistake guard, not isolation from arbitrary JavaScript.',
-  review_changes: 'Shows this session\'s saved-file changes. Before editing, read the window with a standalone cua.getApp call. op "list": each touched document\'s diff or size/date summary; op "review": the user picks Keep, Undo or Later per document. Only the user can decide. Undo restores the session backup, refusing if the file changed after the last agent action; unsaved buffers aren\'t restored. Backups end with the session.',
-  flow_exception: 'Ask the user to allow, once, the exact call a flow rule last stopped. No decision arguments. Retry the identical call after approval; never work around a refusal.',
-  turn_ended: 'Internal: sleight hooks call this. Never call it yourself.',
-};
-export const promptTool = (tool, prompt) => prompt === 'lean' && LEAN_TOOL_DESCRIPTIONS[tool?.name] ? { ...tool, description: LEAN_TOOL_DESCRIPTIONS[tool.name] } : tool;
-const TURN_END_DESCRIPTION = 'Internal to sleight: its hooks call this when a Claude turn ends. Never call it yourself.';
-
 // The guard's window-change stop as the engine reports it, the first line of the exception.
 const STOP_LINE = /^(?:Error: )?(?:Input lease stopped this action: window or URL changed\.|Selected window changed\.)/;
 
@@ -573,7 +560,7 @@ export function imageSize(data) {
 export function screenshotFrame(content) {
   const notes = content.filter(c => c?.type === 'text').flatMap(c => (c.text ?? '').split('\n').filter(line => line.startsWith('Screenshot frame:')));
   if (notes.length !== 1 || notes[0].length > 1024) return undefined;
-  const m = /^Screenshot frame: (\d+)x(\d+) pixels; window bounds \(([^,]+), ([^,]+), ([^,]+), ([^)]+)\) points; scale ([\d.]+)x([\d.]+) pixels per point; origin top-left; window-only, overlays excluded\.$/.exec(notes[0]);
+  const m = /^Screenshot frame: click positions in this (\d+)x(\d+) window picture as they are, top left 0,0\. Not for clicks: window on screen ([^,]+),([^ ]+) ([^x ]+)x([^,]+), scale ([\d.]+)x([\d.]+)\.$/.exec(notes[0]);
   if (!m) return undefined;
   const [pixelWidth, pixelHeight, x, y, width, height, scaleX, scaleY] = m.slice(1).map(Number);
   const image = content.filter(c => c?.type === 'image' && typeof c.data === 'string').at(-1);
@@ -719,31 +706,39 @@ function lines(stream, onLine) {
   return () => stream.off('data', receive);
 }
 
-// The key an app approval is remembered under, or undefined for a request
-// that isn't a session-scopable computer-use app approval.
-function approvalKey(msg) {
+// A document grant covers actions at the approved risk. App memory only covers the app question.
+function riskKey(msg) {
   const meta = msg.params?._meta;
   const app = meta?.tool_params?.app;
-  if (msg.method !== 'elicitation/create' || meta?.connector_id !== 'computer-use') return undefined;
-  if (!Array.isArray(meta.persist) || !meta.persist.includes('session')) return undefined;
-  if (typeof app !== 'string' || !app) return undefined;
+  if (typeof app !== 'string' || !app || !Array.isArray(meta.persist) || !meta.persist.includes('session')) return undefined;
   return JSON.stringify([app, meta.riskLevel ?? null]);
 }
+const approvalKey = msg => appQuestion(msg) ? riskKey(msg) : undefined;
 
 function isAppApproval(msg) {
   return msg.method === 'elicitation/create' && msg.params?._meta?.connector_id === 'computer-use';
 }
 
-// Persist metadata alone does not establish that a card grants app access.
-const APP_ACCESS_QUESTION = /^Allow Computer Use to use "([^"\r\n]+)"\?$/;
+// The fastest form answer that can be a person's. A host that declined by itself took 0.12 s with the card opening, and the
+// fastest of T3 Code's recorded answers to these cards took 2.2 s (realuse1, 2026-12-23).
+const FASTEST_ANSWER_MS = 1000;
+const plainName = msg => appQuestion(msg, { plain: true });
 function plainAppCard(msg, apps = []) {
-  const match = APP_ACCESS_QUESTION.exec(msg.params?.message ?? '');
+  const name = plainName(msg);
   const app = msg.params?._meta?.tool_params?.app;
   // Real engine cards quote the display name and carry the bundle ID in tool_params.app.
-  // Only an unambiguous catalog match may bridge those two identities.
-  return isAppApproval(msg) && !!match && (match[1] === app ||
-    typeof app === 'string' && /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(app) && resolveApp(match[1], apps)?.id === app);
+  // Only the one installed app with that ID may bridge those two identities, and only by a name it carries.
+  return !!name && (name === app ||
+    /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(app) && appNamed(name, app, apps));
 }
+// Typed text names an app by its name alone, so a name two apps share offers no phrase to type.
+const typedNameFits = (msg, apps) => {
+  const name = plainName(msg), app = msg.params?._meta?.tool_params?.app;
+  return name === app || resolveApp(name, apps)?.id === app;
+};
+// What the person reads. When another installed app has the same name, the card adds the bundle ID that the yes is for.
+const cardShown = (msg, apps) => !plainAppCard(msg, apps) || typedNameFits(msg, apps) ? msg : { ...msg, params: { ...msg.params,
+  message: msg.params.message.replace(/"\?$/, () => ` (${msg.params._meta.tool_params.app})"?`) } };
 
 // A window whose title follows its active tab (a browser) is retitled by a new tab. When the tree Claude last saw for the
 // intended window is still there with exactly one selected tab added, it is the same window and gets no window note:
@@ -759,26 +754,10 @@ function windowsInText(text) {
   return starts.map((start, i) => windowFromText(text.slice(start, starts[i + 1]))).filter(Boolean);
 }
 
-// The server marks turn_ended with `_meta.ui.visibility: []`, which Claude Code
-// reads as "callable by no one", the mod included. Drop that, and describe it
-// as internal; the mod refuses model calls to it. Other hosts keep the mark:
-// Codex hides the tool from the model and its plugin hooks still call it.
-function internalTurnEnd(tool, keepHidden = false) {
-  const { _meta, ...rest } = tool;
-  const { ui, ...otherMeta } = _meta ?? {};
-  const meta = keepHidden && ui !== undefined ? { ...otherMeta, ui } : otherMeta;
-  return {
-    ...rest,
-    description: TURN_END_DESCRIPTION,
-    ...(Object.keys(meta).length ? { _meta: meta } : {}),
-  };
-}
-
 const STATS_TOOLS = new Set(['js', 'replay', 'browser_open', 'browser_read', 'browser_act', 'browser_fill']);
 
-// Claude Code 2.1.309 stamps mod calls separately from API/model calls. Never
-// coerce a value or accept a new prefix without a measured host contract.
-export const modToolUseId = value => typeof value === 'string' && value.length === 45 && /^toolu_plugin_[0-9a-f]{32}$/.test(value);
+// The attribution test lives in mod-attribution.mjs; tests and the launcher import it from here.
+export { modToolUseId };
 
 export function createRelay({
   documentationTrust,
@@ -786,6 +765,8 @@ export function createRelay({
   turboUnavailable,
   directHost,
   remoteApprovals,
+  onTypedAppApproval = () => {},
+  onGlideStop = () => {},
   presence = () => remoteApprovals?.presence?.(),
   // Host eligibility for the mod protocol (Claude Code). Each private frame also needs the host's mod attribution.
   // The mod ends used turns and binds the user's message. Elsewhere (Codex, Cursor) turn_ended stays hidden
@@ -800,31 +781,16 @@ export function createRelay({
   elementVisibility,
   menuContinuationTimeoutMs = 600,
   // A tab the call's own Cmd+T or Ctrl+T opened in the leased window carries the call on (menu-continuation.mjs
-  // tabRefusal). SLEIGHT_TAB_CONTINUATION=0 stops there as before, for the A/B.
-  tabContinuation = process.env.SLEIGHT_TAB_CONTINUATION !== '0',
-  // SLEIGHT_TABC=0 is the behavior before CC7, LB4 and LB6, for the A/B. On: a stop that passes the tab checks takes the tab
+  // tabRefusal). A stop that passes the tab checks takes the tab
   // continuation before menuRemainder's navigation branch (which claimed Safari's Start Page and then failed its whole-call
   // idle check), Safari's hidden one-tab strip counts (tabRefusal's hiddenStrip), and after the rest's Return the result
   // waits up to `tabLandingMs` for a tree that names the header's page (landingRefusal), reading every `tabLandingIntervalMs`.
-  tabFirst = process.env.SLEIGHT_TABC !== '0', tabLandingMs = 1500, tabLandingIntervalMs = 150,
-  ck3 = process.env.SLEIGHT_CK3 !== '0',
-  // A palette, gallery, floating window or popover covers the standard window under it the way a dialog does
-  // (menu-continuation.mjs PALETTE_ROLES). SLEIGHT_POPOVER_CONTINUATION=0 is the behavior before it, for the A/B: plain
-  // and floating windows still cover, popovers don't, and an untitled palette closed by a button isn't refused.
-  popoverContinuation = process.env.SLEIGHT_POPOVER_CONTINUATION !== '0',
-  // The next call takes the covered window as its lease after the dialog closed between calls (parentLeaseRefusal).
-  // SLEIGHT_PARENT_LEASE=0 keeps the stale-lease refusal, for the A/B.
-  parentLease = process.env.SLEIGHT_PARENT_LEASE !== '0',
-  // SLEIGHT_WB1=1 (off until its held-out A/B): one route per document sub-step. A gallery or palette window the call's own
-  // label or ID click opened takes the rest of the call (menuRemainder's palette, paletteRefusal), and typing that missed a
-  // clicked field says so and names setValue (compact-reads.mjs missedFieldNote).
-  routeSteering = process.env.SLEIGHT_WB1 === '1',
-  // SLEIGHT_WB2=1 (off until its held-out A/B): a call whose last read shows a new Undo item title says the app recorded the
-  // edit (compact-reads.mjs undoTitle).
-  undoReceipts = process.env.SLEIGHT_WB2 === '1',
+  tabLandingMs = 1500, tabLandingIntervalMs = 150,
+  // Native tab certificates for Cmd+T chains. Tests turn it off to reach the full reads it falls back to.
+  ck3 = true,
   // Milliseconds for the dialog continuation's HID-idle windows; tests inject one.
   clock = () => performance.now(),
-  beginStop = () => {}, stopEngine, restartEngine, prepareEngine, backendChanged, engineChanged, browserChoice, inspectInput, onStopReported = () => {}, stopGraceMs = 3000, restartTimeoutMs = 30000,
+  beginStop = () => {}, stopEngine, restartEngine, prepareEngine, engineChanged, inspectInput, onStopReported = () => {}, stopGraceMs = 3000, restartTimeoutMs = 30000,
   clientIn, clientOut, serverIn, serverOut,
   sessionId = randomUUID(),
   approvalScope = 'session',
@@ -836,13 +802,17 @@ export function createRelay({
   answersForms = () => false,
   // The host shows a form to the person wherever they are, as T3 Code does in its phone app. Then nobody is away.
   hostShowsForms = false,
+  // sleight's own input-guarded card ('once' is a yes), for a change review the host can't ask.
+  reviewCard,
   handoffUi = openNativeHandoffUi,
   handoffTimeoutMs = HANDOFF_WAIT_MS,
   onInitialize = () => {},
   startupCache,
   preapproved,
+  threadApprovals, // what the person allowed in this T3 thread before (thread-approvals.mjs)
   // Adds an app to the user's pre-approved list when they click "Always allow" (owner, 2026-10-10).
   alwaysAllow,
+  notificationApproval,
   grantAudit = () => {},
   stderr = process.stderr,
   localTools,
@@ -857,15 +827,16 @@ export function createRelay({
   receiptWriter = writeReceipt,
   // One evidence line per native action; SLEIGHT_OUTCOMES=1 opts in pending native A/B.
   outcomes = false,
-  // SLEIGHT_COMPLETENESS=1 opts in independently of outcomes pending A/B.
-  completeness = false,
   // SLEIGHT_ACTION_LOG=<path> (opt-in): an ActionLog (action-outcomes.mjs) gets one JSON line per action.
   actionLog,
   idleTurnEndMs,
   simFocusNote = true,
   inputLease,
+  // Glide shares its native session's lease; that session owns final cleanup.
+  closeInputLease = true,
   onLeaseFault = () => {},
   engineForbiddenTargets = false,
+  glideTerminalAllowed,
   // The launcher's live osascript panels, consent host, Glide engine and auth sheets are never targets.
   ownHostPid = pid => ownedHelperPid(pid) || isOwnHostPid(pid),
   ownHostLine = ownLine,
@@ -874,7 +845,7 @@ export function createRelay({
   // page(site) and sitesLimited() hold site blocks on the engine path; webBrowser(appId) says whether an app is a web browser
   // (true, false, or undefined while unknown, when a read with web content counts as one).
   permissions,
-  webBrowser = () => undefined,
+  webBrowser: classifyBrowser = () => undefined,
   guardTiming = false,
   // 'careful' reads the window before every action, including keys, text and coordinates later in
   // a call, which skip it by default (owner, 2026-10-09). Document scope is always careful.
@@ -886,38 +857,13 @@ export function createRelay({
   // SLEIGHT_FIRST_CALL_BATCH=0: in 24 runs a side it cut turns 208 to 168 (2026-10-09). 'merge' picks
   // the wording under A/B.
   firstCallBatch = false,
-  // Under A/B (SLEIGHT_FS=1, loss study 2026-10-19 fix 3): the js description notes at the engine's inventory sentence that
-  // getState lists no windows (INVENTORY_NOTE) and FIRST_CALL_WINDOWS goes on. An engine description that matches a pin gets
-  // the compact text, which has no inventory sentence, so only TS3's goes there. The flag also turns on the pins of the
-  // engine's current descriptions (tool-description.mjs COMPUTER_JS_HASH). Every engine session reads this description, and
-  // on 10 native held-out tasks x3 (2026-10-19) it lost passes (word-memo 2/3, textedit-notes-table 1/3 against 2/3) and
-  // word-brief went 67.2 to 100.2 s, so it stays behind the flag. Fix 4, the browser's keyboard new-tab sentence, is default
-  // (engine-app-docs.mjs KEYBOARD_TAB_SENTENCE).
-  firstCallSteering = process.env.SLEIGHT_FS === '1',
-  // SF4 replaces the FS/TS3 pre-call guidance; keep opt-in until the two-browser held-out screening passes.
-  firstWindowGuidance = process.env.SLEIGHT_SF4 === '1',
-  // Under A/B (SLEIGHT_TS3=1): the js description says getState lists no windows (FIRST_CALL_WINDOWS).
-  firstCallWindows = process.env.SLEIGHT_TS3 === '1' || firstCallSteering,
   // The Windows worker's inventory includes windows. Keep the Mac-only advice off there.
   nativeWindows = false,
   // The own Mac preview uses parent-side admission, like Windows.
   nativeMac = false,
   // Windows admission owns its HWND leases outside the JavaScript worker.
   nativeSession,
-  // Under A/B (SLEIGHT_RESULT_TRIM=1): leaves out a split acquisition's tree when its call returns a
-  // newer full one. Trimming Save-panel file lists with it lost (11/12, 2026-10-11) and is gone.
-  resultTrim = false,
-  leanCalls = process.env.SLEIGHT_LEAN_CALLS === '1',
-  // Opt-in: a first getApp result keeps the skill and tree, with engine docs on the next js result,
-  // as open_file already does. The live A/B and any default change belong to sleight-arch.
-  leanFirst = process.env.SLEIGHT_LEAN_FIRST === '1',
-  compactAcquisition = process.env.SLEIGHT_COMPACT_ACQUISITION === '1',
-  // Opt-in (SLEIGHT_COMPACT_REACQUIRE=1): a re-acquisition of a window Claude saw whole gets "no change" or the
-  // changed lines, as a read does. It cut prompt tokens 9% but lost the 2026-10-17 A/B (excel-edit and word-edit, 5 rounds:
-  // 156.3 s and 9/10 against 149.4 s and 10/10), with more Excel turns.
-  compactReacquire = process.env.SLEIGHT_COMPACT_REACQUIRE === '1',
   firstCallRules,
-  dedupeRules = process.env.SLEIGHT_DEDUPE_RULES === '1',
   // The first-call rules go before the result's first window tree, so the last thing Claude reads is the
   // answer-bearing tree. With 5 KB of rules after preview-read's 2.3 KB tree, Haiku thought on turn 2 in 5/5
   // sleight runs against 2/5 for Peekaboo (2026-10-17). SLEIGHT_RULES_FIRST=0 keeps them last, for the A/B.
@@ -926,17 +872,9 @@ export function createRelay({
   // result already holds the state (workflow-docs.mjs), on the computer surface under the guard. SLEIGHT_WORKFLOW_DOCS=0
   // keeps the engine's lines, for the A/B.
   workflowDocs = process.env.SLEIGHT_WORKFLOW_DOCS !== '0',
-  // SLEIGHT_OPEN_RULES=short (A/B, off by default): an open_file result carries only the rules that matter after
-  // an open, and the whole skill comes with Claude's first js result. Haiku thought before answering in 18/18
-  // sleight preview-read runs, all given the whole skill in their first result, against 2/5 for Peekaboo (correlational, 2026-10-17).
-  openRules = process.env.SLEIGHT_OPEN_RULES === 'short' ? 'short' : 'full',
-  // A read whose document area exposes no text values gets one note to screenshot it. Claude's first Excel
-  // read returned no cell values and a screenshot followed in 5/5 excel-edit runs, about 3 s a run (2026-10-17).
-  // The note costs about 30 tokens and no engine call; attaching a screenshot would cost an image and a
-  // serial capture on every such read.
-  // Preserve the 60fe1319 relay baseline: the hint is independent of the screenshot sentence A/B.
-  // SLEIGHT_TEXTLESS_HINT=0 leaves it out, including the open_file textless fallback.
-  textlessHint = process.env.SLEIGHT_TEXTLESS_HINT !== '0',
+  // A routed child (runtime-router.mjs sets this in each child's environment) tells the router the moment its stop state
+  // becomes stopped, so the other runtime refuses at once rather than at this runtime's next reply.
+  routedStopNotice = process.env.SLEIGHT_RUNTIME_ROUTED === '1',
   confirmPayments = 'requested',
   // Shell hosts have no form surface. Every engine card goes to sleight's panel.
   panelOnly = false,
@@ -981,13 +919,14 @@ export function createRelay({
   openFast = false,
   openShot = process.env.SLEIGHT_OPEN_SHOT !== '0',
   closeReadSkip = process.env.SLEIGHT_DP1 !== '0',
-  handleApi = process.env.SLEIGHT_DP3 !== '0',
   // SLEIGHT_BROWSER_CORE=1: browser_open for a browser turbo doesn't drive, as two js calls (engine-browser-open.mjs).
   engineBrowserOpen = engineBrowserOpenSetting(),
   // open_file adds a screenshot only when the opened document's tree holds none of its text or cells.
-  openAutoShot = process.env.SLEIGHT_OPEN_AUTO_SHOT !== '0',
+  openAutoShot = true,
   openShotTimeoutMs = 5000,
   onClientReply = () => {},
+  runtimeNotice,
+  glideCues,
   onStageTurnEnd = () => {},
   onStageTurnStop = () => {},
   stageProducerEnabled = false,
@@ -997,8 +936,12 @@ export function createRelay({
   cursor,
   pause = createSessionPause(),
   pauseHost,
+  menuHost = pauseHost,
 }) {
   const nativeRuntime = nativeWindows || nativeMac;
+  // Glide consults LaunchServices only for app_handoff and for a browser's missing page (runtimePolicy.webBrowser). Its
+  // site checks and read handling keep their original unknown-browser behavior.
+  const webBrowser = nativeMac ? () => undefined : classifyBrowser;
   const pauseChecks = new Map(), pausedCalls = new Set(), nativePauseCuts = new Set();
   const applyPause = value => {
     if (value) for (const id of engineCalls) if (running.has(id) && !localRunning.has(id)) pausedCalls.add(id);
@@ -1016,8 +959,15 @@ export function createRelay({
     } catch { return true; }
   }
   function pauseReply(msg, text = PAUSED_NOTE) {
-    if (pauseHost?.controlLost) text += ' ' + PAUSE_CONTROL_LOST_NOTE;
+    if ((pauseHost ?? menuHost)?.controlLost) text += ' ' + PAUSE_CONTROL_LOST_NOTE;
     const response = { jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text }] } };
+    // After a collected stop, observeServerMessage drops engine replies until the restart, and a paused client call would
+    // never be answered (GCK1 S4/S5). The refusal is sleight's own, so it goes straight to the client.
+    if (stopCollected && !internalRequests.has(msg.id)) {
+      finishedCall(msg.id);
+      toClient(response);
+      return;
+    }
     // Internal split calls still need their normal callback and bookkeeping.
     observeServerMessage(response);
   }
@@ -1025,6 +975,13 @@ export function createRelay({
   const callNarration = new Map();
   const cursorStatus = (state, detail, turnEnd = false) => {
     try {
+      if (glideCues) {
+        if (turnEnd || state === 'idle') return;
+        glideCues.status(state);
+        // Handbacks are terminal in cursor/1. Hold one for the real boundary.
+        // The native feed alone knows whether an action was verified.
+        if (state === 'handback' || state === 'done' && !detail?.call) return;
+      }
       if (stageProducerEnabled && state === 'handback') return;
       // Only rotation ends the turn. Generic tool replies have no action record to supply their call marker.
       if (state === 'done' && !turnEnd && !detail?.call && cursor?.enabled && typeof cursor.call === 'function')
@@ -1045,13 +1002,17 @@ export function createRelay({
   if (rs !== undefined && rs !== '0' && rs !== '1') {
     stderr.write('sleight: unknown SLEIGHT_RS value; using previous account policy and submit instruction. Use 1 or unset to enable, 0 to disable.\n');
   }
-  if (directBrowser !== undefined && !isV3Frontend(directBrowser)) throw Error('TRUSTED_ROUTE_REQUIRED');
-  if (directHost !== undefined && !(isV3Bridge(directHost) && isV3Frontend(directBrowser))) throw Error('TRUSTED_ROUTE_REQUIRED');
+  // The native-only handshake needs no browser worker or DOM implementation.
+  // Keep the synchronous factory and the worker's original WeakSet brands.
+  const turbo = directBrowser !== undefined || directHost !== undefined
+    ? createRequire(import.meta.url)('./direct-browser/worker.mjs') : undefined;
+  if (directBrowser !== undefined && !turbo.isV3Frontend(directBrowser)) throw Error('TRUSTED_ROUTE_REQUIRED');
+  if (directHost !== undefined && !(turbo.isV3Bridge(directHost) && turbo.isV3Frontend(directBrowser))) throw Error('TRUSTED_ROUTE_REQUIRED');
   let installedBootstrapped = false, modPersonPromptAttributable = false, modPersonPromptFrames = false;
   let remoteEnvelope = directHost?.bootstrapEnvelope() ?? { version: 1, session: randomUUID(), nonce: randomBytes(32).toString('hex') };
   let remoteEpoch = 0;
   let remoteBinding = Promise.resolve();
-  const remoteTurns = new Set(), typedApps = new Set(), remoteRefusedCalls = new Set(), remoteUnboundNotices = new Map(), awayCards = new Map();
+  const remoteTurns = new Set(), remoteRefusedCalls = new Set(), remoteUnboundNotices = new Map(), awayCards = new Map();
   function bindTurboPrompt(frame) {
     // Both envelope forms are authenticated before this helper. A late bind must not replace a newer prompt's authority.
     const epoch = remoteEpoch;
@@ -1059,7 +1020,6 @@ export function createRelay({
     // its own envelope, which never needs to be returned to the mod again.
     const binding = remoteBinding.then(async () => {
       if (epoch !== remoteEpoch) return { available: false, deferred: false };
-      paymentMessages.set(frame.text);
       let available = await directHost.bind({ ...frame, ...directHost.bootstrapEnvelope() }, turboApps(), clientHost);
       if (epoch !== remoteEpoch) {
         // bind can await the worker's pause acknowledgment. Drain its stale
@@ -1096,13 +1056,16 @@ export function createRelay({
     finally { clearTimeout(timer); }
   }
   const pendingTyped = new Set();
-  const typedKey = id => JSON.stringify([id, 'low']);
+  // T3 Code can't show that a person typed a message, so typed text neither counts there nor is asked for. It allows a session.
   function applyTyped() {
+    access.refresh(); // a removal since then drops the text
     for (const text of pendingTyped) {
-      for (const app of parseTypedApps(text, remoteCatalog.apps)) {
-        if (forbiddenTargetWarning(app) || typedApps.has(typedKey(app))) continue;
-        typedApps.add(typedKey(app));
-        stderr.write(`sleight: typed session approval for ${app}.\n`);
+      if (!hostShowsForms && approvalScope === 'session') for (const app of parseTypedApps(text, remoteCatalog.apps)) {
+        if (forbiddenTargetWarning(app)) continue;
+        const { yes, signer } = access.may(app, { risk: 'low' }), measured = onTypedAppApproval(app, !signer);
+        if (!yes) stderr.write(`sleight: typed session approval for ${app}.\n`);
+        // The signer from when it was typed. A later replacement can't bring its own by the same text.
+        access.yes(app, { risk: 'low', typed: true, signer: signer ?? measured });
       }
       if (catalogSettled) pendingTyped.delete(text);
     }
@@ -1111,8 +1074,16 @@ export function createRelay({
   const remotePresent = async () => promptOrigin !== 'bridge' && isPresent(await remoteRead('presence'));
   // The host's own form reaches the person wherever they are. Only session access to an app may rest on it (LAWS, 2026-10-19):
   // a hook can answer a host's form, so payments, one-time confirmations and every other card keep the away rule.
-  // Claude Code's forms only, because a Codex started from a T3 shell can inherit the variable that names T3.
-  const hostAsksPerson = () => hostShowsForms && !ask && clientCanElicit === true && modHost();
+  // Claude Code's forms only: T3's Codex threads can answer a form by themselves.
+  const hostAsksPerson = () => hostShowsForms && !ask && clientCanElicit === true && clientName === 'claude-code';
+  // LAWS D211: there, and only for session access to an app, a yes lasts for the thread. The app list says where the app is,
+  // and its measured signer has to be the one from the day of the yes. Anything unclear asks.
+  const thread = () => hostAsksPerson() && approvalScope === 'session' ? threadApprovals : undefined;
+  const signerOf = async app => {
+    await catalogReady;
+    const found = remoteCatalog.apps?.filter(a => a.id === app) ?? [];
+    return found.length === 1 ? threadApprovals.signer(found[0]) : undefined;
+  };
   // Set by initialize: the host can answer a form by itself. A form there carries only session access to an app, and
   // personAsk (sleight's own panel) carries every other question.
   let selfAnswers = false;
@@ -1120,12 +1091,38 @@ export function createRelay({
   const awayNotice = () => !ask && clientCanElicit === false ? noPromptNotice : physicalApprovalNotice;
   const handoffPresent = async () => promptOrigin !== 'bridge' && isPresent(await metadataRead(presence));
   const appIdentity = app => remoteCatalog.apps?.find(a => a.id === app) ?? resolveApp(app, remoteCatalog.apps);
+  // The one place that knows what the person allowed, refused and removed.
+  const access = createAppAccess({ saved: preapproved, threads: threadApprovals, inThread: () => !!thread(),
+    blocked: app => permissions?.app({ bundleId: app }), idOf: app => appIdentity(app)?.id });
+  // Writes down that a list's yes is about to be used. When that fails nothing is granted, and a person has to be asked.
+  const noteUse = (tool, riskLevel, ids) => ({ app, source }) => {
+    if (source === threadApprovals?.source) {
+      grantAudit({ app, riskLevel, tool: tool === 'engine' ? 'app' : tool, source });
+      stderr.write(`sleight: ${app} (${riskLevel}, ${tool}) was allowed earlier in this thread\n`); return;
+    }
+    const grant = { app, riskLevel, tool, source };
+    grantAudit(grant);
+    trace('preapproved-app', grant);
+    stderr.write(`sleight: ${app} (${riskLevel}, ${tool}) pre-approved by the user's list at ${source}\n`);
+    for (const id of ids()) preapprovalNotes.set(id, [...preapprovalNotes.get(id) ?? [], grant]);
+  };
+  // Whether typing "allow <app>" would answer this question. Glide supplies low only after its own policy passed without a
+  // warning; it does not classify other cards or actions as low risk.
+  const canType = (app, identity) => !!remoteApprovals && !hostShowsForms && modHost() && installedBootstrapped && approvalScope === 'session' &&
+    !forbiddenTargetWarning(app) && !forbiddenTargetWarning(identity?.id);
+  // For Glide: the person typed "allow <app>", and this is the signer the app had then.
+  async function typedYes(app, team) {
+    const generation = stopGeneration;
+    if (pendingTyped.size) { await waitCatalog(); applyTyped(); }
+    const { by, signer } = access.may(app, { risk: 'low' });
+    return by === 'typed' && !!team && await signer === team && !closing && !disposed && generation === stopGeneration;
+  }
 
   let clientHost; // the menu bar's host line, from initialize's clientInfo (host-label.mjs)
   let grokClient = false;
   const originalModHost = modHost;
   modHost = () => !grokClient && originalModHost();
-  const modAttributed = msg => modHost() && modToolUseId(msg.params?._meta?.['claudecode/toolUseId']);
+  const modAttributed = msg => attributedToMod(msg, modHost());
   // Codex sends its sandbox state on each tool call (codex/sandbox-state, because the engine advertises it), and the engine
   // runs a call in a kernel for that state. The relay's own calls carry the client's latest state so they reach the same
   // kernel, and a change in it means a fresh kernel: no guard setup and no handles (the first getApp in Codex failed on
@@ -1133,12 +1130,6 @@ export function createRelay({
   const ENGINE_CONTEXT_KEYS = ['codex/sandbox-state', 'codex/sandbox-state-meta', 'codex/sandbox-launcher'];
   let engineContext = {}, engineContextKey = '';
   const engineMeta = () => ({ ...engineContext, [META_KEY]: turnMeta() });
-  // Codex marks who answered a form (approvals_reviewer in _meta; its auto-review writes "auto_review"). Only an answer with
-  // no marker or the marker "user" writes Always. Any other marker, unknown ones included, is a session allow.
-  const reviewerAnswer = result => {
-    const meta = result?._meta;
-    return !!meta && typeof meta === 'object' && Object.hasOwn(meta, 'approvals_reviewer') && meta.approvals_reviewer !== 'user';
-  };
   // The kernel identity is the sandbox policy itself (codex/sandbox-state, or its alias), hashed over sorted keys. The launcher
   // and key order don't change it. Each change gets a new epoch, which the guard setup checks in the kernel, so a return
   // to an earlier kernel starts from clean guard state.
@@ -1149,9 +1140,19 @@ export function createRelay({
   const HOOK_ARGS = ['hook_event_name', 'session_id', 'turn_id'];
   // The user's own message for the engine-path payment gate (payment-gate.mjs): only an authenticated turbo begin sets it.
   const paymentMessages = createPaymentMessages();
+  // Protection 3 (D157): a purchase button without its own price (D84) goes through without a card when the user's message
+  // named its price, which the page shows, and its item.
+  const messageNamedPurchase = (paid, text) => paid?.allowed === 'message' && paymentMessages.namesItem(text);
+  const requiresManualPurchase = (paid, method, args, text) =>
+    (!paid || paid.allowed && paid.allowed !== 'card') && !messageNamedPurchase(paid, text) && unpricedPurchase(method, args, text);
   // The client's name, for the card's "sleight request for ..." line, and the cards that already granted their allowance.
   let clientName;
   const grantedCards = new WeakSet();
+  // Glide calls whose action waits on the payment card, by request id. One that ends there never sent that action.
+  const heldAtCard = new Set();
+  // The paid select option choose() was let through for when it opened the menu. The very next action may click it unasked,
+  // on the same page.
+  let openedFor;
   // Turbo in Codex (codex-turn.mjs): Codex's prompt hook binds a turn through turn_started, its Stop and Interrupt hooks
   // release it. Set from initialize's clientInfo, and never under the mod, whose own handshake stays as it was.
   // codexBinding: the Codex thread and turn the last accepted prompt hook named. codexEpoch: bumped by every Stop or
@@ -1160,6 +1161,26 @@ export function createRelay({
   const codexTurns = new Set();
   const codexTurbo = () => codexClient && !modHost();
   let turboNoticeShown = false;
+  let unavailableTurboTurn;
+  // Claude may list before prompt.submit. Codex bootstraps separately through turn_started.
+  const dynamicTurbo = () => directBrowser?.deferred && modHost();
+  let listedTurbo = directBrowser?.deferred ? false : undefined;
+  const turboAvailable = () => unavailableTurboTurn !== turnId && (dynamicTurbo()
+    ? directHost?.availableForTurn?.() === true : !!directBrowser && !directBrowser.unavailable?.());
+  function turboListed() {
+    listedTurbo = turboAvailable();
+    return listedTurbo;
+  }
+  function refreshTurboList() {
+    if (!dynamicTurbo() || disposed) return;
+    const before = listedTurbo;
+    if (before !== undefined && before !== turboListed())
+      toClient({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+  }
+  directHost?.onCatalogChange?.(() => {
+    if (dynamicTurbo() && directHost.availableForTurn()) unavailableTurboTurn = undefined;
+    refreshTurboList();
+  });
   let handoffPresencePending;
   const directNames = new Set(directBrowser?.tools().map(tool => tool.name) ??
     (turboUnavailable ? ['browser_open','browser_read','browser_act','browser_fill','browser_tabs'] : []));
@@ -1180,12 +1201,10 @@ export function createRelay({
   }
   const frontRestore = process.env.SLEIGHT_FRONT_RESTORE === '0' ? undefined : restoreFront;
   const readHints = {};
-  // Each guard install carries only the outcome and completeness experiments selected for this session.
-  const outcomeSetup = { ...(guardTiming ? { writeTracing: true } : {}), ...(outcomes || actionLog ? { outcomes: true } : {}), ...(completeness ? { completeness: true } : {}) };
+  const outcomeSetup = { ...(guardTiming ? { writeTracing: true } : {}), ...(outcomes || actionLog ? { outcomes: true } : {}) };
   let turnOutcomes = new TurnOutcomes();
   const outcomeCalls = new Map(), outcomeEnds = new Map();
-  const completenessCalls = new Map();
-  let compactor = createReadCompactor({ leanCalls, prompt, compactAcquisition, compactReacquire, screenshotReads: textlessHint, readHints, routeSteering, undoReceipts, outcomes, actionNumbers: workflowDocs });
+  let compactor = createReadCompactor({ prompt, readHints, outcomes, actionNumbers: workflowDocs, stableNumbers: nativeMac });
   const browserStale = createBrowserStaleGuard();
   let traceFailed = false;
   documentationTrust ??= createDocumentationTrust({ onFailure: () => trace('engine-documentation-unvalidated', {
@@ -1198,7 +1217,7 @@ export function createRelay({
   const docOrigin = documentationOrigin();
   let documentationClientMeta = {};
   const documentationContext = () => stableJson([engineEpoch, kernelEpoch, engineContext, documentationClientMeta,
-    computerSurface, browserChoice, confirmPayments, rs]);
+    computerSurface, undefined, confirmPayments, rs]);
   const fullDocumentationCalls = new Set();
   const aliasNotices = createBrowserAliasNotices();
   // Whether the engine's js description is its computer-only one, from the last tool list.
@@ -1208,37 +1227,10 @@ export function createRelay({
   // The engine's own schema for each tool listed flat, so calls can be fitted back to one of its forms.
   const flatSchemas = new Map(), unflatLogged = new Set();
   const unflatLog = line => { if (unflatLogged.has(line)) return; unflatLogged.add(line); try { stderr.write(line + '\n'); } catch {} };
-  const clientTools = ({ tools, ...result }) => ({ ...result, tools: tools
-    .filter(t => !HIDDEN_TOOLS.has(t.name))
-    .map(t => { const flat = flatTool(t, unflatLog); if (flat !== t) flatSchemas.set(t.name, t.inputSchema); return flat; })
-    .filter(t => !documentMode || t.name === 'js' || t.name === TURN_END_TOOL)
-    .map(t => (t.name === TURN_END_TOOL ? internalTurnEnd(t, !modHost()) : t))
-    .map(t => {
-      if (t.name !== 'js') return t;
-      // The engine's computer-only description says its browser APIs are disabled (cua-repl's browser-disabled part).
-      computerSurface = typeof t.description === 'string' &&
-        (engineJsVariant(t.description)?.variant === 'computer' || /(?:^|\n)Browser APIs are disabled\.(?:\n|$)/.test(t.description));
-      const firstWindow = firstWindowGuidance && !!firstCallBatch;
-      const compact = compactJsDescription(t.description, firstCallBatch, leanCalls, firstCallWindows,
-        { current: firstCallSteering || firstWindow, firstWindow });
-      if (compact !== undefined) return { ...t, description: engineBrowserOpen && !documentMode ? withBrowserOpenFirst(compact) : compact };
-      const batched = firstCallBatch ? batchingDescription(t.description, firstCallBatch, prompt, firstCallWindows, firstWindow) : t.description;
-      const description = firstCallSteering && !firstWindow ? withInventoryNote(batched) : batched;
-      const final = leanCalls ? leanCallDescription(description) : description;
-      return { ...t, description: engineBrowserOpen && !documentMode ? withBrowserOpenFirst(final) : final };
-    })
-    .concat(documentMode ? [DOCUMENT_TOOL, ...(localTools?.tools ?? []).filter(t => t.name === 'select_window')] : (localTools?.tools ?? []), changeReview ? [REVIEW_TOOL] : [], flowRules ? [FLOW_TOOL] : [],
-      (modHost() || codexTurbo()) && directBrowser ? directBrowser.tools().map(t => engineBrowserOpen ? widenTurboOpen(t, directBrowser.browser) : t)
-        : engineBrowserOpen && !documentMode ? [engineOpenTool(prompt)] : [],
-      codexTurbo() ? [structuredClone(TURN_START)] : [],
-      // app_handoff refuses document-scoped surfaces, so document mode doesn't advertise it.
-      documentMode || nativeRuntime ? [] : [structuredClone(NATIVE_HANDOFF_TOOL)])
-    // Claude Code defers MCP tools behind a search, which cost a turn before the first call, and
-    // again before the first drag (3/3 textedit-drag runs, 2026-10-08). sleight's descriptions
-    // are short, so all but the internal turn_ended load up front, local tools included.
-    .map(t => promptTool(t, prompt))
-    // Private stats transport is never advertised in the model's tool schemas.
-    .map(t => (t.name !== TURN_END_TOOL && t.name !== TURN_START_TOOL ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t)) });
+  const clientTools = list => presentTools(list, { nativeMac, nativeWindows, inputLease, documentMode,
+    modHost: modHost(), codexTurbo: codexTurbo(), directBrowser: turboListed() ? directBrowser : undefined,
+    localTools, flowRules, review: changeReview && REVIEW_TOOL, firstCallBatch, batchingDescription, prompt, engineBrowserOpen,
+    flatSchemas, unflatLog, surface: value => { computerSurface = value; } });
   let startup = startupCache?.bind({
     send: msg => toClient(msg), forward: msg => clientLine(JSON.stringify(msg), true),
     present: { tools: clientTools }, log: line => stderr.write(line + '\n'),
@@ -1248,7 +1240,7 @@ export function createRelay({
   const turnStats = new Map(), statsCalls = new Map(), closedStats = new Set();
   const statsEnds = new Map();
   // One-shot mod data, keyed by the host's tool-use id, never by model input.
-  const modCalls = new Map(), statsExcluded = new Set(), statsUnavailable = new Set(), snapshotTokens = new Set();
+  const modCalls = new Map(), statsExcluded = new Set(), statsUnavailable = new Set(), snapshotTokens = new Set(), paneCalls = new Set();
   const boundedSet = (set, key, value = true) => {
     if (!set.has(key) && set.size >= 200) set.delete(set.keys().next().value);
     set instanceof Map ? set.set(key, value) : set.add(key);
@@ -1367,11 +1359,9 @@ export function createRelay({
     turnEndAttempts.set(args.turn_id, (turnEndAttempts.get(args.turn_id) ?? 0) + 1);
   }
   const approvalRequests = new Map(); // server request id -> approval key and stop generation
-  const grokElicitations = new Set(); // all forms forwarded to Grok, including unkeyed and non-session forms
-  const alwaysOffered = new Map(); // server request id -> { app, riskLevel } offered "Always allow"
-  // "Always allow" is offered only for a session-scoped engine app approval, terminals and OpenAI's
-  // apps included (owner, 2026-10-11), and only the user's answer to sleight's prompt or Claude Code's
-  // form can pick it.
+  const sessionAsks = new Map(); // approval key -> the open question about it: { key, generation, waiting: request ids, form: the first one's id if it was forwarded }
+  const lateForms = new Map(); // withdrawn host form ID -> original answer scope, without an engine waiter
+  // Only a physical Mac card may offer a standing grant.
   function alwaysChoice(msg) {
     const meta = msg.params?._meta;
     const app = meta?.tool_params?.app, riskLevel = meta?.riskLevel ?? 'high';
@@ -1385,34 +1375,16 @@ export function createRelay({
     try { Promise.resolve(alwaysAllow(choice.app, choice.riskLevel)).then(() => trace('always-allow', choice), failed); }
     catch (error) { failed(error); }
   }
-  const approved = new Set(); // approval keys the user accepted this session
-  const listApproved = new Set(); // apps the user's pre-approved list answered for the engine this session
-  // A revoke from sleight's menu or `sleight-mcp permissions` also ends this session's own approvals of that app.
-  preapproved?.onRemoved?.(apps => {
-    for (const key of [...approved]) {
-      try { const parts = JSON.parse(key); if (apps.includes(parts[0]) || parts[0] === 'sleight' && apps.includes(parts[2])) approved.delete(key); } catch {}
-    }
-    for (const key of [...typedApps]) {
-      const id = JSON.parse(key)[0];
-      if (apps.some(app => app === id || appIdentity(app)?.id === id)) typedApps.delete(key);
-    }
-    pendingTyped.clear();
-    for (const app of apps) listApproved.delete(app);
+  const approved = new Set(); // approval keys of the local tools' questions that name no app (notifications)
+  access.onEnded((_apps, removed) => {
+    if (removed || NO_BEATS_LATER_YES) pendingTyped.clear(); // typed text that still waits for the app list is older
+    if (removed) voidLate(true);
+    directHost?.setApps?.(turboApps());
   });
-  // Bundle ids of apps the engine approved this session (session cards and the pre-approved list), for turbo's begin
-  // frame. Turbo still needs the operator's per-app opt-in and its own debugger card before it touches an app.
-  // The pre-approved list counts from the session's start, before the engine asks about the app. It comes last, so a
-  // long list never pushes this session's cards past the 64-id cap.
-  function turboApps() {
-    const ids = new Set([...listApproved, ...[...typedApps].map(key => JSON.parse(key)[0])]);
-    for (const key of approved) {
-      try { const parts = JSON.parse(key); if (parts.length === 2 && parts[0] !== 'sleight') ids.add(parts[0]); } catch {}
-    }
-    try { for (const app of typeof preapproved?.list === 'function' ? preapproved.list() : []) ids.add(app); } catch {}
-    // An app the user blocked never reaches turbo either.
-    return [...ids].filter(app => typeof app === 'string' && app.length <= 255 && /^[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+$/.test(app) &&
-      !permissions?.app({ bundleId: app })).slice(0, 64);
-  }
+  // For turbo's worker, which is another process and can't ask. Turbo still needs the operator's per-app opt-in and its own
+  // debugger card before it touches an app. The user's list comes last, so a long one never pushes this session's cards past
+  // the 64-id cap.
+  const turboApps = () => access.allowed().filter(app => app.length <= 255 && /^[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+$/.test(app)).slice(0, 64);
   let asking = Promise.resolve(); // `ask` prompts, one at a time
   const shellAppCards = new WeakMap(), pendingShellAsks = new Map();
   const plainCard = msg => shellAppCards.get(msg) ?? plainAppCard(msg);
@@ -1432,13 +1404,59 @@ export function createRelay({
   const focusedChecked = new Set();
   const callDetails = new Map();
   const pendingClients = new Map();
+  const menuCallsInFlight = new Set();
+  // The visual turn can outlive an engine idle cleanup. Only real work
+  // joins the menu. A prompt or an end alone never starts a host.
+  let menuHeld = false, menuIdle, menuPrompt, menuVisible = false;
+  function showMenu(value) {
+    if (menuVisible === value) return;
+    menuVisible = value;
+    menuHost?.menuBusy?.(value);
+  }
+  function endMenuTurn(nextPrompt) {
+    clearTimeout(menuIdle);
+    menuPrompt = nextPrompt;
+    if (!menuCallsInFlight.size) showMenu(false);
+    menuHeld = false;
+  }
+  function menuReply(id) {
+    if (!menuCallsInFlight.delete(id) || menuCallsInFlight.size) return;
+    if (!menuHeld) { showMenu(false); return; }
+    // A lost end signal must never pin the item forever. Allow more
+    // thinking time on a turn whose start we actually received.
+    const idle = idleTurnEndMs > 0 ? idleTurnEndMs : 30000;
+    menuIdle = setTimeout(endMenuTurn, menuPrompt ? Math.max(300000, idle) : idle);
+    menuIdle.unref();
+  }
+  const liveProgress = new Map(), stoppedProgress = new Map();
   const stoppedClients = new Set();
   let stopCollected = false;
-  let backendRestartUnconfirmed = false;
+  let engineRestartUnconfirmed = false;
   let stopUnconfirmed = false, resumeRequested = false;
-  let stopFinished = false, glideStopLatched = false, restarting, initialization;
+  let stopFinished = false, restarting, initialization;
+  // C3: the Glide session's stop state when it has one, else the relay's own (Windows, the engine path). This relay only
+  // reads it, and changes it through stop() and lift(proof); the mode itself lives in mac-driver/stop.mjs.
+  const stopState = nativeSession?.stopState ?? createStopState();
+  // The Glide session's stop writes this same state; the second call is a no-op then, and latches the relay's own state
+  // when the session has none (Windows, or a session object without stopState).
+  const latchStop = by => { const again = stopState.stopped(); stopRetry = undefined; cleanupFailedAgain = false; stopSerial++; relayReplaced = false; withdrawResumeCard(); nativeSession?.stop?.({ by }); stopState.stop({ by }); if (again && by !== 'thread') keepStop(); };
+  const routedStopMeta = () => routedStopNotice ? { 'sleight/stop-state': stopState.stopped() ? 'stopped' : 'running' } : undefined;
   let engineEpoch = 0, nextEngineRequest = 0, updatePending = false;
   const engineRequests = new Map();
+  // The first message after any Stop is refused and gives the mod this value, which the next one carries. A newer press
+  // voids it. That is no proof of order: two older messages that arrive late can still lift a Stop. Only the mod gets
+  // the value: it never enters a tool result or a trace.
+  let stopRetry, stopSafe = false, stopReleased = false, stopPresses = 0, interrupting = false, cleanupFailedAgain = false;
+  const stopTicket = () => stopState.stopped() ? stopRetry ??= randomBytes(16).toString('hex') : undefined;
+  // A Stop no interrupt followed (a lost Stop panel) has nothing to collect. lift() still waits for its release.
+  const canResume = () => !closing || stopFinished && stopSafe;
+  // A message or /sleight resume retries a failed cleanup. Only a second failure leaves nothing but a new session.
+  // Codex, Cursor and others that say who they are. Nothing a person does in one of their threads ends a Stop.
+  const namedNoMod = () => !!clientName && !modHost();
+  const stopNotice = () => asksToResume() ? stopSaved ? stopRecoveryCard : stopRecoveryUnsaved : namedNoMod() ? stopRecoveryNoMod : modPersonPromptAttributable && !cleanupFailedAgain ? GLIDE_STOP_PERSON_NOTICE : GLIDE_STOP_SESSION_NOTICE;
+  const stopReport = report => promptNotice(stopText(report, asksToResume() ? stopHolds(report) ? stopSaved ? stopRecoveryCard : stopRecoveryUnsaved : undefined
+    : !stopState.stopped() ? undefined : namedNoMod() ? stopRecoveryNoMod : modPersonPromptAttributable ? stopRecovery(true, true) : stopRecoveryUnknown), prompt);
+  const waitingPrompts = [], waitingStops = [];
   let stopGeneration = 0;
   const callGenerations = new Map();
   function cancelInternalRequests(message) {
@@ -1459,9 +1477,9 @@ export function createRelay({
     }
   }
   function resumeAfterStop() {
-    if (nativeRuntime && glideStopLatched) return;
+    if (stopState.stopped()) return;
     if (!stopFinished || !resumeRequested || (!stopUnconfirmed && !(stopCollected && restartEngine))) return;
-    closing = false; stopUnconfirmed = false; resumeRequested = false;
+    closing = false; stopUnconfirmed = false; resumeRequested = false; stopProven = false;
     // Existing in-flight calls and their leases remain reserved until they actually finish.
     forgetHandles();
     if (stopCollected) {
@@ -1472,15 +1490,180 @@ export function createRelay({
       for (const state of helperStates.values()) if (state.stuck && state.pending === undefined) scheduleHelperRead(state);
     }
   }
-  function resumeAtPersonPrompt() {
-    if (!stopFinished) return !glideStopLatched;
-    if (nativeSession?.userPrompt?.() !== false) {
-      glideStopLatched = false; resumeRequested = true; resumeAfterStop();
+  // T3 Code: whatever stamp a message or command carries, only the card ends a Stop (LAWS D209).
+  const onlyCardResumes = hostShowsForms;
+  // proof is a PersonPrompt from mod-attribution.mjs. lift() takes it once, and refuses while input is still releasing.
+  // value is what a message carries. /sleight resume passes the one for the Stop it was typed after.
+  function resumeAtPersonPrompt(proof, reply = () => {}, values = proof?.retries, retried = false) {
+    if (!proof) return reply(false);
+    if (onlyCardResumes && proof.kind !== 'resume-card') return reply(!stopHeld());
+    if (!stopState.stopped()) {
+      nativeSession?.acknowledgeInputWarning?.();
+      return reply(true);
+    }
+    if (closing && !stopFinished) { waitingPrompts.push(() => resumeAtPersonPrompt(proof, reply, values, retried)); return; }
+    if (closing && !stopSafe && !retried && stopEngine) {
+      waitingPrompts.push(() => { cleanupFailedAgain = !stopSafe; resumeAtPersonPrompt(proof, reply, values, true); });
+      void interruptTurn({ params: { arguments: {} } });
+      return;
+    }
+    const valid = () => canResume() && !!stopRetry && values?.includes(stopRetry);
+    const answer = () => reply(valid() && liftPrompt(proof));
+    // lift() takes the proof once, so ask only when the stopped call and its release have ended.
+    const releasing = valid() && nativeSession?.released?.();
+    if (releasing) void releasing.then(answer); else answer();
+  }
+  const reopen = () => { resumeRequested = true; resumeAfterStop(); };
+  // The ChatGPT engine has no Stop latch: its Stop is this relay's closing gate, plus the mod's own refusal. /sleight
+  // resume waits there too, retries a failed collection once and opens the gate only when that worked.
+  function resumeClosed(reply, press = stopPresses, retried = false) {
+    if (interrupting) { waitingPrompts.push(() => resumeClosed(reply, press, retried)); return; }
+    if (stopFinished && !stopReleased && !retried && stopEngine) {
+      waitingPrompts.push(() => resumeClosed(reply, press, true));
+      void interruptTurn({ params: { arguments: {} } });
+      return;
+    }
+    if (stopFinished && stopReleased && press === stopPresses) reopen();
+    reply(!closing);
+  }
+  // T3 Code (LAWS D209): it can't show that a person typed a message, so there its form asks before a stopped sleight runs
+  // again. Everything else about a Stop is the same. A routed session has one Stop per runtime and keeps the older way.
+  const resumeCardHost = () => hostShowsForms && clientCanElicit === true && clientName === 'claude-code' && !routedStopNotice;
+  // Never in Codex: a T3 Codex thread with full access answers a form by itself, which would lift a Stop with no person.
+  // So the card also needs a frame from sleight's mod, which carries Claude Code's own stamp.
+  let modHere = false;
+  const asksToResume = () => modHere && resumeCardHost();
+  // The ChatGPT engine has no latch, and its gate can open by itself when a failing engine exits. So its Stop is kept here.
+  let stopOwed = false;
+  // T3 closes an idle thread's process and starts another, which finds the Stop's file. Only the Stop's reply waits for it.
+  const threadStops = () => clientName === 'claude-code' ? threadApprovals : undefined; // a Codex in the thread's shell inherits the ID
+  let stopSaved = true, saving, markHeld = false, stopLeft = false;
+  // `saving` covers every write that hasn't finished.
+  const keepStop = () => { saving = threadStops() && Promise.all([threadApprovals.keepStop(), saving]).then(([saved]) => { stopSaved = saved; }); };
+  const answerStop = send => { if (saving) void saving.then(send); else send(); };
+  const answeredStops = new Set(); // names a yes stood for, also when their files are still there
+  // Another process of the thread stopped it. That Stop has its file already.
+  const adoptStop = () => { markHeld = true; if (nativeRuntime) latchStop('thread'); return true; };
+  const newerStop = () => threadStops()?.stops().some(name => !answeredStops.has(name)) === true;
+  // Once sleight runs again. Until then the files keep the Stop.
+  const clearStops = async marks => { if (marks) stopLeft = !await threadApprovals.endStops(marks); };
+  // Why the gate is closed. A lease or stream fault closes it too, until the engine exits, and is no Stop. A stop that has
+  // run its course (an Escape whose cleanup failed) or a restart that failed after one keeps it closed until a yes.
+  let gate;
+  const stopHeld = () => !disposed && (stopState.stopped() || stopOwed || !!closing && stopFinished && gate === 'stop');
+  // Since the gate closed, the old engine was collected and its window leases were checked as released. A Glide key receipt
+  // that never came can't be asked for again once its helper is gone, so the card says so and the person decides.
+  let stopProven = false, relayReplaced = false;
+  // At the report the Stop hasn't finished. An Escape whose engine is unaccounted for leaves the gate closed.
+  const stopHolds = report => stopState.stopped() || !nativeRuntime || report.engine === 'unconfirmed';
+  let stopSerial = 0, stoppedWork = '', stopUncertain = false, resumeCard;
+  // One card for each Stop and turn. The mod names the turn, and the Stop it holds, before a turn's first call.
+  let resumeTurn, resumeAsked, resumeOrder = 0;
+  const modStops = new Set(); // names of the mod's Stops, each of which stops sleight once
+  const relayName = randomUUID(); // the mod tells a replaced relay by it
+  const resumeAskKey = () => JSON.stringify([stopSerial, resumeTurn ?? null]);
+  function withdrawResumeCard({ unanswered = false } = {}) {
+    const card = resumeCard;
+    if (!card || unanswered && card.answered) return;
+    card.end(false);
+    if (card.form !== undefined) cancelElicitation(card.form, 'sleight no longer needs this answer.');
+  }
+  function resumeRefusal(id, first, why) {
+    toClient({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: promptNotice(!first ? RESUME_STILL_STOPPED
+      : why ? RESUME_UNFINISHED(why) : RESUME_DECLINED, prompt) }] } });
+  }
+  // Holds the call until the person answers. Calls that come meanwhile share the card and its answer.
+  function askToResume(msg) {
+    if (!resumeCard) {
+      if (resumeAsked === resumeAskKey()) { resumeRefusal(msg.id, false); return; }
+      const calls = new Map(), card = { calls, form: undefined, answered: false, end(lifted, why) {
+        if (resumeCard !== card) return;
+        resumeCard = undefined;
+        // A Stop pressed on an open card is an answer too, so this turn has had its card.
+        resumeAsked = resumeAskKey();
+        trace('resume-card', { lifted, calls: calls.size });
+        let first = true;
+        for (const [id, call] of calls) {
+          if (!lifted) { resumeRefusal(id, first, why); first = false; }
+          else if (fitsAfterWait(call.params.name, call.params.arguments)) clientLine(JSON.stringify(call), true);
+          else toClient({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: promptNotice(RESUME_READ_FIRST, prompt) }] } });
+        }
+      } };
+      resumeCard = card;
+      void showResumeCard(card).catch(() => card.end(false));
+    }
+    resumeCard.calls.set(msg.id, msg);
+  }
+  async function showResumeCard(card) {
+    // The card says whether input may still be held, so it waits for the Stop to finish.
+    if (interrupting) await new Promise(resolve => waitingPrompts.push(resolve));
+    await saving;
+    if (resumeCard !== card) return;
+    const ticket = stopTicket(), marks = threadStops()?.stops();
+    const answer = await requestElicitation({ message: resumeQuestion(stoppedWork, stopUncertain, relayReplaced), mode: 'form', requestedSchema: {
+      type: 'object', properties: { decision: { type: 'string', enum: [RESUME_YES, 'Keep it stopped'], title: 'Your decision' } },
+      required: ['decision'] } }, id => { card.form = id; });
+    if (resumeCard !== card) return;
+    const proof = verifyResumeCard(answer, { hostShowsForms });
+    if (!proof) { card.end(false); return; }
+    card.answered = true;
+    // A yes counts only once the old engine is known to be collected and its release checked. Try once more if it isn't.
+    if (interrupting) await new Promise(resolve => waitingPrompts.push(resolve));
+    if (resumeCard === card && !stopProven) await interruptTurn({ params: { arguments: {} } });
+    // That can finish an Escape's cleanup, which opens the gate by itself.
+    if (resumeCard === card && stopHeld() && !stopProven) card.end(false, stopUnconfirmed || !stopCollected ? ENGINE_RUNNING : INPUT_HELD);
+    if (resumeCard !== card) return;
+    for (const name of marks ?? []) answeredStops.add(name);
+    // Another process may have stopped the thread since the card opened. Nothing below waits before the calls go on.
+    if (newerStop()) card.end(false, NEWER_STOP);
+    if (resumeCard !== card) return;
+    const lifted = yes => {
+      if (resumeCard !== card) return;
+      if (yes) { stopOwed = markHeld = relayReplaced = false; }
+      const running = yes && !stopHeld();
+      if (running) void clearStops(marks);
+      // As after a person's message: the cursor's turn from before the Stop ends here.
+      if (running && (retainedCursorTurn || stageProducerEnabled || glideCues)) releaseCursorTurn(true);
+      card.end(running, INPUT_HELD);
+    };
+    if (stopState.stopped()) resumeAtPersonPrompt(proof, lifted, [ticket]);
+    else { if (closing) reopen(); lifted(!closing); }
+  }
+  // The mod's frame before each call: { turn, order, held, restarted }. held names a Stop the mod has, and one this relay
+  // never had, such as one from before a restart, stops it now. restarted says that the mod can't know if there was one.
+  // A frame older than one already here changes nothing.
+  function resumeTurnFrame(msg, frame) {
+    const valid = frame && typeof frame === 'object' && !Array.isArray(frame) && statsId(frame.turn) &&
+      Number.isSafeInteger(frame.order) && (frame.held === undefined || statsId(frame.held)) && (frame.restarted === undefined || frame.restarted === true) &&
+      Object.keys(frame).every(key => ['turn', 'order', 'held', 'restarted'].includes(key));
+    if (!valid || !resumeCardHost()) { refuseModFrame(msg); return; }
+    const current = frame.order > resumeOrder;
+    modHere = true;
+    if (current) { resumeOrder = frame.order; resumeTurn = frame.turn; }
+    if (current && frame.held !== undefined && !modStops.has(frame.held)) {
+      modStops.add(frame.held);
+      const held = stopHeld();
+      if (!nativeRuntime) { stopOwed = true; keepStop(); }
+      // As a Stop pressed again while the gate is closed: Glide latches it.
+      if (!held && closing && nativeRuntime) latchStop('mod-esc');
+      if (!held && !closing) {
+        stopPresses++;
+        void interruptTurn({ params: { arguments: {} } }, nativeRuntime ? 'mod-esc' : undefined);
+      }
+      relayReplaced = frame.restarted === true;
+    }
+    privateReply(msg, { isError: false, content: [{ type: 'text', text: JSON.stringify({ sleightStopped: stopHeld() || newerStop() && adoptStop(), relay: relayName }) }] });
+  }
+  function liftPrompt(proof) {
+    if (stopState.lift(proof)) {
+      nativeSession?.acknowledgeInputWarning?.();
+      stopRetry = undefined;
+      if (closing) reopen();
       return true;
     }
     return false;
   }
-  async function restartCollectedEngine(backend = false, update = false, preparedServer) {
+  async function restartCollectedEngine(update = false, preparedServer) {
     const generation = stopGeneration;
     const isCurrent = () => generation === stopGeneration && !closing && !disposed;
     try {
@@ -1506,24 +1689,23 @@ export function createRelay({
       }
       if (!isCurrent()) throw new Error(/* notice */ 'Engine restart was stopped.');
       clipboard = newClipboard();
-      if (!update) { compactor = createReadCompactor({ leanCalls, prompt, compactAcquisition, compactReacquire, screenshotReads: textlessHint, readHints, routeSteering, undoReceipts, outcomes, actionNumbers: workflowDocs }); selectorWindows.clear(); helperHandles.clear(); helperAliases.clear(); }
-      resultCalls.clear(); docsShown = backend; priorRead = undefined; lastTree = undefined;
-      if (!backend) { deferredEngineDocs = []; engineDocsInFlight.clear(); retryEngineDocs = false; clientJsDelivered = false; }
+      if (!update) { compactor = createReadCompactor({ prompt, readHints, outcomes, actionNumbers: workflowDocs, stableNumbers: nativeMac }); selectorWindows.clear(); helperHandles.clear(); helperAliases.clear(); }
+      resultCalls.clear(); docsShown = false; priorRead = undefined; lastTree = undefined;
+      deferredEngineDocs = []; engineDocsInFlight.clear(); retryEngineDocs = false; clientJsDelivered = false;
       // Rules held for Claude's first js result go with the next engine docs instead.
-      if (deferredRules) { deferredRules = undefined; rulesShown = browserRulesShown = false; }
       for (const state of helperStates.values()) clearTimeout(state.timer);
       helperStates.clear();
       screenshots.clear();
-      if (!backend && !update) turnId = randomUUID();
+      if (!update) turnId = randomUUID();
       updatePending = false;
       trace('engine-restarted-after-stop', {});
     } catch (error) {
       if (isCurrent()) {
-        if (!update) closing = true;
+        if (!update) { closing = true; gate = 'stop'; }
         beginStop();
         try { stopCollected = (await stopEngine())?.collected === true; }
         catch { stopCollected = false; }
-        stopUnconfirmed = !stopCollected; stopFinished = true;
+        stopUnconfirmed = !stopCollected; stopFinished = true; stopSafe = stopReleased = stopCollected;
       }
       throw error;
     }
@@ -1576,15 +1758,15 @@ export function createRelay({
       cancelInternalRequests('Engine collected.');
       rememberEngineBindings();
       invalidateDiagnostics(); forgetGuard(); browserStale.reset(); browserRecovery.reset();
-      browserWarmConfirmed = false;
+      warmConfirmed = false;
       privateWarmRequests.clear();
       dropHeldWarmPrompts();
       engineRequests.clear();
       await clipboard?.close();
-      await restartCollectedEngine(false, true, preparedServer);
+      await restartCollectedEngine(true, preparedServer);
       reconnectNotes.add(id);
       trace('engine-update-reconnected', { id });
-    })().catch(error => { backendRestartUnconfirmed = collecting && !stopCollected; throw error; })
+    })().catch(error => { engineRestartUnconfirmed = collecting && !stopCollected; throw error; })
       .finally(() => { if (restarting === attempt) restarting = undefined; });
     return attempt.promise;
   }
@@ -1620,8 +1802,7 @@ export function createRelay({
   let guardReady = false, guardGeneration = 0;
   const guardCalls = new Map();
   let abortWarm = () => {};
-  const browserWarmToken = randomUUID();
-  let browserWarmConfirmed = false;
+  let warmConfirmed = false;
   const privateWarmRequests = new Set();
   const nativeWarmRequests = new Set();
   const heldWarmPrompts = new Map(); // engine prompt -> decline timer, held while native inventory is pending
@@ -1635,8 +1816,8 @@ export function createRelay({
   };
   const dropHeldWarmPrompts = () => { for (const timer of heldWarmPrompts.values()) clearTimeout(timer); heldWarmPrompts.clear(); };
   const replWarmup = new ReplWarmup({ enabled: warmRepl,
-    setup: () => replSetupCode({ browserChoice, scope: `${sessionId}:${turnId}`, token: browserWarmToken, ...outcomeSetup }),
-    abort: () => { browserWarmConfirmed = false; abortWarm(); },
+    setup: () => replSetupCode(outcomeSetup),
+    abort: () => { warmConfirmed = false; abortWarm(); },
     request: code => new Promise(resolve => {
       let id;
       do { id = `sleight-warm-${nextInternalId++}`; }
@@ -1646,7 +1827,7 @@ export function createRelay({
       const finish = (reply, expired = false) => {
         if (!pending) return;
         pending = false;
-        browserWarmConfirmed = !expired && !!reply.result && !reply.error && !reply.result.isError;
+        warmConfirmed = !expired && !!reply.result && !reply.error && !reply.result.isError;
         clearTimeout(timer);
         abortWarm = () => {};
         if (expired) {
@@ -1659,7 +1840,7 @@ export function createRelay({
         // Keep inventory out of the guard cell and out of the held client's wait.
         // A client call already in flight pays the native start itself. An engine that runs cells
         // in order would also hold its approval prompt behind this private cell, where it is declined.
-        queueMicrotask(() => { if (warmEngine && browserWarmConfirmed && !closing && !disposed && !pendingClients.size) {
+        queueMicrotask(() => { if (warmEngine && warmConfirmed && !closing && !disposed && !pendingClients.size) {
           const nativeId = `sleight-native-warm-${nextInternalId++}`;
           privateWarmRequests.add(nativeId);
           nativeWarmRequests.add(nativeId);
@@ -1675,8 +1856,7 @@ export function createRelay({
       guardCalls.set(id, guardGeneration);
       const request = { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'js',
         arguments: { code, title: 'Prepare sleight REPL', timeout_ms: 5000 }, _meta: engineMeta() } };
-      docOrigin.begin(request, documentationContext(), { appFree: !browserChoice &&
-        code === replSetupCode({ scope: `${sessionId}:${turnId}`, token: browserWarmToken, ...outcomeSetup }) });
+      docOrigin.begin(request, documentationContext(), { appFree: code === replSetupCode(outcomeSetup) });
       toServer(request);
     }),
     resume: msg => closing || disposed ? leaseStop(msg, promptNotice('REPL preparation was stopped before this call ran.', prompt)) : handleClient(msg),
@@ -1698,7 +1878,7 @@ export function createRelay({
   const callStarts = new Map(); // call id -> when it arrived, so a read's duration is known
   const callSeqs = new Map();
   let docsShown = false;
-  let deferredEngineDocs = [], clientJsDelivered = false, deferredRules;
+  let deferredEngineDocs = [], clientJsDelivered = false;
   let retryEngineDocs = false;
   const engineDocDelivery = Symbol('sleight deferred documentation');
   const engineDocsInFlight = new Set();
@@ -1717,8 +1897,6 @@ export function createRelay({
   const retainEngineDocs = content => {
     for (const docs of engineDocs(content)) if (!deferredEngineDocs.some(c => c.text === docs.text)) deferredEngineDocs.push(docs);
   };
-  let clientJsSeen = false;
-  const nativeAcquisitions = new Set();
   // Once per session: Claude keeps them in context across engine restarts.
   const ruleBlocks = ruleDelivery();
   const ruleItem = text => ruleBlocks.item(text);
@@ -1957,12 +2135,15 @@ export function createRelay({
     flowAsking = true;
     const detail = `${pending.reason}\n\nTool: ${pending.name}\nArguments:\n${JSON.stringify(pending.args, null, 2)}\n\nAllow this exact call once? The rule stays active afterward.`;
     try {
-      const answer = queueDecision(() => personAsk() ? askPrompt([msg.id], 'Allow one flow-rule exception?', false, { kind: 'flow', detail }) : elicit(detail), [msg.id], { late: null });
+      const answer = queueDecision(() => personAsk() ? askPrompt([msg.id], 'Allow one flow-rule exception?', false, { kind: 'flow', detail }) : elicit(detail), [msg.id],
+        undefined, lateKey('flow', pending.fingerprint));
       const action = await answer.catch(() => 'cancel');
       if (disposed) return;
       flowPermit = action === 'accept' ? { fingerprint: pending.fingerprint, revision: flowRules.revision } : undefined;
       trace('flow-exception-decision', { rules: pending.rules, action });
-      toClient({ jsonrpc: '2.0', id: msg.id, result: { ...(action !== 'accept' ? { isError: true } : {}), content: [{ type: 'text', text: action === 'accept' ? 'The user allowed one identical retry. Any other call cancels this exception.' : 'The user did not allow this transfer. Stop and tell them.' }] } });
+      toClient({ jsonrpc: '2.0', id: msg.id, result: action === 'accept'
+        ? { content: [{ type: 'text', text: 'The user allowed one identical retry. Any other call cancels this exception.' }] }
+        : { isError: true, content: [{ type: 'text', text: 'The user did not allow this transfer. Stop and tell them.' }] } });
     } finally { flowAsking = false; }
   }
 
@@ -1991,7 +2172,7 @@ export function createRelay({
     }
     if (inputLease && entries.length) {
       try {
-        const key = inputLease.acquire({ appId: 'desktop', app: 'macOS', title: 'change review', url: null }, 'desktop');
+        const key = acquireRelayLease({ appId: 'desktop', app: 'macOS', title: 'change review', url: null }, 'desktop');
         leaseCalls.set(msg.id, { key }); refreshHeartbeat();
       } catch (err) { leaseStop(msg, err.message); return; }
     }
@@ -2004,13 +2185,16 @@ export function createRelay({
         if (generation !== stopGeneration || closing || disposed) { failed = true; results.push('Review stopped; changes remain pending.'); break; }
         const detail = changes.describe(entry);
         const title = cardText(entry.title, { maxBytes: 256, indent: true }), question = `Review\n${title}`;
-        // The panel has one yes and no Keep, so there it asks about Undo alone. Any other answer leaves the change pending.
+        // Where the host could answer a form by itself, sleight's own surface asks: the guarded card, or the panel where there
+        // is none. Each has one yes and no Keep, so it asks about Undo alone. Any other answer leaves the change pending.
         const askUndo = () => queueDecision(() => askPrompt([msg.id], `Undo the changes to this file?\n${title}`, false, { kind: 'flow',
-          detail: `${detail}\n\nAllow once restores the saved copy. A capped preview is shown above. Reopen the file in the app afterward.` }), [msg.id],
-        { late: null }).then(action => action === 'accept' ? 'undo' : 'later');
-        const answer = selfAnswers ? askUndo() : queueDecision(() => ask && ask.allowsReview !== false
+          detail: `${detail}\n\nAllow once restores the saved copy. A capped preview is shown above. Reopen the file in the app afterward.` }), [msg.id])
+          .then(action => action === 'accept' ? 'undo' : 'later');
+        const onCard = () => reviewOnCard(entry, detail);
+        const answer = selfAnswers ? reviewCard ? queueDecision(onCard, [msg.id]) : askUndo() : queueDecision(() => ask && ask.allowsReview !== false
           ? askPrompt([msg.id], question, false, { kind: 'review', detail })
-          : elicitReview(`${question}\n${detail}\nChoose Keep, Undo or Later. Undo restores the saved copy. A capped preview is shown above. Reopen it in the app afterward.`), [msg.id]);
+          : elicitReview(`${question}\n${detail}\nChoose Keep, Undo or Later. Undo restores the saved copy. A capped preview is shown above. Reopen it in the app afterward.`,
+            onCard), [msg.id]);
         const decision = await answer.catch(() => 'cancel');
         if (disposed) return;
         if (generation !== stopGeneration || closing) { failed = true; results.push('Review stopped; changes remain pending.'); break; }
@@ -2019,7 +2203,7 @@ export function createRelay({
           if (['keep', 'undo'].includes(decision)) {
             if (closing || leaseFault) throw new Error(/* notice */ 'Input lease: this session is closing.');
             const key = leaseCalls.get(msg.id)?.key;
-            if (key) inputLease.renew([key]);
+            if (key) renewRelayLeases([key]);
             results.push(changes.decide(entry, decision));
           } else results.push(`${entry.path}: pending, no user decision.`);
         }
@@ -2031,7 +2215,7 @@ export function createRelay({
       const key = leaseCalls.get(msg.id)?.key;
       finishedCall(msg.id);
       if (key) {
-        try { inputLease.release([key]); }
+        try { releaseRelayLeases([key]); }
         catch (err) { trace('input-lease-release-error', { error: err.message }); }
       }
       scheduleIdleEnd();
@@ -2047,8 +2231,13 @@ export function createRelay({
     }
     const target = leaseWindow, generation = stopGeneration, kernel = kernelEpoch, engine = engineEpoch;
     if (!inputLease || !target?.appId || !/^[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+$/.test(target.appId) ||
-        webBrowser(target.appId) === true || ownWindow(target) || documentMode) {
+        classifyBrowser(target.appId) === true ||
+        ownWindow(target) || documentMode) {
       leaseStop(msg, promptNotice('app_handoff needs a confirmed native app read with an input lease. Browser and document-scoped surfaces must stop for the user.', prompt)); return;
+    }
+    // undefined while the browser list loads, null after it failed.
+    if (nativeMac && classifyBrowser(target.appId) !== false) {
+      leaseStop(msg, promptNotice("app_handoff can't rule out a browser until sleight has listed this Mac's browsers. Try again in a few seconds. If it still refuses, stop for the user.", prompt)); return;
     }
     if (closing || disposed || stopCollected || leaseFault || running.size || localRunning.size || internalRequests.size || approvalRequests.size) {
       leaseStop(msg, promptNotice('another call is pending or this session is stopped.', prompt)); return;
@@ -2056,12 +2245,13 @@ export function createRelay({
     const blocked = appLine(target.appId, target.app);
     if (blocked) { blockStop(msg, blocked); return; }
     let key;
-    try { key = inputLease.acquire(target, 'app'); }
+    try { key = acquireRelayLease(target, 'app'); }
     catch (error) { leaseStop(msg, error.message); return; }
     const state = { id: msg.id }, current = () => nativeHandoff === state && generation === stopGeneration &&
       kernel === kernelEpoch && engine === engineEpoch && !state.cancelled && !closing && !disposed && !stopCollected && !leaseFault &&
       !appLine(target.appId, target.app);
-    state.cancel = () => { state.cancelled = true; };
+    const preparation = new AbortController();
+    state.cancel = () => { state.cancelled = true; preparation.abort(); };
     nativeHandoff = state;
     cursorStatus('handback', { app: target.app });
     running.add(msg.id); localRunning.add(msg.id); leaseCalls.set(msg.id, { key });
@@ -2070,7 +2260,7 @@ export function createRelay({
     try {
       present = await handoffPresent();
       if (!current()) throw Error('Handoff not resumed; app kept for the user.');
-      ui = await handoffUi();
+      ui = await handoffUi({ signal: preparation.signal });
       if (!current()) throw Error('Handoff not resumed; app kept for the user.');
       waiter = createHandoffWaiter({ ui, current, session: sessionId, turn: turnId, timeoutMs: handoffTimeoutMs });
       state.cancel = () => waiter.dispose();
@@ -2088,7 +2278,7 @@ export function createRelay({
       // acquisition path, which still asks engine approvals and binds a lease.
       forgetHandles(); compactor.reset();
       if (returned) return;
-      inputLease.renew([key]);
+      renewRelayLeases([key]);
       const id = `sleight-signin-${nextInternalId++}`, handle = `__sleightSigninApp${nextInternalId++}`;
       state.readId = id;
       const reply = await new Promise(resolve => {
@@ -2117,7 +2307,7 @@ export function createRelay({
       waiter?.dispose(); try { ui?.close?.(); } catch {}
       if (nativeHandoff === state) nativeHandoff = undefined;
       localRunning.delete(msg.id); finishedCall(msg.id);
-      try { inputLease.release([key]); } catch (error) { trace('input-lease-release-error', { error: error.message }); }
+      try { releaseRelayLeases([key]); } catch (error) { trace('input-lease-release-error', { error: error.message }); }
     }
   }
   // The window IDs results showed, and which window each pop-up came up from. Each decision is traced (popup-window).
@@ -2142,6 +2332,7 @@ export function createRelay({
   let openedWindow; // Advisory document hint, used only for drag defaults.
   let selectionVerified = false;
   function clearSelection() {
+    if (nativeMac) nativeSession?.clearSelection?.();
     selectedWindow = undefined; selectionVerified = false;
     if (leaseWindow) delete leaseWindow.selectedParent;
   }
@@ -2149,9 +2340,11 @@ export function createRelay({
   // Retain a verified child's parent for recovery, never for ordinary input confirmation.
   const sameWindow = (a, b) => sameHeader(a, b) || a && b && a.title === b.title && a.app === b.app &&
     (!a.url && sameHeader(a.selectedParent, b) || !b.url && sameHeader(b.selectedParent, a));
-  function selectionRecovery() {
-    const args = { app: selectedWindow.appId, ...(selectedWindow.url ? { url: selectedWindow.url } : { title: selectedWindow.title }) };
-    if (selectedWindow.windowNumber !== undefined) args.windowNumber = selectedWindow.windowNumber;
+  const selectionFile = url => url?.startsWith('file:') ? url.split(/[?#]/, 1)[0] : undefined;
+  function selectionRecovery(target = selectedWindow) {
+    const url = selectionFile(target.url);
+    const args = { app: target.appId, ...(url ? { url } : { title: target.selectionTitle ?? target.title }) };
+    if (target.windowNumber !== undefined) args.windowNumber = target.windowNumber;
     return `Call select_window with ${JSON.stringify(args)}.`;
   }
   function confirmRecovery() {
@@ -2229,14 +2422,49 @@ export function createRelay({
     }
     const target = bindings.get(handles[0]);
     openedWindow = handles.every(handle => bindings.get(handle) === target) ? target : undefined;
+    const request = { app: target.appId, url: target.url };
+    const refuse = () => leaseStop(msg, promptNotice(`handle ${handles[0]} belongs to ${JSON.stringify(target.url)}; window unconfirmed. Call select_window with ${JSON.stringify(request)}.`, prompt));
+    if (nativeMac && !target.nativeSelection) { refuse(); return true; }
+    // Glide verifies this handle's window without AXRaise/AXMain. Keep the
+    // relay's app policy and app lease, and renew the exact opened window's
+    // reservation before the native read validates identity and expiry again.
+    if (nativeMac && isLeaseRead(code)) {
+      const blockedRead = callBlock('js', msg.params.arguments) ?? appLine(target.appId, target.app);
+      if (blockedRead) { blockStop(msg, blockedRead); return true; }
+      if (documentMode && (!documentAllowed() || !sameWindow(observedDocument, target))) {
+        refuse(); return true;
+      }
+      try {
+        openedWindowLeases.set(msg.id, acquireRelayLease(target, 'app'));
+        if (target.nativeSelection) nativeSession.reacquireReadLease(target.nativeSelection);
+        refreshHeartbeat();
+      } catch (error) {
+        finishedCall(msg.id); leaseStop(msg, error.message); return true;
+      }
+      openedAliases.set(msg.id, bindings); return false;
+    }
+    // GSG1-6: on Glide the open_file call confirms its own window. Its native selection (window number, pid and
+    // process start) was read back showing the opened file, and is still the verified selection. Never a title.
+    // The native layer checks that identity again before any input; any other window keeps the refusal.
+    if (nativeMac && selectedWindow && openedSelectionHolds(target, handles, bindings)) {
+      const blocked = callBlock('js', msg.params.arguments) ?? appLine(target.appId, target.app);
+      if (blocked) { blockStop(msg, blocked); return true; }
+      if (documentMode && (!documentAllowed() || !sameWindow(observedDocument, target))) { refuse(); return true; }
+      try {
+        openedWindowLeases.set(msg.id, acquireRelayLease(target, 'app'));
+        nativeSession.reacquireReadLease(target.nativeSelection);
+        refreshHeartbeat();
+      } catch (error) {
+        finishedCall(msg.id); leaseStop(msg, error.message); return true;
+      }
+      openedAliases.set(msg.id, bindings); return false;
+    }
     if (!selectedWindow) {
       // Opened handles share the engine's app window. Keep their file URL as a hint,
       // without selecting, re-reading or requiring document identity on a URL-less child.
       openedAliases.set(msg.id, bindings);
       return false;
     }
-    const request = { app: target.appId, url: target.url };
-    const refuse = () => leaseStop(msg, promptNotice(`handle ${handles[0]} belongs to ${JSON.stringify(target.url)}; window unconfirmed. Call select_window with ${JSON.stringify(request)}.`, prompt));
     if (selectedWindow.appId !== target.appId || !sameHeader(selectedWindow, target)) {
       refuse(); return true;
     }
@@ -2260,7 +2488,7 @@ export function createRelay({
     Promise.resolve().then(async () => {
       current();
       let key;
-      try { key = inputLease.acquire(target, 'app'); }
+      try { key = acquireRelayLease(target, 'app'); }
       catch (error) { stop(error.message); return; }
       openedWindowLeases.set(msg.id, key); refreshHeartbeat();
       const expected = leaseWindow?.selectedParent && sameWindow(leaseWindow, target)
@@ -2270,11 +2498,11 @@ export function createRelay({
       const matched = leaseWindow?.appId === target.appId && sameWindow(leaseWindow, target);
       if (!matched) {
         const result = await localTools.call('select_window', { ...request, expectedAppId: target.appId,
-          ...(Number.isSafeInteger(identity.windowNumber) && identity.windowNumber > 0 ? { windowNumber: identity.windowNumber } : {}) }, async (parts, message, options) => {
-          const allowed = await approve(parts, message, msg.id, options); current();
-          if (allowed) inputLease.renew([key]);
+          ...(Number.isSafeInteger(identity.windowNumber) && identity.windowNumber > 0 ? { windowNumber: identity.windowNumber } : {}) }, async (parts, message, options, decide = ask => ask()) => {
+          const allowed = await decide((overrides = options) => approve(parts, message, msg.id, overrides)); current();
+          if (allowed) renewRelayLeases([key]);
           return allowed;
-        }, undefined, target, undefined, { internal: true, allowForbidden: engineForbiddenTargets });
+        }, undefined, target, undefined, { current, internal: true, allowForbidden: engineForbiddenTargets });
         current();
         const value = !result.isError && JSON.parse(result.content?.find(c => c.type === 'text')?.text ?? '{}');
         if (!value?.ok || value.target?.appId !== target.appId || !sameWindow(value.target, target) ||
@@ -2314,6 +2542,18 @@ export function createRelay({
       openedWindowCalls.add(msg.id); handleClient(msg);
     };
     return true;
+  }
+  // The window open_file verified, still selected or explicitly selected again on the same acquisition.
+  function openedSelectionHolds(target, handles, bindings) {
+    const own = target?.nativeSelection, number = own?.identity?.windowNumber;
+    return !!own && selectionVerified && own.ok === true && own.target?.appId === target.appId &&
+      Number.isSafeInteger(number) && number > 0 && Number.isSafeInteger(own.identity.pid) && own.identity.pid > 0 &&
+      typeof own.identity.processStart === 'string' && own.identity.processStart !== '' &&
+      selectedWindow.appId === target.appId && sameHeader(selectedWindow, target) && selectedWindow.windowNumber === number &&
+      selectedWindow.openIdentity?.pid === own.identity.pid &&
+      selectedWindow.openIdentity?.processStart === own.identity.processStart &&
+      (!selectedWindow.openIdentity.reselected || nativeSession.retainsOpening(own.identity)) &&
+      handles.every(handle => bindings.get(handle) === target) && !!nativeSession?.reacquireReadLease;
   }
   const unconfirmedHandles = new Set(); // handles an acquisition bound without a confirmed bundle ID
   // Windows seen with a standard-window root, by documentKey, with when, for which bundle and in which process: only
@@ -2383,6 +2623,32 @@ export function createRelay({
   let closing;
   let renewalFailures = 0;
   const leaseCalls = new Map();
+  const relayLeaseKeys = new Set(), relayLeaseArgs = new Map();
+  function acquireRelayLease(...args) {
+    if (!inputLease) throw Error('the relay lease is unavailable.');
+    const existing = new Set(nativeMac ? inputLease.owned?.keys?.() ?? [] : []);
+    const key = inputLease.acquire(...args);
+    if (!existing.has(key)) relayLeaseKeys.add(key);
+    if (nativeMac) relayLeaseArgs.set(key, args);
+    return key;
+  }
+  // Glide takes back a lease that ran out while the Mac slept, unless another session used the app meanwhile.
+  function renewRelayLeases(keys) {
+    if (!nativeMac) { inputLease.renew(keys); return; }
+    for (const key of keys) {
+      // Released by a Stop or a turn's end: nothing to keep.
+      if (inputLease.owned?.has(key) === false) throw Error('Input lease: this call was stopped.');
+      const token = inputLease.grant?.(key)?.token;
+      inputLease.acquire(...relayLeaseArgs.get(key));
+      if (inputLease.grant?.(key)?.token !== token) throw Error(LEASE_LOST);
+    }
+  }
+  function releaseRelayLeases(keys = relayLeaseKeys, checked = false) {
+    const released = [...keys].filter(key => relayLeaseKeys.has(key));
+    if (checked) inputLease?.releaseChecked(released);
+    else if (released.length) inputLease?.release(released);
+    for (const key of released) relayLeaseKeys.delete(key);
+  }
   const drained = new Set();
   function stopHeartbeat() { clearInterval(leaseTimer); leaseTimer = undefined; }
 
@@ -2423,6 +2689,7 @@ export function createRelay({
     directBrowser?.end();
     leaseFault = error.message;
     trace('input-lease-error', { error: leaseFault });
+    if (!closing) gate = 'fault';
     closing = true;
     replWarmup.cancel();
     stopHeartbeat();
@@ -2446,19 +2713,27 @@ export function createRelay({
   // Every app a call names: a local tool's app, a js call's getApp strings, and the apps its handles hold from earlier reads.
   // sleight's own consent host (its glove, approval and payment cards) is refused with or without the user's blocks.
   const appLine = (bundleId, name) => appNamesOwnHost(bundleId, ownHostPid) || isOwnHost(bundleId, name) ? ownLine(bundleId, name) : permissions?.app({ bundleId, name });
-  function callBlock(name, args) {
-    if (name !== 'js') return typeof args.app === 'string' ? appLine(args.app, args.app) : undefined;
+  function callBlock(name, args, refresh = false) {
+    if (name !== 'js') {
+      if (typeof args.app === 'string') return appLine(args.app, args.app);
+      if (refresh) permissions?.state?.();
+      return;
+    }
     const code = String(args.code ?? '');
     // Every getApp argument made of string literals, however spelled (own-host.mjs). A computed name is left to the
     // engine's approval card, which the relay declines for a blocked app, and to the read, which is withheld.
     for (const literal of getAppTargets(code)) {
+      refresh = false;
       const line = appLine(literal, literal);
       if (line) return line;
     }
     for (const match of codeOnly(code).matchAll(HANDLE_CALL)) {
       const held = handleBundles.get(match[1]), line = held && appLine(held.appId, held.app);
+      if (held) refresh = false;
       if (line) return line;
     }
+    // A handle alias can leave us without an app check to refresh Glide's cached limits before dispatch.
+    if (refresh) permissions?.state?.();
     return undefined;
   }
   // A window URL decides site limits. Without one, reply text can veto access, and input needs the user's page answer.
@@ -2468,7 +2743,9 @@ export function createRelay({
   // Window objects are serialized into the engine guard. Keep evidence, limits and user answers in the parent only.
   const windowSites = new WeakMap();
   const pageLine = (window, read = false) => {
-    if (!permissions?.sitesLimited?.()) return undefined;
+    // Glide's safety layer has judged every page by its own address (mac-safety.mjs checkSites). The printed text can't tell an
+    // empty tab from an unknown page, or a page from a frame in it.
+    if (nativeMac || !permissions?.sitesLimited?.()) return undefined;
     const browser = webBrowser(window?.appId), page = window?.page, site = windowSites.get(window);
     if (browser === false || browser === null && !page) return undefined;
     if (site?.text) {
@@ -2490,7 +2767,7 @@ export function createRelay({
   function approveSite(msg, target) {
     const site = windowSites.get(target), generation = stopGeneration, key = site.key, policy = JSON.stringify(permissions.state?.());
     running.add(msg.id);
-    // A later read of the same window carries its decision over (below), so a late yes goes to the current one.
+    // A later read of the same window carries its decision over, so a late yes goes to the current one.
     const allowSite = () => {
       const now = windowSites.get(leaseWindow);
       if (now?.key === key) { now.decision = 'accept'; now.policy = policy; } // pageLine drops a decision made under other limits
@@ -2521,12 +2798,16 @@ export function createRelay({
     if (leaseTimer) return;
     leaseTimer = setInterval(() => {
       const active = new Set([...leaseCalls.values()].map(c => c.key).filter(Boolean).concat([...openedWindowLeases.values()]));
-      try { inputLease.renew(active); renewalFailures = 0; }
+      try { renewRelayLeases(active); renewalFailures = 0; }
       catch (err) {
         trace('input-lease-renewal-error', { error: err.message });
         // Three busy ticks give up after 15 s, leaving time to stop the engine
         // before a lease renewed on the preceding tick can expire at 30 s.
-        if (!err.leaseBusy || ++renewalFailures >= 3) failLease(err);
+        if (!err.leaseBusy || ++renewalFailures >= 3) {
+          // In Glide a lost lease ends the call that held it, not the session.
+          if (nativeMac) for (const call of leaseCalls.values()) { if (call.key) call.lost = err.message; }
+          else failLease(err);
+        }
       }
     }, 5000);
     leaseTimer.unref?.();
@@ -2538,7 +2819,7 @@ export function createRelay({
     flowCalls.delete(id); helperReads.delete(id); remapNotes.delete(id); requireNotes.delete(id); preapprovalNotes.delete(id);
     menuCalls.delete(id); menuAdmissions.delete(id); menuForwards.delete(id); nativeCopies.delete(id);
     callSeqs.delete(id); callStarts.delete(id); resultCalls.delete(id); guardCalls.delete(id); filterMarks.delete(id);
-    outcomeCalls.delete(id); completenessCalls.delete(id);
+    outcomeCalls.delete(id);
     finishedCall(id);
     toClient({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: codeInspectionRefusal }] } });
   }
@@ -2552,7 +2833,7 @@ export function createRelay({
     const openedKey = openedWindowLeases.get(id);
     if (openedKey) {
       openedWindowLeases.delete(id);
-      try { inputLease.release([openedKey]); }
+      try { releaseRelayLeases([openedKey]); }
       catch (error) { trace('input-lease-release-error', { error: error.message }); }
       refreshHeartbeat();
     }
@@ -2567,8 +2848,8 @@ export function createRelay({
     const call = leaseCalls.get(id);
     if (call) {
       if (call.key && !leaseFault && !disposed) {
-        try { inputLease.renew([call.key]); }
-        catch (err) { if (!err.leaseBusy) failLease(err); else trace('input-lease-renewal-error', { error: err.message }); }
+        try { if (call.brief) releaseRelayLeases([call.key]); else renewRelayLeases([call.key]); }
+        catch (err) { if (!err.leaseBusy && !nativeMac) failLease(err); else trace('input-lease-renewal-error', { error: err.message }); }
       }
       leaseCalls.delete(id);
       refreshHeartbeat();
@@ -2583,7 +2864,7 @@ export function createRelay({
     // Windows cleanup is asynchronous: trace a rejected cleanup as well as a thrown one.
     try { Promise.resolve(nativeSession?.endTurn({ clipboardTurnEnded: false })).catch(err => trace('input-lease-release-error', { error: err?.message })); }
     catch (err) { trace('input-lease-release-error', { error: err.message }); }
-    try { inputLease?.close(); }
+    try { if (closeInputLease) inputLease?.close(); else releaseRelayLeases(); }
     catch (err) { trace('input-lease-release-error', { error: err.message }); }
     leaseFault = undefined;
     renewalFailures = 0;
@@ -2592,15 +2873,16 @@ export function createRelay({
   function prepareLease(msg, browser) {
     if (msg.method !== 'tools/call') return true;
     const name = msg.params?.name;
+    const pendingCall = 'another call in this session is pending.';
     if (localNames.has(name)) {
       try { validateLocalArguments(localTools.tools.find(tool => tool.name === name), msg.params.arguments ?? {}); }
       catch (error) { blockStop(msg, error.message); return false; }
-      const policy = localTargetPolicy(name, msg.params.arguments ?? {}, undefined, engineForbiddenTargets);
+      const policy = localTargetPolicy(name, msg.params.arguments ?? {}, undefined, nativeMac ? glideTerminalAllowed : engineForbiddenTargets, { glide: nativeMac });
       if (policy.refusal) { blockStop(msg, policy.refusal); return false; }
     }
     const own = (name === 'js' || localNames.has(name)) && namesOwnHost(name, msg.params.arguments ?? {});
     if (own) { ownStop(msg, own); return false; }
-    const blocked = (name === 'js' || localNames.has(name)) && callBlock(name, msg.params.arguments ?? {});
+    const blocked = (name === 'js' || localNames.has(name)) && callBlock(name, msg.params.arguments ?? {}, nativeMac && !browser);
     if (blocked) { blockStop(msg, blocked); return false; }
     // Site limits apply even when the runtime owns its own native leases.
     if (name === 'js' && browser && permissions?.sitesLimited?.()) {
@@ -2608,15 +2890,14 @@ export function createRelay({
       return false;
     }
     if (!inputLease) {
-      if (nativeMac && name === 'js' && running.size) {
+      if (nativeMac && name === 'js' && running.size && msg.id !== nativeHandoff?.readId) {
         // Reuse the pending-call notice already inventoried below.
-        const pendingCall = 'another call in this session is pending.';
         leaseStop(msg, pendingCall); return false;
       }
       return true;
     }
     if (name === TURN_END_TOOL) {
-      if (running.size) { leaseStop(msg, 'an action or read is still running; end the turn after it finishes.'); return false; }
+      if (!nativeMac && running.size) { leaseStop(msg, 'an action or read is still running; end the turn after it finishes.'); return false; }
       return true;
     }
     if (name === DOCUMENT_TOOL.name) return true;
@@ -2632,16 +2913,27 @@ export function createRelay({
       leaseCalls.set(msg.id, { nativeDenied, observe: false });
       return true;
     }
-    const read = name === 'js' ? typeof code === 'string' && isLeaseRead(code)
+    const leaseCode = nativeMac && name === 'js' ? windowLeaseRead(code) : code;
+    const read = name === 'js' ? isLeaseRead(leaseCode)
       : (name === 'menu_bar' && args.op === 'apps') || (name === 'notifications' && args.op === 'list');
     if (read && name === 'js' && /\bcua\.getState\(/.test(code)) stateRead = true;
-    const acquisition = read && withoutEcho(code ?? '').match(/^(?:(?:(let|const|var)\s+)?([A-Za-z_$][\w$]*)\s*=\s*)?await\s+cua\.getApp\(\s*(.*?)\s*\)\s*;?$/s);
+    const acquisition = read && withoutEcho(leaseCode ?? '').match(/^(?:(?:(let|const|var)\s+)?([A-Za-z_$][\w$]*)\s*=\s*)?await\s+cua\.getApp\(\s*(.*?)\s*\)\s*;?$/s);
     const handle = acquisition ? acquisition[2] ?? (constApp ? undefined : 'app')
       : read && code?.match(/([A-Za-z_$][\w$]*)\.(?:getAXState|getAXStateAndScreenshot|getScreenshot)\(/)?.[1];
     const selector = acquisition?.[3];
     if (selector && handle) handleSelectors.set(handle, selector);
     if (acquisition?.[1] === 'const' && handle === 'app') constApp = true;
     if (msg.id === undefined) { leaseStop(msg, 'actions and reads need a request id.'); return false; }
+    if (nativeMac && name === 'js') {
+      if (running.size && msg.id !== nativeHandoff?.readId) {
+        leaseStop(msg, pendingCall); return false;
+      }
+      // Native safety owns input and per-window leases. Retain the existing
+      // standalone-acquisition bookkeeping for handle-bound screenshot frames,
+      // without imposing the ChatGPT engine's cell grammar or action lease.
+      leaseCalls.set(msg.id, { observe: !!acquisition, read, selector, handle, acquisition: !!acquisition });
+      return true;
+    }
     let key;
     if (!read) {
       if (running.size) { leaseStop(msg, 'another call in this session is pending.'); return false; }
@@ -2697,7 +2989,7 @@ export function createRelay({
       }
       const held = appLine(leaseWindow.appId, leaseWindow.app) ?? pageLine(leaseWindow);
       if (held) { blockStop(msg, held); return false; }
-      try { key = inputLease.acquire(leaseWindow); }
+      try { key = acquireRelayLease(leaseWindow); }
       catch (err) { leaseStop(msg, err.message); return false; }
     }
     const observe = name === 'js' && (!read || (!isInventoryRead(code) && /cua\.getApp\(|\.(?:getAXState|getAXStateAndScreenshot)\(/.test(code)));
@@ -2712,9 +3004,10 @@ export function createRelay({
       promptNotice('Stop actions. Read the intended window with one standalone cua.getApp call, then ask the user with document_scope.', prompt) }] } });
   }
 
-  // granted: what a yes on the panel does when it comes after the call was refused. Without it, such a yes isn't kept.
-  function askDocument(message, scoped, callIds, key, granted) {
-    return queueDecision(() => personAsk() ? askPrompt(callIds, message, scoped) : elicit(message), callIds, { late: granted ? { key, granted } : null }).catch(() => 'cancel');
+  // grant: what a yes does, also when it comes on the Mac after the call was refused. Without it the yes covers one request.
+  function askDocument(message, scoped, callIds, key, grant) {
+    return queueDecision(signal => personAsk() ? askPrompt(callIds, message, scoped, ...signal ? [{ signal }] : []) : elicit(message), callIds,
+      personAsk() && grant && { key, granted: action => { if (action === 'accept') grant(); } }, key).catch(() => 'cancel');
   }
 
   async function approveDocument(msg) {
@@ -2726,13 +3019,13 @@ export function createRelay({
     const key = documentKey(target);
     if (!documentGrants.has(key)) {
       documentAsking = true;
-      const grant = risks => { documentGrants.add(key); for (const risk of risks) documentRisks.add(JSON.stringify([key, risk])); };
-      const asked = [...observedRisks];
+      const risks = [...observedRisks];
+      const grant = () => { documentGrants.add(key); for (const risk of risks) documentRisks.add(JSON.stringify([key, risk])); };
       const action = await askDocument(`Allow Claude to use ${documentLabel(target)} for this session? ` +
-        'Scope checks read window contents. This guards mistakes, not malicious JavaScript.', true, [msg.id], lateKey('document', key), () => grant(asked));
+        'Scope checks read window contents. This guards mistakes, not malicious JavaScript.', true, [msg.id], lateKey('document', key), grant);
       documentAsking = false;
       if (action !== 'accept') { documentStop(msg, 'the user did not approve this document'); return; }
-      grant(observedRisks);
+      grant();
     }
     toClient({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: `Approved ${documentLabel(target)} for this session.` }] } });
   }
@@ -2743,12 +3036,12 @@ export function createRelay({
       toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return;
     }
     const engine = msg.params?._meta?.tool_params?.app;
-    const risk = approvalKey(msg);
+    const risk = riskKey(msg);
     let action = 'decline';
     if (call?.read && typeof engine === 'string') {
       call.engines.add(engine);
       if (risk) call.risks.add(risk);
-      action = await askDocument(`Read one window in ${engine} to identify its document? This read does not approve actions.`, false, [callId]);
+      action = await askDocument(`Read one window in ${engine} to identify its document? This read does not approve actions.`, false, [callId], lateKey('document-read', engine));
     } else if (call && documentAllowed() && observedEngines.has(engine) && risk) {
       const key = JSON.stringify([documentKey(observedDocument), risk]);
       if (documentRisks.has(key)) action = 'accept';
@@ -2767,6 +3060,7 @@ export function createRelay({
     if (!idleTurnEndMs || disposed || closing || running.size || reviewing || (!turnUsed && !failedTurnEnds.size)) return;
     idleTimer = setTimeout(() => {
       trace('idle-turn-end', { turnId });
+      if (!modHost()) { voidLate(); turnOver(); } // nothing else tells sleight that this host's turn is over
       endOpenTurn(false, undefined, undefined, true);
     }, idleTurnEndMs);
     idleTimer.unref?.();
@@ -2877,10 +3171,11 @@ export function createRelay({
     })().finally(() => { tabCleanupPending = undefined; });
     return tabCleanupPending;
   }
-  function extraChromeScreenshot(handle) {
+  function extraChromeScreenshot(handle, owner) {
     return new Promise(resolve => {
       const id = `sleight-chrome-settle-${nextInternalId++}`;
       internalRequests.set(id, msg => {
+        if (!msg.error && !msg.result?.isError) nativeSession?.adoptImage?.(id, owner);
         resolve(msg.error || msg.result?.isError ? undefined : lastImageData(msg.result?.content));
       });
       toServer({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'js', arguments: { code: `await ${handle}.getScreenshot()` } } });
@@ -2905,13 +3200,15 @@ export function createRelay({
     screenshots.set(shot[0].toLowerCase(), entry);
   }
   // The open_file window's picture, or undefined when the engine refuses, fails or takes over 5 s.
-  function openScreenshot(handle) {
+  function openScreenshot(handle, owner) {
     return new Promise(resolve => {
       const id = `sleight-open-shot-${nextInternalId++}`;
       const timer = setTimeout(() => { internalRequests.delete(id); pauseChecks.delete(id); lateHelperReplies.add(id); resolve(undefined); }, openShotTimeoutMs);
-      internalRequests.set(id, reply => {
+      internalRequests.set(id, async reply => {
+        const ok = !reply.error && !reply.result?.isError && (!nativeMac || await nativeSession?.matchOpenShot?.(id, owner).catch(() => false));
         clearTimeout(timer);
-        resolve(reply.error || reply.result?.isError ? undefined
+        nativeSession?.adoptImage?.(id, ok ? owner : undefined);
+        resolve(!ok ? undefined
           : (reply.result?.content ?? []).filter(c => c?.type === 'image' && typeof c.data === 'string').at(-1));
       });
       toServer({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'js',
@@ -2939,9 +3236,11 @@ export function createRelay({
     const after = text(reply.result.content);
     const later = windowFromText(after);
     if (!hasFullTree(after) || later?.app !== window.app || later.title !== window.title || size(after) <= count) return;
-    msg.result.content = [...dropAcquisitionTree(msg.result.content, reply.result.content, undefined, compactReacquire), ...reply.result.content];
+    msg.result.content = [...dropAcquisitionTree(msg.result.content, reply.result.content), ...reply.result.content];
   }
-  const toClient = (msg, afterWrite, remoteNotice = false) => {
+  const toClient = (msg, afterWrite, remoteNotice = false, saveRead) => {
+    if (msg.result?.serverInfo && msg.result.capabilities?.tools && dynamicTurbo())
+      msg.result.capabilities.tools = { ...msg.result.capabilities.tools, listChanged: true };
     if (msg.method === undefined) { pauseChecks.delete(msg.id); pausedCalls.delete(msg.id); nativePauseCuts.delete(msg.id); }
     // An approval prompt's time comes off the action log's call times (the engine's prompts and sleight's own).
     if (msg.method === 'elicitation/create' && msg.id !== undefined) recordAction('waitStart', 'c:' + msg.id);
@@ -2961,8 +3260,9 @@ export function createRelay({
           content: [...(msg.result.content ?? []), { type: 'text', text: JSON.stringify({ directBrowser: receipt }) }] } };
       }
     }
-    if (msg.method === undefined && msg.id !== undefined && Array.isArray(msg.result?.content) && takeNotices) {
-      const notices = takeNotices();
+    if (msg.method === undefined && msg.id !== undefined && Array.isArray(msg.result?.content) && (takeNotices || stopLeft)) {
+      const notices = [...takeNotices?.() ?? [], ...stopLeft ? [STOP_LEFT] : []];
+      stopLeft = false;
       if (notices?.length) msg = { ...msg, result: { ...msg.result, content: [...msg.result.content, ...notices.map(text => ({ type: 'text', text }))] } };
     }
     const ending = receiptEnds.get(msg.id);
@@ -2992,9 +3292,8 @@ export function createRelay({
       let head = splitHeads.get(msg.id); splitHeads.delete(msg.id);
       // The call re-acquired and then showed the same window whole: its acquisition tree is a duplicate. Word runs sent
       // both in every call (about 110k of 211k characters a run, 2026-10-17).
-      if (msg.result && !msg.result.isError) head = dropAcquisitionTree(head, msg.result.content, splitCodes.get(msg.id), compactReacquire);
+      if (msg.result && !msg.result.isError) head = dropAcquisitionTree(head, msg.result.content);
       if (msg.result) head = dropStaleMenuNotes(head, msg.result.content);
-      splitCodes.delete(msg.id);
       msg = msg.result ? { ...msg, result: { ...msg.result, content: [...head, ...(msg.result.content ?? [])] } }
         : { jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [...head, { type: 'text', text: msg.error?.message ?? 'error' }] } };
       // A continued call opens with what ran, and a stop's ran/not-sent line rises above an acquisition's tree.
@@ -3016,9 +3315,9 @@ export function createRelay({
     // Admission refusals can finish an opened-window call before it reaches the engine reply path.
     if (msg.method === undefined && (openedWindowLeases.has(msg.id) || openedFlowPlans.has(msg.id))) finishedCall(msg.id);
     const clientTool = msg.method === undefined ? pendingClients.get(msg.id)?.split(': ')[0] : undefined;
-    const nativeAcquisition = msg.method === undefined && nativeAcquisitions.delete(msg.id);
     if (msg.method === undefined) {
-      pendingClients.delete(msg.id); callGenerations.delete(msg.id);
+      pendingClients.delete(msg.id); callGenerations.delete(msg.id); liveProgress.delete(msg.id);
+      menuReply(msg.id);
       if (reconnectNotes.delete(msg.id) && msg.result) msg.result.content = [...(msg.result.content ?? []),
         { type: 'text', text: promptNotice('sleight reconnected after a ChatGPT engine update.', prompt) }];
       updateRetries.delete(msg.id); reconnectNotes.delete(msg.id);
@@ -3026,7 +3325,6 @@ export function createRelay({
     if (clientOut.writableEnded || clientOut.destroyed) {
       const guidance = (msg.result?.content ?? []).filter(item => ruleBlocks.trusted(item) ||
         !msg.error && !msg.result?.isError && engineDocs([item], true).length).map(docOrigin.full);
-      ruleBlocks.retry(guidance);
       resultBudget.retry(guidance);
       for (const item of guidance) if (!undeliveredGuidance.some(c => c.text === item.text)) undeliveredGuidance.push(item);
       if (msg.method === undefined) { resultBudget.finish(msg.id); fullDocumentationCalls.delete(msg.id); }
@@ -3055,14 +3353,11 @@ export function createRelay({
       if (msg.error) msg.error.message += '\n' + saveNote;
       else msg.result = { ...msg.result, content: [...(msg.result?.content ?? []), { type: 'text', text: saveNote }] };
     }
-    // Internal acquisitions, and an opt-in first getApp, keep the skill and tree in their
-    // result, then deliver the reference with Claude's next successful JS result. Error results can be
+    // Internal acquisitions deliver their reference with Claude's next successful JS result. Error results can be
     // middle-truncated by the host, so only a complete successful write acknowledges the reference.
     const modelVisible = clientTool && clientTool !== TURN_END_TOOL && !HIDDEN_TOOLS.has(clientTool);
-    const leanAcquisition = leanFirst && !clientJsSeen && !deferredEngineDocs.length && nativeAcquisition &&
-      msg.result?._meta?.['codex/toolSurface']?.kind !== 'browserUse' && !msg.error && !msg.result?.isError;
-    if (modelVisible && clientTool === 'js') { clientJsSeen = true; if (!leanAcquisition) clientJsDelivered = true; }
-    if (modelVisible && (leanAcquisition || !['js', 'js_reset'].includes(clientTool)) && Array.isArray(msg.result?.content) && !msg.result.isError) {
+    if (modelVisible && clientTool === 'js') clientJsDelivered = true;
+    if (modelVisible && !['js', 'js_reset'].includes(clientTool) && Array.isArray(msg.result?.content) && !msg.result.isError) {
       msg.result.content = msg.result.content.flatMap(item => {
         if (item.type !== 'text') return [item];
         if (!item.text.trim()) return [];
@@ -3091,10 +3386,6 @@ export function createRelay({
         engineDocsDelivery = pending.map(docs => ({ docs }));
       }
     }
-    if (modelVisible && deferredRules && clientTool === 'js') {
-      if (msg.error) msg = { jsonrpc: msg.jsonrpc, id: msg.id, result: { isError: true, content: [{ type: 'text', text: msg.error.message }] } };
-      if (Array.isArray(msg.result?.content)) { msg.result.content = [deferredRules, ...msg.result.content]; deferredRules = undefined; }
-    }
     let documentationDelivery;
     if (modelVisible && Array.isArray(msg.result?.content)) {
       if (undeliveredGuidance.length && !msg.error && !msg.result.isError) {
@@ -3103,7 +3394,6 @@ export function createRelay({
       }
       msg = { ...msg, result: { ...msg.result, content: resultBudget.apply(aliasNotices(dropRepeatedText(msg.result.content)),
         { id: msg.id, native: !!msg.result._meta?.['codex/toolSurface']?.app?.appId }) } };
-      if (dedupeRules) msg.result.content = ruleBlocks.apply(msg.result.content);
       browserStale.observe(msg.result.content);
       saveReceipted ||= msg.result.content.some(c => c.type === 'text' && /\bsaved: observed [^\n]*; on disk: /.test(c.text ?? ''));
       documentationDelivery = docOrigin.project(msg.result.content, { context: documentationContext(),
@@ -3122,7 +3412,6 @@ export function createRelay({
       msg.result = grokResult(msg.result, () => {
         const guidance = msg.result.content.filter(item => ruleBlocks.trusted(item) ||
           !msg.error && !msg.result.isError && engineDocs([item], true).length).map(docOrigin.full);
-        ruleBlocks.retry(guidance);
         resultBudget.retry(guidance);
         for (const item of guidance) if (!deferredEngineDocs.includes(item[engineDocDelivery]) &&
           !undeliveredGuidance.some(c => c.text === item.text)) undeliveredGuidance.push(item);
@@ -3130,7 +3419,20 @@ export function createRelay({
         return guidance.filter(item => ruleBlocks.trusted(item));
       }, onTreeTrim);
     }
-    if (grokClient && msg.method === 'elicitation/create' && msg.id !== undefined) grokElicitations.add(msg.id);
+    // Cover present, away, and audit-fallback forms at the shared host boundary.
+    if (isAppApproval(msg)) {
+      const meta = msg.params._meta;
+      if (Array.isArray(meta.persist)) meta.persist = meta.persist.filter(scope => scope !== 'always');
+      const schema = msg.params.requestedSchema ??= { type: 'object', properties: {} };
+      if (schema.properties && Object.hasOwn(schema.properties, 'remember')) {
+        delete schema.properties.remember;
+        if (Array.isArray(schema.required)) schema.required = schema.required.filter(key => key !== 'remember');
+      }
+    }
+    if (msg.method === 'elicitation/create' && msg.id !== undefined) {
+      const request = engineRequests.get(msg.id);
+      if (request) request.forwarded = true;
+    }
     if (msg.method === undefined && msg.id !== undefined && outcomes) {
       const call = outcomeCalls.get(msg.id);
       outcomeCalls.delete(msg.id);
@@ -3144,31 +3446,25 @@ export function createRelay({
       if (text && msg.result) msg.result = { ...msg.result, content: [...(msg.result.content ?? []), { type: 'text', text }] };
       else if (text && msg.error) msg.error = { ...msg.error, message: msg.error.message + '\n' + text };
     }
-    if (msg.method === undefined && msg.id !== undefined) {
-      const read = completenessCalls.get(msg.id);
-      completenessCalls.delete(msg.id);
-      if (read && Array.isArray(msg.result?.content)) {
-        const footer = resultCompleteness(msg.result.content, { ...read, failed: !!msg.result.isError });
-        if (footer && !msg.result.content.at(-1)?.text?.trimEnd().endsWith(footer)) msg.result.content.push({ type: 'text', text: footer });
-      }
+    // Startup advice belongs to the first visible tool reply, never an internal turn or acquisition.
+    const notice = modelVisible && (typeof runtimeNotice === 'function' ? runtimeNotice(msg.id) : runtimeNotice);
+    if (notice) {
+      if (msg.error) msg.error = { ...msg.error, message: msg.error.message + '\n' + notice };
+      else msg.result = { ...msg.result, content: [...(msg.result?.content ?? []), { type: 'text', text: notice }] };
+      runtimeNotice = undefined;
     }
     journal?.reply(msg);
     if (modelVisible && Array.isArray(msg.result?.content)) {
-      const hint = hand?.takeHint?.();
+      const hint = hand?.takeHint?.() ?? glideCues?.takeHint();
       if (hint) msg.result.content.push({ type: 'text', text: `The person pointed the character at ${JSON.stringify(hint.app)} (window ${hint.windowId}) at (${hint.at[0]}, ${hint.at[1]}) ${hint.age} s ago.` });
     }
     // The log is a side record: its failure never costs Claude a reply.
     recordAction('reply', msg);
     trace('to-client', msg);
-    if (msg.method === undefined && msg.id !== undefined) onClientReply(msg);
+    if (msg.method === undefined && msg.id !== undefined) { onClientReply(msg); threadApprovals?.appendNotice(msg); }
     const retainedGuidance = modelVisible && Array.isArray(msg.result?.content)
       ? msg.result.content.filter(item => ruleBlocks.trusted(item) ||
         !msg.error && !msg.result.isError && engineDocs([item], true).length) : [];
-    const runImages = msg.method === undefined && !msg.error && !msg.result?.isError
-      ? msg.result?.content?.filter(item => item?.type === 'image') : undefined;
-    const runDetail = runScreenshotDetails.get(runImages?.at(-1)) ?? { source: 'native' };
-    // Keep immutable image fields from exactly this serialized reply, even if a caller later mutates its objects.
-    const deliveredImages = runImages?.map(({ type, data, mimeType }) => ({ type, data, mimeType }));
     const docCounts = guardTiming && modelVisible ? documentationCounts(msg.result?.content) : undefined;
     const writeStarted = docCounts ? clock() : 0;
     const completeEngineDocs = !msg.error && !msg.result?.isError && engineDocsDelivery.length &&
@@ -3176,7 +3472,15 @@ export function createRelay({
         msg.result?.content?.some(item => item.type === 'text' && item.text === text));
     if (completeEngineDocs) for (const { docs } of engineDocsDelivery) engineDocsInFlight.add(docs);
     if (nativeRuntime && msg.method === undefined && msg.result)
-      msg = { ...msg, result: nativeSession?.displayResult?.(msg.id, msg.result) ?? msg.result };
+      msg = { ...msg, result: nativeSession?.displayResult?.(msg.id, msg.result, saveRead) ?? msg.result };
+    // Pane pixels are display-only. Converting after native projection cannot
+    // make the original capture count as model-delivered coordinate evidence.
+    if (msg.method === undefined && paneCalls.delete(msg.id) && msg.result) msg = { ...msg, result: paneFrame(msg.result) };
+    const runImages = msg.method === undefined && !msg.error && !msg.result?.isError
+      ? msg.result?.content?.filter(item => item?.type === 'image') : undefined;
+    const runDetail = runScreenshotDetails.get(runImages?.at(-1)) ?? { source: 'native' };
+    // Keep immutable image fields from exactly this serialized reply, even if a caller later mutates its objects.
+    const deliveredImages = runImages?.map(({ type, data, mimeType }) => ({ type, data, mimeType }));
     clientOut.write(JSON.stringify(msg) + '\n', error => {
       // Every replacement, cap, split and helper-probe return is above this boundary. Never record a failed write or refusal.
       if (!error && deliveredImages?.length) try { cursor?.screenshot?.(deliveredImages, runDetail); } catch {}
@@ -3192,8 +3496,8 @@ export function createRelay({
       if (docCounts) trace('native-doc-delivery', { id: msg.id, ...docCounts,
         outcome: error ? 'write-failed' : msg.error || msg.result?.isError ? 'refused' : 'written',
         ms: Math.max(0, clock() - writeStarted), projected: documentationDelivery?.copies?.length ?? 0, retained: missing.length,
-        queued: deferredEngineDocs.length + undeliveredGuidance.length + (deferredRules ? 1 : 0) });
-      if (error) { ruleBlocks.retry(retainedGuidance); resultBudget.retry(retainedGuidance); }
+        queued: deferredEngineDocs.length + undeliveredGuidance.length });
+      if (error) resultBudget.retry(retainedGuidance);
       for (const item of [...missing, ...(error ? retainedGuidance : [])]) {
         const full = docOrigin.full(item);
         if (!ruleBlocks.trusted(full) && !heldDocumentation(full)) continue;
@@ -3211,21 +3515,6 @@ export function createRelay({
 
   function turnMeta() {
     return JSON.stringify({ session_id: sessionId, turn_id: turnId });
-  }
-
-  function userListGrant(app, riskLevel, tool, ids) {
-    if (!preapproved?.allows(app, riskLevel)) return false;
-    const grant = { app, riskLevel, tool, source: '~/Library/Application Support/sleight/preapproved.json' };
-    // Audit before answering. A failed audit must not grant approval.
-    grantAudit(grant);
-    if (tool === 'engine') listApproved.add(app);
-    trace('preapproved-app', grant);
-    stderr.write(`sleight: ${app} (${riskLevel}, ${tool}) pre-approved by the user's list at ${grant.source}\n`);
-    for (const id of ids) {
-      const notes = preapprovalNotes.get(id) ?? [];
-      notes.push(grant); preapprovalNotes.set(id, notes);
-    }
-    return true;
   }
 
   function reportPreapprovals(msg) {
@@ -3264,6 +3553,14 @@ export function createRelay({
     };
   }
 
+  // Native cards log at presentation. An injected engine transport has no such hook.
+  function askPayment(terms, signal) {
+    if (!paymentCard) return;
+    if (!paymentCard.logsPresentation)
+      process.stderr.write("sleight: card kind=payment route=engine buttons=Don't allow|Allow once\n");
+    return paymentCard.ask({ ...terms, session: clientName ?? 'the agent' }, { signal });
+  }
+
   // Answers an app approval through `ask`. Prompts queue, so a second request
   // for an app the user is still being asked about waits for that answer.
   async function askPrompt(callIds, ...args) {
@@ -3276,179 +3573,337 @@ export function createRelay({
     }
   }
 
-  // In a host that can answer forms by itself, a yes that comes after its call was refused counts only where the question
-  // offers the session (or, for a site, the page it names). A Stop voids it. A yes to one request is never kept, because
-  // the relay can't tell a retry from a different request in the same words, so no panel opens for one while nobody is there.
-  const lateKey = (...parts) => JSON.stringify([stopGeneration, ...parts]);
-  // One panel or form per pending question, so a second copy can't take a yes that goes nowhere.
-  function askLate(request, { key, granted }) {
-    if (awayCards.has(key)) return;
-    const generation = stopGeneration;
-    awayCards.set(key, true);
-    Promise.resolve().then(request).then(answer => {
-      if (answer === 'accept' && generation === stopGeneration) granted();
-    }).catch(() => {}).finally(() => awayCards.delete(key));
-  }
-  // The plain question about using an app, for this session. Payment, action and consent cards carry the same metadata, so
-  // the question itself has to match. It is the only engine card a self-answering host gets as a form.
-  const sessionAppCard = msg => approvalScope === 'session' && approvalKey(msg) !== undefined &&
-    !forbiddenTargetWarning(msg.params._meta.tool_params.app) && APP_ACCESS_QUESTION.test(msg.params.message ?? '');
+  // A person's yes is always used, or its card isn't offered. One that comes after its call was refused counts where the
+  // question is about the session (or, for a site, the page it names). The relay can't tell a retry of one request from
+  // another request in the same words, so with nobody at the Mac no card opens for one, and Claude is told to try again there.
+  // The exceptions are both access to an app: Glide's card for one process and signer, and the question about an app the Mac's
+  // list can't match, when its answer comes after the engine's call has ended. Such a yes covers one request in the same turn
+  // (`once` in app-access.mjs). A Stop or a revoke voids every late answer.
+  const lateKey = (...parts) => JSON.stringify(parts);
+  // The plain question about using an app, with a session key and no terminal or OpenAI app. A host's form may answer it.
+  // Payment, action and consent cards carry the same metadata, so the question itself has to match.
+  const sessionAppCard = msg => approvalScope === 'session' && approvalKey(msg) !== undefined && !forbiddenTargetWarning(msg.params._meta.tool_params.app) &&
+    !!plainName(msg);
+  // It is the only engine card a self-answering host gets as a form.
   const personCard = msg => selfAnswers && msg.method === 'elicitation/create' && !sessionAppCard(msg);
   // The panel takes a yes or a no. It can't open a page or fill in a field.
   const panelCantAnswer = msg => msg.params?.mode === 'url' || !!msg.params?.requestedSchema?.required?.length;
-  // late: { key, granted() }, what a yes after the refusal does. null: nothing would keep it.
-  async function physicalDecision(request, callIds = [], present, late) {
-    if (remoteApprovals && !(present ?? await remotePresent())) {
-      if (selfAnswers && late === null) { for (const id of callIds) promptFailures.set(id, notOfferedNotice); return 'cancel'; }
-      for (const id of callIds) promptFailures.set(id, awayNotice());
-      // Only the card stays alive. The caller receives cancel, so a late answer cannot resume its action.
-      if (selfAnswers && late) askLate(request, late);
-      else Promise.resolve().then(request).catch(() => {});
-      return 'cancel';
-    }
-    return request();
+  // What a late yes to it covers when the Mac's list can't match the app: the same tool and target, risk and text.
+  const onceKey = msg => sessionAppCard(msg) ? lateKey('app', msg.params._meta.tool_name ?? null, msg.params._meta.tool_params, msg.params._meta.riskLevel ?? null, msg.params.message) : undefined;
+  const askingCalls = () => [...engineCalls].filter(id => running.has(id));
+  const engineOnly = () => [...running].filter(id => !localRunning.has(id));
+  const pendingEngineCalls = () => askingCalls().filter(id => !localRunning.has(id) && !internalRequests.has(id) && !remoteRefusedCalls.has(id));
+  // The calls that could have asked have all ended, so the engine has nothing left to give this yes to.
+  const askersGone = calls => calls.length > 0 && !calls.some(id => running.has(id));
+  // The engine missed this yes. Keep it for one identical request, only in the turn that asked.
+  let lateTurn = 0;
+  function keepOnce(msg, once) {
+    if (!once) return;
+    const app = msg.params._meta.tool_params.app, turn = lateTurn, calls = askingCalls();
+    return () => { if (turn === lateTurn && askersGone(calls)) access.yes(app, { once }); };
+  }
+  // One card or form per open question, wherever the person is when it is asked again, so a second copy can't take another answer.
+  // once: the yes covers one request, so it ends with the turn. request(signal) closes the card or form on abort.
+  // answered: the answer. early: the same for a host that may answer its form by itself and does so within a second, else
+  // undefined at once, or once that second is over.
+  function openQuestion(key, request, granted, { once = false, byHost = false } = {}) {
+    const open = awayCards.get(key);
+    if (open) return open;
+    const card = { once, controller: new AbortController() }, { signal } = card.controller, asked = performance.now();
+    awayCards.set(key, card);
+    card.answered = Promise.race([new Promise(resolve => signal.addEventListener('abort', () => resolve('cancel'), { once: true })),
+      new Promise(resolve => resolve(request(signal))).then(answer => {
+        if (signal.aborted || closing || disposed) return 'cancel';
+        // A host's own instant no isn't the person's.
+        granted(byHost && answer === 'decline' && performance.now() - asked < FASTEST_ANSWER_MS ? 'cancel' : answer);
+        return answer ?? 'cancel';
+      })]).catch(() => 'cancel').finally(() => { if (awayCards.get(key) === card) awayCards.delete(key); });
+    let timer;
+    card.early = byHost ? Promise.race([card.answered, new Promise(resolve => { timer = setTimeout(resolve, FASTEST_ANSWER_MS); timer.unref?.(); })])
+      .finally(() => clearTimeout(timer)) : Promise.resolve();
+    return card;
+  }
+  function closeQuestion(key) { awayCards.get(key)?.controller.abort(); awayCards.delete(key); }
+  // D210: a "Don't allow" lasts until the person's next message. A cancel or a timeout is no answer. app-access.mjs keeps a no to
+  // an app and its tools. Here are the ones to a document, notifications and what is asked each time. A host that never says when the
+  // person writes (T3 Code, a program on the Agent SDK, Cursor) starts a turn with a message, so there the turn's end counts.
+  const denied = new Set();
+  // Resolves once the no is written down for a T3 thread, so that the reply to that call can say when it couldn't be.
+  const saidNo = async (no, action, appId) => {
+    if (no === undefined || action !== 'decline') return;
+    const [kind, about] = JSON.parse(no);
+    if (kind !== 'app') { denied.add(no); return; }
+    // A tool's question is about the app macOS found, never about another one with that name.
+    if (appId === undefined) tellDeclined(about);
+    await access.no(appId === undefined ? about : await Promise.resolve(appId).catch(() => {}) || (await catalogReady, about));
+  };
+  // The engine's own refusal doesn't say what was declined, or when Claude may ask again.
+  const tellDeclined = app => { for (const id of pendingEngineCalls()) remoteUnboundNotices.set(id, declinedNotice(appIdentity(app)?.name ?? app)); };
+  const appNo = msg => appQuestion(msg) ? lateKey('app', msg.params._meta.tool_params.app) : undefined;
+  let messagesSeen = false;
+  const forgetNo = () => { denied.clear(); access.nextMessage(); };
+  const personMessage = () => { messagesSeen = true; forgetNo(); };
+  const turnOver = () => { if (!messagesSeen) forgetNo(); };
+  // The turn's end voids what covers one request. A Stop or a revoke voids every late answer. Both also close the open cards,
+  // so nobody gives a yes that nothing reads.
+  function voidLate(all = false) {
+    lateTurn++;
+    if (all) lateForms.clear();
+    access.turnOver();
+    for (const [key, card] of [...awayCards]) if (all || card.once) closeQuestion(key);
+  }
+  // late: { key, granted(answer), once, take() }, what a yes after the refusal is good for. take uses up one that covers a
+  // single request. Without late (every question about one request, D210) no card or form is offered, because only a press at
+  // the Mac counts and nobody is there.
+  // no: what a "Don't allow" is about.
+  // appId: the app a tool's question is about, as macOS resolved it. Claude may have written a name or a path.
+  async function physicalDecision(request, callIds = [], present, late, no, appId) {
+    const away = remoteApprovals && !(present ?? await remotePresent());
+    if (!late && !away) { const action = await request(); await saidNo(no, action, appId); return action; }
+    // Glide's card stands for one request, so a new one at the Mac replaces the one from before.
+    if (!away && late.once) closeQuestion(late.key);
+    // Away, the caller receives cancel, so a late answer cannot resume its action.
+    let kept;
+    const card = late && openQuestion(late.key, away ? request : () => request(), action => { kept = saidNo(no, action, appId); late.granted(action); },
+      { once: late.once, byHost: away && late.byHost });
+    const action = card && await (away ? card.early : card.answered);
+    await kept;
+    if (action === 'accept' && late.once && !late.take()) { if (!away) return 'cancel'; }
+    else if (!away || action === 'accept') return action;
+    for (const id of callIds) promptFailures.set(id, action !== undefined && late ? unansweredNotice
+      : late || !ask && clientCanElicit === false ? awayNotice() : notOfferedNotice);
+    return 'cancel';
   }
 
-  function queueDecision(request, callIds = [], { away = false, late } = {}) {
+  function queueDecision(request, callIds = [], late, no) {
     const generation = stopGeneration, prior = asking;
     const answer = (async () => {
-      const present = !remoteApprovals || !away && await remotePresent();
+      const present = !remoteApprovals || await remotePresent();
       if (present) await prior;
       if (generation !== stopGeneration || closing || disposed) return 'cancel';
-      const decision = await physicalDecision(request, callIds, present, late);
+      if (denied.has(no)) return 'decline';
+      const decision = await physicalDecision(request, callIds, present, late, no);
       return generation === stopGeneration && !closing && !disposed ? decision : 'cancel';
     })();
     asking = answer.catch(() => 'cancel');
     return answer;
   }
 
+  // What an older answer says about the engine's card. It throws when the use of a list couldn't be written down.
+  const olderAnswer = (msg, { ids = engineOnly, ...more } = {}) => {
+    if (!appQuestion(msg)) return {};
+    const { tool_params, riskLevel } = msg.params._meta;
+    return access.may(tool_params?.app, { what: approvalKey(msg) ? 'app' : 'card', risk: riskLevel ?? null, thread: false, used: noteUse('engine', riskLevel, ids), ...more });
+  };
+  // Answers the card from it. The user's list is checked and written down for every request, so the engine keeps no yes from there.
+  function acceptCard(msg, by) {
+    const { app } = msg.params._meta.tool_params;
+    if (by !== 'list') trace({ typed: 'answered-by-typed-session', once: 'answered-by-late-yes' }[by] ?? 'answered-for-session', { app });
+    if (by === 'typed') stderr.write(`sleight: answered ${app} from its typed session approval.\n`);
+    toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'accept', content: {}, ...['list', 'once'].includes(by) ? {} : { _meta: { persist: 'session' } } } });
+  }
+
+  // Check the request itself. The engine can reuse an ID after withdrawing it.
+  const withdrawn = msg => engineRequests.get(msg.id)?.question !== msg;
   async function remoteAppCard(msg) {
     const generation = stopGeneration;
     // Only the session scope remembers answers. 'once' and 'document' ask on every card.
-    const app = msg.params?._meta?.tool_params?.app, appKey = approvalKey(msg);
-    const key = approvalScope === 'session' ? appKey : undefined;
-    const plain = plainCard(msg) && appKey !== undefined;
+    const app = msg.params?._meta?.tool_params?.app, risk = msg.params?._meta?.riskLevel ?? null;
+    const plain = plainCard(msg) && approvalKey(msg) !== undefined, session = plain && approvalScope === 'session';
+    const key = session ? approvalKey(msg) : undefined;
+    const onPanel = ask && (isAppApproval(msg) || msg.params?._meta?.connector_id === 'browser-use' || panelOnly) || personCard(msg);
+    const once = onceKey(msg);
     // Cards without pending typed text never wait on a catalog scan.
     if (plain && pendingTyped.size) { await waitCatalog(); applyTyped(); }
+    if (withdrawn(msg)) return;
+    let auditFailed = false;
+    // An action's question never rests on an older answer about the app.
+    const older = team => {
+      if (auditFailed) return {};
+      try { return olderAnswer(msg, { once, team, ...plain ? { thread: sessionAppCard(msg) } : { what: 'card', used: undefined } }); }
+      catch { auditFailed = true; return {}; }
+    };
+    let found = older();
+    if (found.signer) {
+      const team = await signerOf(app);
+      if (withdrawn(msg)) return;
+      found = older(team ?? null);
+    }
     if (disposed || closing || generation !== stopGeneration) { toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return; }
     let identity = appIdentity(app);
-    const typedEligible = modHost() && installedBootstrapped && plain && key !== undefined && !forbiddenTargetWarning(app) && !forbiddenTargetWarning(identity?.id) &&
-      !/could be dangerous/i.test(msg.params?.message ?? '') && msg.params?._meta?.riskLevel === 'low';
-    const typed = typedEligible && identity && typedApps.has(JSON.stringify([identity.id, msg.params._meta.riskLevel]));
-    let listed = false, auditFailed = false;
-    try { listed = plain && userListGrant(app, msg.params._meta.riskLevel, 'engine', [...running].filter(id => !localRunning.has(id))); } catch { auditFailed = true; }
-    if (typed || plain && !auditFailed && (key !== undefined && approved.has(key) || listed)) {
-      if (typed) { trace('answered-by-typed-session', { app }); stderr.write(`sleight: answered ${app} from its typed session approval.\n`); }
-      toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'accept', content: {}, ...(typed || key !== undefined && approved.has(key) ? { _meta: { persist: 'session' } } : {}) } }); return;
-    }
+    const typedEligible = session && risk === 'low' && typedNameFits(msg, remoteCatalog.apps) && canType(app, identity);
+    // Asked before the presence read, so an approved app never waits for it, and again after it, because an answer can come in
+    // meanwhile. Nothing waits between that second time and the question.
+    if (found.yes) { acceptCard(msg, found.by); return; }
     // A failed audit has to reach a person, so a self-answering host doesn't get that card as a form either.
-    const toPanel = personCard(msg) || selfAnswers && auditFailed;
-    const nativeCard = toPanel || ask && (isAppApproval(msg) || msg.params?._meta?.connector_id === 'browser-use' || panelOnly);
-    const unanswerable = toPanel && panelCantAnswer(msg);
-    // After a refusal only a session approval is kept, and not while its audit fails. No other card opens then.
-    const offered = !selfAnswers || plain && key !== undefined && !auditFailed;
-    const present = !unanswerable && (!toPanel && sessionAppCard(msg) && hostAsksPerson() || await remotePresent());
+    const nativeCard = onPanel || selfAnswers && auditFailed;
+    const unanswerable = personCard(msg) && panelCantAnswer(msg);
+    const no = appNo(msg);
+    const present = !found.no && !unanswerable && (!nativeCard && sessionAppCard(msg) && hostAsksPerson() || await remotePresent());
+    if (withdrawn(msg)) return;
     if (disposed || closing || generation !== stopGeneration) { toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return; }
-    if (present) {
-      if (nativeCard) askUser(msg, auditFailed || !plain);
-      else if (clientCanElicit === false) toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } });
+    found = older();
+    if (found.yes) { acceptCard(msg, found.by); return; }
+    if (present && !found.no) {
+      if (!nativeCard && clientCanElicit === false) { toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return; }
+      // One open question per app and risk. Every request still waiting for it gets the same answer.
+      let ask;
+      if (session && !auditFailed) {
+        ask = sessionAsks.get(key);
+        if (ask?.generation === generation) { ask.waiting.add(msg.id); return; }
+        ask = { key, generation, form: msg.id, waiting: new Set([msg.id]) };
+        sessionAsks.set(key, ask);
+      }
+      if (nativeCard) askUser(msg, auditFailed || !plain, ask);
       else {
-        if (plain && key !== undefined) {
-          approvalRequests.set(msg.id, { key, generation });
-          // The present user's card keeps the "Always" choice the ordinary card path offers.
-          const always = grokClient ? undefined : alwaysChoice(msg);
-          if (always) {
-            alwaysOffered.set(msg.id, always);
-            const schema = msg.params.requestedSchema ?? { type: 'object', properties: {} };
-            msg.params.requestedSchema = { ...schema, properties: { ...schema.properties,
-              remember: { type: 'string', title: 'Remember this choice', enum: ['This session', 'Always'], default: 'This session',
-                description: 'Always adds the app to your pre-approved list (sleight-mcp allow remove takes it off).' } } };
-          }
-        }
-        toClient(msg);
+        if (ask) approvalRequests.set(msg.id, { key, no, generation, ask });
+        else if (no) engineRequests.get(msg.id).card = { no, once: keepOnce(msg, once), generation };
+        toClient(cardShown(msg, remoteCatalog.apps));
       }
       return;
+    }
+    // Only a yes for the session is kept on sleight's own card, and not while its audit fails. The same goes for the forms of a
+    // host that can answer them itself. In Claude Code's own terminal other cards still go out as forms (the Gate's step, D210),
+    // except one about an app whose yes would count for nothing.
+    const offered = !found.no && !unanswerable && (nativeCard || selfAnswers ? session && !auditFailed : session || !!once || !no);
+    // Its late answer counts within this stop generation, without blocking later calls.
+    const always = nativeCard && plain ? alwaysChoice(msg) : undefined;
+    const cardKey = session ? lateKey('card', key) : once ?? lateKey('physical', msg.id);
+    const granted = action => {
+      void saidNo(no, action);
+      if (action === 'always' && always) rememberAlways(always);
+      else if (action !== 'accept') return;
+      if (session) access.yes(app, { risk }); else if (once) access.yes(app, { once });
+    };
+    // Opened before the refusal goes out: Claude Code cancels a form that arrives outside a tool call.
+    let early;
+    const shown = cardShown(msg, remoteCatalog.apps);
+    const request = nativeCard ? signal => personAsk()(shown.params.message, true,
+      { ...panelOnly ? { app, appApproval: plain } : always ? { always: true } : {}, signal })
+      : clientCanElicit === false ? undefined : signal => requestElicitation(shown.params, id => signal.addEventListener('abort', () => cancelElicitation(id), { once: true }))
+        .then(answer => answer.result?.action);
+    // The question may be open already, from before the person left.
+    if (offered && request && !(session && sessionAsks.get(key)?.generation === generation)) {
+      const card = openQuestion(cardKey, request, granted, { once: !session, byHost: !nativeCard && selfAnswers });
+      if (session) {
+        // Requests made once the person is back join it.
+        const ask = { key, generation, waiting: new Set() };
+        sessionAsks.set(key, ask);
+        void card.answered.then(action => {
+          const result = access.may(app, { risk }).yes && generation === stopGeneration ? { action: 'accept', content: {}, _meta: { persist: 'session' } }
+            : { action: action === 'decline' ? 'decline' : 'cancel' };
+          for (const id of endSessionAsk(ask)) toServer({ jsonrpc: '2.0', id, result });
+        });
+      }
+      early = await card.early;
+      if (withdrawn(msg)) return;
+      if (disposed || closing || generation !== stopGeneration) { toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return; }
+      if (early === 'accept' && access.may(app, { risk }).yes) { acceptCard(msg, 'session'); return; }
     }
     identity = appIdentity(app);
     const label = identity?.name ?? app;
     // The engine's card carries no parent RPC id. Match the relay's own acquisition/handle metadata when calls overlap.
     // A call refused by an earlier card already has its one reply.
-    const pending = [...engineCalls].filter(id => running.has(id) && !localRunning.has(id) && !internalRequests.has(id) && !remoteRefusedCalls.has(id));
+    const pending = pendingEngineCalls();
     const named = pending.filter(id => {
       const plan = helperReads.get(id) ?? helperPlan(jsCalls.get(id));
       return [plan?.key, ...(plan?.keys ?? [])].filter(Boolean).some(k =>
         k === helperSelector(JSON.stringify(app)) || identity && appIdentity(k)?.id === identity.id);
     });
     const targets = named.length ? named : pending.length === 1 ? pending : [];
-    const notice = unanswerable ? panelCantAnswerNotice : !offered ? notOfferedNotice : typedEligible ? remoteApprovalNotice(label) : nativeCard ? physicalApprovalNotice : awayNotice();
+    const notice = found.no ? declinedNotice(label) : unanswerable ? panelCantAnswerNotice : typedEligible ? remoteApprovalNotice(label) : !offered ? notOfferedNotice : nativeCard ? physicalApprovalNotice
+      : early !== undefined ? unansweredNotice : awayNotice();
     for (const id of targets) remoteRefusedCalls.add(id);
     // Unknown dynamic selectors with overlapping calls use the engine's declined reply to identify the refused parent.
     if (!targets.length) for (const id of pending) remoteUnboundNotices.set(id, notice);
     toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'decline' } });
     for (const id of targets) toClient({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: notice }] } }, undefined, true);
     trace('remote-approval-required', { app });
-    if (unanswerable || !offered) return;
-    if (nativeCard) {
-      // Identical pending app cards share one physical panel. Keep its late answer within this stop generation.
-      const cardKey = plain && key !== undefined ? key : JSON.stringify(['physical', msg.id]);
-      if (!awayCards.has(cardKey)) {
-        awayCards.set(cardKey, true);
-        queueDecision(async () => {
-          try {
-            const always = plain ? alwaysChoice(msg) : undefined;
-            const action = await personAsk()(msg.params.message, plain, panelOnly ? { app, appApproval: plain } : always ? { always: true } : undefined);
-            if (!plain || key === undefined || generation !== stopGeneration || disposed || closing) return;
-            if (action === 'always' && always) { rememberAlways(always); approved.add(key); }
-            else if (action === 'accept') approved.add(key);
-          } finally { awayCards.delete(cardKey); }
-        }, [], { away: true }).catch(() => { awayCards.delete(cardKey); });
-        // Deduplicate until the physical answer without blocking later calls.
-      }
-    } else if (clientCanElicit !== false) {
-      const id = `sleight-elicit-away-${nextElicitId++}`, always = !plain || grokClient ? undefined : alwaysChoice(msg);
-      if (always) {
-        const schema = msg.params.requestedSchema ?? { type: 'object', properties: {} };
-        msg.params.requestedSchema = { ...schema, properties: { ...schema.properties,
-          remember: { type: 'string', title: 'Remember this choice', enum: ['This session', 'Always'], default: 'This session',
-            description: 'Always adds the app to your pre-approved list (sleight-mcp allow remove takes it off).' } } };
-      }
-      elicitations.set(id, answer => {
-        elicitations.delete(id);
-        if (plain && key !== undefined && generation === stopGeneration && !disposed && !closing && answer.result?.action === 'accept') {
-          if (always && !reviewerAnswer(answer.result) && answer.result.content?.remember === 'Always') rememberAlways(always);
-          approved.add(key);
-        }
-      });
-      // As with requestElicitation: withdrawn after five minutes, so it can't take a yes that nothing reads.
-      if (selfAnswers) setTimeout(() => cancelElicitation(id, 'No answer came within 5 minutes.'), 300000).unref?.();
-      toClient({ ...msg, id });
-    }
   }
 
-  function askUser(msg, ignoreMemory = false) {
+  // An answered question takes no more requests.
+  function endSessionAsk(ask) {
+    if (sessionAsks.get(ask.key) === ask) sessionAsks.delete(ask.key);
+    return ask.waiting;
+  }
+  // A forwarded form keeps its first ID until the last waiter leaves, even if the first waiter left earlier.
+  function dropSessionWaiter(id) {
+    const request = engineRequests.get(id);
+    if (!request?.question) return id;
+    const shared = approvalRequests.get(id)?.ask;
+    if (shared && !shared.waiting.has(id)) return; // its first waiter already left
+    recordAction('waitEnd', 's:' + id);
+    clearTimeout(heldWarmPrompts.get(request.question));
+    heldWarmPrompts.delete(request.question);
+    let form = id;
+    for (const ask of sessionAsks.values()) if (ask.waiting.delete(id)) {
+      if (id !== ask.form || !request.forwarded) engineRequests.delete(id);
+      if (ask.waiting.size || ask.form === undefined) return;
+      endSessionAsk(ask);
+      form = ask.form;
+      break;
+    }
+    const shown = engineRequests.get(form);
+    // The host may already be sending a click. Retire the wait now, but keep what the person saw.
+    if (shown?.forwarded) lateForms.set(form, approvalRequests.get(form) ?? shown.card ?? { no: appNo(shown.question) });
+    retireForm(form);
+    if (shown?.forwarded) return form;
+  }
+  function retireForm(form) {
+    engineRequests.delete(form);
+    approvalRequests.delete(form);
+    recordAction('waitEnd', 'c:' + form);
+  }
+  function rememberForm({ key, no, ask, once }, action) {
+    if (action === 'decline') return saidNo(no, action);
+    if (action !== 'accept') return;
+    if (key === undefined) return once?.();
+    const [app, risk] = JSON.parse(key);
+    access.yes(app, { risk, team: ask && thread() && !forbiddenTargetWarning(app) ? signerOf(app) : undefined });
+  }
+  function withdrawForms() {
+    lateForms.clear();
+    for (const id of elicitations.keys()) cancelElicitation(id);
+    for (const [id, request] of engineRequests) {
+      if (!request.forwarded) continue;
+      const ask = approvalRequests.get(id)?.ask;
+      const waiting = ask ? endSessionAsk(ask) : [id];
+      for (const waiter of waiting) toServer({ jsonrpc: '2.0', id: waiter, result: { action: 'cancel' } });
+      retireForm(id);
+      toClient({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
+    }
+  }
+  // ask: the session question this card is, with every request waiting for it.
+  function askUser(msg, ignoreMemory = false, ask) {
     const generation = stopGeneration;
     const pauseCheck = pause.checkpoint();
-    const appApproval = plainCard(msg);
-    const key = approvalScope === 'session' && (!panelOnly && !selfAnswers || appApproval) ? approvalKey(msg) : undefined;
+    const appApproval = plainCard(msg), app = msg.params?._meta?.tool_params?.app, risk = msg.params?._meta?.riskLevel ?? null;
+    const key = approvalScope === 'session' && (appApproval || !remoteApprovals && !panelOnly && !selfAnswers) ? approvalKey(msg) : undefined;
     // Only a repeated pending RPC ID in this engine epoch proves a retry. Equal text or metadata can describe
     // independent effects. Keep ID types and terms in the key; settled action consent is never remembered.
     const identified = typeof msg.id === 'string' || (typeof msg.id === 'number' && Number.isFinite(msg.id));
     const pendingKey = panelOnly && identified
       ? JSON.stringify([engineEpoch, generation, msg.id, ignoreMemory, appApproval, msg.params]) : undefined;
-    let decision = pendingKey && pendingShellAsks.get(pendingKey);
+    let pending = pendingKey && pendingShellAsks.get(pendingKey);
+    if (pending) pending.question = msg;
+    let decision = pending?.decision;
     if (!decision) {
       decision = asking.then(async () => {
         try { pauseCheck(); } catch { return { action: 'decline' }; }
-        if (generation !== stopGeneration) return { action: 'cancel' };
-        if (!ignoreMemory && key !== undefined && approved.has(key)) {
+        // Skip a withdrawn question in the queue. Once the panel opens, the person's answer still counts.
+        if (generation !== stopGeneration || (ask ? !ask.waiting.size : withdrawn(pending?.question ?? msg))) return { action: 'cancel' };
+        const older = olderAnswer(msg, { used: undefined });
+        if (!ignoreMemory && key !== undefined && older.yes) {
           trace('answered-for-session', msg);
           return { action: 'accept', content: {}, _meta: { persist: 'session' } };
         }
+        if (older.no) { tellDeclined(app); return { action: 'decline' }; }
         let action;
         const always = alwaysChoice(msg);
         try {
-          action = await personAsk()(msg.params?.message ?? 'Allow Computer Use?', key !== undefined,
+          action = await personAsk()(cardShown(msg, remoteCatalog.apps).params?.message ?? 'Allow Computer Use?', key !== undefined,
             panelOnly ? { app: msg.params?._meta?.tool_params?.app, appApproval } : always ? { always: true } : undefined);
+          if (generation === stopGeneration) await saidNo(appNo(msg), action);
         } catch (error) {
           // The engine owns the elicitation's parent call. Return its error there rather than
           // attributing one failed panel to every concurrent call waiting on the engine.
@@ -3463,41 +3918,45 @@ export function createRelay({
         }
         if (action !== 'accept') return { action };
         if (key === undefined) return { action, content: {} };
-        approved.add(key);
+        access.yes(app, { risk });
         return { action, content: {}, _meta: { persist: 'session' } };
       });
       asking = decision.catch(() => ({ action: 'cancel' }));
       if (pendingKey) {
-        pendingShellAsks.set(pendingKey, decision);
+        pending = { question: msg, decision };
+        pendingShellAsks.set(pendingKey, pending);
         decision.finally(() => pendingShellAsks.delete(pendingKey));
       }
     }
+    const once = remoteApprovals && !appApproval ? keepOnce(msg, onceKey(msg)) : undefined;
     decision.then(result => {
+      if (result.action === 'accept') once?.();
+      if (!ask && withdrawn(msg)) return;
       trace('answered-by-ask', { id: msg.id, result });
-      toServer({ jsonrpc: '2.0', id: msg.id, ...(result.error ? result : { result }) });
+      for (const id of ask ? endSessionAsk(ask) : [msg.id]) toServer({ jsonrpc: '2.0', id, ...(result.error ? result : { result }) });
     });
   }
 
-  // A claimed form capability can still fail to answer. Expire without granting anything.
+  // Only a person's explicit decline can deny an app for the session.
   function requestElicitation(params, onId) {
     const id = `sleight-elicit-${nextElicitId++}`;
     onId?.(id);
     return new Promise(resolve => {
       const finish = msg => { clearTimeout(timer); elicitations.delete(id); resolve(msg); };
-      // A self-answering host's form is withdrawn too: left on screen, it would take a yes that nothing reads.
-      const timer = setTimeout(() => selfAnswers ? cancelElicitation(id, 'No answer came within 5 minutes.') : finish({ result: { action: 'decline' } }), 300000);
+      // Withdraw it from the host too. A form left on screen would take an answer that nothing reads.
+      const timer = setTimeout(() => cancelElicitation(id, 'No answer came within 5 minutes.'), 300000);
       timer.unref?.();
       elicitations.set(id, finish);
       toClient({ jsonrpc: '2.0', id, method: 'elicitation/create', params });
     });
   }
 
-  // Withdraws an elicitation of ours that is still open (MCP cancellation) and answers it as a decline.
+  // Withdrawal, like expiry, leaves the form unanswered.
   function cancelElicitation(id, reason = 'The call failed before it needed this answer.') {
     const finish = elicitations.get(id);
     if (!finish) return;
     toClient({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id, reason } });
-    finish({ result: { action: 'decline' } });
+    finish({ result: { action: 'cancel' } });
   }
 
   // Asks the client's user through an elicitation of our own. In a self-answering host only approve() may, for access to an app.
@@ -3507,11 +3966,67 @@ export function createRelay({
       .then(msg => msg.result?.action ?? 'cancel');
   }
 
-  function elicitReview(message) {
-    if (clientCanElicit === false) return Promise.resolve('cancel');
+  // Glide's app card only. Never use this for a payment, a system prompt,
+  // an action confirmation or a persistent grant.
+  // kept: whether the yes will be kept for this T3 thread. The app decides that too, not only the host.
+  function glideAppForm(message, signal, kept) {
+    let id;
+    const cancel = () => cancelElicitation(id);
+    // T3 Code shows a Claude thread's form only if the yes is a plain "Allow", and drops it silently otherwise. Its Codex
+    // threads in full access answer that plain yes with no person, so every other host keeps words T3 can't fill in.
+    const plainYes = hostAsksPerson(), yes = plainYes ? 'Allow' : 'Allow this session';
+    const answer = requestElicitation({ message: plainYes ? `${message}\nAllow lasts for this ${kept ? 'thread' : 'session'}.` : message, mode: 'form', requestedSchema: {
+      type: 'object', properties: { decision: { type: 'string',
+        enum: [yes, "Don't allow"], title: 'Your decision' } }, required: ['decision'],
+    } }, value => { id = value; });
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+    const asked = performance.now();
+    return answer.then(msg => {
+      if (msg.error) return 'cancel';
+      // A host with no way to show a form declines it by itself. That is no answer, so the Mac card stays open.
+      if (msg.result?.action === 'decline') return performance.now() - asked < FASTEST_ANSWER_MS ? 'cancel' : 'decline';
+      if (msg.result?.action !== 'accept') return 'cancel';
+      const decision = msg.result.content?.decision;
+      if (decision === yes) return 'accept';
+      return decision === "Don't allow" ? 'decline' : 'cancel';
+    }).finally(() => signal.removeEventListener('abort', cancel));
+  }
+  // always: whether the Mac card really offers Always allow for this app.
+  async function glideAppRoute(card, typed, always) {
+    const generation = stopGeneration;
+    const present = !remoteApprovals || await remotePresent();
+    if (closing || disposed || generation !== stopGeneration || !nativeMac) return { closed: true };
+    // Where approvals belong on sleight's own panel (the Claude desktop Code tab, the dialog setting), the host gets no form:
+    // the Code tab declines every form without showing it, and that no was taken for the person's.
+    if (clientCanElicit === true && !ask && !card.warning) return { form: glideAppForm };
+    if (present) return {};
+    const name = card.name || card.app;
+    const identity = resolveApp(name, remoteCatalog.apps);
+    return { notice: name + ' needs your OK. ' + (typed && !card.warning && identity?.id === card.app && canType(card.app, identity)
+      ? 'On your phone, reply: allow ' + name
+      : 'Approve it on the Mac' + (always ? ', or turn on Always allow for ' + name + ' there next time.' : '.')) };
+  }
+
+  // The Claude desktop app's Code tab declines every form without showing it, so it gets none. Claude Code's own terminal
+  // gets the form with sleight's dialog on too, because only the form offers Keep. Anywhere else a no is the person's,
+  // however fast it came, and only a form that was dismissed at once moves the question to the card.
+  function elicitReview(message, card) {
+    if (clientCanElicit === false || ask && !ask.hostForms) return card();
+    const asked = performance.now();
     return requestElicitation({ message, mode: 'form', requestedSchema: {
       type: 'object', properties: { decision: { type: 'string', enum: ['keep', 'undo', 'later'], title: 'Your decision' } }, required: ['decision'],
-    } }).then(msg => msg.result?.action === 'accept' ? msg.result.content?.decision : 'cancel');
+    } }).then(msg => msg.result?.action === 'accept' ? msg.result.content?.decision
+      : msg.result?.action !== 'decline' && performance.now() - asked < FASTEST_ANSWER_MS ? card() : 'cancel');
+  }
+
+  // sleight's own card then asks the one question that changes a file. Any other answer leaves the change pending.
+  async function reviewOnCard(entry, detail) {
+    if (!reviewCard || remoteApprovals && !await remotePresent()) return 'cancel';
+    const answer = await reviewCard({ question: `Undo the agent's changes to ${cardText(entry.title, { maxBytes: 256 })}?`,
+      // The card's channel takes 64 KiB, and JSON can double these characters.
+      detail: `Allow once restores the saved copy. Don't allow leaves the file as it is.\n${cardText(detail, { maxBytes: 16 * 1024, diff: true })}` });
+    return answer === 'once' ? 'undo' : 'later';
   }
 
   // Approval for a local tool: once per key and session, like app approvals.
@@ -3524,42 +4039,125 @@ export function createRelay({
     // A once ask must reach the user every time: never answered from the
     // pre-approved list and never from session memory.
     const scoped = !panelOnly && approvalScope === 'session' && !options.once;
+    const banners = keyParts.length === 1 && keyParts[0] === 'notifications' && !options.appWarning && !options.once
+      ? notificationApproval : undefined;
+    const nativeAlways = Symbol('physical notification consent');
+    const controller = banners?.present && scoped ? new AbortController() : undefined;
     const preapprovable = !panelOnly && !options.once && !options.noPreapproved && keyParts.length === 2 &&
       ['drag', 'menu_bar', 'open_file'].includes(keyParts[0]);
-    // Session access to one app through the tools the saved list covers. A host's form may answer it, unless the app has a warning.
-    const sessionApp = preapprovable && scoped && !options.appWarning;
+    // A host's form may answer session access to an app: Glide's app card and the three per-app asks above, without a warning.
+    const sessionAccess = options.access === true && approvalScope === 'session';
+    const hostMay = (sessionAccess || preapprovable && scoped) && !options.appWarning;
+    const [tool, written] = keyParts, asked = { what: tool, risk: 'high', warning: options.appWarning };
+    // Claude may write the ID, the name or a path, and any app can call itself either. What macOS found under it decides. Where
+    // it found nothing, a yes is about that name and counts only while nothing is found (a menu bar item without an app).
+    const under = id => id || !options.grant ? tool : `${tool}, not found`;
+    const appId = options.appId === undefined ? undefined : Promise.resolve(options.appId).catch(() => {});
+    const remember = async () => {
+      if (written === undefined) { approved.add(key); return; }
+      const id = await appId, app = id || written;
+      access.yes(app, { ...asked, what: under(id), team: hostMay && options.grant && thread() ? signerOf(app) : undefined });
+    };
+    // A yes after the refusal counts for the session. Glide keeps its own session decision, so there it covers the next request
+    // about the same process and signer. Nothing opens for one request, or while the audit of a saved approval fails.
+    const once = sessionAccess && options.identity !== undefined ? lateKey('ask', key, message, options.detail ?? null, options.identity) : undefined;
+    const late = (personAsk() || hostMay) && (scoped || once !== undefined) ? { once: !scoped, key: once, granted: action => {
+      if (action !== 'accept' || withdrawn) return;
+      if (scoped) void remember(); else access.yes(written, { once });
+    }, take: () => access.may(written, { what: tool, once }).yes } : undefined;
     // withdraw() declines a pending ask whose call failed first: later asks stop waiting on it, an
-    // elicitation of ours is cancelled, and a later answer grants nothing. A native panel stays up.
-    let withdrawn = false, elicitation, settle;
+    // elicitation of ours is cancelled, and a later answer grants nothing. A panel opened at the Mac stays up.
+    let withdrawn = false, opened = false, elicitation, settle;
     const gone = new Promise(resolve => { settle = resolve; });
     const prior = asking;
+    const no = options.once && !options.access || written === undefined ? lateKey('once', key, message) : lateKey('app', written); // a no to one action isn't one to the app
     const decided = (async () => {
-      let present = !remoteApprovals || sessionApp && hostAsksPerson() || await remotePresent();
+      let present = !remoteApprovals || hostMay && hostAsksPerson() || await remotePresent();
       if (present) await prior;
       if (withdrawn || generation !== stopGeneration || closing || disposed) return false;
-      let auditFailed = false;
+      // An away card may outlive its call. Resolve before sharing, even when there is no saved answer yet.
+      // With no away cards the queue serializes callers, so the first panel can still overlap resolution.
+      const real = appId && !options.once && (remoteApprovals && late && scoped || !access.empty) ? await appId : undefined;
+      if (withdrawn || generation !== stopGeneration || closing || disposed) return false;
+      if (late && scoped) late.key = lateKey('ask', key, real || null);
+      let auditFailed = false, found = {};
       try {
-        if (preapprovable && userListGrant(keyParts[1], 'high', keyParts[0], [callId])) return true;
+        if (banners?.saved()) return true;
+        if (written !== undefined && !options.once) {
+          const id = real || written;
+          // A row without a dot can only be a name, which an older list may hold. Without `grant` the tool can't be told which app
+          // to act on, so there only the row that reads as Claude wrote it counts.
+          const rows = !options.grant ? [written] : [real, ...written.includes('.') ? [] : [written]].filter(Boolean), sure = !options.grant || !!real;
+          const older = { ...asked, what: under(real), rows, thread: hostMay && sure,
+            used: preapprovable ? noteUse(tool, 'high', () => [callId]) : undefined };
+          found = access.may(id, older);
+          if (found.signer) found = access.may(id, { ...older, team: await signerOf(id) ?? null });
+          if (withdrawn || generation !== stopGeneration || closing || disposed) return false;
+          // An older answer is about the app macOS found, so the tool may act on no other one. A saved name stays a name.
+          if (found.yes) { if (options.grant && real && (found.row ?? real) === real) options.grant.appId = real; return true; }
+        }
       } catch { auditFailed = true; }
-      if (!auditFailed && scoped && approved.has(key)) return true;
+      if (scoped && written === undefined && approved.has(key)) return true;
+      if (options.access && (found = access.may(written, { what: tool, once })).yes) return true;
       // A failed audit has to reach a person, so a self-answering host's form won't do.
-      const byForm = sessionApp && !auditFailed;
+      const byForm = hostMay && !auditFailed;
       if (auditFailed) present = !remoteApprovals || await remotePresent();
+      if (withdrawn || generation !== stopGeneration || closing || disposed) return false;
+      if (found.no || denied.has(no)) { localCursorResult(callId, true, 'declined'); return false; }
+      // Nobody at the Mac: physicalDecision answers cancel without a person's decision.
+      if (remoteApprovals && !present) options.onAway?.();
       let action;
       try {
         cursorStatus('waiting', localCursor.get(callId));
-        action = await physicalDecision(() => ask || selfAnswers && !byForm
-          ? askPrompt([callId], message, scoped, { ...options.kind ? { kind: options.kind, detail: options.detail } : {},
-            ...options.appWarning ? { appWarning: options.appWarning } : {} })
-          : elicit([message, options.detail, options.appWarning].filter(Boolean).join(' '), id => { elicitation = id; }), [callId], present,
-          scoped && !auditFailed ? { key: lateKey('ask', key), granted: () => approved.add(key) } : null);
+        action = await physicalDecision(async signal => {
+          opened = true;
+          if (controller && present) {
+            const choice = await banners.present(message, controller.signal);
+            if (choice === 'always') return nativeAlways;
+            if (choice !== undefined) return ['accept', 'decline'].includes(choice) ? choice : 'cancel';
+            if (withdrawn || generation !== stopGeneration || closing || disposed) return 'cancel';
+            options = { ...options, appWarning: "Always allow is unavailable because sleight's native approval card couldn't open." };
+          }
+          const kind = keyParts[0] === 'notifications' ? 'notifications'
+            : keyParts[0] === 'glide-app' ? 'glide-app' : options.once ? 'single-use' : undefined;
+          // Glide remembers its app card for the session, so the panel has to say so.
+          const sessionLabel = scoped || sessionAccess;
+          if (kind) {
+            const route = panelOnly ? 'shell' : ask || selfAnswers && !byForm ? 'dialog' : 'client';
+            const allow = sessionLabel ? 'Allow this session' : 'Allow once';
+            process.stderr.write(`sleight: card kind=${kind} route=${route} buttons=Don't allow|${allow}\n`);
+          }
+          return ask || selfAnswers && !byForm
+            ? askPrompt([callId], message, sessionLabel, { ...options.kind ? { kind: options.kind, detail: options.detail } : {},
+              ...options.appWarning ? { appWarning: options.appWarning } : {}, ...signal ? { signal } : {} })
+            : elicit([message, options.detail, options.appWarning].filter(Boolean).join(' '), id => {
+              elicitation = id; signal?.addEventListener('abort', () => cancelElicitation(id), { once: true });
+            });
+        }, callId === undefined ? [] : [callId], present, late && !auditFailed && { ...late, byHost: selfAnswers && byForm }, no, appId);
       } catch {
         action = 'cancel';
       }
+      if (action === nativeAlways) {
+        if (withdrawn || generation !== stopGeneration || closing || disposed) return false;
+        try { await banners.save(); }
+        catch {
+          promptFailures.set(callId, "Always allow for notifications wasn't saved. Nothing was granted. The next call asks again.");
+          return false;
+        }
+        // Do not cache Always in the session set. A removal must take effect immediately.
+        return !withdrawn && generation === stopGeneration && !closing && !disposed;
+      }
+      // Glide's question about an app it can't verify covers one request. A no to it has the words of a no to the app.
+      if (options.refusesApp) await saidNo(lateKey('app', written), action, appId);
       trace('local-approval', { key, action, ...(options.once ? { once: true } : {}), ...(withdrawn ? { withdrawn } : {}) });
       if (withdrawn || generation !== stopGeneration || closing || disposed) return false;
-      if (action !== 'accept') { localCursorResult(callId, true, 'declined'); return false; }
-      if (scoped) approved.add(key);
+      if (action !== 'accept') {
+        if (action !== 'decline') options.onUnanswered?.();
+        localCursorResult(callId, true, 'declined'); return false;
+      }
+      if (scoped && (!late || auditFailed)) await remember();
+      // The person said yes to the app macOS found, so the tool may act on no other one of that name.
+      if (options.grant) options.grant.appId = await appId || undefined;
       return true;
     })();
     const answer = Promise.race([decided, gone]);
@@ -3567,14 +4165,34 @@ export function createRelay({
     answer.withdraw = () => {
       if (withdrawn) return;
       withdrawn = true; settle(false);
+      controller?.abort();
       if (elicitation !== undefined) cancelElicitation(elicitation);
+      if (opened && late) closeQuestion(late.key); // the next call asks its own
     };
     return answer;
   }
 
+  // Glide's app card when approvals go to the client: the local tools' approve(),
+  // asked every time (Glide keeps the session decision and the user's list itself).
+  // It offers no Always allow, and only an accept grants. Aborting withdraws the card.
+  // 'away' means no person was at the Mac to decide, 'dismissed' that the form ended without an answer: refused, but neither is
+  // a decline. identity names the process and signer the
+  // card is about, so a late yes can't pass to another one.
+  function clientAppApproval(app, message, { appWarning, signal, identity } = {}) {
+    if (signal?.aborted) return Promise.resolve(false);
+    let silent = false;
+    const answer = approve(['glide-app', app], message, undefined, { once: true, access: true, appId: app, identity,
+      onAway: () => { silent = 'away'; }, onUnanswered: () => { silent ||= 'dismissed'; },
+      ...appWarning ? { appWarning } : {} });
+    const withdraw = () => answer.withdraw();
+    signal?.addEventListener('abort', withdraw, { once: true });
+    return answer.then(granted => granted === true || silent)
+      .finally(() => signal?.removeEventListener('abort', withdraw));
+  }
+
   // DP4: one engine read while the local drag still owns its app lease.
   async function dragChangedLines(msg, outcome, current) {
-    if (process.env.SLEIGHT_DP4 === '0' || outcome.textChanged !== true || !inputLease || !leaseCalls.get(msg.id)?.key) return [];
+    if (outcome.textChanged !== true || !inputLease || !leaseCalls.get(msg.id)?.key) return [];
     current();
     const args = msg.params.arguments, number = outcome.toWindowId ?? outcome.windowId;
     if (!Number.isSafeInteger(number)) return [];
@@ -3614,22 +4232,52 @@ export function createRelay({
     return compactor.process(content.filter(item => item?.type === 'text').map(item => ({ ...item, text: GUARD_MARK + item.text })));
   }
 
-  async function callLocal(msg, plan) {
+  const crossWindowPending = new Map();
+  // A worker can request only the public selector. Run it inside the JS call's lifetime,
+  // keeping the same approval, reservation, native matcher and identity constraint.
+  if (nativeMac && localNames.has('select_window')) nativeSession?.onWindowRequest?.(async (id, args, current, approval) => {
+    const result = await callLocal({ id, params: { name: 'select_window', arguments: args } }, undefined, { current, approval });
+    if (result.isError) throw Object.assign(Error(result.content[0].text), { code: 'IDENTITY_UNVERIFIED', parentSafety: true });
+    current();
+    const value = JSON.parse(result.content[0].text);
+    noteSelection(id, args, value, result.content.slice(1));
+    // The rest of this call works in the window it has just chosen.
+    const call = changeCalls.get(id);
+    if (call?.target) {
+      const { app, appId, title, url } = selectedWindow;
+      call.target = { app, appId, title, url: url ?? null };
+    }
+    return String(value.identity.windowNumber);
+  });
+  async function callLocal(msg, plan, acquisition) {
     const generation = stopGeneration;
     const pauseCheck = pauseChecks.get(msg.id) ?? pause.checkpoint();
     const current = ({ handoff = true } = {}) => {
+      acquisition?.current();
       pauseCheck();
       if (closing || disposed) throw new Error(/* notice */ 'Input lease: this session is closing.');
       if (generation !== stopGeneration) throw new Error(/* notice */ 'Input lease: this call was stopped.');
+      const lost = leaseCalls.get(msg.id)?.lost;
+      if (lost) throw new Error(lost);
       if (handoff && (handoffPresencePending || directBrowser?.handoffPending?.())) throw new Error(handoffMessages.pending);
     };
-    localRunning.add(msg.id);
+    if (!acquisition) localRunning.add(msg.id);
     let result;
     const name = msg.params.name;
     const pointerPlacement = ['drag', 'hover'].includes(name) && hand?.placementEnabled === true;
     let args = msg.params.arguments ?? {};
-    let resolved, policyTarget, prepared, preparedAsk, preparedFailed = false, localDeclined = false;
-    if (name === 'select_window') { clearSelection(); openedWindow = undefined; }
+    const crossMove = nativeMac && name === 'drag' && args.toWindowId !== undefined;
+    const sameWindowDrag = nativeMac && name === 'drag' && !crossMove;
+    const retainSameWindowRefusal = failure => sameWindowDrag && failure?.reason !== 'desktop-changed' && failure?.delivery === 'not-sent' &&
+      failure.unhealthy !== true && !['USER_STOPPED', 'PERSON_TOOK_OVER', 'CLIPBOARD_CHANGED'].includes(failure.code);
+    if (crossMove) crossWindowPending.set(msg.id, { windowId: args.windowId, toWindowId: args.toWindowId });
+    let resolved, policyTarget, prepared, preparedAsk, preparedFailed = false, localDeclined = false, unanswered = false, held;
+    // From the person's yes on, a no or a removal stops the action before its next step. Glide watches its own.
+    const holdApp = async appId => { const id = await Promise.resolve(appId).catch(() => {}); if (id && !nativeMac) held ??= access.hold(id); };
+    const dispatching = how => { current(how); if (held && !held()) throw new Error(appEndedNotice(args.app)); };
+    const onUnanswered = () => { unanswered = true; };
+    if (name === 'select_window' || nativeMac && name === 'open_file') { clearSelection(); openedWindow = undefined; }
+    if (nativeMac && name === 'open_file') nativeSession?.clearCrossWindowAcquisitions?.();
     const appTool = ['drag', 'hover', 'select_window', 'open_file'].includes(name);
     let localPolicy;
     try {
@@ -3640,10 +4288,11 @@ export function createRelay({
       if (!pointerPlacement && pauseHost?.clearForAction && ['drag', 'hover', 'menu_bar'].includes(name)) { await pauseHost.clearForAction(); current(); }
       if (openFast && name === 'open_file' && localTools.prepareOpen) {
         prepared = localTools.prepareOpen(args, async (parts, message, options) => {
-          preparedAsk = approve(parts, message, msg.id, options);
+          preparedAsk = approve(parts, message, msg.id, { ...options, onUnanswered });
           if (preparedFailed) preparedAsk.withdraw();
           const allowed = await preparedAsk;
           current();
+          if (allowed) await holdApp(options?.appId);
           return allowed;
         });
         prepared.current = current;
@@ -3679,17 +4328,27 @@ export function createRelay({
         const blocked = policyTarget?.appId && appLine(policyTarget.appId, policyTarget.app);
         if (blocked) throw new Error(blocked);
       }
-      localPolicy = localTargetPolicy(name, args, policyTarget ?? resolved, engineForbiddenTargets);
+      localPolicy = localTargetPolicy(name, args, policyTarget ?? resolved, nativeMac ? glideTerminalAllowed : engineForbiddenTargets, { glide: nativeMac });
       if (localPolicy.refusal) throw new Error(localPolicy.refusal);
       current();
-      if (leaseCalls.get(msg.id)?.localAction && !(name === 'open_file' && !resolved)) {
+      // In Glide, select_window and open_file reserve the app themselves, once their own lookup names it (runtime-select.mjs).
+      if (leaseCalls.get(msg.id)?.localAction && !(appTool && !resolved && (nativeMac || name === 'open_file')) &&
+          !(nativeMac && ['select_window', 'open_file'].includes(name))) {
         const target = resolved ?? (policyTarget?.appId ? policyTarget : undefined) ??
           { appId: 'desktop', app: 'macOS', title: 'local desktop controls', url: null };
-        const key = inputLease.acquire(target, appTool ? 'app' : 'desktop');
-        leaseCalls.set(msg.id, { key }); refreshHeartbeat();
+        const key = acquireRelayLease(target, appTool ? 'app' : 'desktop');
+        // In Glide the window lease outlives the call. A reservation of the whole app doesn't.
+        leaseCalls.set(msg.id, { key, brief: nativeMac && appTool }); refreshHeartbeat();
       }
       let callArgs = name === 'select_window' && resolved
         ? { ...args, expectedAppId: resolved.appId } : args;
+      // gshown1: only the relay's own selection for getApp's window option may ask select_window's native reuse proof
+      // (runtime-select fills in the acquired identities). A caller's reuseAcquired is dropped. Review round 1 (Astra 7):
+      // Only the internal acquisition continuation permits reuse, never an id a client can send.
+      if (name === 'select_window') {
+        const { reuseAcquired: _dropped, ...rest } = callArgs;
+        callArgs = acquisition ? { ...rest, reuseAcquired: true } : rest;
+      }
       if (name === 'drag') {
         if (args.windowId === undefined && args.toWindowId === undefined && args.from !== 'the current text selection' &&
             !selectedWindow && openedWindow?.appId === resolved?.appId && windowIdentity &&
@@ -3775,21 +4434,26 @@ export function createRelay({
       // Local helpers exclude the host PID. Protect the app without clearing a safely seated character.
       hand?.protect?.(resolved ?? { app: args.app }, () => !localDeclined);
       const handEpoch = hand?.turnEpoch;
-      result = await localTools.call(name, callArgs, async (parts, message, options) => {
-        const allowed = await (prepared?.approval ?? approve(parts, message, msg.id,
-          { ...options, ...localPolicy.warning ? { appWarning: localPolicy.warning, noPreapproved: true } : {} }));
+      result = await localTools.call(name, callArgs, async (parts, message, options, decide = ask => ask()) => {
+        // A runtime may supply the app decision. Both paths still finish through
+        // the relay's decline, hand-protection and lease-renewal hooks.
+        const allowed = await decide((approvalOptions = options) => prepared?.approval ?? approve(parts, message, msg.id,
+          { appId: (resolved ?? policyTarget)?.appId, ...approvalOptions, onUnanswered, ...localPolicy.warning ? { appWarning: localPolicy.warning, noPreapproved: true } : {} }));
         current();
         if (!allowed) localDeclined = true;
         if (allowed) {
+          await holdApp(options?.appId ?? (resolved ?? policyTarget)?.appId);
           // Approval can emit waiting after the admission clear. Remove any control again before pointer input.
           if (!pointerPlacement && pauseHost?.clearForAction && ['drag', 'hover', 'menu_bar'].includes(name)) { await pauseHost.clearForAction(); current(); }
           const key = leaseCalls.get(msg.id)?.key;
-          if (key) inputLease.renew([key]);
+          if (key) renewRelayLeases([key]);
         }
         return allowed;
       // The fourth argument stays runLocal for callLocalTool. The fifth carries
       // the resolved identity, including a status-item name without a bundle.
-      }, undefined, resolved ?? policyTarget, prepared, { current, internal: true, allowForbidden: engineForbiddenTargets,
+      }, undefined, resolved ?? policyTarget, prepared, { current: dispatching, internal: true,
+        acquisitionApproval: acquisition?.approval,
+        ...nativeMac ? { reservation: relayLeaseArgs.get(leaseCalls.get(msg.id)?.key) } : {}, allowForbidden: engineForbiddenTargets,
         afterDrag: outcome => dragChangedLines(msg, outcome, current),
         ...pointerPlacement ? { placeHand: {
           current,
@@ -3797,8 +4461,13 @@ export function createRelay({
           hide: () => pauseHost?.hide('pointer-placement'),
         } } : { onDrag: frame => { hand?.localDrag?.(frame, handEpoch); } } });
       if (localDeclined) hand?.hide();
-      // Handoff fences new helpers, but an action that ran must keep its real result.
-      current({ handoff: false });
+      // The question expired or was dismissed, so the result can't say that the person refused.
+      if (localDeclined && unanswered && result) Object.assign(result, { isError: true, content: [{ type: 'text', text: crossMove
+        ? result.content[0].text.replace('APP_DECLINED', 'APPROVAL_UNANSWERED') : unansweredNotice }] });
+      if (nativeMac && result?.isError && !retainSameWindowRefusal(result._sleightDragFailure)) nativeSession?.clearCrossWindowAcquisitions?.();
+      // GXW1 already reports the state at Stop. Preserve that receipt without
+      // taking another action, read, or handoff after its native transaction.
+      if (!crossMove && result?._sleightDragFailure?.reason !== 'desktop-changed') current({ handoff: false });
       if (msg.params.name === 'select_window' && !result.isError) {
         const value = JSON.parse(result.content.find(c => c.type === 'text')?.text ?? '{}');
         if (!value.ok || !value.target?.appId || typeof value.target?.title !== 'string' ||
@@ -3806,6 +4475,35 @@ export function createRelay({
         const selected = { ...value.target, ...(Number.isSafeInteger(value.identity?.windowNumber) && value.identity.windowNumber > 0
           ? { windowNumber: value.identity.windowNumber } : {}) };
         selectedWindow = selected;
+        // A browser window's document is its page's address. The relay compares it; Claude's reply names files only.
+        if (value.target.url && value.target.url !== selectionFile(value.target.url)) result.content.find(c => c.type === 'text').text =
+          JSON.stringify({ ...value, target: { ...value.target, url: selectionFile(value.target.url) } });
+        if (localCursor.has(msg.id)) glideCues?.local(localCursor.get(msg.id), value.identity);
+        if (nativeMac) {
+          if (selected.windowNumber === undefined && acquisition) throw Error('IDENTITY_UNVERIFIED');
+          if (selected.windowNumber === undefined) {
+            clearSelection();
+            result.content.push({ type: 'text', text: 'Selected without a window number; getApp uses the main window.' });
+          } else {
+            const verified = await nativeSession?.selectWindow?.(value, () => current({ handoff: false }), selectionRecovery(), args.title, !!acquisition);
+            current({ handoff: false });
+            // A file selected again can confirm its own retained handle, even after opening a second file.
+            const { pid, processStart, windowNumber } = value.identity;
+            if (!acquisition && selectedWindow === selected && value.ok === true && args.url?.startsWith('file://') &&
+                verified?.identityVerified === true && verified.bundleId === selected.appId &&
+                verified.title === selected.title && verified.app === selected.app && verified.windowId === String(windowNumber) &&
+                verified.pid === pid && verified.processStart === processStart) {
+              for (const target of openedWindows.values()) {
+                const opened = target.nativeSelection?.identity;
+                if (!opened || target.appId !== selected.appId || !sameHeader(target, selected) || opened.windowNumber !== windowNumber ||
+                    opened.pid !== pid || opened.processStart !== processStart || !nativeSession.retainsOpening?.(opened)) continue;
+                selected.openIdentity = { pid, processStart, reselected: true };
+                selectionVerified = true;
+                break;
+              }
+            }
+          }
+        }
         leaseWindow = undefined;
         if (windowIdentity && selected.windowNumber !== undefined) {
           const observed = await windowIdentity(selected);
@@ -3814,18 +4512,41 @@ export function createRelay({
           noteProcess(selected.nativeIdentity);
         }
       }
+      if (nativeMac && name === 'open_file' && !result.isError && result._meta?.['sleight/openedFile']?.selection && nativeSession?.selectWindow) {
+        const openedFile = result._meta['sleight/openedFile'];
+        if (localCursor.has(msg.id)) glideCues?.local(localCursor.get(msg.id), openedFile.selection.identity);
+        selectedWindow = { ...openedFile.selection.target, windowNumber: openedFile.selection.identity.windowNumber };
+        selectionVerified = false;
+        leaseWindow = undefined;
+        await nativeSession.selectWindow(openedFile.selection, () => current({ handoff: false }), selectionRecovery());
+        current({ handoff: false });
+      }
     } catch (err) {
       // A failed lookup or lease leaves the early open_file approval unanswered; decline it here.
       preparedFailed = true; preparedAsk?.withdraw();
       localDeclined = true;
+      if (nativeMac && !retainSameWindowRefusal(err)) nativeSession?.clearCrossWindowAcquisitions?.();
       if (appTool) hand?.hide();
+      if (acquisition) { clearSelection(); throw err; }
       result = { content: [{ type: 'text', text: String(err?.message ?? err) }], isError: true };
     }
+    if (acquisition) {
+      if (result.isError) clearSelection();
+      if (localDeclined) throw Object.assign(Error(result.content[0].text), {
+        code: unanswered ? 'APPROVAL_UNANSWERED' : 'APP_DECLINED', parentSafety: true, delivery: 'not-sent' });
+      return result;
+    }
+    crossWindowPending.delete(msg.id);
     localRunning.delete(msg.id);
     tagRunScreenshots(result?.content, { source: 'local' });
-    localCursorResult(msg.id, !!result?.isError);
+    const openCue = name === 'open_file' && glideCues && !result.isError && result._meta?.['sleight/openedApp']
+      ? localCursor.get(msg.id) : undefined;
+    if (!openCue) localCursorResult(msg.id, !!result?.isError ||
+      !!glideCues && name === 'select_window' && !localCursor.get(msg.id)?.window);
     if (!running.has(msg.id)) return; // Stop already settled this request after collection.
     if (plan) flowRules.observe(result, plan);
+    const reservation = nativeMac && result?.isError && leaseCalls.get(msg.id);
+    if (reservation) reservation.brief = true; // A refused or failed call leaves nothing open to protect.
     finishedCall(msg.id);
     const openedApp = result._meta?.['sleight/openedApp'];
     if (name === 'open_file' && openedApp) {
@@ -3836,21 +4557,37 @@ export function createRelay({
         if (typeof openedFile?.path === 'string') compactor.noteOpenedFile(openedFile.path, openedFile.real, openedFile.size);
         // A lazy open skipped `open -g` for a running app; the first read decides whether the file needs it.
         let lazy = openedFile?.lazy === true && typeof localTools.reopen === 'function';
+        const showsFile = shown => {
+          if (!shown?.url) return false;
+          try { return [openedFile.path, openedFile.real].includes(fileURLToPath(shown.url)); }
+          catch { return false; }
+        };
         const acquire = () => {
         const id = `sleight-open-file-${nextInternalId++}`;
         callGenerations.set(id, generation);
+        // Only the read following a real background open can wait for a new
+        // window. A lazy probe or an exact selection must report what it sees.
+        const releaseOpenRead = nativeMac && !lazy && openedFile?.path && !openedFile.selection
+          ? nativeSession?.beginOpenRead?.(id, openedApp, current, openedFile.path.split('/').at(-1),
+            openedFile.beforeOpen, text => {
+              const shown = windowFromText(text);
+              return { matches: showsFile(shown), hasURL: !!shown?.url };
+            }) : undefined;
+        // The outer call already left running. Host Escape still names it,
+        // not the internal getApp request that now owns the wait.
+        if (releaseOpenRead) confirmingFiles.add(msg.id);
         splitCalls.set(id, async reply => {
+          releaseOpenRead?.();
+          confirmingFiles.delete(msg.id);
           openShots.delete(id); openReads.delete(id);
           const textless = textlessOpens.delete(id);
           if (generation !== stopGeneration || closing || disposed) return;
           let state = reply.result ?? { isError: true, content: [{ type: 'text', text: reply.error?.message ?? 'Window read failed.' }] };
-          // The read is of the app's main window. A window showing another file means this one may not be in front.
+          // The acquired window must show the requested file before the open is confirmed.
           const shown = !state.isError && typeof openedFile?.path === 'string' &&
             windowFromText((state.content ?? []).filter(c => c?.type === 'text').map(c => c.text).join('\n'));
-          let shownPath;
-          try { shownPath = shown?.url ? fileURLToPath(shown.url) : undefined; } catch { shownPath = null; }
-          const confirmed = shownPath === undefined || [openedFile.path, openedFile.real].includes(shownPath);
-          if (lazy && ![openedFile.path, openedFile.real].includes(shownPath) &&
+          const pathMatches = showsFile(shown);
+          if (lazy && !pathMatches && (!held || held()) &&
               !handoffPresencePending && !directBrowser?.handoffPending?.()) {
             lazy = false;
             const started = Date.now();
@@ -3860,23 +4597,62 @@ export function createRelay({
             if (generation !== stopGeneration || closing || disposed) return;
             if (opened) { retainEngineDocs(state.content); acquire(); return; }
           }
+          let confirmed = pathMatches;
+          let nativeSelection;
+          if (nativeMac) {
+            const own = openedFile?.selection;
+            const observed = state._meta?.['codex/toolSurface']?.window;
+            // A fallback open may only prove its identity through the parent's
+            // exact read of the requested URL. An offered selection must match
+            // that same observation and still own the relay selection.
+            const identity = own?.identity ?? { windowNumber: Number(observed?.windowId),
+              pid: observed?.pid, processStart: observed?.processStart };
+            const selectionMatches = !own || own.ok === true && own.target?.appId === openedApp &&
+              selectedWindow?.appId === openedApp && selectedWindow.windowNumber === identity.windowNumber;
+            confirmed = pathMatches && selectionMatches &&
+              Number.isSafeInteger(identity?.windowNumber) && identity.windowNumber > 0 &&
+              Number.isSafeInteger(identity.pid) && identity.pid > 0 &&
+              typeof identity.processStart === 'string' && identity.processStart.length > 0 &&
+              observed?.identityVerified === true && observed.bundleId === openedApp &&
+              observed.windowId === String(identity.windowNumber) && observed.pid === identity.pid &&
+              observed.processStart === identity.processStart && typeof nativeSession?.reacquireReadLease === 'function';
+            if (confirmed) {
+              try {
+                nativeSelection = own ? structuredClone(own) : { ok: true, target: { ...shown, appId: openedApp }, identity };
+                nativeSession.reacquireReadLease(nativeSelection, { opened: true });
+                selectedWindow = { app: shown.app, appId: openedApp, title: shown.title, url: shown.url,
+                  windowNumber: identity.windowNumber, openIdentity: { pid: identity.pid, processStart: identity.processStart } };
+                selectionVerified = true;
+              } catch { confirmed = false; }
+            }
+            if (openCue) {
+              if (confirmed && !openCue.window) glideCues.local(openCue, identity);
+              localCursorResult(msg.id, !confirmed);
+            }
+            if (!confirmed) clearSelection();
+          }
+          const openMismatch = pathMatches ? 'window identity unavailable' : shown?.url ? 'different document URL' : 'no document URL';
           const opened = confirmed ? result.content ?? []
-            : [{ type: 'text', text: promptNotice(`${args.app}'s main window shows ${shown.url}, not ${args.path}, so sleight can't confirm the file opened. ` +
-              'Find its window before acting.', prompt) }];
+            : [{ type: 'text', text: promptNotice(`${args.app}: open unconfirmed for ${args.path} (${openMismatch}). Find its window before acting.`, prompt) }];
           // Excel's and Word's trees hold no cells or body text. In 10 of 10 edit runs (2026-10-17) Claude then
           // read the window again and took a screenshot, two model turns, before its first edit. Only a window
           // whose URL is the opened file gets one: with no URL, the read may show another window.
-          const matched = typeof shownPath === 'string' && [openedFile.path, openedFile.real].includes(shownPath);
           if (typeof openedFile?.path === 'string') {
-            const target = { ...(matched ? shown : {}), appId: openedApp,
-              app: shown?.app ?? args.app, title: matched ? shown.title : openedFile.path.split('/').at(-1),
-              url: matched ? shown.url : pathToFileURL(openedFile.real ?? openedFile.path).href };
+            const target = { ...(confirmed ? shown : {}), appId: openedApp,
+              app: shown?.app ?? args.app, title: confirmed ? shown.title : openedFile.path.split('/').at(-1),
+              url: confirmed ? shown.url : pathToFileURL(openedFile.real ?? openedFile.path).href,
+              ...(nativeMac && confirmed ? { nativeSelection } : {}) };
             openedWindows.set(handle, target);
-            openedWindow = target;
+            if (!nativeMac || confirmed) openedWindow = target;
           }
+          if (nativeMac && !confirmed) state = { ...state, content: state.content?.filter(c => c.type !== 'image') };
           let pictured = false;
-          if (textless && matched && !state.isError) {
-            const started = Date.now(), image = await openScreenshot(handle);
+          if (textless && confirmed && !state.isError && !openFileSplits.has(msg.id) && !state.content?.some(c => c.type === 'image')) {
+            const started = Date.now();
+            let image;
+            confirmingFiles.add(msg.id);
+            try { image = await openScreenshot(handle, id); }
+            finally { confirmingFiles.delete(msg.id); }
             trace('open-screenshot', { id: msg.id, ms: Date.now() - started, ok: !!image });
             if (generation !== stopGeneration || closing || disposed) return;
             if (image) {
@@ -3884,29 +4660,37 @@ export function createRelay({
               state = { ...state, content: [...(state.content ?? []).filter(c => c?.text !== promptNotice(TEXTLESS_NOTE, prompt)), image] };
             }
           }
-          // After `const app`, `let app` is a redeclaration error, so the handle is named for use as is. Beside a
-          // notice that the window shows another file, the handle is only named.
+          // Only a read showing the opened file exposes its handle. After
+          // `const app`, name that handle for use without a redeclaration.
           const combined = { ...state, content: [...opened, ...(state.content ?? []),
-            ...(!state.isError ? [{ type: 'text', text: promptNotice((pictured ? 'sleight: screenshot added, the tree has no document text. ' : '') +
-              `Window handle: \`${handle}\`` + (!confirmed ? '.' : constApp ? ', already acquired. Use it in place of `app`.'
+            ...(!state.isError && confirmed ? [{ type: 'text', text: promptNotice((pictured ? 'sleight: screenshot added, the tree has no document text. ' : '') +
+              (nativeSelection ? `windowId: ${nativeSelection.identity.windowNumber}\n` : '') +
+              `Window handle: \`${handle}\`` + (constApp ? ', already acquired. Use it in place of `app`.'
                 : `, already acquired, but \`app\` isn't set: start the next call with \`let app = ${handle};\`.`) +
-              (handleApi && confirmed ? '\n' + "It has the engine's app API: click, pressKey, typeText, paste, setValue, selectText, scroll, performSecondaryAction, getAXState, getScreenshot, getAXStateAndScreenshot." : ''), prompt) }] : [])] };
+              (confirmed ?'\n' + "It has the engine's app API: click, pressKey, typeText, paste, setValue, selectText, scroll, performSecondaryAction, getAXState, getScreenshot, getAXStateAndScreenshot." : ''), prompt) }] : [])] };
           if (pictured) recordScreenshot(combined.content);
           const response = { jsonrpc: '2.0', id: msg.id, result: combined };
+          if (confirmed) nativeSession?.transferDisplay?.(id, msg.id);
+          // I6: the relay's own open for cua.openFile learns its confirmed handle here, never from reply text.
+          if (confirmed && !state.isError && openFileSplits.has(msg.id)) openFileSplits.set(msg.id, handle);
           reportPreapprovals(response); toClient(response);
         });
-        if (openShot) openShots.set(id, handle);
+        if (openShot && !nativeMac) openShots.set(id, handle);
         else if (openAutoShot) openReads.add(id);
         // bench/timing.mjs counts this read as the open_file call's engine time.
         trace('acquisition-split', { id: msg.id, acquisition: id });
         callSeqs.set(id, callSeqs.get(msg.id));
+        const windowNumber = openedFile?.selection?.identity?.windowNumber;
+        const selector = nativeMac && Number.isSafeInteger(windowNumber) && windowNumber > 0
+          ? { app: openedApp, windowId: String(windowNumber) } : openedApp;
         handleClient({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'js',
-          arguments: { code: `var ${handle} = await cua.getApp(${JSON.stringify(openedApp)})` } } });
+          arguments: { code: `var ${handle} = await cua.getApp(${JSON.stringify(selector)})` } } });
         };
         acquire();
         return;
       }
     }
+    if (openCue) localCursorResult(msg.id, true);
     const reply = { jsonrpc: '2.0', id: msg.id, result };
     reportPreapprovals(reply);
     toClient(reply);
@@ -3922,7 +4706,7 @@ export function createRelay({
   }
   function releaseCursorTurn(attributed = false) {
     if (stageProducerEnabled && !attributed) { retainedCursorTurn = true; return; }
-    if (attributed) try { onStageTurnEnd(); } catch {}
+    if (attributed) try { onStageTurnEnd(); glideCues?.end(); } catch {}
     hand?.endTurn?.();
     cursorStatus('done', undefined, true); cursorStatus('idle');
     retainedCursorTurn = false;
@@ -3930,19 +4714,23 @@ export function createRelay({
   function rotateTurn(carryId, { release = true, attributed = false } = {}) {
     if (release) releaseCursorTurn(attributed);
     else retainedCursorTurn = true;
-    const outcome = outcomeCalls.get(carryId), read = completenessCalls.get(carryId);
+    const outcome = outcomeCalls.get(carryId);
     releaseLeases();
     turnOutcomes = new TurnOutcomes();
     outcomeCalls.clear();
-    completenessCalls.clear();
     if (outcome) outcomeCalls.set(carryId, { ...outcome, turn: turnOutcomes });
-    if (read) completenessCalls.set(carryId, read);
     turnId = randomUUID();
     turnUsed = false;
     spaceNoted.clear();
   }
 
-  function refuseModFrame(msg) {
+  // Answers a mod frame around tracing, journals and result compaction.
+  function privateReply(msg, result) {
+    if (msg.id !== undefined && !disposed && !clientOut.destroyed && !clientOut.writableEnded)
+      clientOut.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\n');
+  }
+  function refuseModFrame(msg, { clear = false } = {}) {
+    if (clear) { remoteEpoch++; paymentMessages.end(); }
     if (msg.id !== undefined && !disposed && !clientOut.destroyed && !clientOut.writableEnded)
       clientOut.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id,
         result: { isError: true, content: [{ type: 'text', text: 'Trusted turn binding unavailable.' }] } }) + '\n');
@@ -3967,6 +4755,8 @@ export function createRelay({
       serverIn.write(line + '\n');
       return;
     }
+    // A removal is heard before a new call starts. Heard during one, it ends Glide's call.
+    if (msg.method === 'tools/call' && !startupReady) access.refresh();
     if (msg.method === 'tools/call' && flatSchemas.has(msg.params?.name)) {
       const { args, dropped, missing } = fitBranch(flatSchemas.get(msg.params.name), msg.params.arguments ?? {});
       // The flat list no longer requires code, so a call that meets none of the engine's forms is answered here.
@@ -3987,28 +4777,65 @@ export function createRelay({
     // envelope still stops the turn, with no clipboard-latch authority.
     if (msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL) {
       const args = msg.params.arguments ?? {};
-      const privateFrame = ['sleight_stop', 'sleight_person_prompt', 'sleight_turbo', 'sleight_resume', 'sleight_stats_begin', 'sleight_say',
+      const privateFrame = ['sleight_stop', 'sleight_person_resume', 'sleight_person_prompt', 'sleight_resume_turn', 'sleight_turbo', 'sleight_resume', 'sleight_stats_begin', 'sleight_say',
         'sleight_stats_skip', 'sleight_stats'].some(key => (nativeRuntime || key !== 'sleight_stop') && Object.hasOwn(args, key));
       if (privateFrame && (!modAttributed(msg) || disposed || msg.id === undefined)) {
         try { stderr.write('sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.\n'); } catch {}
         refuseModFrame(msg); return;
       }
-      if (Object.hasOwn(args, 'sleight_person_prompt')) {
-        if (Object.keys(args).length !== 1 || !['composer', 'bridge'].includes(args.sleight_person_prompt)) {
+      // An attributed begin retires the old prompt before validation. A stale
+      // envelope or duplicate turn cannot leave the previous payment in force.
+      if (args.sleight_turbo?.event === 'begin') {
+        remoteEpoch++; paymentMessages.end(); voidLate(); personMessage();
+      }
+      if (Object.hasOwn(args, 'sleight_resume_turn')) { resumeTurnFrame(msg, args.sleight_resume_turn); return; }
+      // The turn ended, so nothing waits for the card. A Stop also voids a yes that is still taking effect.
+      if (args.sleight_stop === true && statsId(args.sleight_stop_id) && modAttributed(msg)) { modStops.add(args.sleight_stop_id); modHere = true; }
+      // On Glide latchStop does that, once it has counted the Stop.
+      if (args.sleight_stop === true) { if (!nativeRuntime) { stopOwed = asksToResume(); keepStop(); stopSerial++; relayReplaced = false; withdrawResumeCard(); } }
+      else if (args.hook_event_name) withdrawResumeCard({ unanswered: true });
+      const resume = Object.hasOwn(args, 'sleight_person_resume');
+      if (resume || Object.hasOwn(args, 'sleight_person_prompt')) {
+        const proof = verifyPersonPrompt(msg, { modHost: modHost() });
+        if (!proof) {
           refuseModFrame(msg); return;
         }
         modPersonPromptAttributable = true;
-        modPersonPromptFrames = true;
-        if (!resumeAtPersonPrompt()) {
-          leaseStop(msg, GLIDE_STOP_PERSON_NOTICE); return;
+        if (resume) {
+          const say = (text, isError = false) => privateReply(msg, { isError, content: [{ type: 'text', text }], _meta: routedStopMeta() });
+          if (onlyCardResumes) { say(stopHeld() ? resumeByCardOnly : 'sleight is not stopped. Nothing changed.', stopHeld()); return; }
+          // On Glide only an Escape whose cleanup failed leaves the gate closed with nothing latched.
+          if (!stopState.stopped() && closing && (stopFinished || !nativeRuntime)) {
+            resumeClosed(opened => opened ? say('sleight resumed.') : say(stopReleased ? 'Stop still holds. Type /sleight resume again.'
+              : 'sleight could not finish stopping, so Stop still holds. Start a new session to be safe.', true));
+            return;
+          }
+          if (!stopState.stopped()) { say('sleight is not stopped. Nothing changed.'); return; }
+          resumeAtPersonPrompt(proof, lifted => lifted ? say('sleight resumed.')
+            : say(cleanupFailedAgain ? GLIDE_STOP_SESSION_NOTICE : 'Stop still holds. Type /sleight resume again.', true), [stopTicket()]);
+          return;
         }
-        if (retainedCursorTurn || stageProducerEnabled) releaseCursorTurn(true);
-        toClient({ jsonrpc: '2.0', id: msg.id, result: { content: [] } }); return;
+        modPersonPromptFrames = true;
+        // Claude can deliver another prompt during the same running turn.
+        menuPrompt = 'mod'; personMessage();
+        paymentMessages.end();
+        resumeAtPersonPrompt(proof, accepted => {
+          if (disposed) return;
+          if (!accepted) {
+            const ticket = canResume() && !onlyCardResumes ? stopTicket() : undefined;
+            privateReply(msg, { isError: true, content: [{ type: 'text', text: onlyCardResumes ? resumeByCardOnly : ticket ? GLIDE_STOP_PERSON_NOTICE : GLIDE_STOP_SESSION_NOTICE },
+              ...ticket ? [{ type: 'text', text: JSON.stringify({ sleightStopRetry: ticket }) }] : []], _meta: routedStopMeta() });
+            return;
+          }
+          if (retainedCursorTurn || stageProducerEnabled || glideCues) releaseCursorTurn(true);
+          toClient({ jsonrpc: '2.0', id: msg.id, result: { content: [], _meta: routedStopMeta() } });
+        });
+        return;
       }
       if (args.sleight_turbo?.event === 'end') {
         remoteEpoch++; pendingTyped.clear();
         // Esc takes the interrupt path before ordinary end cleanup below.
-        if (args.hook_event_name) paymentMessages.end();
+        paymentMessages.end();
       }
     }
     // Private bootstrap and begin frames never enter the ordinary tool pipeline.
@@ -4020,7 +4847,8 @@ export function createRelay({
         if (!disposed && !clientOut.destroyed && !clientOut.writableEnded)
           clientOut.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\n');
       };
-      const refuse = () => refuseModFrame(msg);
+      let epoch;
+      const refuse = () => refuseModFrame(msg, { clear: epoch !== undefined && epoch === remoteEpoch });
       // Without the mod nothing stops the model from calling turn_ended, so no host but the mod's binds a turbo turn.
       if (!modHost() || disposed || msg.id === undefined || Object.keys(msg.params.arguments).length !== 1) { refuse(); return; }
       const frame = msg.params.arguments.sleight_turbo;
@@ -4048,29 +4876,50 @@ export function createRelay({
             typeof frame.turn !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(frame.turn) || remoteTurns.has(frame.turn) ||
             remoteTurns.size >= 10000 || typeof frame.text !== 'string' || Buffer.byteLength(frame.text) > 65536) { refuse(); return; }
         remoteTurns.add(frame.turn);
-        if (retainedCursorTurn || stageProducerEnabled) releaseCursorTurn(true);
+        menuPrompt = 'mod';
+        epoch = ++remoteEpoch;
+        paymentMessages.end();
+        if (retainedCursorTurn || stageProducerEnabled || glideCues) releaseCursorTurn(true);
+        const generation = stopGeneration;
         // Legacy begin frames have no person origin and cannot lift Stop.
         bindTurboPrompt(frame).then(({ available, deferred }) => {
+          if (disposed || closing || generation !== stopGeneration || epoch !== remoteEpoch) { refuse(); return; }
+          if (available && !deferred) paymentMessages.set(frame.text);
           reply({ isError: !available && !deferred, content: [] });
         }).catch(refuse);
         return;
       }
       const keys = ['version', 'session', 'nonce', 'event', 'turn', 'text', 'origin', 'turbo'];
+      const paymentOnly = frame.paymentOnly === true && frame.origin === 'composer' && frame.turbo === false;
+      if (paymentOnly) keys.push('paymentOnly');
       if (Object.keys(frame).length !== keys.length || !keys.every(k => Object.hasOwn(frame, k)) ||
           frame.version !== remoteEnvelope.version || frame.session !== remoteEnvelope.session || frame.nonce !== remoteEnvelope.nonce ||
           !['composer', 'bridge', ...(desktopTurns ? ['desktop'] : [])].includes(frame.origin) || typeof frame.turbo !== 'boolean' ||
           typeof frame.turn !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(frame.turn) || remoteTurns.has(frame.turn) ||
           remoteTurns.size >= 10000 || typeof frame.text !== 'string' || Buffer.byteLength(frame.text) > 65536) { refuse(); return; }
       remoteTurns.add(frame.turn);
-      if (retainedCursorTurn || stageProducerEnabled) releaseCursorTurn(true);
+      epoch = ++remoteEpoch;
+      paymentMessages.end();
+      // A local purchase supplies only Glide's payment guard. It cannot
+      // lift Stop, grant an app, start Turbo or authorize a checkout URL.
+      if (paymentOnly) {
+        if (nativeRuntime) paymentMessages.set(frame.text, { requests: false, paymentOnly: true });
+        reply({ isError: false, content: [{ type: 'text', text: JSON.stringify({ sleightRemote: { paymentOnly: !!nativeRuntime } }) }] });
+        return;
+      }
+      menuPrompt = 'mod';
+      if (retainedCursorTurn || stageProducerEnabled || glideCues) releaseCursorTurn(true);
+      // Only this validated, mod-attributed person frame supplies native policy
+      // authority. Non-turbo turns never enter bindTurboPrompt.
       modPersonPromptAttributable = frame.origin !== 'desktop';
       trace('mod-turn-begin', { origin: frame.origin });
-      const generation = stopGeneration, epoch = remoteEpoch;
+      const generation = stopGeneration;
       const current = () => !disposed && !closing && generation === stopGeneration && epoch === remoteEpoch;
+      const personBegin = verifyPersonPrompt(msg, { modHost: modHost(), envelope: remoteEnvelope });
       (async () => {
         // New mods send the person boundary before asynchronous turbo setup.
         // Its later begin must not clear a Stop clicked during that setup.
-        if (!disposed && generation === stopGeneration && epoch === remoteEpoch && !modPersonPromptFrames && frame.origin !== 'desktop') resumeAtPersonPrompt();
+        if (!disposed && generation === stopGeneration && epoch === remoteEpoch && !modPersonPromptFrames && frame.origin !== 'desktop') resumeAtPersonPrompt(personBegin);
         // Desktop provenance is only an inherited convention. Retire prior
         // authority synchronously, then allow only the typed session-app path.
         // No desktop text reaches payment, booking, submit or quit-key policy.
@@ -4082,22 +4931,28 @@ export function createRelay({
         promptOrigin = frame.origin;
         const present = await remotePresent();
         if (!current()) { refuse(); return; }
-        const typedLine = /^[ \t]*allow\s/i.test(frame.text);
+        const typedLine = /^[ \t]*allow\b/i.test(frame.text);
         if (typedLine) pendingTyped.add(frame.text.split(/\r?\n/, 1)[0]);
         if (!present || typedLine) await waitCatalog();
         if (!current()) { refuse(); return; }
         applyTyped();
-        const alreadyApproved = app => typedApps.has(typedKey(app.id)) || [...approved].some(key => {
-          try { return appIdentity(JSON.parse(key)[0])?.id === app.id; } catch { return false; }
-        }) || (() => { try { return preapproved?.list?.().some(name => appIdentity(name)?.id === app.id); } catch { return false; } })();
+        const allowed = access.allowed();
         // Typed grants are session approvals, so other scopes get no up-front ask.
-        const context = !present && approvalScope === 'session' ? upfrontAsk(predictApps(frame.text, remoteCatalog).filter(app => !forbiddenTargetWarning(app.id) && !alreadyApproved(app))) : undefined;
+        // A failed "allow" line is said first. Without an app list sleight can't tell that it failed. In T3 Code typed text
+        // approves nothing, so nothing is said about it there.
+        const context = approvalScope !== 'session' || hostShowsForms ? undefined
+          : remoteCatalog.apps.length && unmatchedAllow(frame.text, remoteCatalog.apps) ? unmatchedAllowNotice
+          : present ? undefined : upfrontAsk(predictApps(frame.text, remoteCatalog).filter(app => !forbiddenTargetWarning(app.id) && !allowed.includes(app.id)));
         let turboBound = false;
         if (frame.origin !== 'desktop' && frame.turbo && directHost) {
           const { origin: _origin, turbo: _turbo, ...binding } = frame;
           try { turboBound = (await bindTurboPrompt(binding)).available; } catch {}
         }
         if (!current()) { refuse(); return; }
+        if (frame.origin !== 'desktop') paymentMessages.set(frame.text, {
+          requests: frame.turbo && Boolean(directHost), authored: ['composer', 'bridge'].includes(frame.origin),
+          requireItem: !frame.turbo,
+        });
         reply({ isError: false, content: [{ type: 'text', text: JSON.stringify({ sleightRemote: { turboBound, ...(context ? { context } : {}) } }) }] });
       })().catch(refuse);
       return;
@@ -4108,6 +4963,7 @@ export function createRelay({
       const args = msg.params.arguments;
       const token = args.sleight_stats?.internal;
       const snapshot = modHost() && msg.params.name === 'js' && typeof token === 'string' && snapshotTokens.delete(token);
+      if (nativeMac && snapshot && msg.id !== undefined) boundedSet(paneCalls, msg.id);
       delete args.sleight_stats; delete args.sleight_say;
       const toolUseId = msg.params._meta?.['claudecode/toolUseId'];
       const data = modHost() && typeof toolUseId === 'string' ? modCalls.get(toolUseId) : undefined;
@@ -4129,7 +4985,7 @@ export function createRelay({
       const id = statsId(msg.params.arguments.sleight_stats_begin);
       const accepted = modHost() && !disposed && msg.id !== undefined && id !== undefined &&
         Object.keys(msg.params.arguments).length === 1 && !closedStats.has(id);
-      if (accepted) statsOpen = id;
+      if (accepted) { statsOpen = id; menuPrompt = 'mod'; }
       if (msg.id !== undefined && !disposed && !clientOut.destroyed && !clientOut.writableEnded)
         clientOut.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { isError: !accepted, content: [] } }) + '\n');
       return;
@@ -4164,6 +5020,9 @@ export function createRelay({
       return;
     }
     if (msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL && msg.params.arguments?.hook_event_name) {
+      voidLate(); // the host's turn is over, used or not
+      // Without the mod a model can call turn_ended too, and it must not clear a no that way.
+      if (modHost() ? modAttributed(msg) : codexClient && codexHookCall(msg.params._meta)) turnOver();
       if (!statsId(msg.params.arguments.sleight_stats)) statsOpen = undefined;
       modCalls.clear(); snapshotTokens.clear();
     }
@@ -4182,6 +5041,10 @@ export function createRelay({
     }
     if (msg.method === undefined && msg.id !== undefined) recordAction('waitEnd', 'c:' + msg.id);
     if (msg.method === 'tools/call' && msg.params?.name === TURN_START_TOOL && !modHost()) { codexTurnStart(msg); return; }
+    if (msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL) {
+      const args = msg.params.arguments ?? {};
+      if (['Stop', 'Interrupt'].includes(args.hook_event_name) || !Object.keys(args).length) endMenuTurn();
+    }
     if (modHost() && msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL) promptOrigin = undefined;
     if (msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL && msg.params.arguments?.sleight_stop === true) startup?.cancel();
     if (modHost() && msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL && msg.id !== undefined &&
@@ -4190,10 +5053,26 @@ export function createRelay({
       statsEnds.set(msg.id, msg.params.arguments.sleight_stats);
     }
     if (!startupReady && startup?.request(msg)) return;
+    if (resumeCard && msg.method === 'notifications/cancelled' && resumeCard.calls.delete(msg.params?.requestId)) {
+      if (!resumeCard.calls.size) withdrawResumeCard({ unanswered: true });
+      return;
+    }
+    // Only Claude's own calls ask. The pane's reads and the mod's frames are refused as before.
+    if (msg.method === 'tools/call' && msg.id !== undefined && msg.params?.name !== TURN_END_TOOL && asksToResume() &&
+        (stopHeld() || newerStop() && adoptStop()) && !modAttributed(msg)) { askToResume(msg); return; }
+    if (msg.method === 'tools/call' && msg.id !== undefined && msg.params?.name !== TURN_END_TOOL && !asksToResume() && (markHeld || newerStop() && adoptStop())) { leaseStop(msg, stopRecoveryThread); return; }
     // When each tool call arrived, so a trace can time the relay's own work on it.
     if (msg.method === 'tools/call' && msg.id !== undefined) {
       callGenerations.set(msg.id, stopGeneration);
-      pendingClients.set(msg.id, msg.params?.name + (msg.params?.arguments?.title ? ': ' + msg.params.arguments.title : ''));
+      // Claude writes the title and a clean Stop report quotes it. 80 characters is the schema's own limit.
+      const title = quoted(msg.params?.arguments?.title, 80);
+      pendingClients.set(msg.id, quoted(msg.params?.name, 80) + (title ? ': ' + title : ''));
+      if (![TURN_START_TOOL, TURN_END_TOOL].includes(msg.params?.name)) {
+        clearTimeout(menuIdle);
+        showMenu(true);
+        menuHeld = true;
+        menuCallsInFlight.add(msg.id);
+      }
     }
     if (tabCleanupPending && msg.method === 'tools/call' && ['js', 'js_reset'].includes(msg.params?.name)) {
       toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text',
@@ -4203,6 +5082,7 @@ export function createRelay({
     // SLEIGHT_TRACE_CODE=1 also keeps Claude's code, for benchmark diagnosis on this Mac only.
     if (msg.method === 'tools/call') { trace('call-received', { id: msg.id, method: msg.method, params: { name: msg.params?.name,
       ...(traceCode && typeof msg.params?.arguments?.code === 'string' ? { code: writeCodeTrace(msg.params.arguments.code).code.slice(0, 4000) } : {}) } }); callSeqs.set(msg.id, ++callSeq); callStarts.set(msg.id, Date.now()); }
+    if (msg.method === 'tools/call' && (msg.params?.name === 'js' || localNames.has(msg.params?.name))) glideCues?.begin();
     if (msg.method === 'tools/call' && msg.params?.name !== TURN_END_TOOL && pauseHost?.primeCall) {
       const began = performance.now(); pauseHost.primeCall();
       trace('hand-call-admission', { addedMs: performance.now() - began });
@@ -4255,8 +5135,6 @@ export function createRelay({
         return;
       }
       if (fixed !== msg.params.arguments.code) { msg.params.arguments.code = fixed; trace('getstate-rewritten', { id: msg.id }); }
-      if (leanFirst && !requestsFullDocumentation(msg.params.arguments.code) &&
-          /\bcua\s*\.\s*getApp\s*\(/.test(codeOnly(msg.params.arguments.code))) nativeAcquisitions.add(msg.id);
     }
     // `let app = await cua.getApp("X"); app` echoes the handle it just bound, which the
     // acquisition adds nothing to. Haiku 5.5 sent it 3 times on 2026-10-08, and the lease
@@ -4266,23 +5144,17 @@ export function createRelay({
     if (echo && echo[2] === echo[3]) msg.params.arguments.code = echo[1];
     journal?.request(msg);
     recordAction('request', msg);
-    if (completeness && msg.method === 'tools/call' && msg.id !== undefined) {
-      const name = msg.params?.name, code = codeOnly(msg.params?.arguments?.code ?? '');
-      const action = /\.\s*(?:click|pressKey|typeText|paste|setValue|scroll|drag|selectText|performSecondaryAction|pickFromList)\s*\(/.test(code);
-      if (name === 'browser_read' || name === 'js' && !action && /\.\s*(?:getAXState(?:AndScreenshot)?|getApp|getTab|getState)\s*\(/.test(code))
-        completenessCalls.set(msg.id, { requested: true, filtered: filteredRead(code) });
-    }
     if (outcomes && msg.method === 'tools/call' && msg.id !== undefined) {
       const name = msg.params?.name, args = msg.params?.arguments;
       const statusOnly = /^browser_(?:act|fill|open)$/.test(name) || name === 'browser_tabs' && args?.do !== 'list' ||
         /^(?:hover|open_file)$/.test(name) || name === 'menu_bar' && /^(?:open|close)$/.test(args?.op);
       if (statusOnly || /^(?:drag|replay)$/.test(name) || name === 'menu_bar' && /^(?:choose|press)$/.test(args?.op) ||
           name === 'notifications' && args?.op === 'press' ||
-          name === 'js' && /\.\s*(?:click|pressKey|typeText|paste|setValue|scroll|drag|selectText|performSecondaryAction|pickFromList)\s*\(/.test(codeOnly(args?.code ?? '')))
+          name === 'js' && /\.\s*(?:click|pressKey|typeText|paste|setValue|scroll|drag|selectText|performSecondaryAction|pickFromList|fill|fillBatch|choose|open|run)\s*\(/.test(codeOnly(args?.code ?? '')))
         outcomeCalls.set(msg.id, { name, statusOnly, turn: turnOutcomes });
     }
     if (engineBrowserOpen && msg.method === 'tools/call' && msg.params?.name === 'browser_open' && msg.id !== undefined) {
-      const routed = turboRoute(msg.params.arguments, directBrowser && { browser: directBrowser.browser, application: directBrowser.application });
+      const routed = turboRoute(msg.params.arguments, dynamicTurbo() && !turboAvailable() ? undefined : directBrowser);
       if (!routed) { engineOpen(msg); return; }
       msg.params.arguments = routed;
     }
@@ -4323,11 +5195,13 @@ export function createRelay({
       if (msg.id !== undefined && !disposed && !clientOut.destroyed && !clientOut.writableEnded)
         clientOut.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { content: [] } }) + '\n');
     };
-    if (nativeRuntime && glideStopLatched) { reply(); return; }
+    if (nativeRuntime && stopState.stopped()) { reply(); return; }
     const frame = codexTurbo() ? codexTurnFrame(msg.params) : undefined;
     // One binding per Codex turn. A prompt the user adds mid-turn keeps the first binding (and turbo's tabs); a payment it
     // names asks on sleight's card. An ended turn's id never binds again.
     const fresh = frame && !codexTurns.has(frame.turn);
+    if (fresh && msg.id !== undefined && frame.turn !== menuPrompt) endMenuTurn(frame.turn);
+    if (fresh) { voidLate(); personMessage(); }
     trace('codex-turn', { accepted: !!fresh && !!directHost });
     if (!fresh || !directHost || disposed || msg.id === undefined) { reply(); return; }
     if (codexTurns.size >= 4096) codexTurns.delete(codexTurns.values().next().value);
@@ -4338,7 +5212,7 @@ export function createRelay({
       directHost.bind({ ...directHost.bootstrapEnvelope(), event: 'begin', turn, text: frame.text }, turboApps(), clientHost))
       .then(available => {
         if (available && epoch !== codexEpoch) { void directBrowser?.end(); return; }
-        if (available) { resumeRequested = true; resumeAfterStop(); }
+        if (available) { unavailableTurboTurn = undefined; resumeRequested = true; resumeAfterStop(); }
       }, () => {}).finally(reply);
   }
 
@@ -4347,8 +5221,9 @@ export function createRelay({
   // the lease from its reply, then sends the rest, and Claude gets both results as one. Before,
   // Claude spent a turn on the acquisition (the engine's first call, or a switch of app).
   const handBindingMarks = new Map();
-  const filterMarks = new Map(), splitCalls = new Map(), splitHeads = new Map(), splitCodes = new Map(), rawHeads = new Map(), saveNotes = new Map(), preparedSaves = new Set();
+  const filterMarks = new Map(), splitCalls = new Map(), splitHeads = new Map(), saveNotes = new Map(), preparedSaves = new Set();
   const openShots = new Map(), openReads = new Set(), textlessOpens = new Set();
+  const confirmingFiles = new Set();
   const menuAdmissions = new Map(), menuCalls = new Map(), menuBaselines = new Map(), menuContinued = new Map(), menuForwards = new Map();
   const tabLandings = new Map();
   // Calls whose stop sleight continued: { head } while the head's result is processed, then { start }, the outcomes shown so far.
@@ -4358,7 +5233,7 @@ export function createRelay({
   const skippedSettle = (id, reason) => saveNotes.set(id, promptNotice(`Text-write settle skipped: ${String(reason).replace(/\s+/g, ' ')}.`, prompt));
   function splitSave(msg) {
     if (pauseBlocked(msg)) { pauseReply(msg); return true; }
-    if (!inputLease || msg.method !== 'tools/call' || msg.params?.name !== 'js' ||
+    if (nativeMac || !inputLease || msg.method !== 'tools/call' || msg.params?.name !== 'js' ||
         msg.id === undefined || typeof msg.params.arguments?.code !== 'string' || browserPlan(msg.params.arguments.code)) return false;
     const plan = splitTextSave(msg.params.arguments.code);
     if (!plan) return false;
@@ -4404,7 +5279,7 @@ export function createRelay({
       try { pauseCheck(); } catch (error) { stop(error); return; }
       if (!current()) { stop(new Error(/* notice */ 'window changed or call stopped')); return; }
       let key;
-      try { key = inputLease.acquire(expected); }
+      try { key = acquireRelayLease(expected); }
       catch (error) { stop(error); return; }
       running.add(msg.id); callDetails.set(msg.id, 'text-write settle');
       leaseCalls.set(msg.id, { key }); refreshHeartbeat();
@@ -4479,6 +5354,8 @@ export function createRelay({
     const refuse = text => { finishedCall(msg.id); blockStop(msg, text); };
     let open;
     try { open = parseEngineOpen(msg.params.arguments); } catch (error) { refuse(error.message); return; }
+    // A usable profile already routed to Turbo. Its opaque ID is never an engine app name.
+    if (isTurboProfileId(open.browser)) { refuse(turbo.failure().text); return; }
     if (documentMode) { refuse(DOCUMENT_SCOPE_NOTE); return; }
     if (tabCleanupPending) { refuse(promptNotice(CLEANUP_NOTE, prompt)); return; }
     // The user's site limits judge the destination before anything is sent, as turbo's open does.
@@ -4521,7 +5398,7 @@ export function createRelay({
   }
   function splitAcquisition(msg, probed) {
     if (pauseBlocked(msg)) { pauseReply(msg); return true; }
-    if (documentMode || msg.method !== 'tools/call' || msg.params?.name !== 'js' ||
+    if (nativeMac || documentMode || msg.method !== 'tools/call' || msg.params?.name !== 'js' ||
         msg.id === undefined || typeof msg.params.arguments?.code !== 'string') return false;
     const code = msg.params.arguments.code;
     const action = compactor.beginAction(code), saveRead = action?.save && !action.before && !action.mixedSave;
@@ -4590,7 +5467,6 @@ export function createRelay({
     const numbers = literalNumbers(rest), generation = stopGeneration, trees = numbers.length > 0 && compactor.trees();
     callGenerations.set(prefixId, generation);
     splitCalls.set(prefixId, reply => {
-      const raw = rawHeads.get(prefixId); rawHeads.delete(prefixId);
       const ended = () => {
         if (generation === stopGeneration && !closing && !disposed) return false;
         leaseStop(msg, 'this call was stopped.'); stoppedClients.add(msg.id); return true;
@@ -4628,19 +5504,17 @@ export function createRelay({
       proceed();
       function changed() {
         const stale = () => {
-          // The window changed: Claude acts on the tree above, so a compacted re-acquisition goes out whole.
-          if (raw) reply = { ...reply, result: { ...reply.result, content: compactor.process(raw, { forceFull: true }) } };
           toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [...(reply.result?.content ?? []),
-            { type: 'text', text: promptNotice(`sleight: nothing from this call ran. ${expected.app}'s window changed since the last call (it was ${documentLabel(expected)}). Act on the window above.`, prompt) }] } });
+            { type: 'text', text: promptNotice(`sleight: nothing from this call ran. ${expected.app}'s window changed since the last call (it was ${documentLabel({ app: expected.app, title: expected.title, url: selectionFile(expected.url) })}). Act on the window above.`, prompt) }] } });
         };
         const parent = expected.parent;
-        const gate = parentLeaseGate({ enabled: parentLease, recovered, selected: !!selectedWindow, documentMode, changeReview,
+        const gate = parentLeaseGate({ recovered, selected: !!selectedWindow, documentMode, changeReview,
           helper: !!windowIdentity, numbers, browser: !!browserPlan(rest), stale: expected, window: leaseWindow });
         if (gate) {
-          if (parent && !['off', 'not-recovered'].includes(gate)) trace('parent-lease-refused', { id: msg.id, reason: gate });
+          if (parent && gate !== 'not-recovered') trace('parent-lease-refused', { id: msg.id, reason: gate });
           stale(); return;
         }
-        const target = leaseWindow, text = (raw ?? reply.result?.content ?? []).filter(item => item?.type === 'text').map(item => item.text).join('\n');
+        const target = leaseWindow, text = (reply.result?.content ?? []).filter(item => item?.type === 'text').map(item => item.text).join('\n');
         const certified = parent.nativeIdentity?.windowNumber > 0 ? { windowNumber: parent.nativeIdentity.windowNumber, nativeIdentity: parent.nativeIdentity } : {};
         const look = request => { let timer; return Promise.race([Promise.resolve().then(() => windowIdentity(request)),
           new Promise(resolve => { timer = setTimeout(resolve, menuContinuationTimeoutMs); })]).catch(() => undefined).finally(() => clearTimeout(timer)); };
@@ -4680,7 +5554,7 @@ export function createRelay({
             { type: 'text', text: promptNotice('sleight: the window changed before this call\'s actions ran, so nothing after the acquisition was sent. Act again with the numbers above, or with { id } or { label }.', prompt) }] } });
           return;
         }
-        splitHeads.set(msg.id, reply.result?.content ?? []); splitCodes.set(msg.id, rest);
+        splitHeads.set(msg.id, reply.result?.content ?? []);
         const next = { ...msg, params: { ...msg.params, arguments: { ...msg.params.arguments, code: rest } } };
         if (!splitSave(next)) handleClient(next);
       }
@@ -4721,9 +5595,8 @@ export function createRelay({
       taken.receipt.payment?.why !== 'point' ? taken.receipt.payment : undefined;
     if (paymentStop) paymentMessages.asked();
     // A tab this call opened in its window: the stop tree passes tabRefusal's checks, which tie it to that window.
-    const tabOptions = { hiddenStrip: tabFirst };
     const tabStop = !msg.error && msg.result.isError && taken.receipt?.windowStop === true &&
-      tabRefusal(call.plan, taken.receipt, call.target, taken.content, call.before, tabOptions) === undefined;
+      tabRefusal(call.plan, taken.receipt, call.target, taken.content, call.before) === undefined;
     // The retitled window is still the selected one and keeps its app handle, and select_window with the old title
     // would be refused (2026-10-18 Firefox race: 2 of 9 runs spent a call on it). The failure line repeats the stop's error.
     // Worded to hold whether or not the continuation then runs.
@@ -4739,9 +5612,8 @@ export function createRelay({
       closed: !!(call.target ?? leaseWindow)?.parent, tab: tabStop });
     // First, not after the tree: in an Office study (2026-10-17) the ran/not-sent line sat at line 134 of a 7 KB result.
     if (note) msg.result.content = [{ type: 'text', text: promptNotice(note, prompt) }, ...msg.result.content];
-    // A payment stop asks the user in sleight's card while Claude's result waits. Allow once lets the next guarded call send
-    // that one action; Cancel, a closed card or no card leaves the stop as it is.
-    if (paymentCard && paymentStop && !msg.error && msg.result.isError) {
+    // Only a trusted site can bind Allow once to a later action. The engine's printed URL is not trusted.
+    if (paymentStop && !msg.error && msg.result.isError && (paymentCard || !paymentStop.site)) {
       const generation = stopGeneration, live = () => generation === stopGeneration && !closing && !disposed && !stopCollected;
       let replied = false;
       const reply = (note, content = msg.result.content, isError = true) => {
@@ -4750,10 +5622,22 @@ export function createRelay({
         msg.result = { ...msg.result, isError, content: [{ type: 'text', text: promptNotice(note, prompt) }, ...content] };
         observeServerMessage(msg);
       };
-      const timer = setTimeout(() => reply(PAYMENT_WAITING), paymentCardHoldMs);
+      const withoutStop = () => msg.result.content.flatMap(item => {
+        if (item?.type !== 'text' || typeof item.text !== 'string') return [item];
+        const text = item.text.split('\n').filter(line => !line.includes('sleight stopped this payment:')).join('\n');
+        return text.trim() ? [{ ...item, text }] : [];
+      });
+      let timer;
+      if (paymentCard?.scheduled) { reply(UNATTENDED_PAYMENT, []); return true; }
+      if (!paymentStop.site || paymentStop.siteKnown === false) {
+        if (action?.failure) action.failure = { noInput: action.failure.noInput, shown: true };
+        reply(/* lean notice */ 'sleight stopped this payment before it was sent, so ask the user to pay by hand.', withoutStop());
+        return true;
+      }
+      timer = setTimeout(() => reply(PAYMENT_WAITING), paymentCardHoldMs);
       // Each stopped call needs its own decision. Equal payment terms do not prove a retry of the same request.
       let answer;
-      try { answer = paymentCard.ask({ session: clientName ?? 'the agent', site: paymentStop.site, shown: paymentStop.shown, control: paymentStop.control }); }
+      try { answer = askPayment(paymentStop); }
       catch { answer = undefined; }
       if (remoteApprovals) remotePresent().then(present => { if (!present && live()) reply(physicalApprovalNotice); });
       Promise.resolve(answer).catch(() => undefined).then(choice => {
@@ -4761,11 +5645,7 @@ export function createRelay({
             if (answer && typeof answer === 'object' && !grantedCards.has(answer)) { grantedCards.add(answer); paymentMessages.allowed(paymentStop); }
             // Nothing failed that Claude should report: the call ends with the note and the tree it stopped on.
             if (action) action.failure = undefined;
-            reply(PAYMENT_ALLOWED, msg.result.content.flatMap(item => {
-              if (item?.type !== 'text' || typeof item.text !== 'string') return [item];
-              const text = item.text.split('\n').filter(line => !line.includes('sleight stopped this payment:')).join('\n');
-              return text.trim() ? [{ ...item, text }] : [];
-            }), false);
+            reply(PAYMENT_ALLOWED, withoutStop(), false);
           } else if (!replied) { replied = true; clearTimeout(timer); observeServerMessage(msg); }
         });
       return true;
@@ -4780,27 +5660,25 @@ export function createRelay({
       const reason = ineligible ?? dialogRefusal(call.plan, taken.receipt, covered, taken.content);
       if (reason && reason !== 'palette-needs-close-check') refuse(reason);
     }
-    // With tabFirst, a stop the tab checks pass takes the tab path before menuRemainder: its navigation branch claimed Safari's
+    // A stop that passes the tab checks takes the tab path before menuRemainder: its navigation branch claimed Safari's
     // Start Page (no page content) and then refused on idle over the whole call, which the engine's own Cmd+T breaks.
     const dialogRest = !ineligible && dialogRemainder(call.plan, taken.receipt, covered, taken.content);
-    let remainder = !ineligible && (dialogRest || (tabFirst && tabContinuation && tabStop &&
-      tabRemainder(call.plan, taken.receipt, call.target, taken.content, call.before, tabOptions)) ||
-      menuRemainder(call.plan, taken.receipt, call.target, taken.content, { palette: routeSteering }));
-    const refusePalette = reason => trace('palette-continuation-refused', { id: msg.id, reason });
+    let remainder = !ineligible && (dialogRest || (tabStop && tabRemainder(call.plan, taken.receipt, call.target, taken.content, call.before)) ||
+      menuRemainder(call.plan, taken.receipt, call.target, taken.content));
     // Every window stop no other continuation took says why no tab continuation ran either.
     // `extra` carries what the HID-idle test saw (idleSample), once the helper has been asked.
     const refuseTab = (reason, extra) => trace('tab-continuation-refused', { id: msg.id, reason, ...extra });
     if (stopped && taken.receipt?.windowStop && !remainder) {
-      const reason = ineligible ?? (!tabContinuation ? 'off' : tabRefusal(call.plan, taken.receipt, call.target, taken.content, call.before, tabOptions));
+      const reason = ineligible ?? tabRefusal(call.plan, taken.receipt, call.target, taken.content, call.before);
       if (reason) refuseTab(reason);
-      else remainder = tabRemainder(call.plan, taken.receipt, call.target, taken.content, call.before, tabOptions);
+      else remainder = tabRemainder(call.plan, taken.receipt, call.target, taken.content, call.before);
     } else if (stopped && taken.receipt?.windowStop && !remainder.tab) {
-      // With tabFirst the tab checks ran first; say why they refused before another continuation took the stop.
-      refuseTab('other-continuation', tabFirst && tabContinuation ? { tab: tabRefusal(call.plan, taken.receipt, call.target, taken.content, call.before, tabOptions) ?? null } : undefined);
+      // The tab checks ran first; say why they refused before another continuation took the stop.
+      refuseTab('other-continuation', { tab: tabRefusal(call.plan, taken.receipt, call.target, taken.content, call.before) ?? null });
     }
     if (remainder?.dialog && !call.baseline) refuse('no-baseline');
     // The helper skips windows without a title, so an untitled popover would look gone while still open.
-    if (popoverContinuation && remainder?.closeCheck && !call.target.title) { refuse('palette-untitled'); return false; }
+    if (remainder?.closeCheck && !call.target.title) { refuse('palette-untitled'); return false; }
     if (remainder?.tab && !call.baseline) refuseTab('no-baseline');
     // The tab's native check pins the window by its number, so a baseline without one can't continue.
     if (remainder?.tab && call.baseline && !(Number.isSafeInteger(call.baseline.windowNumber) && call.baseline.windowNumber > 0)) {
@@ -4819,9 +5697,7 @@ export function createRelay({
     if (stoppedByPause()) return false;
     const current = () => call.generation === stopGeneration && !closing && !disposed && !stopCollected;
     // A tab continuation also asks the helper for the window's sheets and focused element.
-    // A palette is a window of its own: the helper must find it focused, under its title and with no URL (paletteRefusal).
     const expected = remainder.dialog ? { appId: covered.appId, title: covered.title, app: covered.app, url: covered.url }
-      : remainder.palette ? { appId: call.target.appId, title: remainder.window.title, app: remainder.window.app, url: null }
       : remainder.navigation ? { ...call.target, ...remainder.window, windowNumber: call.baseline.windowNumber, windowNumberSource: undefined, nativeIdentity: call.baseline,
         ...(remainder.tab ? { focus: true, ...(ck3 ? { tabCertificate: true } : {}) } : {}) } : call.target;
     // A palette the lease held must be gone, not just behind the document, unless Escape closed it.
@@ -4829,7 +5705,7 @@ export function createRelay({
       : Promise.resolve(true);
     const probeAt = clock();
     gone.then(closed => closed ? menuIdentity(windowIdentity, expected, menuContinuationTimeoutMs, remainder.dialog ? error => refuse(`identity: ${error}`)
-      : remainder.tab ? error => refuseTab(`identity: ${error}`) : remainder.palette ? error => refusePalette(`identity: ${error}`) : undefined)
+      : remainder.tab ? error => refuseTab(`identity: ${error}`) : undefined)
       : (refuse('palette-still-open'), undefined)).then(observed => {
       if (!current()) { if (remainder.tab) refuseTab('call-superseded'); observeServerMessage(msg); return; }
       if (stoppedByPause()) { observeServerMessage(msg); return; }
@@ -4840,11 +5716,9 @@ export function createRelay({
       const refusal = leaseWindow !== call.target ? 'lease-moved' : remainder.dialog ? observed && (covered.seen?.process !== processKey(call.baseline)
         ? 'covered-process-changed' : returnRefusal(covered, call.baseline, observed, Math.min(since, covered.at, covered.seenAt), clock()))
         : remainder.tab ? menuWindowRefusal(expected, call.baseline, observed, stopAt, clock()) || tabFocusRefusal(observed)
-        : remainder.palette ? observed && paletteRefusal(expected, call.baseline, observed, since, clock())
         : !unchangedMenuWindow(expected, call.baseline, observed, since) && 'menu-window-changed';
       if (refusal || !observed) {
         if (remainder.dialog && refusal) refuse(refusal);
-        if (remainder.palette && refusal) refusePalette(refusal);
         // Without an observation, menuIdentity already traced why.
         if (remainder.tab && refusal && observed) refuseTab(refusal, idleSample(observed, stopAt, clock(), since));
         observeServerMessage(msg); return;
@@ -4854,9 +5728,8 @@ export function createRelay({
       // so Firefox's 1.13 to 1.70 s per Cmd+T call outside it (loss study, 2026-10-19) had no split.
       if (remainder.tab) trace('tab-continuation-checked', { id: msg.id, ...idleSample(observed, stopAt, clock(), since),
         stopEngineMs: msg.result._meta?.['codex/nodeReplExecutionDurationMs'] ?? null, probeMs: Math.round(clock() - probeAt) });
-      // The rest goes to the covered window under its own lease, pinned to the native window just observed. A palette's rest
-      // is pinned to the palette the same way and keeps the call's lease, as a menu's does.
-      const pinned = remainder.dialog || remainder.palette;
+      // The rest goes to the covered window under its own lease, pinned to the native window just observed.
+      const pinned = remainder.dialog;
       const baseline = pinned || remainder.tab && ck3 ? observed : call.baseline, lease = remainder.dialog ? covered : call.target;
       const forward = pinned ? { ...expected, windowNumber: observed.windowNumber } : expected;
       const original = structuredClone(msg), head = splitHeads.get(msg.id);
@@ -4867,7 +5740,7 @@ export function createRelay({
       msg.result = { ...msg.result, isError: false, content: [...taken.head.filter(item => !(item?.type === 'text' && STOP_LINE.test(item.text ?? ''))),
         { type: 'text', text: GUARD_MARK + remainder.tree + GUARD_END }] };
       menuContinued.set(msg.id, taken.receipt.index);
-      const kind = remainder.dialog ? 'dialog' : remainder.tab ? 'tab' : remainder.navigation ? 'navigation' : remainder.palette ? 'palette' : 'menu';
+      const kind = remainder.dialog ? 'dialog' : remainder.tab ? 'tab' : remainder.navigation ? 'navigation' : 'menu';
       trace('menu-continuation', { id: msg.id, ran: taken.receipt.index, kind });
       splitCalls.set(msg.id, reply => {
         if (!current()) { toClient({ ...reply, result: { ...reply.result, isError: true } }); return; }
@@ -4880,7 +5753,7 @@ export function createRelay({
         menuBaselines.set(msg.id, remainder.window);
         // A tab rest that ends by pressing Return loads a page: its result waits for the tree to land (LB6, landTab).
         const last = call.plan.actions.at(-1).selector;
-        const landing = remainder.tab && tabFirst && last?.kind === 'key' && /^(?:return|enter)$/i.test(last.value) ? call.plan.actions[0].handle : undefined;
+        const landing = remainder.tab && last?.kind === 'key' && /^(?:return|enter)$/i.test(last.value) ? call.plan.actions[0].handle : undefined;
         menuForwards.set(msg.id, { call, expected: forward, baseline, lease, original, head, current, tab: !!remainder.tab, stopAt, landing });
         nativeChecked.set(msg.id, undefined); focusedChecked.add(msg.id);
         handleClient({ ...call.request, params: { ...call.request.params,
@@ -4934,15 +5807,109 @@ export function createRelay({
     })().catch(() => {}).finally(() => observeServerMessage(msg));
     return true;
   }
+  // I6 (gi1f): `let app = await cua.openFile(path, app)` runs open_file first, through the same path as the tool call
+  // (argument checks, approval, lease, native open and the read that confirms the document), then the cell with that
+  // statement bound to the confirmed handle. An open that fails, stops or stays unconfirmed answers the call as
+  // open_file would, and the rest of the cell never runs. The open's read was never shown, so it binds no number (C1).
+  const openFileSplits = new Map();
+  function openThenRun(msg, plan) {
+    if (plan.fix) {
+      toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text: promptNotice(plan.fix, prompt) }] } });
+      return;
+    }
+    const generation = stopGeneration, id = `sleight-open-cell-${nextInternalId++}`;
+    callGenerations.set(id, generation);
+    if (pauseChecks.has(msg.id)) pauseChecks.set(id, pauseChecks.get(msg.id));
+    callSeqs.set(id, callSeqs.get(msg.id));
+    openFileSplits.set(id, undefined);
+    splitCalls.set(id, reply => {
+      pauseChecks.delete(id);
+      const handle = openFileSplits.get(id); openFileSplits.delete(id);
+      const target = handle && openedWindows.get(handle);
+      const live = generation === stopGeneration && !closing && !disposed;
+      if (!live || reply.error || reply.result?.isError || !target ||
+          !openedSelectionHolds(target, [handle], new Map([[handle, target]]))) {
+        // The open's own reply, displayed as open_file's would be, and nothing else.
+        nativeSession?.transferDisplay?.(id, msg.id);
+        toClient({ jsonrpc: '2.0', id: msg.id, result: { ...reply.result, isError: true, content: [
+          ...reply.result?.content ?? [{ type: 'text', text: String(reply.error?.message) }],
+          { type: 'text', text: promptNotice('No confirmed open; nothing else in this call ran.', prompt) }] } });
+        return;
+      }
+      // The cell ends with its own displayed read, so the open's read is never shown (runtime-select.mjs openPreface).
+      // Its prose and first-call guidance lead the cell's reply, through the cell's own display filter.
+      const handleLine = 'Window handle: `' + handle + '`';
+      const preface = nativeSession?.openPreface?.(id, reply.result) ?? [];
+      splitHeads.set(msg.id, [...(splitHeads.get(msg.id) ?? []), ...preface.filter(item => !item.text.includes(handleLine))]);
+      trace('open-file-cell', { id: msg.id, open: id });
+      handleClient({ ...msg, params: { ...msg.params, arguments: { ...msg.params.arguments, code: plan.bind(handle) } } });
+    });
+    trace('open-file-cell-split', { id: msg.id, open: id });
+    handleClient({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'open_file', arguments: plan.open } });
+  }
+  function noteSelection(id, args, value, extra) {
+    const line = `Selected "${value.target.title}" by ${value.note ? 'title ending' : args.url ? 'file URL' : 'title'}.`;
+    splitHeads.set(id, [...(splitHeads.get(id) ?? []), { type: 'text', text: promptNotice(line, prompt) }, ...extra]);
+  }
+  // The ChatGPT engine still needs a separate select_window request.
+  function acquisitionContinuation(msg, plan, id) {
+    const refuse = text => toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text }] } });
+    if (plan.fix) { refuse(promptNotice(plan.fix, prompt)); return; }
+    const generation = stopGeneration;
+    return reply => {
+      if (id !== msg.id) pauseChecks.delete(id);
+      const texts = (reply.result?.content ?? []).filter(c => c?.type === 'text' && typeof c.text === 'string').map(c => c.text);
+      let value;
+      try { value = !reply.error && !reply.result?.isError ? JSON.parse(texts[0]) : undefined; } catch {}
+      if (!value?.ok || typeof value.target?.title !== 'string') {
+        const reason = reply.error?.message ?? (texts.join(' ') || 'window selection failed');
+        refuse(promptNotice(`No window selected; nothing ran. ${reason}`, prompt)); return;
+      }
+      if (generation !== stopGeneration || closing || disposed) { refuse(promptNotice('Stopped after selecting; nothing ran.', prompt)); return; }
+      noteSelection(msg.id, plan.select, value, texts.slice(1).map(text => ({ type: 'text', text })));
+      trace('window-acquisition', { id: msg.id, select: id });
+      handleClient({ ...msg, params: { ...msg.params, arguments: { ...msg.params.arguments, code: plan.code } } });
+    };
+  }
+  function selectThenAcquire(msg, plan) {
+    const id = `sleight-window-select-${nextInternalId++}`;
+    const next = acquisitionContinuation(msg, plan, id);
+    if (!next) return;
+    callGenerations.set(id, stopGeneration);
+    if (pauseChecks.has(msg.id)) pauseChecks.set(id, pauseChecks.get(msg.id));
+    callSeqs.set(id, callSeqs.get(msg.id));
+    splitCalls.set(id, next);
+    trace('window-acquisition-split', { id: msg.id, select: id });
+    handleClient({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'select_window', arguments: plan.select } });
+  }
   function handleClient(msg) { return withCellCache(() => inspectClient(msg), { script: nativeMac }); }
   function inspectClient(msg) {
+    if (msg.method === 'notifications/sleight/peer-stop') {
+      if (!routedStopNotice || disposed || !stopEngine || stopState.stopped()) return;
+      if (closing) {
+        revokeStageProducer();
+        latchStop('peer-runtime'); nativeSession?.cancelPending?.();
+      } else void interruptTurn({ params: { arguments: {} } }, 'peer-runtime');
+      return;
+    }
     if (pauseBlocked(msg)) { pauseReply(msg); return; }
     if (msg.result?.action === 'accept' && (pause.paused || pausedCalls.size)) {
       for (const id of pausedCalls) nativePauseCuts.add(id);
       msg = { ...msg, result: { action: 'decline' } };
     }
+    // Cancellation may be the last transport message for this ID. The
+    // independent Stop surface still owns any action that has yet to drain.
+    if (msg.method === 'notifications/cancelled') menuReply(msg.params?.requestId);
     if (nativeHandoff && msg.method === 'notifications/cancelled' && msg.params?.requestId === nativeHandoff.id) {
       nativeHandoff.cancel?.(); return;
+    }
+    // Escape can cancel the MCP call before the host emits a turn-end hook.
+    // Use the transient interrupt path, only for the outstanding request.
+    if (nativeMac && stopEngine && msg.method === 'notifications/cancelled' &&
+        pendingClients.has(msg.params?.requestId) && (running.has(msg.params.requestId) || localRunning.has(msg.params.requestId) ||
+          confirmingFiles.has(msg.params.requestId))) {
+      if (!closing && !disposed) void interruptTurn({ params: { arguments: {} } }, undefined, { keepMenu: true });
+      return;
     }
     if (nativeHandoff && msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL) {
       const state = nativeHandoff;
@@ -4965,7 +5932,18 @@ export function createRelay({
       if (nativeHandoff?.id === msg.id) nativeHandoff.done = pending;
       return;
     }
-    if (msg.method === undefined && grokElicitations.delete(msg.id) && msg.result?.action === 'accept') {
+    const request = msg.method === undefined && engineRequests.get(msg.id);
+    const question = request?.forwarded && request.question;
+    if (question && isAppApproval(question) && msg.result) {
+      // Host fields cannot extend a grant, even on unkeyed or once-only cards.
+      const { content, _meta } = msg.result;
+      if (content && typeof content === 'object') {
+        for (const field of ['remember', 'always', 'scope', 'persist']) delete content[field];
+        if (content.choice === 'always') delete content.choice;
+      }
+      if (msg.result.action === 'accept' && _meta?.persist !== undefined && (_meta.persist !== 'session' || !appQuestion(question))) delete _meta.persist;
+    }
+    if (grokClient && question && (!isAppApproval(question) || appQuestion(question)) && msg.result?.action === 'accept') {
       msg.result = { ...msg.result, _meta: { ...msg.result._meta, persist: 'session' } };
     }
     if (directNames.has(msg.params?.name) && msg.method === 'tools/call') {
@@ -4982,14 +5960,19 @@ export function createRelay({
       }
       // In Codex, only a call from the thread and turn the prompt hook bound reaches the worker.
       const owner = codexTurbo() ? codexCallTurn(msg.params._meta) : undefined;
-      if (codexTurbo() && (!owner || !codexBinding || owner.thread !== codexBinding.thread || owner.turn !== codexBinding.turn)) {
-        const unbound = turboFailure(); // the worker's own words for an unbound turn
-        toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: unbound.isError, content: [{ type: 'text', text: unbound.text }] } });
+      const unbound = codexTurbo() && (!owner || !codexBinding || owner.thread !== codexBinding.thread || owner.turn !== codexBinding.turn);
+      if (unbound && !codexBinding) unavailableTurboTurn = turnId;
+      if (unbound || unavailableTurboTurn === turnId) {
+        const route = turbo.failure();
+        toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: route.isError, content: [{ type: 'text', text: route.text }] } });
         return;
       }
       // Turbo acts in its browser app, so blocking that app stops turbo too.
       const browserBlock = permissions?.app({ name: directBrowser.application, bundleId: browserBundleId(directBrowser.application) });
       if (browserBlock) { blockStop(msg, browserBlock); return; }
+      // An app turn acts in apps the person allowed. After a no or a removal its call stays here.
+      const allowed = access.allowed(), ended = directHost?.turnApps?.().find(app => !allowed.includes(app));
+      if (ended) { blockStop(msg, appEndedNotice(appIdentity(ended)?.name ?? ended)); return; }
       running.add(msg.id);
       callDetails.set(msg.id, msg.params.name);
       recordAction('sent', msg.id);
@@ -5004,6 +5987,11 @@ export function createRelay({
         return directBrowser.call(directCall, { handoffPresent: present });
       }) : directBrowser.call(directCall);
       called.then(result => {
+        if (generation === stopGeneration && handoffTurn === turnId && result.isError &&
+            (directBrowser.unavailable?.() || result.text === turbo.failure().text)) {
+          unavailableTurboTurn = turnId;
+          refreshTurboList();
+        }
         const handoffPending = directBrowser.handoffPending?.() === true;
         cursorStatus(handoffPending ? 'handback' : result.isError ? 'error' : 'done', { say: callNarration.get(msg.id) });
         if (!result.isError && !handoffPending) cursorStatus('thinking', { say: callNarration.get(msg.id) });
@@ -5026,6 +6014,12 @@ export function createRelay({
         toClient({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'Direct browser route unavailable.' } });
       }).finally(() => { if (presenceCheck && handoffPresencePending === presenceCheck) handoffPresencePending = undefined; });
       return;
+    }
+    if (msg.method === 'tools/call' && msg.params?.name === 'js' && msg.id !== undefined && typeof msg.params.arguments?.code === 'string') {
+      const opening = nativeMac ? openFileAcquisition(msg.params.arguments.code) : undefined;
+      if (opening) { openThenRun(msg, opening); return; }
+      const plan = !nativeMac && windowAcquisition(msg.params.arguments.code);
+      if (plan) { selectThenAcquire(msg, plan); return; }
     }
     if (replWarmup.hold(msg)) return;
     if (msg.method === 'tools/call' && msg.id !== undefined && !callGenerations.has(msg.id)) callGenerations.set(msg.id, stopGeneration);
@@ -5061,8 +6055,17 @@ export function createRelay({
       elicitations.get(msg.id)?.(msg);
       return;
     }
+    // Only a shown form can have a late answer. Consume it once, without replying to the engine.
+    if (msg.method === undefined && lateForms.has(msg.id)) {
+      const form = lateForms.get(msg.id);
+      lateForms.delete(msg.id);
+      if (!closing && !disposed) void rememberForm(form, msg.result?.action);
+      return;
+    }
+    if (msg.method === undefined && msg.result?.action && !question) return;
     if (msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL && msg.params.arguments?.sleight_resume === true &&
         !(nativeRuntime && closing)) {
+      if (onlyCardResumes) { refuseModFrame(msg); return; }
       resumeRequested = true; resumeAfterStop();
       toClient({ jsonrpc: '2.0', id: msg.id, result: { content: [] } }); return;
     }
@@ -5076,26 +6079,32 @@ export function createRelay({
     }
     if (msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL && stopEngine &&
         (msg.params.arguments?.sleight_stop === true || nativeRuntime && msg.params.arguments?.hook_event_name === 'Interrupt')) {
+      const by = (nativeRuntime || routedStopNotice) && msg.params.arguments?.sleight_stop === true && modAttributed(msg) ? 'mod-esc' : undefined;
+      if (msg.params.arguments?.sleight_stop === true) stopPresses++;
       if (closing) {
         revokeStageProducer(); // person-stop-reentry
-        if (nativeRuntime && glideStopLatched && stopFinished) {
-          leaseStop(msg, modPersonPromptAttributable ? GLIDE_STOP_PERSON_NOTICE : GLIDE_STOP_SESSION_NOTICE); return;
+        // This Stop outlives the Escape or Stop still finishing, which then answers it.
+        if (by) { latchStop(by); nativeSession?.cancelPending?.(); }
+        if (nativeRuntime && stopState.stopped() && stopFinished) {
+          answerStop(() => leaseStop(msg, stopNotice())); return;
         }
+        // Collection answers every pending call as stopped in flight. This one gets the stop report.
+        if (nativeRuntime && by && interrupting) { pendingClients.delete(msg.id); waitingStops.push(msg); return; }
         leaseStop(msg, 'stop is already pending or the session is closing.'); return;
       }
-      void interruptTurn(msg, nativeRuntime && msg.params.arguments?.sleight_stop === true && modAttributed(msg)); return;
+      void interruptTurn(msg, by); return;
     }
     if (msg.method === 'tools/call' && msg.params?.name === TURN_END_TOOL && msg.id !== undefined && !modHost() &&
         Object.keys(msg.params.arguments ?? {}).every(key => HOOK_ARGS.includes(key))) {
       if (!turnUsed && !failedTurnEnds.size && !running.size && !tabsMayNeedCleanup && !tabCleanupPending) {
         // A call refused after taking the input lease leaves the turn unused; let go of the lease all the same.
-        releaseLeases(); releaseCursorTurn();
+        releaseLeases(); releaseCursorTurn(); glideCues?.end();
         toClient({ jsonrpc: '2.0', id: msg.id, result: { content: [] } }); return;
       }
       // Codex fires Interrupt while the interrupted call may still run, and gives the hook 3 seconds. Answer now and end
       // the turn once the call finishes, instead of refusing it and leaving the turn to the 30-second idle end.
       // Only with an input lease, whose drain wait keeps the turn open until the call has finished.
-      if (running.size && inputLease && msg.params.arguments?.hook_event_name === 'Interrupt') {
+      if (!nativeMac && running.size && inputLease && msg.params.arguments?.hook_event_name === 'Interrupt') {
         revokeStageProducer(); // person-stop-drain
         toClient({ jsonrpc: '2.0', id: msg.id, result: { content: [] } });
         const interruptedTurn = turnId;
@@ -5111,12 +6120,12 @@ export function createRelay({
       }
     }
     if (closing && msg.method === 'tools/call') {
-      if (nativeRuntime && glideStopLatched && stopFinished) {
-        leaseStop(msg, modPersonPromptAttributable ? GLIDE_STOP_PERSON_NOTICE : GLIDE_STOP_SESSION_NOTICE); return;
+      if (nativeRuntime && stopState.stopped() && stopFinished) {
+        leaseStop(msg, stopNotice()); return;
       }
       leaseStop(msg, 'this session is closing.'); return;
     }
-    if (backendRestartUnconfirmed && msg.method === 'tools/call') {
+    if (engineRestartUnconfirmed && msg.method === 'tools/call') {
       leaseStop(msg, 'Engine collection is unconfirmed. Run /sleight stop before retrying.'); return;
     }
     if (!restarting && !stopCollected && engineChanged && stopEngine && restartEngine &&
@@ -5127,24 +6136,6 @@ export function createRelay({
       updateRetries.add(msg.id);
       reconnectEngine(msg.id);
     }
-    if (!restarting && !stopCollected && backendChanged && stopEngine && restartEngine &&
-        msg.method === 'tools/call' && ['js', 'js_reset'].includes(msg.params?.name) && backendChanged() === true) {
-      if (running.size || localRunning.size || internalRequests.size || approvalRequests.size) {
-        leaseStop(msg, 'another call in this session is pending. Retry after it finishes.'); return;
-      }
-      const generation = stopGeneration, attempt = { generation };
-      restarting = attempt;
-      beginStop();
-      attempt.promise = (async () => {
-        const receipt = await stopEngine();
-        if (generation !== stopGeneration || closing || disposed) throw new Error(/* notice */ 'Engine restart was stopped.');
-        stopCollected = receipt?.collected === true;
-        if (!stopCollected) { stopUnconfirmed = true; throw new Error('Engine collection is unconfirmed. Run /sleight stop before retrying.'); }
-        invalidateDiagnostics(); forgetHandles(); browserRecovery.reset();
-        await restartCollectedEngine(true);
-      })().catch(error => { backendRestartUnconfirmed = !stopCollected; throw error; })
-        .finally(() => { if (restarting === attempt) restarting = undefined; });
-    }
     if (restarting && restarting.generation !== stopGeneration && !stopCollected && msg.method === 'tools/call') {
       leaseStop(msg, promptNotice('engine initialization was stopped and collection is unconfirmed. Run /sleight stop again before retrying.', prompt)); return;
     }
@@ -5153,10 +6144,10 @@ export function createRelay({
       if (!restarting || restarting.generation !== generation) {
         const attempt = { generation };
         restarting = attempt;
-        attempt.promise = restartCollectedEngine(false, updatePending).finally(() => { if (restarting === attempt) restarting = undefined; });
+        attempt.promise = restartCollectedEngine(updatePending).finally(() => { if (restarting === attempt) restarting = undefined; });
       }
       restarting.promise.then(() => {
-        if (generation !== stopGeneration || closing || disposed) { leaseStop(msg, 'this call was stopped.'); return; }
+        if (generation !== stopGeneration || closing || disposed || newerStop()) { leaseStop(msg, 'this call was stopped.'); return; }
         handleClient(msg);
       }, error => { if (generation === stopGeneration) leaseStop(msg, error.message); });
       return;
@@ -5172,8 +6163,17 @@ export function createRelay({
       if (changeReview && msg.params?.name === REVIEW_TOOL.name) { reviewChanges(msg); return; }
       if (reviewing) { changeStop(msg, 'the user is reviewing changes, wait for their decision'); return; }
     }
-    if (msg.method === 'tools/call' && msg.params?.name === 'js' && typeof msg.params.arguments?.code === 'string') {
-      msg.params.arguments.code = autoPrintCode(msg.params.arguments.code, process.env.SLEIGHT_AUTOPRINT === '1');
+    // Pointer shapes use the guarded native planner. The string/string text
+    // move stays on its AX-only adapter, with the same retained window checks.
+    if (nativeMac && msg.method === 'tools/call' && msg.params?.name === 'drag') {
+      if (!localTools?.tools?.some(tool => tool.name === 'drag')) {
+        toClient({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } }); return;
+      }
+      try {
+        if (!nativeSession?.numberDragInvocation) throw Error('ACTION_UNSUPPORTED');
+        const code = nativeSession.numberDragInvocation(msg.params.arguments);
+        if (code !== null) msg.params = { ...msg.params, name: 'js', arguments: { code } };
+      } catch (error) { leaseStop(msg, String(error.message)); return; }
     }
     let retryClient = structuredClone(msg);
     let originalCode = msg.params?.arguments?.code, policyCode = originalCode;
@@ -5250,7 +6250,7 @@ export function createRelay({
       }
       requireNotes.set(msg.id, requireNote(false, saveReceipted, prompt));
     }
-    if (inputLease && msg.method === 'tools/call' && msg.params?.name === 'js' && typeof msg.params.arguments?.code === 'string' && !browserPlan(msg.params.arguments.code)) {
+    if (!nativeMac && inputLease && msg.method === 'tools/call' && msg.params?.name === 'js' && typeof msg.params.arguments?.code === 'string' && !browserPlan(msg.params.arguments.code)) {
       if (numberedHandles(msg.params.arguments.code).length > 1) {
         leaseStop(msg, promptNotice('send numbered actions on one handle per call. Read that window before acting.', prompt)); return;
       }
@@ -5323,7 +6323,7 @@ export function createRelay({
         // The baseline is sampled before the call is sent, so HID idle has to cover the call from this moment.
         admission.sampledAt = clock();
         admission.identityStarted = performance.now();
-        admission.nativeTab = ck3 && tabContinuation && tabFirst && guardMode !== 'careful' && nativeTabPlan(plan);
+        admission.nativeTab = ck3 && guardMode !== 'careful' && nativeTabPlan(plan);
         admission.identity = Promise.resolve().then(() => windowIdentity(admission.nativeTab ? { ...target, tabCertificate: true } : target));
         menuIdentity(() => admission.identity, target, menuContinuationTimeoutMs).then(baseline => {
           if (generation !== stopGeneration || leaseWindow !== target || closing || disposed || stopCollected) {
@@ -5410,7 +6410,8 @@ export function createRelay({
           (name === 'menu_bar' && op !== 'apps' ? 'select' : name === 'notifications' && op === 'press' ? 'click' : undefined);
         if (kind && cursor?.enabled) {
           const record = { ...cursorRecord({ action: { kind } }), call: cursor.call(), index: 0, source: 'local', say: callNarration.get(msg.id) };
-          localCursor.set(msg.id, record); cursor.action({ ...record, phase: 'act' });
+          localCursor.set(msg.id, record);
+          if (!glideCues || !['open_file', 'select_window'].includes(name)) cursor.action({ ...record, phase: 'act' });
         }
       } catch {}
       trace('from-client', msg);
@@ -5423,35 +6424,34 @@ export function createRelay({
       return;
     }
     if (msg.method === 'tools/list' && msg.id !== undefined) listRequests.add(msg.id);
+    if (request?.card?.generation === stopGeneration) void rememberForm(request.card, msg.result?.action);
     if (msg.method === undefined && approvalRequests.has(msg.id)) {
-      const { key, generation } = approvalRequests.get(msg.id);
+      const form = approvalRequests.get(msg.id), { generation, ask } = form;
       approvalRequests.delete(msg.id);
+      const waiting = ask ? endSessionAsk(ask) : new Set([msg.id]);
+      if (!waiting.has(msg.id)) engineRequests.delete(msg.id);
       if (generation !== stopGeneration || closing || disposed) {
-        alwaysOffered.delete(msg.id); toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } }); return;
+        for (const id of waiting) toServer({ jsonrpc: '2.0', id, result: { action: 'cancel' } });
+        return;
       }
-      const always = alwaysOffered.get(msg.id);
-      alwaysOffered.delete(msg.id);
-      // The engine didn't ask for this field: answer it here and pass the engine an empty form.
-      if (msg.result?.content && 'remember' in msg.result.content) {
-        if (!grokClient && always && msg.result.action === 'accept' && msg.result.content.remember === 'Always' && !reviewerAnswer(msg.result)) rememberAlways(always);
-        const { remember: _remember, ...content } = msg.result.content;
-        msg.result = { ...msg.result, content };
+      const saving = rememberForm(form, msg.result?.action);
+      if (saving && thread()) {
+        saving.then(() => { for (const id of waiting) toServer({ ...structuredClone(msg), id }); });
+        return;
       }
-      if (msg.result?.action === 'accept') {
-        approved.add(key);
-        if (grokClient || msg.result._meta?.persist === undefined) {
-          msg.result._meta = { ...msg.result._meta, persist: 'session' };
-        }
-      }
+      if (msg.result?.action === 'accept') msg.result._meta = { ...msg.result._meta, persist: 'session' };
+      for (const id of waiting) if (id !== msg.id) toServer({ ...structuredClone(msg), id });
+      if (!waiting.has(msg.id)) return; // the engine withdrew the request that opened the form
     }
     if (msg.method === 'tools/call' && msg.params) {
       const { name } = msg.params;
       if (clipboard && name === 'js_reset') clipboardResets.add(msg.id);
       if (name === TURN_END_TOOL) {
         const wantStats = modHost() && statsId(msg.params.arguments?.sleight_stats);
+        const publicEnd = !modHost() || msg.params.arguments?.hook_event_name === 'Stop';
         collectDirectEnd(msg.id);
         // The mod's Stop or Interrupt: the user's turn is over, and so is the payment gate's copy of their message.
-        if (msg.params.arguments?.hook_event_name) paymentMessages.end();
+        remoteEpoch++; paymentMessages.end();
         const generation = stopGeneration;
         const end = note => {
           if (generation !== stopGeneration || disposed) return;
@@ -5476,6 +6476,9 @@ export function createRelay({
           const receipt = finishReceipt();
           if (journal) receiptEnds.set(msg.id, receipt);
           for (const reply of ending.replies) toClient(reply);
+          // Public hook completion may lack a mod stamp. End only the
+          // ordinary visual turn. Private controls still require attribution.
+          if (glideCues && !modAttributed(msg) && publicEnd) glideCues.end();
           rotateTurn(undefined, { attributed: modAttributed(msg) });
         };
         if (tabsMayNeedCleanup || tabCleanupPending) cleanupBrowserTabs().then(end);
@@ -5517,7 +6520,10 @@ export function createRelay({
             }
           }
         }
-        changeCalls.set(msg.id, { read, safe, entry, window: lastWindow, expected: documentKey(lastWindow), target: leaseWindow ?? lastWindow,
+        // A selection ends the lease until the next read, so the window it chose is the one this call means, not the last seen.
+        const chosen = lastWindow && selectedWindow && { ...selectedWindow, url: selectedWindow.url ?? null };
+        changeCalls.set(msg.id, { read, safe, entry, window: lastWindow, expected: documentKey(lastWindow), target: leaseWindow ?? (chosen || lastWindow),
+          chosenNumber: leaseWindow || !chosen ? undefined : chosen.windowNumber,
           observe: !browser && (!read || (!isInventoryRead(originalCode) && /cua\.getApp\(|\.(?:getAXState|getAXStateAndScreenshot)\(/.test(originalCode))) });
         if (!nativeRuntime && typeof originalCode === 'string') {
           dispatchCheck = dispatchInspection(swipeCode);
@@ -5528,7 +6534,7 @@ export function createRelay({
             ? promptNotice('Input lease stopped this action: window or URL changed. Read the intended window again before acting.', prompt)
             : promptNotice('Change review stopped this action: window or URL changed. Read the intended window with one standalone cua.getApp call before editing.', prompt);
           if (browser) {
-            msg.params.arguments.code = dispatchCheck.wrap(dispatchCheck.mark(selectedBrowserCode(browserRecovery.code(originalCode), browserChoice, `${sessionId}:${turnId}`)), code => guardedCode(code, target, reason,
+            msg.params.arguments.code = dispatchCheck.wrap(dispatchCheck.mark(browserRecovery.code(originalCode)), code => guardedCode(code, target, reason,
               inputLease && leaseCalls.get(msg.id)?.key ? inputLease.grant(leaseCalls.get(msg.id).key) : undefined,
               { ...setup, timing: guardTiming, careful, fileOnly: changeReview, browserCandidate: true,
                 skipAppWrap: browserHandles.has('app') || browser.handles.includes('app'),
@@ -5590,6 +6596,9 @@ export function createRelay({
                 ? tabProbe?.begin(msg.id, { ...target, windowNumber: tabAdmission.baseline.windowNumber, nativeIdentity: tabAdmission.baseline },
                   Date.now() - Math.max(0, clock() - tabAdmission.sampledAt), 'new-tab') : undefined;
             if (probe?.mode === 'new-tab') tabLandings.set(msg.id, { landing: tabAdmission.plan.actions[0].handle });
+            // Keep the amount for attribution and price conflicts. The engine has no verified item row.
+            const payment = paymentMessages.guard(confirmPayments);
+            if (payment.message) payment.messageStop = 'item';
             msg.params.arguments.code = dispatchCheck.wrap(filteredCode, code => guardedCode(code, menuBaseline ?? closeWindow, reason,
               inputLease ? inputLease.grant(leaseCalls.get(msg.id)?.key) : undefined,
               { ...setup, dp1: closeReadSkip, handBindingMark, guardStopMark: stopMark, resultMark: typedTarget ? filterMark : undefined, ...(outcomeMark ? { outcomeMark } : {}), timing: guardTiming, careful: careful || documentMode || !!menuBaseline, fileOnly: changeReview && !documentMode, cancelOnly: changeReview && !documentMode && safe,
@@ -5606,7 +6615,7 @@ export function createRelay({
                 // The lines Claude last saw for the numbers it acts on, so the first action stops when
                 // the window renumbered between Claude's read and this call.
                 seenLines, seenParents: compactor.seenParents(seenWindow, numbers), literals: numbers, literalOrder: literalElements(swipeCode, swipeInspection),
-                uniqueSeen, payment: paymentMessages.guard(confirmPayments) }));
+                uniqueSeen, payment }));
             if (receiptTyping) msg.params.arguments.code += typingReceiptCode(filterMark);
           } else msg.params.arguments.code = dispatchCheck.mark(swipeCode);
           if (msg.params.arguments.code !== originalCode) guardCalls.set(msg.id, guardGeneration);
@@ -5616,7 +6625,7 @@ export function createRelay({
           msg.params.arguments.code = dispatchCheck.rewrite(msg.params.arguments.code, fillFormCode, fillFormCode('void 0;', true));
           msg.params.arguments.code = dispatchCheck.rewrite(msg.params.arguments.code, dragToCode, dragToCode('void 0;', true));
           msg.params.arguments.code = dispatchCheck.rewrite(msg.params.arguments.code, reorderCode, reorderCode('void 0;', true));
-          msg.params.arguments.code = dispatchCheck.rewrite(msg.params.arguments.code, code => pickFromListCode(code, completeness), pickFromListCode('void 0;', completeness, true));
+          msg.params.arguments.code = dispatchCheck.rewrite(msg.params.arguments.code, pickFromListCode, pickFromListCode('void 0;', true));
           if (browser) msg.params.arguments.code = dispatchCheck.rewrite(msg.params.arguments.code, code => browserStale.code(code, originalCode, prompt));
           const tabCode = dispatchCheck.rewrite(msg.params.arguments.code, code => tabCleanupCode(browser ? backgroundLinksCode(code) : code), tabCleanupCode(browser ? backgroundLinksCode('void 0;') : 'void 0;', true));
           if (/\bcua\.createBrowserTab\s*\(|\.tabs\.new\s*\(/.test(originalCode)) tabsMayNeedCleanup = true;
@@ -5639,10 +6648,6 @@ export function createRelay({
           msg.params.arguments.code = originalCode;
           dispatchCheck = undefined;
         } else if (typeof msg.params.arguments?.code === 'string') msg.params.arguments.code = dispatchCheck ? dispatchCheck.rewrite(msg.params.arguments.code, code => resultBudget.code(code)) : resultBudget.code(msg.params.arguments.code);
-      }
-      if (!nativeRuntime && name === 'js' && typeof msg.params.arguments?.code === 'string') {
-        msg.params.arguments.code = dispatchCheck.rewrite(msg.params.arguments.code, code => browserWarmupUseCode(code,
-          { browserChoice, scope: `${sessionId}:${turnId}`, token: browserWarmToken, confirmed: browserWarmConfirmed }));
       }
       if (dispatchCheck && !dispatchCheck.verify(msg.params.arguments.code)) {
         inspectionStop(msg);
@@ -5737,6 +6742,7 @@ export function createRelay({
       }, error => {
         if (generation !== stopGeneration || disposed) return;
         msg.result.content.push({ type: 'text', text: `sleight: engine reconnection failed: ${error.message}. Run sleight-mcp --doctor.` });
+        nameLauncher(msg.result.content);
         finishedCall(msg.id); restartRetries.delete(msg.id);
         toClient(msg);
       });
@@ -5777,11 +6783,24 @@ export function createRelay({
     }
     // Only the id: with to-server and to-client it splits engine time from the relay's own.
     if (msg.method !== undefined && msg.id !== undefined) {
-      const id = engineEpoch ? `sleight-engine-${engineEpoch}-${nextEngineRequest++}` : msg.id;
-      engineRequests.set(id, { id: msg.id, epoch: engineEpoch,
+      // A late click still names the withdrawn form. Give a reused engine ID a fresh host ID.
+      let id = msg.id;
+      if (engineEpoch || lateForms.has(id)) {
+        do { id = `sleight-engine-${engineEpoch}-${nextEngineRequest++}`; } while (engineRequests.has(id) || lateForms.has(id));
+      }
+      const original = msg.id;
+      msg = { ...msg, id };
+      engineRequests.set(id, { id: original, epoch: engineEpoch,
+        ...msg.method === 'elicitation/create' ? { question: msg } : {},
         ...(isAppApproval(msg) && msg.params?._meta?.tool_name === 'press_key'
           ? { closeKeyApp: msg.params._meta.tool_params?.app } : {}) });
-      msg = { ...msg, id };
+    }
+    if (msg.method === 'notifications/cancelled') {
+      const { requestId } = msg.params ?? {};
+      const asked = [...engineRequests].find(([, request]) => request.id === requestId && request.epoch === engineEpoch)?.[0] ?? requestId;
+      const form = dropSessionWaiter(asked);
+      if (form === undefined) return;
+      msg = { ...msg, params: { ...msg.params, requestId: form } };
     }
     trace('from-server', { id: msg.id, method: msg.method });
     // Strip before recovery, refusal and result-cap branches can replace the engine's reply.
@@ -5928,7 +6947,11 @@ export function createRelay({
       menuCalls.delete(msg.id); menuAdmissions.delete(msg.id);
       callSeqs.delete(msg.id); callStarts.delete(msg.id); resultCalls.delete(msg.id); guardCalls.delete(msg.id);
       finishedCall(msg.id);
-      toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text: promptNotice('Input lease: this call was stopped; its input outcome is unconfirmed. Read the app again.', prompt) }] } });
+      // The worker can finish before the authenticated native receipt.
+      // Collection owns this caller's single final reply in that case.
+      if (nativeMac && stoppedProgress.has(msg.id)) return;
+      if (nativeMac) stoppedInFlight(msg.id);
+      else toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text: promptNotice('Input lease: this call was stopped; its input outcome is unconfirmed. Read the app again.', prompt) }] } });
       stoppedClients.add(msg.id); return;
     }
     if (msg.method === undefined && continueMenu(msg)) return;
@@ -6162,6 +7185,14 @@ export function createRelay({
     }
     const automatic = msg.method === undefined && helperProbes.has(msg.id);
     let windowNote;
+    const outcome = nativeMac && !resultFailed && nativeSession?.windowOutcome?.(msg.id);
+    const bound = outcome?.window;
+    // The parent admitted this input on `bound`. Its app and window number are the chosen window's or they aren't. A title
+    // can't settle that: the call that chooses the window usually opens a page in it, which retitles it.
+    const selectedOutcome = bound && selectedWindow && bound.bundleId === selectedWindow.appId &&
+      bound.windowId === String(selectedWindow.windowNumber);
+    const closed = outcome?.closed === true && (!selectedWindow || selectedOutcome);
+    let navigated = false;
     // The tree Claude saw before this result, which the change block below replaces.
     const treeBefore = lastTree;
     // The app's window count this read's health probe took (preHealth is cleared before the input-lease block): null when
@@ -6215,6 +7246,7 @@ export function createRelay({
           /\bcua\.(?:getBrowser|getTab|createBrowserTab|listBrowsers|listTabs)\s*\(/.test(jsCalls.get(msg.id) ?? ''))) {
       turboNoticeShown = true;
       msg.result.content.push({ type: 'text', text: promptNotice(`Tell the user: Turbo is off (${turboUnavailable}). The engine browser path is available. Check turbo settings and run sleight-mcp --doctor before retrying turbo.`, prompt) });
+      nameLauncher(msg.result.content);
     }
     const jsCode = msg.method === undefined ? jsCalls.get(msg.id) : undefined;
     const firstPass = !errorNoted.has(msg);
@@ -6347,10 +7379,6 @@ export function createRelay({
       const browserResult = pendingBrowser && (confirmedBrowser || !msg.result._meta?.['codex/toolSurface']?.app?.appId &&
         /\bcua\.(?:getBrowser|getTab|createBrowserTab|listBrowsers|listTabs)\s*\(/.test(jsCode ?? ''));
       let rules = (docs || browserResult) && rulesFor(browserResult, policyRewritten);
-      if (rules && openRules === 'short' && !browserResult && String(msg.id).startsWith('sleight-open-file-')) {
-        deferredRules = ruleItem(rules);
-        rules = openFileRules(rules);
-      }
       if (rules) {
         const item = { type: 'text', text: rules + (docs ? promptNotice('\n\nsleight: Action results include changed lines. Don\'t reread to confirm them. Read again for missing information or required guard checks.', prompt) : '') };
         Object.assign(item, ruleBlocks.item(item.text));
@@ -6380,18 +7408,21 @@ export function createRelay({
     // A blocked app's card is declined before any path answers it, the document path included.
     if (isAppApproval(msg) && declineBlockedApproval(msg)) return;
     if ((panelOnly || remoteApprovals) && isAppApproval(msg) && !shellAppCards.has(msg)) {
-      const match = /^Allow Computer Use to use "([^"\r\n]+)"\?$/.exec(msg.params?.message ?? '');
+      const name = plainName(msg);
       const app = msg.params?._meta?.tool_params?.app;
       // A display-name mismatch is resolved only against an engine-supplied bundle ID. Unknown names, changed
       // identities, action wording and lookup failures retain their one-action card and grant no session access.
-      if (match && match[1] !== app && typeof app === 'string' && /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(app) && (remoteApprovals || resolveApprovalApp)) {
+      if (name && name !== app && /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(app) && (remoteApprovals || resolveApprovalApp)) {
         const generation = stopGeneration;
         shellAppCards.set(msg, false);
         Promise.resolve().then(async () => {
-          if (!remoteApprovals) return (await resolveApprovalApp(match[1])) === app;
-          await waitCatalog();
+          if (!remoteApprovals) return (await resolveApprovalApp(name)) === app;
+          // The question waits for the app list, which ends within the scan's own limit, so it always knows which app it is about.
+          // A typed approval that is waiting for the same list keeps its 1.5 s.
+          await (pendingTyped.size ? waitCatalog() : catalogReady);
           return plainAppCard(msg, remoteCatalog.apps);
         }).catch(() => false).then(plain => {
+          if (withdrawn(msg)) return;
           if (generation !== stopGeneration || closing || disposed) {
             if (remoteApprovals) toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } });
             return;
@@ -6423,6 +7454,22 @@ export function createRelay({
         lastWindowText = text; lastWindow = windowFromText(text);
         const parent = leaseCalls.get(msg.id)?.selectedParent;
         if (lastWindow && parent) lastWindow.selectedParent = parent;
+        // The engine may omit the browser suffix and scheme. Use the whole root prefix
+        // because a leading unread count looks like a state to the row parser.
+        if (!nativeMac && !selectionVerified && lastWindow && selectedWindow?.app === lastWindow.app &&
+            /^https?:\/\//i.test(selectedWindow.url)) {
+          const root = /^Window: .*\r?\n0 (standard window .*)$/m.exec(text)?.[1];
+          const row = root && treeRowFields(root);
+          if (row && row.prefix === 'standard window ' + selectedWindow.title &&
+              (selectedWindow.title + ' - ').startsWith(lastWindow.title + ' - ') &&
+              row.fields.filter(([key]) => key === 'URL').length === 1 &&
+              [selectedWindow.url, selectedWindow.url.replace(/^https?:\/\//i, '')].includes(lastWindow.url)) {
+            const shown = { title: lastWindow.title, url: lastWindow.url };
+            if (call.target?.title === selectedWindow.title) call.target = { ...call.target, ...shown };
+            selectedWindow.selectionTitle ??= selectedWindow.title;
+            Object.assign(selectedWindow, shown); // The split action holds this same selection.
+          }
+        }
       }
       // The app's windows before the acquisition; none when the acquisition launched it.
       const appId = msg.result?._meta?.['codex/toolSurface']?.app?.appId;
@@ -6446,11 +7493,23 @@ export function createRelay({
       const finalWindow = finalTree && windowFromText(finalTree);
       if (!automatic) lastTree = finalWindow && /\n\t*\d+ /.test(finalTree) ? { seq: callSeqs.get(msg.id), window: finalWindow, text: finalTree } : undefined;
       callSeqs.delete(msg.id); callStarts.delete(msg.id); preHealth.delete(msg.id);
-      if (!confirmedBrowser && selectedWindow && !call.read && call.target && msg.result &&
+      // A page can retitle its selected window. The final native read must be on
+      // the acted binding, and agree with the displayed header and selection.
+      navigated = selectedOutcome && !call.read && !outcome.closed && call.target?.app === bound.app &&
+        !call.target.url?.startsWith('file:') && !finalWindow?.url?.startsWith('file:') &&
+        finalWindow?.app === bound.app && finalWindow.title === bound.title &&
+        finalTree.startsWith(outcome.tree) && /^\t+\d+ (?:web area|HTML content)\b/m.test(outcome.tree);
+      // Input the parent sent to another window number than the chosen one's went there, whatever the headers show by now.
+      const elsewhere = bound && call.chosenNumber !== undefined && bound.windowId !== String(call.chosenNumber);
+      if (!confirmedBrowser && selectedWindow && !call.read && call.target && msg.result && (elsewhere ||
+          !navigated && !(closed && !lastWindow) &&
           !sameWindow(lastWindow, call.target) &&
-          !(lastWindow && newTabOf(call.target, treeBefore, finalWindow, finalTree))) {
-        windowNote = `Sleight: outcome unconfirmed. Intended ${documentLabel(call.target)}. ` +
-          (lastWindow ? `Observed ${documentLabel(lastWindow)}.` : 'Result missing full window header.');
+          !(lastWindow && newTabOf(call.target, treeBefore, finalWindow, finalTree)))) {
+        // Only a file's address is printed. A page's can hold private text, and Claude may never have seen that window.
+        const label = window => documentLabel({ title: window.title, app: window.app, url: selectionFile(window.url) });
+        windowNote = `Sleight: outcome unconfirmed. Intended ${label(call.target)}. ` +
+          (lastWindow ? `Observed ${label(lastWindow)}.` : 'Missing full window header.') +
+          (elsewhere ? ` Sent to id ${bound.windowId}.` : '');
       }
       // Keep the initial acquisition check, but release a verified selection
       // when a successful full observation confirms a different window. A same-title
@@ -6526,7 +7585,7 @@ export function createRelay({
       // plainly, or a "no change" about the window now in front reads as a failed action: Claude
       // probed after closing a Chess game in 4/6 runs (2026-10-08).
       if (call.key && !windowNote && window && !msg.result?.isError && leaseWindow?.app === window.app && (popupLine ||
-          !sameWindow(leaseWindow, window) && !newTabOf(leaseWindow, treeBefore, window, text.slice(text.lastIndexOf('Window: '))))) {
+          !navigated && !sameWindow(leaseWindow, window) && !newTabOf(leaseWindow, treeBefore, window, text.slice(text.lastIndexOf('Window: '))))) {
         windowNote = `sleight: this call acted on ${documentLabel(leaseWindow)}. The window it shows now is ${documentLabel(window)}.`;
       }
       if (popupLine && windowNote) {
@@ -6617,8 +7676,7 @@ export function createRelay({
       // A gallery or panel with a plain window root (Word's Styles, which Escape closed in 19-02-45) covers it the same way.
       // The bundle ID comes from the handle, so the header's app must match too: another app's dialog (SecurityAgent)
       // over the document is not the document's.
-      const over = (popoverContinuation ? /^Window: .*\r?\n0 (sheet|dialog|window|floating window|popover|system dialog)\b/m
-        : /^Window: .*\r?\n0 (sheet|dialog|window|floating window|system dialog)\b/m).exec(text)?.[1];
+      const over = /^Window: .*\r?\n0 (sheet|dialog|window|floating window|popover|system dialog)\b/m.exec(text)?.[1];
       if (over && leaseWindow?.appId && previous?.appId === leaseWindow.appId && window.app === previous.app) {
         const key = documentKey({ title: previous.title, app: previous.app, url: previous.url });
         if (sameWindow(previous, window)) {
@@ -6676,14 +7734,18 @@ export function createRelay({
           clearSelection();
         } else {
           selectionVerified = !msg.result?.isError && sameHeader(window, selectedWindow) && known === selectedWindow.appId;
-          if (!selectionVerified && !window?.selectedParent) windowNote = `Sleight: selected window not observed. ${selectionRecovery()}`;
+          if (nativeMac && selectionVerified) windowNote = `Bound to selected window: ${selectedWindow.title}. Use select_window or getApp({windowId}) for another.`;
+          if (!selectionVerified && !window?.selectedParent) {
+            if (!nativeMac) windowNote = `Sleight: selected window not observed. ${selectionRecovery()}`;
+            if (nativeMac) clearSelection();
+          }
         }
       }
     }
     if (identityWarning && msg.result) {
       identityWarning = false;
       msg.result.content = [...(msg.result.content ?? []), { type: 'text', text:
-        promptNotice('sleight-warning: native window identity is inconclusive or lacks Accessibility permission. Continuing with the engine header and existing window guards; equal-title replacement detection is unavailable.', prompt) }];
+        promptNotice('sleight-warning: Could not verify window identity or detect a replacement with the same title. To check the target, use await cua.getApp("<app>").', prompt) }];
     }
     if (windowNote && msg.result) msg.result.content = [...(msg.result.content ?? []), { type: 'text', text: windowNote }];
     if (msg.method === undefined && remapNotes.has(msg.id)) {
@@ -6705,13 +7767,15 @@ export function createRelay({
       msg.result.content.push({ type: 'text', text: promptNotice(updateRetries.has(msg.id)
         ? "sleight: the fresh engine still couldn't reach its helper after one reconnection. Stop and tell the user; `sleight-mcp --doctor` prints a fix when macOS won't relaunch the helper."
         : "sleight: the engine couldn't reach its helper (SkyComputerUseService), so this call never reached an app. The helper quits after about 20 seconds idle and restarts on the next call, which can race. sleight already sent this call again once. Call js_reset and retry. If that fails too, tell the user; `sleight-mcp --doctor` prints a fix when macOS won't relaunch the helper.", prompt) });
+      nameLauncher(msg.result.content);
     } else if (msg.method === undefined && msg.result?.isError && Array.isArray(msg.result.content) &&
       msg.result.content.some(c => c.type === 'text' && HELPER_CRASHED.test(c.text ?? ''))) {
       msg.result.content.push({ type: 'text', text: promptNotice("sleight: the engine's helper (SkyComputerUseService) crashed during this call; that is the engine's bug, and macOS restarts the helper within seconds. Any action in this call may or may not have run, so read the app before you repeat one. A read alone is safe to repeat.", prompt) });
     }
     if (msg.method === undefined && msg.result) {
       const text = (msg.result.content ?? []).filter(c => c.type === 'text').map(c => c.text).join('\n');
-      const refused = refusedApp(text);
+      // Glide can read quoted engine errors as app content. Never suggest an engine override there.
+      const refused = !nativeMac && refusedApp(text);
       if (refused) {
         trace('blocked-app-refusal', { app: refused });
         msg.result = { ...msg.result, content: [...(msg.result.content ?? []), { type: 'text', text:
@@ -6749,33 +7813,22 @@ export function createRelay({
       // elicit, accept only a grant that already covers this app and risk.
       if (expired || diagnostic.some(([, probe]) => key === probe.control.key) ||
           (diagnostic.length && running.size === diagnostic.length)) {
-        let allowed = approved.has(approvalKey(msg));
-        try { allowed ||= userListGrant(app, msg.params?._meta?.riskLevel, 'engine', [...diagnostic.map(([id]) => id), ...lateDiagnosticControls.keys()]); } catch { allowed = false; }
+        let allowed = false;
+        try { allowed = olderAnswer(msg, { ids: () => [...diagnostic.map(([id]) => id), ...lateDiagnosticControls.keys()] }).yes === true; } catch {}
         toServer({ jsonrpc: '2.0', id: msg.id, result: { action: allowed ? 'accept' : 'decline', ...(allowed ? { content: {} } : {}) } });
         return;
       }
       if (remoteApprovals && plainCard(msg) && approvalKey(msg) !== undefined) {
         remoteAppCard(msg); return;
       }
-      let granted;
-      try {
-        granted = userListGrant(msg.params?._meta?.tool_params?.app,
-          msg.params?._meta?.riskLevel, 'engine', [...running].filter(id => !localRunning.has(id)));
-      } catch {
-        // An audit failure must reach a person, even with a remembered approval.
-        if (personAsk()) askUser(msg, true);
-        else if (clientCanElicit === false) toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'cancel' } });
-        else {
-          const key = approvalScope === 'session' ? approvalKey(msg) : undefined;
-          if (key !== undefined) approvalRequests.set(msg.id, { key, generation: stopGeneration });
-          toClient(msg);
-        }
-        return;
-      }
-      if (granted) {
-        // No engine persistence: check and audit the user's startup list on every request.
-        toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'accept', content: {} } });
-        return;
+      let older = {};
+      try { older = olderAnswer(msg); }
+      // An audit failure must reach a person, even with a remembered approval.
+      catch { if (personAsk()) { askUser(msg, true); return; } }
+      if (older.yes) { acceptCard(msg, older.by); return; }
+      if (older.no) {
+        tellDeclined(app);
+        toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'decline' } }); return;
       }
     }
     if (ask && (isAppApproval(msg) || (msg.method === 'elicitation/create' && (panelOnly || msg.params?._meta?.connector_id === 'browser-use')))) {
@@ -6788,22 +7841,7 @@ export function createRelay({
       return;
     }
     const key = approvalScope === 'session' ? approvalKey(msg) : undefined;
-    if (key !== undefined) {
-      if (approved.has(key)) {
-        trace('answered-for-session', msg);
-        toServer({ jsonrpc: '2.0', id: msg.id, result: { action: 'accept', content: {}, _meta: { persist: 'session' } } });
-        return;
-      }
-      approvalRequests.set(msg.id, { key, generation: stopGeneration });
-      const always = grokClient ? undefined : alwaysChoice(msg);
-      if (always) {
-        alwaysOffered.set(msg.id, always);
-        const schema = msg.params.requestedSchema ?? { type: 'object', properties: {} };
-        msg.params.requestedSchema = { ...schema, properties: { ...schema.properties,
-          remember: { type: 'string', title: 'Remember this choice', enum: ['This session', 'Always'], default: 'This session',
-            description: 'Always adds the app to your pre-approved list (sleight-mcp allow remove takes it off).' } } };
-      }
-    }
+    if (key !== undefined) approvalRequests.set(msg.id, { key, no: appNo(msg), generation: stopGeneration });
     // The handshake cache checks and records the engine's own replies, before this session's rewrites.
     const engineReply = msg.method === undefined && startup?.expects(msg.id) ? structuredClone(msg) : undefined;
     if (msg.method === undefined && listRequests.delete(msg.id) && Array.isArray(msg.result?.tools)) msg.result = clientTools(msg.result);
@@ -6863,15 +7901,19 @@ export function createRelay({
         // A different selected title in the same episode starts its count at the short note.
         const entry = selectedMenuEntry(tree), prior = key ? stuckMenus.get(key) : undefined;
         const shown = !prior ? 0 : prior.title === entry?.title ? prior.shown : 1;
-        const note = openMenuNote(tree, prompt, shown);
-        if (key && entry) stuckMenus.set(key, { title: entry.title, shown: OPEN_MENU.test(tree) ? shown : shown + 1 });
+        // AppKit briefly selects a menu title on a key equivalent. A collapsed title can even expose
+        // its menu's children. Keep the first warning for a selection that survives the next read.
+        const opened = hasOpenMenu(tree);
+        const flash = nativeMac && entry && !prior && !opened && !menuRoot(tree) && nativeSession?.menuShortcut?.(msg.id) &&
+          highlightedTitle(tree, entry.number);
+        const note = flash ? undefined : openMenuNote(tree, prompt, shown);
+        if (key && entry) stuckMenus.set(key, { title: entry.title, shown: opened || flash ? shown : shown + 1 });
         else if (key && !msg.result.isError && /^\d+ (?:standard window|window|sheet|dialog)\b/m.test(tree) &&
             !/…\(\d+\)|^[+~\-] |sleight: (?:lines changed|no change since)/m.test(tree)) stuckMenus.delete(key);
         // The Escape is for the leased, engine-confirmed app only, and only when this tree shows the lease's window.
         // One per app, whatever its window's title does, until the app's own menu bar reads clear.
-        const escapeApp = stuckEscape && inputLease && !confirmedBrowser && key && leaseWindow?.appId && sameWindow(leaseWindow, treeWindow)
+        const escapeApp = !nativeMac && stuckEscape && inputLease && !confirmedBrowser && key && leaseWindow?.appId && sameWindow(leaseWindow, treeWindow)
           ? leaseWindow.appId : undefined;
-        const opened = OPEN_MENU.test(tree);
         const cleared = !entry && !opened && !msg.result.isError && /^\d+ (?:standard window|window|sheet|dialog)\b/m.test(tree) &&
           !/…\(\d+\)|^[+~\-] |sleight: (?:lines changed|no change since)/m.test(tree);
         const due = stuckEscapes.observe(escapeApp, { stuck: !!entry && !opened, cleared });
@@ -6889,7 +7931,6 @@ export function createRelay({
       // Explicit reads stay whole unless Claude printed a derived value. Recovery still forces
       // full output; neither choice skips the action's UI comparison.
       const input = automatic ? undefined : dropRepeatedImages(dropRepeatedText(msg.result.content), prompt);
-      if (input && compactReacquire && healthPlan?.acquisition && splitCalls.has(msg.id) && String(msg.id).startsWith('sleight-acquire-')) rawHeads.set(msg.id, input);
       const typingReceipt = !automatic && typingReceiptCall(jsCode) && typedTextReceipt({
         action: resultCalls.get(msg.id), content: input, mark: filterMarks.get(msg.id),
         failed: resultFailed || !!msg.result?.isError });
@@ -6898,7 +7939,15 @@ export function createRelay({
         { code: jsCode, screenshotWindow, outcomeStart: continued?.start ?? 0, outcomeContinuing: !!continued?.head, acquisition: healthPlan?.acquisition === true, filterMark: filterMarks.get(msg.id) ?? null,
           forceFull: healthPlan?.fullVisible === true,
           explicitFull: /\bdisableDiffing\s*:\s*true\b/.test(jsCode ?? ''),
-          action: closedLast ? undefined : resultCalls.get(msg.id), failure, failed: !closedLast && (resultFailed || !!msg.result?.isError) });
+          action: closedLast ? undefined : resultCalls.get(msg.id), failure, failed: !closedLast && (resultFailed || !!msg.result?.isError),
+          readQuality: nativeMac ? nativeSession?.readQuality?.(msg.id) : undefined,
+          observedOutcome: navigated || closed,
+          saveSentAt: nativeMac ? nativeSession?.saveSentAt?.(msg.id) : undefined,
+          // savemsg1: from the parent's own actions, never from the call's text or output.
+          closedSaveURL: closed ? outcome.savedURL : undefined,
+          closedSaveAt: closed ? outcome.savedAt : undefined,
+          // gcc1f: the Glide parent's own timing rows (nativeSession guardResult) record a close it proved.
+          windowClosed: nativeRuntime && msg.result?.timing?.actions?.some?.(row => row?.closeRead?.decision === 'skipped-read') === true });
       const wrongWrites = resultCalls.get(msg.id)?.writeEffects;
       if (wrongWrites?.length) {
         if (wrongWrites.some(w => w.isError)) msg.result.isError = true;
@@ -6919,6 +7968,7 @@ export function createRelay({
       if (!automatic && openReads.has(msg.id) && !msg.result.isError && compactor.lastReadNoted()) textlessOpens.add(msg.id);
       filterMarks.delete(msg.id);
     }
+    const saveRead = nativeRuntime ? resultCalls.get(msg.id)?.fileSaveRead : undefined;
     if (msg.method === undefined && resultCalls.has(msg.id)) {
       if (msg.error) msg.error.message += '\n' + compactor.process([], { action: resultCalls.get(msg.id), failed: true, failure })[0].text;
       resultCalls.delete(msg.id);
@@ -6943,7 +7993,7 @@ export function createRelay({
           chromeSettled.add(msg.id);
           const generation = stopGeneration;
           waitForMatchingScreenshots({
-            first, take: () => extraChromeScreenshot(handle), now, sleep: chromeSettleSleep,
+            first, take: () => extraChromeScreenshot(handle, msg.id), now, sleep: chromeSettleSleep,
             limitMs: chromeSettleMs, intervalMs: chromeSettleIntervalMs,
           }).then(result => {
             if (generation !== stopGeneration || disposed || closing) return;
@@ -6960,7 +8010,7 @@ export function createRelay({
           return;
         }
       }
-      if (!startup?.reply(msg, engineReply)) toClient(msg);
+      if (!startup?.reply(msg, engineReply)) toClient(msg, undefined, false, saveRead);
     };
     // A list row the call's click left unchanged: the helper says whether it lies outside the list's visible
     // frame, and its note replaces "UI changed". The result waits for at most the helper's deadline.
@@ -6980,7 +8030,7 @@ export function createRelay({
       stuckEscapes.tried(plan.appId);
       running.add(id); callDetails.set(id, 'stuck-menu Escape');
       Promise.resolve().then(() => generation !== stopGeneration || disposed || closing ? { posted: false, reason: 'call stopped' }
-        : stuckEscape.send(plan.window, inputLease.grant(inputLease.acquire(plan.window)), { since: plan.since, clock }))
+        : stuckEscape.send(plan.window, inputLease.grant(acquireRelayLease(plan.window)), { since: plan.since, clock }))
         .catch(error => ({ posted: false, reason: String(error?.message ?? error) }))
         .then(result => {
           finishedCall(id);
@@ -7000,7 +8050,8 @@ export function createRelay({
   // Reconnect and idle cleanup retain stage targets, while leases, receipts and turn IDs always rotate.
   // Resolves once the server answers or after a short grace period.
   async function endOpenTurn(cleanupTabs = true, carryId, event, preserveTargets = false) {
-    if (inputLease && running.size) {
+    remoteEpoch++; paymentMessages.end();
+    if (!nativeMac && inputLease && running.size) {
       const ready = await new Promise(resolve => {
         const done = () => { clearTimeout(timer); resolve(true); };
         const timer = setTimeout(() => { drained.delete(done); resolve(false); }, stopGraceMs);
@@ -7036,9 +8087,37 @@ export function createRelay({
     return Promise.all(done);
   }
 
-  async function interruptTurn(msg, latch = false) {
+  function registerProgress({ id, read }) {
+    if (closing || disposed || !pendingClients.has(id) || callGenerations.get(id) !== stopGeneration) return;
+    const entry = { generation: stopGeneration, read };
+    liveProgress.set(id, entry);
+    return () => { if (liveProgress.get(id) === entry) liveProgress.delete(id); };
+  }
+  function stoppedInFlight(id) {
+    const counts = stoppedProgress.get(id)?.();
+    stoppedProgress.delete(id);
+    const known = [counts?.charactersPosted !== undefined && counts.charactersPosted + ' posted',
+      counts?.charactersDelivered !== undefined && counts.charactersDelivered + ' delivered'].filter(Boolean);
+    const progress = counts?.rowReturned ? GLIDE_ROW_RETURNED : (known.length ? known.join(', ') : 'Progress unknown') + '.';
+    const text = promptNotice(heldAtCard.delete(id) ? "USER_STOPPED: stopped while sleight's card waited for the user. That action was not sent. Read the app again."
+      : 'USER_STOPPED: stopped while in flight. Input outcome is unconfirmed. ' + progress + ' Read the app again.', prompt);
+    toClient({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text }] } });
+  }
+
+  async function interruptTurn(msg, by, { keepMenu = false } = {}) {
+    // One cancelled call is not the end of its turn. The turn's own end or its idle wait hides the glove.
+    if (!keepMenu) endMenuTurn();
+    // Save the getter before cancellation. The native reply can arrive
+    // after the worker exits but before collection finishes.
+    for (const [id, entry] of liveProgress) {
+      if (id !== msg.id && entry.generation === stopGeneration && callGenerations.get(id) === stopGeneration && pendingClients.has(id))
+        stoppedProgress.set(id, entry.read);
+    }
+    liveProgress.clear();
+    remoteEpoch++; paymentMessages.end();
     revokeStageProducer(); // person-stop-entry
-    if (latch) { glideStopLatched = true; nativeSession?.stop?.(); }
+    withdrawResumeCard({ unanswered: true });
+    if (by) latchStop(by);
     else nativeSession?.interrupt?.();
     nativeSession?.cancelPending?.();
     let tabNote;
@@ -7047,10 +8126,11 @@ export function createRelay({
     const directEnd = directBrowser?.end();
     closing = true;
     replWarmup.cancel();
-    stopFinished = false;
+    stopFinished = false; interrupting = true; gate = 'stop';
     // A Stop starts a fresh engine and turn, even after a failed update reconnect.
     updatePending = false;
-    stopGeneration++;
+    stopGeneration++; voidLate(true);
+    onGlideStop();
     remoteRefusedCalls.clear(); remoteUnboundNotices.clear();
     cancelFrontCalls();
     invalidateDiagnostics();
@@ -7058,10 +8138,15 @@ export function createRelay({
     clearTimeout(idleTimer);
     beginStop();
     const inFlight = [...pendingClients].filter(([id]) => id !== msg.id).map(([, detail]) => detail);
-    for (const resolve of elicitations.values()) resolve({ result: { action: 'cancel' } });
-    elicitations.clear();
+    stoppedWork = stoppedStep(inFlight, lastWindow?.app);
+    withdrawForms();
+    let releaseFailed = false;
     const report = await checkedStop({ inFlight,
       endTurn: async () => {
+        // A collected engine's turn ended with it. Asking it would only wait out the grace period.
+        if (stopCollected) return true;
+        // A pending Glide or peer call must be collected immediately.
+        if ((nativeMac || by === 'peer-runtime') && running.size) return false;
         if (running.size) {
           const drainedInTime = await new Promise(resolve => {
             const done = () => { clearTimeout(timer); resolve(true); };
@@ -7082,9 +8167,10 @@ export function createRelay({
       },
       collect: async () => {
         const engine = await stopEngine();
+        releaseFailed = engine?.releaseConfirmed === false;
         if (engine?.collected === true) {
           stopCollected = true;
-          backendRestartUnconfirmed = false;
+          engineRestartUnconfirmed = false;
           // The collected engine cannot send a late private permission prompt.
           privateWarmRequests.clear();
           cancelInternalRequests('Engine collected.');
@@ -7098,11 +8184,13 @@ export function createRelay({
         clipboardReplies.clear();
         menuAdmissions.clear(); menuCalls.clear(); menuBaselines.clear(); menuContinued.clear(); menuForwards.clear(); continuedLeads.clear(); splitInputs.clear();
         engineOpenPrints.clear(); engineOpenAcquisitions.clear(); engineOpenAllowed.clear();
-        filterMarks.clear(); splitCalls.clear(); splitHeads.clear(); splitCodes.clear(); rawHeads.clear(); openShots.clear(); openReads.clear(); textlessOpens.clear(); helperDiagnosticReplies.clear(); promptFailures.clear(); callGenerations.clear();
+        filterMarks.clear(); splitCalls.clear(); splitHeads.clear(); openShots.clear(); openReads.clear(); confirmingFiles.clear(); textlessOpens.clear(); helperDiagnosticReplies.clear(); promptFailures.clear(); callGenerations.clear();
         for (const id of [...pendingClients.keys()].filter(id => id !== msg.id)) {
-          leaseStop({ id }, 'stopped while in flight; its input outcome is unconfirmed.');
+          if (nativeMac) stoppedInFlight(id);
+          else leaseStop({ id }, 'stopped while in flight; its input outcome is unconfirmed.');
           stoppedClients.add(id);
         }
+        stoppedProgress.clear();
         for (const id of [...running]) { stoppedClients.add(id); finishedCall(id); }
         for (const probe of helperProbes.values()) { clearTimeout(probe.timer); probe.receive?.({ error: { message: 'engine collected' } }); }
         helperProbes.clear(); helperReads.clear(); helperControls.clear(); helperFullReads.clear(); lateDiagnosticControls.clear();
@@ -7117,42 +8205,80 @@ export function createRelay({
         turnEndCalls.clear(); failedTurnEnds.clear(); turnEndAttempts.clear();
         await clipboard?.close();
         stopHeartbeat();
-        inputLease?.releaseChecked();
+        if (nativeMac) releaseRelayLeases(undefined, true);
+        else inputLease?.releaseChecked();
         turnUsed = false;
       },
       inspect: inspectInput ?? (async () => ({ ok: false, error: 'Input inspection unavailable' })),
     });
+    // Collection can fail before its release callback. Never leave a
+    // withheld caller waiting, and never reuse counts across turns.
+    for (const id of stoppedProgress.keys()) {
+      if (pendingClients.has(id)) { stoppedInFlight(id); stoppedClients.add(id); }
+    }
+    stoppedProgress.clear();
+    let browserSafe = true;
     if (directEnd) {
       report.directBrowser = await directEnd;
       if (report.directBrowser.revoked !== true || report.directBrowser.cleanup.some(row =>
-        !['closed', 'released'].includes(row.status))) report.resources = 'unconfirmed';
+        !['closed', 'released'].includes(row.status))) {
+        browserSafe = false;
+        report.resources = 'unconfirmed';
+      }
     }
     trace('stop-receipt', report);
+    stopUncertain = !!inspectInput && (report.resources !== 'clear' || report.leases !== 'released and checked');
     if (outcomes) {
       const pending = [...outcomeCalls.values()].filter(call => call.turn === turnOutcomes && !call.recorded).length;
       const summary = turnOutcomes.text(pending);
       if (summary) outcomeEnds.set(msg.id, summary);
     }
     // Keep producer targets on this path. An attributed prompt or ordinary end still releases them.
+    glideCues?.status('handback');
+    if (glideCues && !modAttributed(msg)) glideCues.end();
     rotateTurn(undefined, { attributed: stageProducerEnabled ? false : modAttributed(msg) });
-    if (msg.id !== undefined) toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: report.resources !== 'clear' || report.leases !== 'released and checked',
-      content: [{ type: 'text', text: promptNotice(stopText(report), prompt) }, ...(report.directBrowser ? [{ type: 'text',
-        text: JSON.stringify({ directBrowser: report.directBrowser }) }] : []), ...(tabNote ? [{ type: 'text', text: tabNote }] : [])], _meta: { 'sleight/stop': report } } });
+    if (msg.id !== undefined) answerStop(() => toClient({ jsonrpc: '2.0', id: msg.id, result: { isError: report.resources !== 'clear' || report.leases !== 'released and checked',
+      content: [{ type: 'text', text: stopReport(report) }, ...(report.directBrowser ? [{ type: 'text',
+        text: JSON.stringify({ directBrowser: report.directBrowser }) }] : []), ...(tabNote ? [{ type: 'text', text: tabNote }] : [])],
+      _meta: { 'sleight/stop': report, ...routedStopMeta() } } }));
     onStopReported(report);
+    // A Stop can also arrive after runtime reset, during lease release or
+    // inspection. Keep prompt replies pending until its release completes.
+    if (stopState.stopped() && nativeSession?.settleStopReleases) {
+      try { await nativeSession.settleStopReleases(); } catch { releaseFailed = true; }
+    }
+    // A Stop pressed since then asked for its own release. Answer it with what is known now.
+    while (waitingStops.length) {
+      const batch = waitingStops.splice(0), observed = inspectInput && report.engine !== 'unconfirmed' ? await inspectInput() : report.observed;
+      const late = { ...report, inFlight: [], observed, resources: report.resources === 'clear' && observed?.ok !== false ? 'clear' : 'unconfirmed' };
+      for (const stop of batch) answerStop(() => toClient({ jsonrpc: '2.0', id: stop.id, result: { isError: late.resources !== 'clear' || late.leases !== 'released and checked',
+        content: [{ type: 'text', text: stopReport(late) }], _meta: { 'sleight/stop': late, ...routedStopMeta() } } }));
+    }
+    interrupting = false;
     stopUnconfirmed = report.engine === 'unconfirmed'; stopFinished = true;
+    // Glide's missing receipt is a warning about the prior turn. It does
+    // not veto an attributed retry once collection and cleanup have settled.
+    const inspected = !inspectInput || report.resources === 'clear' || nativeMac && report.observed?.glideRelease === 'unconfirmed';
+    stopReleased = !disposed && stopCollected && !stopUnconfirmed &&
+      !releaseFailed && browserSafe && report.leases === 'released and checked';
+    stopSafe = stopReleased && inspected;
+    stopProven = nativeRuntime ? stopSafe : stopReleased;
+    for (const resume of waitingPrompts.splice(0)) resume();
     // On Glide a plain interrupt can continue after collection. A person's Stop still
     // needs an attributed prompt/end or a new session.
-    if (nativeRuntime && !latch && !glideStopLatched && report.engine === 'exited and collected' && report.leases === 'released and checked') resumeRequested = true;
+    if (nativeRuntime && !by && !stopState.stopped() && report.engine === 'exited and collected' && report.leases === 'released and checked') resumeRequested = true;
     resumeAfterStop();
   }
 
   function dispose() {
     if (disposed) return;
+    menuCallsInFlight.clear(); endMenuTurn();
     for (const log of turnStats.values()) log.reset();
     turnStats.clear(); statsCalls.clear(); closedStats.clear(); statsEnds.clear(); statsOpen = undefined;
-    modCalls.clear(); statsExcluded.clear(); statsUnavailable.clear(); snapshotTokens.clear();
+    modCalls.clear(); statsExcluded.clear(); statsUnavailable.clear(); snapshotTokens.clear(); paneCalls.clear();
     finishReceipt();
     disposed = true;
+    directHost?.onCatalogChange?.(undefined);
     nativeHandoff?.cancel?.();
     replWarmup.cancel();
     startup?.close();
@@ -7161,8 +8287,7 @@ export function createRelay({
     cancelInternalRequests('Session ended.');
     clearTimeout(idleTimer);
     turnEndCalls.clear(); failedTurnEnds.clear(); turnEndAttempts.clear();
-    for (const resolve of elicitations.values()) resolve({ result: { action: 'cancel' } });
-    elicitations.clear();
+    withdrawForms();
     lightReturn?.dispose();
     tabProbe?.dispose();
     tabLandings.clear();
@@ -7192,26 +8317,32 @@ export function createRelay({
     }
   }
   function clearPendingCalls(message) {
+    withdrawResumeCard({ unanswered: true });
     nativeHandoff?.cancel?.();
     // Split reads have no pendingClients entry. Invalidate their continuations before settling either parent or child.
-    stopGeneration++;
+    stopGeneration++; voidLate(true);
+    onGlideStop();
     remoteRefusedCalls.clear(); remoteUnboundNotices.clear();
     clearTimeout(idleTimer);
     // Failure replies also call finishedCall. Remove renewal keys before any reply or callback can finish a call.
     stopHeartbeat(); leaseCalls.clear(); openedWindowLeases.clear();
     cancelFrontCalls();
-    splitCalls.clear();
+    splitCalls.clear(); openFileSplits.clear(); confirmingFiles.clear();
     cancelInternalRequests(message);
     for (const pending of clipboardReplies.values()) pending.reject(new Error(message));
     clipboardReplies.clear(); clipboardResets.clear();
-    for (const resolve of elicitations.values()) resolve({ result: { action: 'cancel' } });
-    elicitations.clear(); approvalRequests.clear(); listRequests.clear(); engineRequests.clear();
+    withdrawForms();
+    approvalRequests.clear(); sessionAsks.clear(); listRequests.clear(); engineRequests.clear();
     for (const id of [...pendingClients.keys()]) {
       // Suppress late engine, local-tool and direct-browser results after the one failure reply.
-      leaseStop({ id }, promptNotice(`${message} Input outcome is unconfirmed; read the app again.`, prompt));
+      const cross = crossWindowPending.get(id);
+      const stopped = cross ? `USER_STOPPED: unverified. Read both windows ${cross.windowId} and ${cross.toWindowId}. The text may be duplicated. If text is missing, press Cmd+Z in window A first; if it remains in A, read B then press Cmd+Z in window B.`
+        : promptNotice(`${message} Input outcome is unconfirmed; read the app again.`, prompt);
+      leaseStop({ id }, stopped);
       stoppedClients.add(id);
     }
     pendingClients.clear();
+    menuCallsInFlight.clear(); endMenuTurn();
     // The caller releases reservations after removing all call markers.
     for (const id of [...running]) { stoppedClients.add(id); finishedCall(id); }
     localRunning.clear();
@@ -7219,7 +8350,7 @@ export function createRelay({
     openedWindowCalls.clear(); openedFlowPlans.clear(); openedWindowReads.clear(); openedAliases.clear();
     menuAdmissions.clear(); menuCalls.clear(); menuBaselines.clear(); menuContinued.clear(); menuForwards.clear(); continuedLeads.clear(); splitInputs.clear();
     engineOpenPrints.clear(); engineOpenAcquisitions.clear(); engineOpenAllowed.clear();
-    filterMarks.clear(); splitHeads.clear(); splitCodes.clear(); rawHeads.clear(); openShots.clear(); openReads.clear(); textlessOpens.clear();
+    filterMarks.clear(); splitHeads.clear(); openShots.clear(); openReads.clear(); textlessOpens.clear();
     invalidateDiagnostics();
     for (const probe of helperProbes.values()) { clearTimeout(probe.timer); probe.receive?.({ error: { message } }); }
     for (const state of helperStates.values()) clearTimeout(state.timer);
@@ -7242,7 +8373,7 @@ export function createRelay({
     startup?.close(); startup = undefined;
     replWarmup.cancel();
     privateWarmRequests.clear(); nativeWarmRequests.clear(); dropHeldWarmPrompts();
-    browserWarmConfirmed = false;
+    warmConfirmed = false;
     clearPendingCalls(message);
     forgetHandles(); browserRecovery.reset();
     lastConfirmedWindow = undefined; recoveryKnown = false; recoveryTarget = undefined;
@@ -7263,7 +8394,7 @@ export function createRelay({
     localCursor.clear();
     const recordingClosed = cursor?.close();
     try { dispose(); } finally { releaseLeases(); }
-    return Promise.all([clipboard?.close(), directBrowser?.end(), recordingClosed]);
+    return Promise.all([clipboard?.close(), directBrowser?.end(), recordingClosed, saving]);
   }
   async function shutdown() {
     closing = true;
@@ -7275,15 +8406,20 @@ export function createRelay({
   }
   if (pause.paused) applyPause(true);
   const helperCells = new Map(), helperPauseCalls = nativeRuntime ? new Map() : undefined;
+  const helperWindowKey = window => JSON.stringify([window.windowId, window.processStart, window.pid, window.bundleId]);
+  stopState.onChange(after => { if (after.mode === 'stopped' && after.by !== 'thread') keepStop(); });
+  if (routedStopNotice) stopState.onChange(after => {
+    if (after.mode === 'stopped' && after.by !== 'peer-runtime' && !disposed) toClient({ jsonrpc: '2.0', method: 'notifications/sleight/stop-state', params: { state: 'stopped' } });
+  });
   if (nativeRuntime && stopEngine) nativeSession?.setStopHandler?.(() => {
     if (disposed || !stopEngine) return;
     if (closing) {
       revokeStageProducer(); // person-stop-glide-reentry
-      glideStopLatched = true; nativeSession?.stop?.(); nativeSession?.cancelPending?.();
+      latchStop('person-control'); nativeSession?.cancelPending?.();
       return;
     }
-    void interruptTurn({ params: { arguments: {} } }, true);
-  });
+    void interruptTurn({ params: { arguments: {} } }, 'person-control');
+  }, registerProgress);
   if (nativeRuntime) nativeSession?.setPolicy?.({
     endCell(cell) {
       helperCells.delete(cell);
@@ -7306,130 +8442,220 @@ export function createRelay({
     },
     async inspectHelperStep(proposal, context) {
       validateHelperInspection(proposal);
-      for (const [key, value] of [['windowId', context?.window?.windowId],
-        ['processStart', context?.window?.processStart], ['readId', context?.readId]]) {
-        if (proposal.params[key] !== value) throw Object.assign(macIdentityError(key === 'readId' ? 'read-id' : identityFieldStep(key)),
-          { parentSafety: true, delivery: 'not-sent', retry: 'safe' });
-      }
+      if (proposal.params.processStart !== context?.window?.processStart)
+        throw Object.assign(macIdentityError('process-start'), { parentSafety: true, delivery: 'not-sent', retry: 'safe' });
       await this.beforeAction({ ...context, method: proposal.method, args: proposal.params.args,
-        readId: proposal.params.readId, helper: proposal.helper, inspectOnly: true }, context);
+        helper: proposal.helper, inspectOnly: true }, context);
       return true;
     },
+    promptHasExactUrl: paymentMessages.promptHasExactUrl,
+    webBrowser: classifyBrowser,
     menuReadRequests() { return paymentMessages.menuRequests().filter(value => value.startsWith('menu:label:')).map(value => value.slice(11)); },
+    openCheckoutEpoch(url) { return paymentMessages.openCheckoutEpoch(url); },
     observe(result, { action = false } = {}) {
       // Includes emit:false and reads made inside a cell whose source claims to be a read.
       if (nativeMac) {
         // Safety calls observe only for acquired, verified parent reads.
         const observed = windowFromText(result.text);
-        if (observed && !action) leaseWindow = { ...observed, appId: result.window.bundleId };
+        if (observed && !action) {
+          leaseWindow = { ...observed, appId: result.window.bundleId };
+        }
         flowRules?.observe({ content: [{ type: 'text', text: result.text }],
           _meta: { 'codex/toolSurface': { app: { appId: result.window.bundleId } } } }, { readApp: result.window.app });
       } else flowRules?.observe(windowsDriverResult(result), { readApp: result.window.app });
     },
-    async beforeAction(action, { isActive = () => true } = {}) {
+    checkoutOutcome(checkout, result) { return glideCheckoutOutcome(result, checkout.page); },
+    afterCheckout(checkout, cell, result) {
+      const outcome = glideCheckoutOutcome(result, checkout.page);
+      const stopped = outcome !== 'followed';
+      trace('checkout-link', { clause: 8, count: stopped ? 0 : 1 });
+      if (stopped) {
+        paymentMessages.suspiciousCheckout(checkout.epoch);
+      }
+      const notices = outcome === 'unknown' ? [] : [GLIDE_CHECKOUT_NOTICES.followed];
+      if (stopped) notices.push(GLIDE_CHECKOUT_NOTICES[outcome]);
+      return { stopped, notices };
+    },
+    checkBatchPayment(row, text) {
+      // Batch preflight sends nothing and cannot bind a card allowance to a later read of one row.
+      // An individually bound click uses the usual payment check and person-only card.
+      const payment = { ...paymentMessages.guard(confirmPayments, text, { glide: true }), treeFormat: GLIDE_URL_FORMAT, allow: null };
+      const paid = enginePayment('click', [row], text, payment);
+      if (paid?.why === 'unconfirmed' || (!paid || paid.allowed) && !messageNamedPurchase(paid, text) && unpricedPurchase('click', [row], text))
+        throw Object.assign(Error('PAYMENT_REQUIRED: ' + GLIDE_MANUAL_PURCHASE_NOTICE),
+          { code: 'PAYMENT_REQUIRED', parentSafety: true, delivery: 'not-sent', retry: 'safe' });
+      if (!enginePayment('click', [row], text, payment, 'authorization')) return;
+      if (paid?.allowed && !paymentMessages.admission().refused) return;
+      throw Object.assign(Error('PAYMENT_REQUIRED: Ask the user before activating this control. Use the individual payment action for confirmation.'),
+        { code: 'PAYMENT_REQUIRED', parentSafety: true, delivery: 'not-sent', retry: 'safe' });
+    },
+    async beforeAction(action, { isActive = () => true, askPerson = ask => ask(), readAgain, requestId } = {}) {
+      heldAtCard.delete(requestId);
       this.checkPause(action.cell);
       if (nativeMac) {
         // Both entry points use this one rule. mac-safety supplies window and
-        // text from acquired.get(params.windowId) and a new parent read.
-        const stop = (code, step) => {
+        // text from the approved process's retained map.
+        const stop = (code, step, advice = MAC_DRIVER_NEXT['stop-tell-user']) => {
           const error = code === 'IDENTITY_CHANGED' ? macIdentityError(step) : Error(code);
-          error.message += ': ' + MAC_DRIVER_NEXT['stop-tell-user'];
+          error.message += ': ' + advice;
           throw Object.assign(error, { code, parentSafety: true, delivery: 'not-sent', retry: 'safe' });
         };
         const active = () => { this.checkPause(action.cell); if (!isActive() || closing || disposed || stopCollected) stop('REPL_CELL_ENDED'); };
         active();
-        const { window, method, args, text, readId, cell, helper } = action;
-        if (!window || typeof text !== 'string' || !Number.isSafeInteger(readId)) stop('IDENTITY_UNVERIFIED');
+        const { window, method, args, readId, cell, helper, selectOption, resolved } = action;
+        // A policy lookup and its retry must refer to the same row of the same read.
+        let displayRow;
+        for (const { slot, nativeIndex, publicRow } of resolved?.targets ?? []) {
+          const index = NativeIndex.number(nativeIndex);
+          if (!resolved.publicLabel(nativeIndex)?.equals(publicRow) ||
+              slot !== 'target' && args[slot === 'first' ? 0 : 1] !== index) throw new TypeError('Crossed payment rows');
+          if (slot === 'first') displayRow = PublicRow.number(publicRow);
+        }
+        if (!window || typeof action.text !== 'string' || !Number.isSafeInteger(readId)) stop('IDENTITY_UNVERIFIED');
+        // Protection 3 (D157): choosing a closed select's option is judged as a click on that option, with the same card
+        // and the same exemption as any other payment.
+        // An option of an open menu is judged the same way, unless choose() had it judged when it opened the menu.
+        const openOption = page => selectOption === undefined && ['click', 'doubleClick'].includes(method) ? openSelectOption(args[0], page) : undefined;
+        const keyTexts = page => ['pressKey', 'typeText'].includes(method) ? dialogKeyTexts(page) : [];
+        const besidePage = () => {
+          const paid = keyTexts(action.text).map(page => enginePayment(method, args, page, payment)).filter(Boolean);
+          return paid.find(one => !one.allowed) ?? paid[0];
+        };
+        const option = openOption(action.text), judged = openedFor;
+        openedFor = undefined;
+        const samePage = (before, after) => {
+          if (!option || option.own) {
+            // Both the page and the window that is the payment are as the person saw them. Another window may have closed by
+            // itself, but a new one could take the key.
+            const [was, is] = [before, after].map(keyTexts), listed = (page, pages) => pages.some(one => samePaymentPage(one, page, args));
+            return samePaymentPage(before, after, args) && is.every(page => listed(page, was)) &&
+              was.every(page => !enginePayment(method, args, page, {}, true) || listed(page, is));
+          }
+          const now = openOption(after), [was, is] = [before, after].map(page => chosenOptionPage(option.opener, option.label, page));
+          return now?.label === option.label && now.opener === option.opener && samePaymentPage(was, is, [option.opener]) &&
+            openerRow(option.opener, before) === openerRow(option.opener, after);
+        };
+        const chosen = option && judged?.option === option.label && judged.opener === option.opener && judged.cell === cell &&
+          judged.window === helperWindowKey(window) && samePage(judged.text, action.text);
+        const letThrough = () => { if (selectOption !== undefined) openedFor = { option: selectOption, cell, window: helperWindowKey(window),
+          opener: args[0], text: action.text }; };
+        const text = chosen ? action.text : selectOption === undefined ? option?.tree ?? action.text
+          : closedSelectOptionTree(args[0], selectOption, action.text) ?? action.text;
         const proposal = helperInspection(helper ?? 'fillForm', method,
           { windowId: window.windowId, processStart: window.processStart, readId, args });
         validateHelperInspection(proposal);
-        const code = proposal.code, target = { ...windowFromText(text), appId: window.bundleId };
-        if (!target.app || target.app !== window.app || target.title !== window.title) stop('IDENTITY_UNVERIFIED');
-        checkSessionMenu(action, paymentMessages.menuRequests());
-        // The relay's last window only corroborates the app. It never chooses
-        // the binding, tree, read id or native lease for this step.
-        if (!leaseWindow?.appId || leaseWindow.appId !== window.bundleId) stop('IDENTITY_CHANGED', 'lease-app');
-        const prior = helperCells.get(cell);
+        const code = proposal.code, prior = helperCells.get(cell), baseline = action.text;
         if (helper !== undefined && !['pickFromList', 'fillForm', 'dragTo'].includes(helper)) stop('INVALID_PARAMS');
-        if (prior) for (const [i, key] of ['windowId', 'processStart', 'bundleId'].entries())
-          if (window[key] !== prior.binding[i]) stop('IDENTITY_CHANGED', identityFieldStep(key));
-        if (helper && prior?.helper && helper !== prior.helper) stop('HELPER_CONFLICT');
-        // Adding a helper tag can only add restrictions, never skip a direct
-        // check. Compare navigation and newly opened surfaces to step one.
-        const baseline = prior?.text ?? action.before;
-        if (typeof baseline !== 'string') stop('IDENTITY_UNVERIFIED');
-        // The parent binds this admission read to the session's native window,
-        // process and bounds. Its verified title supersedes the earlier tree's
-        // title for direct actions, including when the previous action returned
-        // no tree. Helpers retain their original header restriction. The old
-        // app, URL and surfaces remain independent navigation checks.
-        const expected = helper === undefined ? { ...windowFromText(baseline), title: window.title } : windowFromText(baseline);
-        if (!sameWindow(expected, target)) stop('IDENTITY_CHANGED', !expected?.app ? 'header-parse' :
-          ['title', 'app', 'url'].find(key => expected[key] !== target[key]));
-        if (macInputSurfaceChanged(baseline, text)) stop('IDENTITY_CHANGED', 'surface');
-        if (namesOwnHost('js', { code }) || ownWindow(target) || ownHostPid?.(window.pid)) stop('OWN_HOST_REFUSED');
-        if (callBlock('js', { code }) || appLine(window.bundleId, window.app)) stop('APP_BLOCKED');
-        if ([...running].filter(id => !localRunning.has(id)).length > 1 || localRunning.size || documentAsking || reviewing) stop('REPL_BUSY');
-        if (compactor.staleIndex(numberWindow(code, target), code)) stop('STALE_READ');
-        if (isForbiddenSettingsWindow(target)) stop('FORBIDDEN_SETTINGS');
-        if (documentMode && (!documentAllowed() || !sameWindow(observedDocument, target))) stop('DOCUMENT_SCOPE_REFUSED');
         // The runtime never writes the general pasteboard. The shared parser
         // covers its documented chords; these extra forms close its gaps.
         const clipboardAction = clipboardPlan(code), copies = clipboardActions(code);
-        const chord = method === 'pressKey' ? String(args[0]).normalize('NFKC').toLowerCase().split('+') : [];
-        if (clipboardAction || copies.length || method === 'paste' ||
-            chord.includes('shift') && chord.at(-1) === 'insert' ||
-            chord.some(part => ['super','cmd','command','meta','controlormeta'].includes(part)) && /^(?:key)?[cxv]$/.test(chord.at(-1)) ||
-            method === 'performSecondaryAction' && /^(?:copy|cut|paste)$/i.test(args[1].trim())) stop('CLIPBOARD_CHANGED');
-        const print = JSON.stringify([code, window.windowId, window.processStart, window.bundleId, readId]);
-        const plan = flowRules?.analyze('js', { code }, target);
-        const permitted = flowPermit?.fingerprint === print && flowPermit.revision === flowRules?.revision;
-        if (plan?.violations.length && !permitted) {
-          flowPending = { fingerprint: print, name: 'js', args: { code },
-            reason: 'FLOW_RULE_REFUSED', rules: plan.violations.map(value => value.rule) };
-          stop('FLOW_RULE_REFUSED');
-        }
+        // Glide has no paste path. The mark lets Claude's own app.paste be told which verb to use (repl/client.mjs).
+        if (method === 'paste') try { stop('CLIPBOARD_CHANGED'); } catch (error) { throw Object.assign(error, { noPastePath: true }); }
+        if (clipboardAction || copies.length || method === 'paste' || method === 'pressKey' && clipboardChord(String(args[0])) ||
+            method === 'performSecondaryAction' && clipboardSecondaryAction(args[1])) stop('CLIPBOARD_CHANGED');
+        const print = JSON.stringify([code, window.windowId, window.processStart, window.bundleId, readId, ...selectOption === undefined ? [] : [selectOption]]);
         let state = prior;
-        const payment = paymentMessages.guard(confirmPayments);
-        // Global card state is usable only for this exact step, including its
-        // original worker read id, across inspection and the dispatch recheck.
-        if (state?.paymentPrint !== print) payment.allow = null;
-        let paid = enginePayment(method, args, text, payment);
+        const payment = paymentMessages.guard(confirmPayments, text, { glide: true, resolved: action.resolved });
+        const request = paymentMessages.admission();
+        if (confirmPayments === 'always') payment.windowKey = helperWindowKey(window);
+        // This admission read comes from DriverTree, which escapes URL markers
+        // in page text. Never infer this provenance from the printed role.
+        payment.treeFormat = GLIDE_URL_FORMAT;
+        // The read's completeness is part of the one gate's checkout-link rule (GPG1): a cut read never follows a link.
+        payment.readComplete = action.complete === true;
+        // The same rule as the engine path decides whether this click follows a checkout link. Glide adds the driver's AXLink
+        // and AXURL proof at the click and the outcome fence after it; neither can admit what the gate refuses.
+        const link = method === 'click' ? enginePayment(method, args, text, payment, 'link') : undefined;
+        let checkout = link && glideCheckoutTarget(link);
+        if (link && !checkout) stop('PAYMENT_REQUIRED');
+        if (checkout) trace('checkout-link', { clause: 6, count: 1 });
+        const paymentPrint = print;
+        // A yes belongs only to its original action and read (state.paymentPrint), never to a later step. The browser's own
+        // confirm belongs only to a payment that went out in this same window, with an amount sleight could read: without one, "Pay 900 kr?"
+        // would pass as the 490 kr the person said yes to.
+        payment.allow = null;
+        if (payment.spent && (!payment.spent.shown || request.paidWindow !== helperWindowKey(window))) payment.spent = { ...payment.spent, dialog: true };
+        // Policy checks use native offsets. A retry must name the number on the person's read.
+        const target = Number.isSafeInteger(args[0]) ? displayRow ?? args[0] : method === 'pressKey' ? args[0] : undefined;
+        const step = (selectOption === undefined ? method : 'choose') + '(' + (JSON.stringify(target) ?? '') + ')';
+        const unsent = (paymentAnswer, advice, what = step) => { throw Object.assign(Error(glidePaymentNotice(paymentAnswer, what)),
+          { code: 'PAYMENT_REQUIRED', parentSafety: true, delivery: 'not-sent', paymentAnswer, ...advice }); };
+        const held = async (work, pause) => { heldAtCard.add(requestId); try { return await askPerson(work, pause); } finally { active(); heldAtCard.delete(requestId); } };
+        const pageChanged = () => (request.changedPages = (request.changedPages ?? 0) + 1) > 1
+          ? unsent('manual', { next: 'stop-tell-user' }) : unsent('changed', { retry: 'safe' });
+        // The step is on its way, and a scroll into view shows its page again. No card opens here: the same page goes on, and a
+        // page that only now asks for a payment is a changed one.
+        if (action.sending?.payment && samePage(action.sending.text, action.text)) return letThrough(), { args, personToken: action.personToken, noApprovalWait: true };
+        // Without the page in its read, a step that could press something in it asks as well (mac-safety.mjs has looked again).
+        const unseen = () => action.pageMissing && !action.inspectOnly ? unseenPagePayment(method, args, action.text) : undefined;
+        if (action.sending && (action.sending.payment || method !== 'drag' && enginePayment(method, args, text, payment) || besidePage() || unseen())) pageChanged();
+        let sourcePayment;
+        if (method === 'drag') for (const [index, target] of args.slice(0, 2).entries()) {
+          // Classify each endpoint as a click without ever opening a card. A
+          // person can choose a click instead when that action needs approval.
+          const endpoint = index === 0 ? 'source' : 'destination';
+          // A drag end is never a plain click, so it never follows a checkout link.
+          const paymentAtPoint = enginePayment('click', [target, { dragEnd: true }], text, payment) ??
+            (macDragPaymentSource(target, text) ? { why: 'payment-control' } : undefined);
+          if (index === 0) sourcePayment = paymentAtPoint;
+          if (paymentAtPoint?.why === 'unconfirmed') request.refused = true;
+          if (paymentAtPoint?.allowed && request.refused) stop('PAYMENT_REQUIRED');
+          if (paymentAtPoint && !paymentAtPoint.allowed) {
+            const error = Object.assign(Error('PAYMENT_REQUIRED: Drag ' + endpoint + ' click requires payment confirmation: ' + paymentAtPoint.why),
+              { code: 'PAYMENT_REQUIRED', parentSafety: true, delivery: 'not-sent', retry: 'safe' });
+            throw error;
+          }
+        }
+        let paid = method === 'drag' ? sourcePayment : enginePayment(method, args, text, payment);
+        paid = besidePage() ?? paid;
+        paid ??= unseen();
+        // No new card. If the base would have spent this request's payment,
+        // its unused message must not release a second click in another cell.
+        if (paid?.why === 'unconfirmed' || paid?.allowed && request.refused ||
+            !chosen && requiresManualPurchase(paid, method, args, text)) {
+          // A gated Submit can ask in the base even when it spends nothing.
+          // Its missing question must not end uncertainty about later cards.
+          if (paid?.payment || paid?.why === 'unconfirmed') request.refused = true;
+          stop('PAYMENT_REQUIRED', undefined, GLIDE_MANUAL_PURCHASE_NOTICE);
+        }
+        // One function decides both; a gated verdict always wins over the link facts.
+        if (paid) checkout = undefined;
+        // No yes fits a point on a payment page, so no card comes up (D219). The click goes by number, and is judged as that one.
+        if (paid?.why === 'point' && Array.isArray(args[0])) unsent('numbered', { retry: 'safe' },
+          method === 'click' && glideCheckoutNumberNotice(action, payment) || GLIDE_PAYMENT_POINT_NOTICE);
+        // A helper's inspection sends nothing, so a click there is judged when it is sent.
+        const more = paid && (!action.inspectOnly || method === 'typeText') && morePresses(method, args);
+        if (more) unsent(more, { retry: 'safe' });
+        if (paid && !paid.allowed && state?.paymentPrint === paymentPrint) paid = { ...paid, allowed: 'card' };
         if (paid && !paid.allowed) {
-          if (state?.askedPrint === print) stop('PAYMENT_REQUIRED');
+          const refusePayment = () => stop('PAYMENT_REQUIRED');
+          if (state?.askedPrint === paymentPrint) refusePayment();
+          if (request.changedPages > 1) unsent('manual', { next: 'stop-tell-user' });
           state ??= { binding: [window.windowId, window.processStart, window.bundleId], text: baseline,
             helper, personToken: action.personToken };
-          state.askedPrint = print; helperCells.set(cell, state);
-          paymentMessages.asked();
+          state.askedPrint = paymentPrint; helperCells.set(cell, state);
+          const answered = paymentMessages.asked(paid, action.resolved);
           let choice, answer;
-          try { answer = paymentCard?.ask({ session: clientName ?? 'the agent', site: paid.site, shown: paid.shown, control: paid.control }); choice = await answer; }
+          try { choice = await held(signal => answer = askPayment(paid, signal)); }
           catch { /* An unavailable card grants nothing. */ }
           active();
-          if (choice !== 'once' || !answer || typeof answer !== 'object' || grantedCards.has(answer)) stop('PAYMENT_REQUIRED');
+          answered(choice === 'unanswered' ? 'cancel' : choice);
+          if (choice === 'unanswered') unsent(choice, { next: 'stop-tell-user' });
+          if (choice === 'cancel') unsent(paymentCard.scheduled ? 'unattended' : choice, { next: 'none' });
+          if (choice !== 'once' || !answer || typeof answer !== 'object' || grantedCards.has(answer) || paid.why === 'point') refusePayment();
           grantedCards.add(answer);
-          paymentMessages.allowed(paid); state.paymentPrint = print;
-          Object.assign(payment, paymentMessages.guard(confirmPayments));
-          paid = enginePayment(method, args, text, payment);
-          if (!paid?.allowed) stop('PAYMENT_REQUIRED');
+          state.paymentPrint = paymentPrint;
+          paid = { ...paid, allowed: 'card' };
         }
-        // Reuse the engine guard against a parent-owned facade that can only
-        // record admission. No worker source, native call or dispatch enters it.
-        let admitted;
-        const outputs = [], app = { getAXState: async () => text };
-        for (const name of DRIVER_ACTION_METHODS) app[name] = async (...resolved) => {
-          if (name !== method || admitted) stop('INVALID_PARAMS');
-          admitted = JSON.parse(JSON.stringify(resolved));
-        };
-        const source = guardedCode('const app = await cua.getApp("parent-bound"); ' + code,
-          expected, undefined, undefined, { careful: true, payment, quitApps: paymentMessages.quitApps(),
-            seenLines: Object.fromEntries(elementLines(text)), literals: literalNumbers(code) });
-        try { await new Script(`(async () => { ${source} })()`).runInNewContext({
-          cua: { getApp: async () => app }, nodeRepl: { write: value => outputs.push(value) },
-        }, { timeout: 1000 }); }
-        catch (error) { stop(paid && !paid.allowed ? 'PAYMENT_REQUIRED' : 'IDENTITY_CHANGED',
-          identityErrorStep(error) ?? (error?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT' ? 'guard-timeout' : 'guard-refused')); }
+        if ((paid?.allowed === 'card' || paid?.allowed === 'dialog' && ['pressKey', 'typeText'].includes(method)) && !action.inspectOnly) {
+          // The person can have taken minutes. The step goes out only on the page they said yes to. A key for the page's own
+          // question needs that question still open, or it would press the page's Pay button again.
+          if (state) state.paymentPrint = undefined;
+          if (!await held(async () => readAgain?.(fresh => samePage(action.text, fresh)), false)) pageChanged();
+        }
         active();
-        if (!admitted || JSON.stringify(admitted) !== JSON.stringify(args)) stop('INVALID_PARAMS');
+        const invalid = glideArgumentError(method, args);
+        if (invalid) throw macGuardArgumentError(invalid);
         if (helper) {
           state ??= { binding: [window.windowId, window.processStart, window.bundleId], text: baseline,
             helper, personToken: action.personToken };
@@ -7437,11 +8663,13 @@ export function createRelay({
         }
         if (!action.inspectOnly) {
           if (paid?.allowed) paymentMessages.paid(paid);
-          if (state) state.paymentPrint = undefined;
-          if (plan) flowRules.forward(plan);
-          if (permitted) flowPermit = undefined;
+          if (paid?.payment) request.paidWindow = undefined;
+          if (paid?.allowed) letThrough();
         }
-        return { args: admitted, personToken: state?.personToken ?? action.personToken };
+        return { args, personToken: action.personToken,
+          noApprovalWait: !paid && !checkout && !helper,
+          ...paid?.allowed ? { payment: true, sent() { if (paid.payment) request.paidWindow = helperWindowKey(window); } } : {},
+          ...checkout ? { checkout: { ...checkout, epoch: paymentMessages.checkoutEpoch() } } : {} };
       }
       const target = windowFromText(action.text);
       if (documentMode && (!documentAllowed() || !sameWindow(observedDocument, target)))
@@ -7453,13 +8681,28 @@ export function createRelay({
       const literal = code.replace(`...${JSON.stringify(action.args)}`, action.args.map(arg => JSON.stringify(arg)).join(', '));
       const plan = flowRules?.analyze('js', { code: literal }, { ...target, appId: action.window.image });
       if (plan?.violations.length) throw Object.assign(Error('FLOW_RULE_REFUSED: ' + plan.violations.map(v => v.rule).join(', ')), { code: 'FLOW_RULE_REFUSED' });
-      const guarded = await guardWindowsAction({ ...action, expected: documentMode ? observedDocument : target,
-        payment: paymentMessages.guard(confirmPayments) });
+      const tree = windowsGuardTree(action.text, action.focusedElement);
+      const payment = paymentMessages.guard(confirmPayments, tree);
+      if (payment.message && !paymentMessages.namesItem(tree)) payment.message = null;
+      const guarded = await guardWindowsAction({ ...action, payment, askPayment: async paid => {
+        const answered = paymentMessages.asked(paid);
+        let choice, answer;
+        try { answer = paymentCard?.ask({ ...paid, session: clientName ?? 'the agent' }); choice = await answer; }
+        catch { /* An unavailable card grants nothing. */ }
+        this.checkPause(action.cell);
+        answered(choice);
+        if (choice !== 'once' || !answer || typeof answer !== 'object' || grantedCards.has(answer)) return false;
+        grantedCards.add(answer);
+        return true;
+      } });
       this.checkPause(action.cell);
+      if (requiresManualPurchase(guarded.paid, action.method, guarded.args, tree))
+        throw Object.assign(Error('PAYMENT_REQUIRED: ' + GLIDE_MANUAL_PURCHASE_NOTICE),
+          { code: 'PAYMENT_REQUIRED', parentSafety: true, delivery: 'not-sent', retry: 'safe' });
       if (guarded.paid) paymentMessages.paid(guarded.paid);
       if (plan) flowRules.forward(plan);
       return guarded.args;
     },
   });
-  return { endOpenTurn, shutdown, engineEnded, close, dispose: close, get snapshotDirectory() { return changes.directory; }, get sessionId() { return sessionId; }, get turnId() { return turnId; } };
+  return { access, glideAppRoute, typedYes, clientAppApproval, endOpenTurn, shutdown, engineEnded, close, dispose: close, get snapshotDirectory() { return changes.directory; }, get sessionId() { return sessionId; }, get turnId() { return turnId; } };
 }

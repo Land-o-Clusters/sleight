@@ -1,0 +1,35 @@
+Window: "sleight benchmark — Sleight Gate 97f4e336-99d2-40af-8cea-1159adef0aee", App: Safari.
+0 standard window sleight benchmark — Sleight Gate 97f4e336-99d2-40af-8cea-1159adef0aee, ID: SafariWindow?IsSecure=false&UUID=60A07BA0-F8DE-4CCF-8155-3DC7FEA53C4B, Secondary Actions: Raise
+	1 split group
+		2 splitter (disabled, settable, float) -1
+		3 tab group
+			4 scroll area
+				5 HTML content Sleight Gate 97f4e336-99d2-40af-8cea-1159adef0aee
+					6 heading Sleight Gate 97f4e336-99d2-40af-8cea-1159adef0aee, Value: 1
+						7 text Sleight Gate 97f4e336-99d2-40af-8cea-1159adef0aee
+	8 toolbar
+		9 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		10 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: Move next, Remove from toolbar
+		11 container BackForwardSegmentedControl
+			12 button Description: Go back, Help: Show the previous page, ID: BackButton
+			13 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton
+		14 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			15 button Page Menu, ID: AssistantButton
+			16 button Add page to Reading List, ID: OneStepBookmarkingButton
+			17 text field (settable) Description: smart search field, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Value: data:text/html,%3Ctitle%3ESleight%20Gate%2097f4e336-99d2-40af-8cea-1159adef0aee%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2097f4e336-99d2-40af-8cea-1159adef0aee%3C%2Fh1%3E
+			18 button Reload this page, ID: ReloadButton
+		19 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		20 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		21 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	22 close button
+	23 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	24 minimize button
+25 menu bar
+	26 Safari
+	27 File
+	28 Edit
+	29 View, ID: SafariViewMenu
+	30 History
+	31 Bookmarks, ID: SafariBookmarksMenu
+	32 Window, ID: SafariWindowMenu
+	33 Help, ID: SafariHelpMenu

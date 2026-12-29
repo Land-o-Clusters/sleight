@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { moneyFigures, moneyConflicts } from '../plugins/sleight/lib/payment-figures.mjs';
@@ -8,6 +9,7 @@ const adjacentPrices = ['$5.00', '$5,00', '$1.20', '$1,20', 'USD 5.00', 'USD 5,0
 const adjacentTotals = [['1000 USD', 1000], ['1000 dollars', 1000], ['250 EUR', 250], ['$1000', 1000],
   ['€250', 250], ['1000 GBP', 1000], ['1000 CHF', 1000], ['1000 CAD', 1000], ['1 000 USD', 1000],
   ['1\u202f000 USD', 1000], ["1'000 CHF", 1000], ['1’000 CHF', 1000], ['250 pounds', 250]];
+tableTest("payment-figures table 11", test => {
 for (const price of adjacentPrices) for (const [total, larger] of adjacentTotals)
   test(`SA1O 156-row adjacent-figure sweep: ${price} ${total}`, () => {
     const lines = ['Total ' + price + ' ' + total];
@@ -15,6 +17,7 @@ for (const price of adjacentPrices) for (const [total, larger] of adjacentTotals
     assert.ok(figures.some(f => f.value >= larger) || moneyConflicts(lines, '5'), 'keep the larger part or ask');
     assert.equal(moneyConflicts(lines, '5'), true);
   });
+}, 156);
 
 for (const text of ['$5.00 1000 USD', '$5.00 1000 dollars', '$5,00 1000 USD',
   'USD 5.00 250 EUR', 'Total $5.00 1 000 USD'])
@@ -22,6 +25,7 @@ for (const text of ['$5.00 1000 USD', '$5.00 1000 dollars', '$5,00 1000 USD',
     assert.equal(moneyConflicts([text], '5', 'USD'), true);
   });
 
+tableTest("payment-figures table 25", test => {
 for (const separator of [' ', '\u202f', "'", '’']) {
   test(`SA1O zero-leading mixed groups cannot hide a later figure: ${JSON.stringify(separator)}`, () => {
     const text = '$0.304' + separator + '567 USD';
@@ -43,8 +47,10 @@ for (const separator of [' ', '\u202f', "'", '’']) {
       assert.equal(parse(raw, false), userValue);
     });
 }
+}, 44);
 
 // Replacing the page maximum with the decimal reading, or splitting a grouped run, must fail these cases.
+tableTest("payment-figures table 48", test => {
 for (const [text, value, currency] of [
   ['1.304 €', 1304, 'EUR'], ['12.345 €', 12345, 'EUR'], ['1.304.567 €', 1304567, 'EUR'],
   ['1,304 €', 1304, 'EUR'], ['1.304,00 €', 1304, 'EUR'], ['$1,304.00', 1304, '$'],
@@ -61,6 +67,7 @@ for (const [text, value, currency] of [
   assert.equal(figures[0].cur, currency);
   assert.equal(moneyConflicts([text, 'Item 5,00 €'], '5'), true);
 });
+}, 21);
 
 // A fix that treats every third decimal as grouping must fail for zero-leading decimals.
 for (const [text, value] of [['1.30 €', 1.3], ['0.304 €', 0.304], ['0.3040 €', 0.304]])
@@ -83,6 +90,7 @@ for (const magnitude of ['million', 'mio', 'mn', 'bn', 'billion', 'thousand', 'k
   });
 
 // Omitting any magnitude spelling, or checking only glued letters, must fail a case below.
+tableTest("payment-figures table 86", test => {
 for (const magnitude of ['million', 'mio', 'mn', 'bn', 'billion', 'thousand', 'k', 'lakh', 'crore'])
   for (const [text, currency] of [
     [`$1.2 ${magnitude}`, '$'], [`€1,2 ${magnitude.toUpperCase()}.`, 'EUR'],
@@ -95,6 +103,7 @@ for (const magnitude of ['million', 'mio', 'mn', 'bn', 'billion', 'thousand', 'k
     assert.equal(figures[0].cur, currency);
     assert.equal(moneyConflicts([text, 'Item $5.00'], '5', currency), true);
   });
+}, 54);
 
 for (const amount of ['1.304', '1,304']) test(`SA1B bare user ambiguity uses the smaller reading: ${amount}`, () => {
   assert.equal(moneyConflicts(['Total 1.304,00 €'], amount, 'EUR'), true);
@@ -136,16 +145,20 @@ for (const separator of ['.', ',', ' ', '\u202f', '\u00a0'])
   });
 
 const { paymentFigureSweep } = await import('./fixtures/payment-figure-sweep.mjs');
+tableTest("payment-figures table 139", test => {
 for (const { text, amount } of paymentFigureSweep)
   test(`SA1P 1680-row parser sweep: ${JSON.stringify(text)}`, () => {
     assert.equal(moneyConflicts([text], amount), true);
   });
+}, 1680);
 
 const { sa1tAsks, metadataRows, groupingCases } = await import('./fixtures/payment-figure-sweep.mjs');
+tableTest("payment-figures table 145", test => {
 for (const { text, amount } of sa1tAsks) test(`SA1T parser asks: ${JSON.stringify(text)}`, () => {
   assert.equal(moneyConflicts([text], amount), true);
   assert.ok(moneyFigures([text]).figures.some(f => f.value > Number(amount)));
 });
+}, 73);
 for (const row of metadataRows) test(`SA1V metadata counts beside prices: ${row}`, () => {
   assert.equal(moneyConflicts([row], '5', 'USD'), true);
   assert.equal(moneyConflicts([row, 'Fee $6.00'], '5', 'USD'), true);
@@ -161,19 +174,23 @@ for (const { raw, total, allow } of groupingCases) test(`SA1T grouping ${raw} ag
 });
 
 const { sa1vAsks, sa1vUnits } = await import('./fixtures/payment-figure-sweep.mjs');
+tableTest("payment-figures table 164", test => {
 for (const text of sa1vAsks) test(`SA1V parser asks: ${text}`, () => {
   assert.equal(moneyConflicts([text, 'Total $5.00'], '5', 'USD'), true);
 });
+}, 68);
 for (const text of sa1vUnits) test(`SA1V bare units allow: ${text}`, () => {
   assert.equal(moneyConflicts([text, 'Total $5.00'], '5', 'USD'), false);
 });
 
 const { joinedDecimals, conflictingCurrencies, compatibleCurrencies } = await import('./fixtures/payment-sa1x.mjs');
+tableTest("payment-figures table 172", test => {
 for (const text of [...joinedDecimals, ...conflictingCurrencies]) test(`SA1X parser asks: ${text}`, () => {
   assert.equal(moneyConflicts([text], '5', 'USD'), true);
   // Ambiguous figures stay unreadable; a #-prefixed two-decimal charge is read at its full value (sa1x review).
   assert.ok(moneyFigures([text]).figures.some(f => !Number.isFinite(f.value) || f.value > 5), 'the larger figure is unreadable or read in full');
 });
+}, 37);
 for (const text of compatibleCurrencies) test(`SA1X compatible own currency: ${text}`, () => {
   const currency = text.includes('€') ? 'EUR' : 'USD';
   assert.equal(moneyConflicts([text], '5', currency), false);
@@ -190,10 +207,12 @@ test('SA1X own sign or code wins over an adjacent currency token', () => {
 });
 
 const { hashCases, currencyHashCases } = await import('./fixtures/payment-sa1z.mjs');
+tableTest("payment-figures table 193", test => {
 for (const [text, allow] of [...hashCases, ...currencyHashCases]) test(`SA1Z parser ${allow ? 'allows' : 'asks'}: ${text}`, () => {
   assert.equal(moneyConflicts(['Total $5.00', text], '5', 'USD'), !allow);
   if (!allow) assert.ok(moneyFigures([text]).figures.some(f => f.value > 5), 'retain the larger figure or mark it unreadable');
 });
+}, 614);
 test('SA1Z masking keeps figure positions and the following denomination', () => {
   const line = 'Order #1042 Total $5.00', figure = moneyFigures([line]).figures[0];
   assert.equal(figure.at, '0:' + line.indexOf('$'));

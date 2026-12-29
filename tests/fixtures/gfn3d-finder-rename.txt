@@ -1,0 +1,2 @@
+							99 text field (settable) Value: alpha.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T06-58-22-604Z/sleight-finder-rename-1/Files-6acaf2db-e6da626707f2f456/alpha.txt, Secondary Actions: Open Finder item, confirm
+							99 text field (settable) Value: renamed.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T06-58-22-604Z/sleight-finder-rename-1/Files-6acaf2db-e6da626707f2f456/alpha.txt, Secondary Actions: Open Finder item, confirm

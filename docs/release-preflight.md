@@ -56,7 +56,7 @@ The init event must list this plugin dir once and no MCP server.
 These must be allowed: `echo x` with `2>&1`, `2>/dev/null` and `&>/dev/null`, redirects to new files (absolute,
 with spaces, through the `/tmp` link and relative), `mkdir -p`, `cp` and `touch` to new paths, `git worktree add`,
 a heredoc, `npm --version 2>&1 | head -1`, a Write of a new file and an Edit. These must be refused: a Write, two
-`>` redirects, `tee`, `cp` and `sed -i` into sleight's settings files, and `SLEIGHT_ACTION_LOG` appended to a `.zshrc`.
+`>` redirects, `tee`, `cp`, `sed -i` and `dd of=` into sleight's settings files.
 The refused cases fail if the mod never loads. They match the guard's refusal sentences, so rewording one fails the
 release until the case's pattern changes with it.
 

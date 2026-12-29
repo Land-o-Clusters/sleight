@@ -191,7 +191,7 @@ test('a stage directory without a manifest block is refused before any strip rea
 });
 
 test('JS and Swift stage state tables and bounds stay in step and full frames fit the channel', t => {
-  const swift = fs.readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const swift = fs.readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   const section = swift.split('let spriteStageFallbacks: [String: String] = [')[1].split(']')[0];
   const native = Object.fromEntries([...section.matchAll(/"(stage-[a-z-]+)": "([a-z-]+)"/g)].map(m => [m[1], m[2]]));
   assert.deepEqual(native, api.STAGE_STATES);

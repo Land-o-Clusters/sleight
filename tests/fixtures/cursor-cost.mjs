@@ -1,6 +1,6 @@
 // Offline only: identical relay requests against a selected worktree, fake geometry and private sockets.
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, writeFileSync, chmodSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, writeFileSync, chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PassThrough } from 'node:stream';
@@ -10,7 +10,8 @@ import { performance } from 'node:perf_hooks';
 const root = resolve(process.argv[2] ?? new URL('../../', import.meta.url).pathname);
 const load = name => import(pathToFileURL(join(root, 'plugins/sleight/lib', name)));
 const { createRelay } = await load('relay.mjs');
-const { createRelayHand } = await load('hand/relay-hand.mjs');
+const engineHand = 'legacy-engine/hand/relay-hand.mjs';
+const { createRelayHand } = await load(existsSync(join(root, 'plugins/sleight/lib', engineHand)) ? engineHand : 'hand/relay-hand.mjs');
 const settings = await load('hand/settings.mjs');
 let cursorModule;
 try { cursorModule = await load('hand/events.mjs'); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }

@@ -10,6 +10,7 @@ import * as relay from '../plugins/sleight/lib/relay.mjs';
 const { imageSize, screenshotOf } = relay;
 
 const sourceURL = new URL('../plugins/sleight/lib/mac-driver/native/DriverCapture.swift', import.meta.url);
+const sitesURL = new URL('../plugins/sleight/lib/mac-driver/native/DriverRefusalSites.swift', import.meta.url);
 
 // This executable only draws synthetic pixels into memory. Its backend cannot
 // enumerate apps/windows, query TCC, capture the desktop or create an NSWindow.
@@ -21,7 +22,7 @@ struct DriverFault: Error {
     let code: String
     let message: String
     let unhealthy: Bool
-    init(_ code: String, _ message: String? = nil, unhealthy: Bool = false) {
+    init(_ code: String, _ message: String? = nil, unhealthy: Bool = false, site: DriverSite = .unregistered) {
         self.code = code; self.message = message ?? code; self.unhealthy = unhealthy
     }
 }
@@ -33,6 +34,8 @@ func driverInteger(_ value: Any?) -> Int? {
 final class DriverRequest {
     let params: DriverObject
     let deadline: Double
+    var focusBeliefActive = false
+    var walkDeadline: Double?
     init(_ params: DriverObject, seconds: Double = 3) {
         self.params = params; deadline = ProcessInfo.processInfo.systemUptime + seconds
     }
@@ -88,6 +91,8 @@ final class FakeCapture: DriverCaptureBackend {
         if mode == "fractional" { w = 150; h = 100 }
         if mode == "badScale" { w = 240; h = 80 }
         if mode == "hugeScale" { w = 600; h = 400 }
+        if mode == "wide" { w = 4800; h = 200 }
+        if mode == "big" { w = 3200; h = 2000 }
         let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         context.setFillColor(CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [0.1, 0.2, 0.3, 1])!)
@@ -232,7 +237,7 @@ test('native capture with synthetic pixels and a fake backend', { skip: process.
   const root = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-driver-capture-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const file = join(root, 'capture.swift'), binary = join(root, 'capture');
-  await writeFile(file, (await readFile(sourceURL, 'utf8')) + '\n' + harness);
+  await writeFile(file, (await readFile(sourceURL, 'utf8')) + '\n' + (await readFile(sitesURL, 'utf8')) + '\n' + harness);
   await promisify(execFile)('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc',
     '-module-cache-path', join(root, 'modules'), file, '-o', binary], { timeout: 240000, maxBuffer: 128000 });
   const cases = [];
@@ -256,8 +261,55 @@ test('native capture with synthetic pixels and a fake backend', { skip: process.
     assert.equal(r.code, 'CAPTURE_UNAVAILABLE'); assert.equal(r.maps, 0);
   });
   error('inventory fixtures cannot reach the live provider', { mode: 'adapterFixture' }, 'SCREEN_RECORDING_REQUIRED');
+  const pngPixel = { windowId: '71', processStart: '10.20', format: 'png', scale: 'pixel' };
   for (const [mode, scale] of [['ok', 2], ['oneX', 1], ['fractional', 1.25]]) {
-    check(`PNG dimensions, negative origin and ${scale}x geometry`, { mode }, r => {
+    check(`default is JPEG at one pixel per point from ${scale}x source, with its receipt`, { mode, decode: true }, r => {
+      assert.equal(r.ok, true);
+      const { geometry: g, capture, screenshot } = r.result;
+      assert.equal(screenshot.mimeType, 'image/jpeg');
+      const jpeg = Buffer.from(screenshot.data, 'base64');
+      assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+      assert.deepEqual(imageSize(screenshot.data), { width: 120, height: 80 });
+      assert.deepEqual([g.pixelWidth, g.pixelHeight, g.scaleX, g.scaleY], [120, 80, 1, 1]);
+      assert.equal(capture.format, 'jpeg'); assert.equal(capture.scale, 'point');
+      assert.equal(capture.bytes, jpeg.length);
+      assert.ok(Number.isFinite(capture.encodeMs) && capture.encodeMs >= 0);
+      assert.deepEqual([capture.sourcePixelWidth, capture.sourcePixelHeight], [120 * scale, 80 * scale]);
+      assert.match(capture.note, /^Screenshot frame: click positions in this 120x80 window picture .* scale 1\.0000x1\.0000\.$/);
+      const content = [{ type: 'text', text: capture.note }, { type: 'image', ...screenshot }];
+      assert.deepEqual(relay.screenshotFrame(content), g);
+      assert.ok(r.decoded.first[0] > 230 && r.decoded.first[2] < 20, JSON.stringify(r.decoded));
+    });
+  }
+  check('default point frame caps the long edge at 1568 px, rounds down and states the scale', {
+    mode: 'wide', window: { bounds: { x: 0, y: 25, width: 2400, height: 100 } },
+  }, r => {
+    assert.equal(r.ok, true);
+    const { geometry: g, capture, screenshot } = r.result;
+    assert.deepEqual(imageSize(screenshot.data), { width: 1568, height: 65 });
+    assert.equal(g.scaleX, 1568 / 2400); assert.equal(g.scaleY, 65 / 100);
+    assert.match(capture.note, /scale 0\.6533x0\.6500\./);
+    assert.deepEqual(relay.screenshotFrame([{ type: 'text', text: capture.note }, { type: 'image', ...screenshot }]), g);
+  });
+  check('default point frame caps the area at 1.15 MP', {
+    mode: 'big', window: { bounds: { x: 0, y: 25, width: 1600, height: 1000 } },
+  }, r => {
+    assert.equal(r.ok, true);
+    const { geometry: g, capture, screenshot } = r.result;
+    assert.deepEqual(imageSize(screenshot.data), { width: 1356, height: 847 });
+    assert.ok(1356 * 847 <= 1_150_000);
+    assert.equal(g.scaleX, 1356 / 1600); assert.equal(g.scaleY, 847 / 1000);
+    assert.deepEqual(relay.screenshotFrame([{ type: 'text', text: capture.note }, { type: 'image', ...screenshot }]), g);
+  });
+  check('pixel scale is never capped', {
+    mode: 'wide', window: { bounds: { x: 0, y: 25, width: 2400, height: 100 } }, params: pngPixel,
+  }, r => {
+    assert.equal(r.ok, true);
+    assert.deepEqual(imageSize(r.result.screenshot.data), { width: 4800, height: 200 });
+    assert.equal(r.result.capture.scale, 'pixel'); assert.equal(r.result.capture.format, 'png');
+  });
+  for (const [mode, scale] of [['ok', 2], ['oneX', 1], ['fractional', 1.25]]) {
+    check(`PNG dimensions, negative origin and ${scale}x geometry`, { mode, params: pngPixel }, r => {
       assert.equal(r.ok, true);
       assert.equal(r.binds, 2); assert.equal(r.walks, 1); assert.equal(r.captures, 1);
       const { geometry: g, capture, screenshot, text, readId } = r.result;
@@ -267,15 +319,15 @@ test('native capture with synthetic pixels and a fake backend', { skip: process.
       const png = Buffer.from(screenshot.data, 'base64');
       assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
       assert.equal(png.readUInt32BE(16), g.pixelWidth); assert.equal(png.readUInt32BE(20), g.pixelHeight);
-      assert.match(capture.note, /origin top-left; window-only, overlays excluded/);
-      assert.match(capture.note, new RegExp(`${g.pixelWidth}x${g.pixelHeight} pixels`));
+      assert.match(capture.note, /window picture as they are, top left 0,0/);
+      assert.match(capture.note, new RegExp(`in this ${g.pixelWidth}x${g.pixelHeight} window picture`));
       assert.equal(capture.status, 'ok'); assert.match(text, /standard window/); assert.equal(readId, 9);
       assert.ok(Number.isFinite(r.result.elapsedMs));
     });
   }
   check('standalone screenshot skips AX walk', { combined: false }, r => {
     assert.equal(r.ok, true); assert.equal(r.walks, 0); assert.equal(r.result.text, undefined);
-    assert.equal(r.result.geometry.scaleX, 2);
+    assert.equal(r.result.geometry.scaleX, 1);
   });
   for (const combined of [false, true]) for (const format of ['png', 'jpeg']) for (const scale of ['pixel', 'point']) {
     const params = { windowId: '71', processStart: '10.20', format, scale };

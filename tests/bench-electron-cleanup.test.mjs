@@ -56,8 +56,9 @@ function workerWorld(t, { endReply = { ok: true, ended: true, cleanup: [] }, los
   const found = { path: '/fixture/Code.app', executable: '/fixture/Code.app/Contents/MacOS/Code' };
   const identity = { pid: 501, pidBirth: '1234.000000' };
   let config, running = true;
+  const stopping = Promise.withResolvers();
   const forkWorker = options => {
-    let killed = false;
+    let killed = false, finishExit;
     const worker = qualificationWorker({ ...options, exitWaitMs: 100, forkProcess: () => {
       const child = new EventEmitter(); child.pid = 101 + children.length;
       child.kill = signal => {
@@ -65,7 +66,7 @@ function workerWorld(t, { endReply = { ok: true, ended: true, cleanup: [] }, los
         events.push({ pid: child.pid, signal });
         // An exit event, rather than just a sent signal, is the worker's exit proof.
         const exit = () => { events.push({ pid: child.pid, exit: true }); child.signalCode = signal; child.emit('exit', null, signal); };
-        if (delayedKillExit && child.pid === 101) setImmediate(() => { child.emit('disconnect'); exit(); });
+        if (delayedKillExit && child.pid === 101) finishExit = () => { child.emit('disconnect'); exit(); };
         else queueMicrotask(exit);
       };
       child.send = msg => {
@@ -80,7 +81,12 @@ function workerWorld(t, { endReply = { ok: true, ended: true, cleanup: [] }, los
       children.push(child); return child;
     } });
     const stop = worker.stop.bind(worker);
-    worker.stop = () => { events.push({ pid: worker.child.pid, stop: true }); return stop(); };
+    worker.stop = () => {
+      events.push({ pid: worker.child.pid, stop: true });
+      const stopped = stop();
+      if (finishExit) stopping.resolve(finishExit);
+      return stopped;
+    };
     return worker;
   };
   const driver = liveDriver(APPS.vscode, { root, observer: {}, forkWorker, lifecycle, python: '/run/python3',
@@ -100,15 +106,26 @@ function workerWorld(t, { endReply = { ok: true, ended: true, cleanup: [] }, los
         collect: async () => ({ cleanup: 'removed' }), close: async () => {} }),
       sleep: async () => {}, signal: () => assert.fail('worker exits must be collected before reaping'),
     } });
-  return { driver, lifecycle, children, events };
+  return { driver, lifecycle, children, events, stopping: stopping.promise };
 }
 
 test('Quit waits for intentional worker termination when disconnect and exit arrive after reconnect', async t => {
-  const { driver, lifecycle, children, events } = workerWorld(t, { delayedKillExit: true });
+  const { driver, lifecycle, children, events, stopping } = workerWorld(t, { delayedKillExit: true });
   await driver.connect({});
   await driver.killWorker();
   assert.equal((await driver.reconnect({})).status, 'granted');
-  const quit = await driver.quit();
+  const quitting = driver.quit();
+  const finishExit = await stopping;
+  // Let Quit continue if stop incorrectly resolved on the signal alone.
+  await new Promise(resolve => process.nextTick(resolve));
+  let quit;
+  try {
+    assert.equal(events.some(row => row.pid === 102 && row.op === 'end'), false, 'second worker ended before first exit');
+    assert.equal(events.includes('admin-quit'), false);
+  } finally {
+    finishExit();
+    quit = await quitting;
+  }
   assert.equal(quit.exited, true);
   assert.equal(lifecycle.cleanupAllowed, true);
   assert.deepEqual(events.filter(row => row.op === 'end').map(row => row.pid), [102]);

@@ -11,7 +11,7 @@ if (process.argv[2] === '--installer') {
   try {
     const calls = [];
     let confirmed = false;
-    const store = new RoutineStore({ home: temporaryHome, confirm: async () => confirmed,
+    const store = new RoutineStore({ home: temporaryHome, launcher: () => '/fixture/bin/sleight-mcp', confirm: async () => confirmed,
       preapproved: () => ({ allows: app => app === 'com.apple.calculator' }),
       launchctl: async args => { calls.push(args); } });
     const print = text => console.log(text.replaceAll(temporaryHome, '<temporary HOME>'));

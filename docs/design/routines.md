@@ -14,6 +14,8 @@ Scripts and metadata live under `~/Library/Application Support/sleight/routines/
 Logs live under `~/Library/Logs/sleight/routines/<id>.jsonl`. Both are private to the user. A run
 lock prevents overlap, and a stopped routine is paused until a successful explicit `run-now`.
 Removal unloads the job and deletes its saved script and plist, preserving logs.
+`routine remove all` and `watch remove all` ask before removing each job. Routine and watch logs
+rotate at the next write after reaching 1 MiB. Each JSONL and stderr file keeps one backup (`.1`).
 The lock records its process PID and start time. SQLite admission releases on process death.
 Recovery also requires the former PID and every recorded relay group to be gone, or a live PID whose
 start time no longer matches. A matching live owner still blocks recovery. Missing or damaged
@@ -33,10 +35,11 @@ Unattended execution accepts a small grammar: one app acquisition per handle, th
 with literal JSON arguments on those handles. Selectors must use an ID, label or exact tree line.
 Coordinates, drags, focus, activation, arbitrary JavaScript and position opt-ins are refused before
 starting the relay. The user's fixed preapproved-app file must cover every app at medium risk on
-each run. The ordinary relay still enforces its own approvals, risk checks, leases and guards;
-routine execution declines every new prompt. Background events never borrow the global pointer or
-keyboard. These restrictions reduce mistakes; they do not turn engine JavaScript into a security
-boundary.
+each run. Routines decline forms from the host. Scheduled runs also decline native payment
+cards immediately. The routine pauses without sending the click.
+
+The relay still checks approvals, risk and leases, and background events never borrow the global
+pointer or keyboard. These checks guard against mistakes without isolating engine JavaScript.
 
 The plist invokes `~/Library/Application Support/sleight/routine-launcher.mjs` through Node. On each
 run, this stable launcher reads the OS user's Claude plugin registry and resolves the current user

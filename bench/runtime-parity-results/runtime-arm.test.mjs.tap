@@ -1,0 +1,154 @@
+TAP version 13
+# Subtest: five tasks, five attempts per side, ABBA for every task
+ok 1 - five tasks, five attempts per side, ABBA for every task
+  ---
+  duration_ms: 0.74075
+  type: 'test'
+  ...
+# Subtest: arms invoke same claim runner, tasks, model and effort with isolated runtime env
+ok 2 - arms invoke same claim runner, tasks, model and effort with isolated runtime env
+  ---
+  duration_ms: 0.129041
+  type: 'test'
+  ...
+# Subtest: defaults remain engine and invalid runtime is refused
+ok 3 - defaults remain engine and invalid runtime is refused
+  ---
+  duration_ms: 0.109833
+  type: 'test'
+  ...
+# Subtest: absent own driver and absent RT8 relay switch fail clearly without a fallback
+ok 4 - absent own driver and absent RT8 relay switch fail clearly without a fallback
+  ---
+  duration_ms: 0.302458
+  type: 'test'
+  ...
+# Subtest: source build changes with source content; binary identity requires a runtime receipt
+ok 5 - source build changes with source content; binary identity requires a runtime receipt
+  ---
+  duration_ms: 1.288333
+  type: 'test'
+  ...
+# Subtest: gate scores lower passing median, expected time over all attempts and turns
+ok 6 - gate scores lower passing median, expected time over all attempts and turns
+  ---
+  duration_ms: 5.030042
+  type: 'test'
+  ...
+# Subtest: flat total passes; 20% per-task limit inclusive; two lost passes fail
+ok 7 - flat total passes; 20% per-task limit inclusive; two lost passes fail
+  ---
+  duration_ms: 1.800042
+  type: 'test'
+  ...
+# Subtest: incomplete, duplicate, zero-pass, drifted and dirty evidence cannot pass
+ok 8 - incomplete, duplicate, zero-pass, drifted and dirty evidence cannot pass
+  ---
+  duration_ms: 3.065459
+  type: 'test'
+  ...
+# Subtest: output refuses existing and symlinked stems; reports name runtime builds
+ok 9 - output refuses existing and symlinked stems; reports name runtime builds
+  ---
+  duration_ms: 1.482792
+  type: 'test'
+  ...
+# Subtest: dry run prints both arms without readiness, files, children or live lock
+ok 10 - dry run prints both arms without readiness, files, children or live lock
+  ---
+  duration_ms: 0.551875
+  type: 'test'
+  ...
+# Subtest: owner and hold gates precede runtime readiness
+ok 11 - owner and hold gates precede runtime readiness
+  ---
+  duration_ms: 0.122875
+  type: 'test'
+  ...
+# Subtest: fake claim children compile once before attempts and preserve driver load pairs
+ok 12 - fake claim children compile once before attempts and preserve driver load pairs
+  ---
+  duration_ms: 379.442375
+  type: 'test'
+  ...
+# Subtest: step-2 scoring requires the qualified step-1 driver version and binary digest
+ok 13 - step-2 scoring requires the qualified step-1 driver version and binary digest
+  ---
+  duration_ms: 1.424833
+  type: 'test'
+  ...
+# Subtest: step-2 retains an interrupted idle wait without starting the own child
+ok 14 - step-2 retains an interrupted idle wait without starting the own child
+  ---
+  duration_ms: 125.658709
+  type: 'test'
+  ...
+# Subtest: runner seam is a static source check only; tests never import bench/run.mjs
+ok 15 - runner seam is a static source check only; tests never import bench/run.mjs
+  ---
+  duration_ms: 3.403417
+  type: 'test'
+  ...
+# Subtest: arm options reject unknown and missing values
+ok 16 - arm options reject unknown and missing values
+  ---
+  duration_ms: 0.135625
+  type: 'test'
+  ...
+# Subtest: speed map forwards runtime selection, refuses unknown names and names builds in Markdown
+ok 17 - speed map forwards runtime selection, refuses unknown names and names builds in Markdown
+  ---
+  duration_ms: 109.100334
+  type: 'test'
+  ...
+# Subtest: a retained child live lock stops the A/B before another child
+ok 18 - a retained child live lock stops the A/B before another child
+  ---
+  duration_ms: 22.760666
+  type: 'test'
+  ...
+# Subtest: crossing UTC midnight is valid; engine or own driver build drift is invalid
+ok 19 - crossing UTC midnight is valid; engine or own driver build drift is invalid
+  ---
+  duration_ms: 1.495083
+  type: 'test'
+  ...
+# Subtest: a missing own receipt contributes zero scored runs and zero passing time
+ok 20 - a missing own receipt contributes zero scored runs and zero passing time
+  ---
+  duration_ms: 0.385333
+  type: 'test'
+  ...
+# Subtest: engine labels cannot score an own-driver child or a missing, stale or different engine helper
+ok 21 - engine labels cannot score an own-driver child or a missing, stale or different engine helper
+  ---
+  duration_ms: 1.097458
+  type: 'test'
+  ...
+# Subtest: an engine child carrying an own receipt stops before the own arm and keeps its evidence
+ok 22 - an engine child carrying an own receipt stops before the own arm and keeps its evidence
+  ---
+  duration_ms: 21.589375
+  type: 'test'
+  ...
+# Subtest: step-1 omission or stale engine/build proof refuses before a model child runs
+ok 23 - step-1 omission or stale engine/build proof refuses before a model child runs
+  ---
+  duration_ms: 6.101583
+  type: 'test'
+  ...
+# Subtest: own-arm child without a runtime receipt is invalid and stops the run set
+ok 24 - own-arm child without a runtime receipt is invalid and stops the run set
+  ---
+  duration_ms: 25.638417
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 765.257375

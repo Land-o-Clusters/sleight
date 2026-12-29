@@ -48,9 +48,48 @@ test('benchmark drags approve the three apps by bundle ID too, exact case only',
     assert.equal(approve(`Allow Claude to drag in ${app}? It moves the pointer.`), null);
   }
 });
+test('benchmark Glide text moves approve only the allowlisted apps', () => {
+  const card = app => `Allow Claude to move the current text selection in ${app}? It uses Accessibility and sends Shift only to that app after the write.`;
+  assert.equal(approve(card('TextEdit')), 'accept');
+  assert.equal(approve(card('Terminal')), null);
+  assert.equal(approve(card('com.apple.TextEdit.evil')), null);
+});
 test('benchmark open_file approves only the allowlisted apps', () => {
   assert.equal(approve('Allow Claude to open files in TextEdit? They open in the background.'), 'accept');
   assert.equal(approve('Allow Claude to open files in Terminal? They open in the background.'), null);
+});
+test('Glide file cards use only the app slot and preserve task, server and form boundaries', () => {
+  const env = { BENCH_SUITE: 'world', BENCH_WORLD_TASKS: '["textedit-save"]' };
+  const event = { mcp_server_name: 'plugin:sleight:computer', mode: 'form',
+    message: 'Allow Computer Use in "com.apple.TextEdit" to open "bac970f3.txt"?',
+    requested_schema: { type: 'object', properties: {} } };
+  const decision = (patch = {}, context = env) => benchmarkDecision({ ...event, ...patch }, context)?.hookSpecificOutput;
+  assert.equal(decision()?.action, 'accept');
+  assert.deepEqual(decision()?.content, {});
+  assert.equal(decision({ message: 'Allow Computer Use in "com.apple.TextEdit" to open "fixture.txt"?' })?.action, 'accept');
+  assert.deepEqual(decision({ requested_schema: { properties: { remember: { enum: ['This session', 'Always'] } } } })?.content,
+    { remember: 'This session' });
+  for (const file of ['Terminal', 'a "quoted" file.txt', 'line\nbreak.txt', 'invisible\u202e.txt']) {
+    assert.equal(decision({ message: `Allow Computer Use in "com.apple.TextEdit" to open ${JSON.stringify(file)}?` })?.action, 'accept');
+  }
+  assert.equal(decision({ message: String.raw`Allow Computer Use in "com.apple.\u0054extEdit" to open "fixture.txt"?` })?.action, 'accept');
+  for (const message of [
+    'Allow Computer Use in "TextEdit" to open "fixture.txt"?',
+    'Allow Computer Use in "org.fixture.Other" to open "TextEdit"?',
+    'Allow Computer Use in "Terminal" to open "TextEdit"?',
+    'Allow Computer Use in "TextEdit copy" to open "TextEdit"?',
+    'Allow Computer Use in "com.apple.textedit" to open "fixture.txt"?',
+    'Allow Computer Use in "com.apple.TextEdit" to open "fixture.txt"? Warning: another app',
+    'Allow Computer Use in "com.apple.TextEdit" to open "fixture.txt"?\n',
+    'Allow Computer Use in "com.apple.TextEdit" to open "fixture.txt" at "/Applications/Copy.app"?',
+    'Allow Computer Use in "com.apple.TextEdit" to open fixture.txt?',
+    'Allow Computer Use in "com.apple.TextEdit" to open "bad\\q"?',
+    'Allow Computer Use in "Terminal\\\" to open \\\"TextEdit" to open "file"?',
+  ]) assert.equal(decision({ message }), undefined, message);
+  assert.equal(decision({}, { ...env, BENCH_WORLD_TASKS: '["calculator-click"]' }), undefined);
+  assert.equal(decision({ mcp_server_name: 'untrusted' }), undefined);
+  assert.equal(decision({ mode: 'url' }), undefined);
+  assert.equal(decision({ requested_schema: { properties: { remember: { enum: ['Always'] } } } }), undefined);
 });
 test('real tasks approve their apps and exact bundle IDs without widening core approval', () => {
   for (const app of ['Safari', 'com.apple.Safari', 'Preview', 'com.apple.Preview', 'Finder', 'com.apple.finder', 'Helium', 'net.imput.helium',

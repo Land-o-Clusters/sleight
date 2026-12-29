@@ -21,7 +21,8 @@ struct DriverMenuNodeRead {
 
     func feed(_ hash: inout SHA256) {
         driverReuseNodeHash(role: roleAttrs[kAXRoleAttribute] as! String,
-            subrole: roleAttrs[kAXSubroleAttribute] as? String ?? "", attributes: attrs,
+            subrole: roleAttrs[kAXSubroleAttribute] as? String ?? "", hidden: driverBoolean(roleAttrs["AXHidden"]) == true,
+            attributes: attrs,
             valueSettable: false, selectedSettable: selectedSettable, actions: actions,
             frame: frame, children: children.0.count, into: &hash)
     }
@@ -55,7 +56,7 @@ struct DriverMenuSnapshot {
                   node.pid().map({ $0 == pid_t(pid) }) ?? (node.fake != nil) else { return false }
             // Role first, exactly as in the printer. A changed secure role never
             // causes even a speculative value read during cache validation.
-            let roles = try node.attributes([kAXRoleAttribute, kAXSubroleAttribute], request: request, strict: true)
+            let roles = try node.attributes([kAXRoleAttribute, kAXSubroleAttribute, "AXHidden"], request: request, strict: true)
             guard let role = roles[kAXRoleAttribute] as? String,
                   ["AXMenuBar", "AXMenuBarItem", "AXMenu", "AXMenuItem"].contains(role),
                   roles[kAXSubroleAttribute] as? String != "AXSecureTextField" else { return false }
@@ -69,9 +70,12 @@ struct DriverMenuSnapshot {
             let rawBytes = (Array(roles.values) + Array(attrs.values)).reduce(0) { $0 + (($1 as? String)?.utf8.count ?? 0) }
             guard charge(rawBytes) else { return false }
             let identity = driverCoordinateIdentity(roles.merging(attrs) { _, value in value },
-                attributes: [kAXRoleAttribute, kAXSubroleAttribute] + driverMenuAttributes + ["AXElementBusy"])
+                attributes: [kAXRoleAttribute, kAXSubroleAttribute, "AXHidden"] + driverMenuAttributes + ["AXElementBusy"])
             guard !identity.values.contains("unsupported") else { return false }
-            let children = try node.children(request, limit: 3000, cached: attrs[kAXChildrenAttribute])
+            // A strict batch distinguishes missing/noValue from an AX fault.
+            // An absent AXChildren already proves the empty list. Passing nil
+            // would ask the app for that attribute again on every leaf.
+            let children = try node.children(request, limit: 3000, cached: attrs[kAXChildrenAttribute] ?? [AXUIElement]())
             guard !children.1 else { return false }
             var submenu = [DriverNode](), submenuExpanded = driverBoolean(attrs["AXExpanded"]) == true, count = 0
             var extraIdentity = [String]()
@@ -81,9 +85,10 @@ struct DriverMenuSnapshot {
                     extraIdentity.append(childRole ?? "missing")
                     if childRole == "AXMenu" {
                         submenu.append(child)
-                        let expanded = try child.attributes(["AXExpanded"], request: request, strict: true)["AXExpanded"]
-                        submenuExpanded = submenuExpanded || driverBoolean(expanded) == true
-                        let nested = try child.children(request, limit: 10_000)
+                        let nestedAttrs = try child.attributes(["AXExpanded", kAXChildrenAttribute], request: request, strict: true)
+                        submenuExpanded = submenuExpanded || driverBoolean(nestedAttrs["AXExpanded"]) == true
+                        let nested = try child.children(request, limit: 10_000,
+                            cached: nestedAttrs[kAXChildrenAttribute] ?? [AXUIElement]())
                         guard !nested.1 else { return false }
                         count += nested.0.count
                     }
@@ -115,6 +120,8 @@ struct DriverMenuSnapshot {
             hash.update(data: Data("\(bytes.count):".utf8)); hash.update(data: bytes)
             let title = [driverClean(attrs[kAXTitleAttribute]), driverClean(attrs[kAXDescriptionAttribute])].first(where: { !$0.isEmpty }) ?? ""
             let requested = requests.contains { !title.isEmpty && $0.compare(title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+            if role == "AXMenuBarItem", try !driverMenuRequested(attrs, children: children.0, titles: requests, request: request),
+               try !driverMenuBarExpanded(attrs, children: children.0, request: request) { return true }
             if apple && !appleExpanded || !submenu.isEmpty && !(requested && submenuExpanded) { return true }
             for (index, child) in children.0.enumerated() {
                 if try !walk(child, depth: depth + 1, parentRole: role, firstBarChild: role == "AXMenuBar" && index == 0) { return false }

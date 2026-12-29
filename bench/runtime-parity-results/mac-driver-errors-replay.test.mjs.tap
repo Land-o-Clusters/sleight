@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: eight PF6 behavior cases render directives through the fake driver client
+ok 1 - eight PF6 behavior cases render directives through the fake driver client
+  ---
+  duration_ms: 4.639083
+  type: 'test'
+  ...
+# Subtest: native post-input faults keep dispositions across the client and formatter
+ok 2 - native post-input faults keep dispositions across the client and formatter
+  ---
+  duration_ms: 0.892041
+  type: 'test'
+  ...
+# Subtest: retained PF6 Chrome bank has a directive for every one of its eight B-side error calls
+ok 3 - retained PF6 Chrome bank has a directive for every one of its eight B-side error calls
+  ---
+  duration_ms: 36.630083
+  type: 'test'
+  ...
+# PF6 B-side flagged calls=8; directive lines=8; input dispatches=0
+# Subtest: labelled native engine-origin errors receive directive lines (format coverage only)
+ok 4 - labelled native engine-origin errors receive directive lines (format coverage only) # SKIP set RT20_NATIVE_BANK to a labelled engine-origin subset; summaries are insufficient
+  ---
+  duration_ms: 0.028584
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 99.057417

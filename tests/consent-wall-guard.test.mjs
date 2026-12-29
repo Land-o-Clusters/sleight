@@ -70,7 +70,7 @@ for (const code of ['await app.click(4);', 'await app.doubleClick(4);', 'await a
   });
 }
 
-for (const text of ['\r', '\n', '\r\n']) test(`typed Return ${JSON.stringify(text)} still sends a cookie decline and blocks acceptance`, async () => {
+for (const text of ['\r', '\n', '\r\n', ' fixture']) test(`typed activation ${JSON.stringify(text)} still sends a cookie decline and blocks acceptance`, async () => {
   const code = `await app.typeText(${JSON.stringify(text)});`;
   const declined = await guarded(tree() + '\nThe focused UI element is 5 button Reject all', code);
   assert.equal(declined.error, undefined);
@@ -78,6 +78,11 @@ for (const text of ['\r', '\n', '\r\n']) test(`typed Return ${JSON.stringify(tex
   const accepted = await guarded(tree() + '\nThe focused UI element is 4 button Accept all', code);
   assert.deepEqual(accepted.sent, []);
   assert.match(accepted.error?.message ?? '', /Cookie acceptance blocked/);
+});
+
+test('the shared consent policy checks typed keypad Enter before an accepting activation', () => {
+  const accepting = tree() + '\nThe focused UI element is 4 button Accept all';
+  assert.equal(engineConsent('typeText', ['fixture\x03'], accepting)?.blocked, true);
 });
 
 for (const label of ['Accept all, Description: Reject all', 'Reject all, Description: Accept all']) test(`engine checks both visible and accessible names: ${label}`, async () => {
@@ -146,20 +151,20 @@ test('engine finds the decline outside a nested Accept cookies group in the same
 });
 
 // Review g11-engine-read: keys act on current focus, so a wall that appeared after the last read is read fresh.
-test('engine reads fresh before Return when the last tree showed no wall', async () => {
-  let current = cleared;
-  const sent = [];
-  const raw = { getAXState: async () => current, pressKey: async key => { sent.push(key); },
-    typeText: async text => { sent.push(text); current = tree() + '\nThe focused UI element is 4 button Accept all'; } };
-  const context = { cua: { getApp: async () => raw }, nodeRepl: { write() {} } };
-  const run = source => runInNewContext(`(async () => { ${source} })()`, context);
-  await run(readCode('await cua.getApp("Browser");'));
-  let error;
-  // A page script raises the wall and focuses Accept after the typing, inside the same call.
-  try { await run(guardedCode('await app.typeText("x"); await app.pressKey("Return");', windowFromText(cleared), 'Stopped.')); } catch (caught) { error = caught; }
-  assert.match(error?.message ?? '', /Cookie acceptance blocked/);
-  assert.deepEqual(sent, ['x']);
-});
+for (const activation of ['app.pressKey("Return")', 'app.pressKey("control+j")', 'app.typeText("next\\n")']) test(
+  'engine reads fresh before ' + activation + ' when the last tree showed no wall', async () => {
+    let current = cleared;
+    const sent = [];
+    const raw = { getAXState: async () => current, pressKey: async key => { sent.push(key); },
+      typeText: async text => { sent.push(text); current = tree() + '\nThe focused UI element is 4 button Accept all'; } };
+    const context = { cua: { getApp: async () => raw }, nodeRepl: { write() {} } };
+    const run = source => runInNewContext(`(async () => { ${source} })()`, context);
+    await run(readCode('await cua.getApp("Browser");'));
+    // A page script raises the wall and focuses Accept after the typing, inside the same call.
+    await assert.rejects(run(guardedCode('await app.typeText("x"); await ' + activation + ';',
+      windowFromText(cleared), 'Stopped.')), /Cookie acceptance blocked/);
+    assert.deepEqual(sent, ['x']);
+  });
 
 test('engine rechecks the clicked accessible name after the last read', async () => {
   const before = tree('Reject all');

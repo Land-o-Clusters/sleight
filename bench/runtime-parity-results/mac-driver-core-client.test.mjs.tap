@@ -1,0 +1,425 @@
+TAP version 13
+# Subtest: native phase timings survive input refusals and clipboard conversion
+ok 1 - native phase timings survive input refusals and clipboard conversion
+  ---
+  duration_ms: 4.186459
+  type: 'test'
+  ...
+# Subtest: focus belief diagnostics survive split stderr and strip every unapproved field
+ok 2 - focus belief diagnostics survive split stderr and strip every unapproved field
+  ---
+  duration_ms: 1.625708
+  type: 'test'
+  ...
+# Subtest: late clipboard changes alone admit not-sent/read-first; every other code keeps its validator rule
+ok 3 - late clipboard changes alone admit not-sent/read-first; every other code keeps its validator rule
+  ---
+  duration_ms: 4.656334
+  type: 'test'
+  ...
+# Subtest: successful changed-count receipts reject with delivery, context and fallback count preserved
+ok 4 - successful changed-count receipts reject with delivery, context and fallback count preserved
+  ---
+  duration_ms: 0.827625
+  type: 'test'
+  ...
+# Subtest: clipboard change result metadata fails closed before mapping when malformed
+ok 5 - clipboard change result metadata fails closed before mapping when malformed
+  ---
+  duration_ms: 0.527541
+  type: 'test'
+  ...
+# Subtest: changed-count evidence on an error stops the turn and retains retirement
+ok 6 - changed-count evidence on an error stops the turn and retains retirement
+  ---
+  duration_ms: 0.137959
+  type: 'test'
+  ...
+# Subtest: construction is inert and other platforms refuse before build
+ok 7 - construction is inert and other platforms refuse before build
+  ---
+  duration_ms: 0.134083
+  type: 'test'
+  ...
+# Subtest: one lazy child serves concurrent calls with nonce and absolute deadlines
+ok 8 - one lazy child serves concurrent calls with nonce and absolute deadlines
+  ---
+  duration_ms: 0.313542
+  type: 'test'
+  ...
+# Subtest: out-of-order replies match their request ids
+ok 9 - out-of-order replies match their request ids
+  ---
+  duration_ms: 0.188708
+  type: 'test'
+  ...
+# Subtest: RT26 settle options reach the helper without caller lock overrides
+ok 10 - RT26 settle options reach the helper without caller lock overrides
+  ---
+  duration_ms: 0.187708
+  type: 'test'
+  ...
+# Subtest: UTF-8 and lines may arrive in arbitrary chunks
+ok 11 - UTF-8 and lines may arrive in arbitrary chunks
+  ---
+  duration_ms: 1.043833
+  type: 'test'
+  ...
+# Subtest: normal refusal preserves the child and action disposition
+ok 12 - normal refusal preserves the child and action disposition
+  ---
+  duration_ms: 0.340667
+  type: 'test'
+  ...
+# Subtest: unhealthy error retires the child and the next call gets a fresh nonce
+ok 13 - unhealthy error retires the child and the next call gets a fresh nonce
+  ---
+  duration_ms: 0.381625
+  type: 'test'
+  ...
+# Subtest: belief duration survives success and error metadata without changing notice text
+ok 14 - belief duration survives success and error metadata without changing notice text
+  ---
+  duration_ms: 0.265042
+  type: 'test'
+  ...
+# Subtest: partial typing preserves the delivered character count
+ok 15 - partial typing preserves the delivered character count
+  ---
+  duration_ms: 0.158042
+  type: 'test'
+  ...
+# Subtest: invalid delivered count -1 retires the helper
+ok 16 - invalid delivered count -1 retires the helper
+  ---
+  duration_ms: 0.158542
+  type: 'test'
+  ...
+# Subtest: invalid delivered count 1.5 retires the helper
+ok 17 - invalid delivered count 1.5 retires the helper
+  ---
+  duration_ms: 0.12125
+  type: 'test'
+  ...
+# Subtest: invalid delivered count "71" retires the helper
+ok 18 - invalid delivered count "71" retires the helper
+  ---
+  duration_ms: 0.135583
+  type: 'test'
+  ...
+# Subtest: invalid delivered count null retires the helper
+ok 19 - invalid delivered count null retires the helper
+  ---
+  duration_ms: 0.105334
+  type: 'test'
+  ...
+# Subtest: invalid belief duration -1 retires the helper
+ok 20 - invalid belief duration -1 retires the helper
+  ---
+  duration_ms: 0.127709
+  type: 'test'
+  ...
+# Subtest: invalid belief duration "401" retires the helper
+ok 21 - invalid belief duration "401" retires the helper
+  ---
+  duration_ms: 0.09825
+  type: 'test'
+  ...
+# Subtest: invalid belief duration null retires the helper
+ok 22 - invalid belief duration null retires the helper
+  ---
+  duration_ms: 0.109333
+  type: 'test'
+  ...
+# Subtest: unhealthy success also retires its incarnation
+ok 23 - unhealthy success also retires its incarnation
+  ---
+  duration_ms: 0.208041
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on wrong nonce
+ok 24 - protocol fault retires on wrong nonce
+  ---
+  duration_ms: 0.116416
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on unknown id
+ok 25 - protocol fault retires on unknown id
+  ---
+  duration_ms: 0.445417
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on wrong platform
+ok 26 - protocol fault retires on wrong platform
+  ---
+  duration_ms: 0.227375
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on wrong protocol
+ok 27 - protocol fault retires on wrong protocol
+  ---
+  duration_ms: 0.161916
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on unknown envelope field
+ok 28 - protocol fault retires on unknown envelope field
+  ---
+  duration_ms: 0.141792
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on nonobject result
+ok 29 - protocol fault retires on nonobject result
+  ---
+  duration_ms: 0.108166
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on malformed error
+ok 30 - protocol fault retires on malformed error
+  ---
+  duration_ms: 0.114792
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on unknown error code
+ok 31 - protocol fault retires on unknown error code
+  ---
+  duration_ms: 0.106084
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on wrong recovery directive
+ok 32 - protocol fault retires on wrong recovery directive
+  ---
+  duration_ms: 0.10075
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on unsafe disposition
+ok 33 - protocol fault retires on unsafe disposition
+  ---
+  duration_ms: 0.127375
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on missing mandatory retirement
+ok 34 - protocol fault retires on missing mandatory retirement
+  ---
+  duration_ms: 0.103417
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on invalid UTF8
+ok 35 - protocol fault retires on invalid UTF8
+  ---
+  duration_ms: 0.111375
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on invalid JSON
+ok 36 - protocol fault retires on invalid JSON
+  ---
+  duration_ms: 0.099333
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on duplicate escaped key
+ok 37 - protocol fault retires on duplicate escaped key
+  ---
+  duration_ms: 0.127958
+  type: 'test'
+  ...
+# Subtest: protocol fault retires on partial EOF
+ok 38 - protocol fault retires on partial EOF
+  ---
+  duration_ms: 0.997625
+  type: 'test'
+  ...
+# Subtest: oversized incoming line fails before JSON decode
+ok 39 - oversized incoming line fails before JSON decode
+  ---
+  duration_ms: 0.1985
+  type: 'test'
+  ...
+# Subtest: timeout rejects all pending calls and never repeats an action
+ok 40 - timeout rejects all pending calls and never repeats an action
+  ---
+  duration_ms: 31.4535
+  type: 'test'
+  ...
+# Subtest: clean helper eof emits DRIVER_EXIT with unknown input delivery
+ok 41 - clean helper eof emits DRIVER_EXIT with unknown input delivery
+  ---
+  duration_ms: 0.339125
+  type: 'test'
+  ...
+# Subtest: clean helper close emits DRIVER_EXIT with unknown input delivery
+ok 42 - clean helper close emits DRIVER_EXIT with unknown input delivery
+  ---
+  duration_ms: 0.125666
+  type: 'test'
+  ...
+# Subtest: restart discards the active child and close forbids later calls
+ok 43 - restart discards the active child and close forbids later calls
+  ---
+  duration_ms: 0.261584
+  type: 'test'
+  ...
+# Subtest: 32 pending calls are bounded before another write
+ok 44 - 32 pending calls are bounded before another write
+  ---
+  duration_ms: 0.638459
+  type: 'test'
+  ...
+# Subtest: invalid budgets, parameters and oversized writes refuse
+ok 45 - invalid budgets, parameters and oversized writes refuse
+  ---
+  duration_ms: 0.24775
+  type: 'test'
+  ...
+# Subtest: read conveniences pass depth and budget separately from transport timeout
+ok 46 - read conveniences pass depth and budget separately from transport timeout
+  ---
+  duration_ms: 0.166
+  type: 'test'
+  ...
+# Subtest: read reuse is allowed only on the two AX read methods
+ok 47 - read reuse is allowed only on the two AX read methods
+  ---
+  duration_ms: 0.191958
+  type: 'test'
+  ...
+# Subtest: getScreenshot sends capture options as parameters, keeping timeout and context on the envelope
+ok 48 - getScreenshot sends capture options as parameters, keeping timeout and context on the envelope
+  ---
+  duration_ms: 0.168375
+  type: 'test'
+  ...
+# Subtest: getAXStateAndScreenshot sends capture options as parameters, keeping timeout and context on the envelope
+ok 49 - getAXStateAndScreenshot sends capture options as parameters, keeping timeout and context on the envelope
+  ---
+  duration_ms: 0.107542
+  type: 'test'
+  ...
+# Subtest: capture options cannot expand a non-capture request allowlist
+ok 50 - capture options cannot expand a non-capture request allowlist
+  ---
+  duration_ms: 0.065625
+  type: 'test'
+  ...
+# Subtest: real stdio with a fake helper returns 20 ten-KB replies
+ok 51 - real stdio with a fake helper returns 20 ten-KB replies
+  ---
+  duration_ms: 36.999875
+  type: 'test'
+  ...
+# fake stdio 20/20, 10240 text bytes, p50=0.109ms p90=0.175ms
+# Subtest: unavailable and thrown compile failures are memoized across concurrent and later calls
+ok 52 - unavailable and thrown compile failures are memoized across concurrent and later calls
+  ---
+  duration_ms: 0.331042
+  type: 'test'
+  ...
+# Subtest: HOST_BUILD_BUSY is transient and preparation retries on the next call
+ok 53 - HOST_BUILD_BUSY is transient and preparation retries on the next call
+  ---
+  duration_ms: 0.254083
+  type: 'test'
+  ...
+# Subtest: HOST_CACHE_UNSAFE is transient and preparation retries on the next call
+ok 54 - HOST_CACHE_UNSAFE is transient and preparation retries on the next call
+  ---
+  duration_ms: 0.180583
+  type: 'test'
+  ...
+# Subtest: ABORT_ERR is transient and preparation retries on the next call
+ok 55 - ABORT_ERR is transient and preparation retries on the next call
+  ---
+  duration_ms: 0.1445
+  type: 'test'
+  ...
+# Subtest: a cancelled compiler result does not poison the next preparation
+ok 56 - a cancelled compiler result does not poison the next preparation
+  ---
+  duration_ms: 0.164833
+  type: 'test'
+  ...
+# Subtest: native compiler failures are memoized until restart clears them
+ok 57 - native compiler failures are memoized until restart clears them
+  ---
+  duration_ms: 0.185625
+  type: 'test'
+  ...
+# Subtest: handshake refuses old API before the requested operation
+ok 58 - handshake refuses old API before the requested operation
+  ---
+  duration_ms: 0.217292
+  type: 'test'
+  ...
+# Subtest: handshake refuses API before reuse before the requested operation
+ok 59 - handshake refuses API before reuse before the requested operation
+  ---
+  duration_ms: 0.112292
+  type: 'test'
+  ...
+# Subtest: handshake refuses missing API before the requested operation
+ok 60 - handshake refuses missing API before the requested operation
+  ---
+  duration_ms: 0.101334
+  type: 'test'
+  ...
+# Subtest: handshake refuses wrong protocol before the requested operation
+ok 61 - handshake refuses wrong protocol before the requested operation
+  ---
+  duration_ms: 0.102084
+  type: 'test'
+  ...
+# Subtest: handshake refuses wrong source build before the requested operation
+ok 62 - handshake refuses wrong source build before the requested operation
+  ---
+  duration_ms: 0.096875
+  type: 'test'
+  ...
+# Subtest: handshake refuses missing build before the requested operation
+ok 63 - handshake refuses missing build before the requested operation
+  ---
+  duration_ms: 0.096792
+  type: 'test'
+  ...
+# Subtest: handshake refuses missing methods before the requested operation
+ok 64 - handshake refuses missing methods before the requested operation
+  ---
+  duration_ms: 0.101666
+  type: 'test'
+  ...
+# Subtest: handshake refuses invalid method list before the requested operation
+ok 65 - handshake refuses invalid method list before the requested operation
+  ---
+  duration_ms: 0.097
+  type: 'test'
+  ...
+# Subtest: an unadvertised method retires before its first application request
+ok 66 - an unadvertised method retires before its first application request
+  ---
+  duration_ms: 0.146125
+  type: 'test'
+  ...
+# Subtest: future method names use owner lock policy and reject unrecognized model fields
+ok 67 - future method names use owner lock policy and reject unrecognized model fields
+  ---
+  duration_ms: 0.311667
+  type: 'test'
+  ...
+# Subtest: context is bounded, survives error correlation, and rejects controls before spawn
+ok 68 - context is bounded, survives error correlation, and rejects controls before spawn
+  ---
+  duration_ms: 0.330792
+  type: 'test'
+  ...
+# Subtest: lock override comes only from the client owner policy and an explicit parameter allowlist
+ok 69 - lock override comes only from the client owner policy and an explicit parameter allowlist
+  ---
+  duration_ms: 0.28875
+  type: 'test'
+  ...
+1..69
+# tests 69
+# suites 0
+# pass 69
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 137.60325

@@ -27,7 +27,8 @@ test('the canonical manifest contains every RT1 row and the stricter LAWS requir
   for (let n = 1; n <= 44; n++) assert.equal(PARITY_MANIFEST.rows.filter(row => row.id === `rt1-${String(n).padStart(2, '0')}`).length, 1);
   for (const row of PARITY_MANIFEST.rows) {
     assert.ok(row.capability.length > 5); assert.ok(row.proofRequired.length > 5); assert.equal(row.check, 'runtime-side/' + row.id);
-    assert.equal(row.testFile, `tests/runtime-parity/${row.id}.test.mjs`);
+    assert.equal(row.qualificationTestFile, `tests/runtime-parity/${row.id}.test.mjs`);
+    assert.equal(row.testFile, row.offlineProof.testFiles[0] ?? row.qualificationTestFile);
     assert.equal(row.resultFile, `runtime-parity/${row.id}.json`);
     if (row.id.startsWith('rt1-')) assert.equal(row.proofStatus, 'engine-only, runtime proof missing');
   }

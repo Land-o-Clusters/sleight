@@ -1,0 +1,80 @@
+[
+  {
+    "bank": "gsel4-20261205",
+    "observation": {
+      "observed": false,
+      "tabs": {},
+      "reason": "BENCH_SAFARI_HELPER_TIMEOUT",
+      "unavailableGraders": [
+        "retention",
+        "handoff",
+        "completed downloads",
+        "device viewport"
+      ]
+    },
+    "collection": {
+      "pid": 68366,
+      "requestedAt": "2026-12-05T14:46:56.304Z",
+      "error": "BENCH_SAFARI_HELPER_TIMEOUT"
+    },
+    "launch": {
+      "pid": 68366,
+      "launchDate": 1796481816.65687
+    },
+    "phases": [
+      {
+        "name": "grade",
+        "startedAt": "2026-12-05T14:46:16.182Z",
+        "startedMs": 1796481976182,
+        "endedAt": "2026-12-05T14:46:56.303Z",
+        "result": "ok"
+      },
+      {
+        "name": "cleanup",
+        "startedAt": "2026-12-05T14:46:56.303Z",
+        "startedMs": 1796482016303,
+        "endedAt": "2026-12-05T14:47:11.396Z",
+        "result": "child-exit"
+      }
+    ]
+  },
+  {
+    "bank": "gint29s-glide-default",
+    "observation": {
+      "observed": false,
+      "tabs": {},
+      "reason": "BENCH_SAFARI_HELPER_TIMEOUT",
+      "unavailableGraders": [
+        "retention",
+        "handoff",
+        "completed downloads",
+        "device viewport"
+      ]
+    },
+    "collection": {
+      "pid": 84304,
+      "requestedAt": "2026-12-05T15:06:10.397Z",
+      "error": "BENCH_SAFARI_HELPER_TIMEOUT"
+    },
+    "launch": {
+      "pid": 84304,
+      "launchDate": 1796482763.499126
+    },
+    "phases": [
+      {
+        "name": "grade",
+        "startedAt": "2026-12-05T15:05:30.247Z",
+        "startedMs": 1796483130247,
+        "endedAt": "2026-12-05T15:06:10.396Z",
+        "result": "ok"
+      },
+      {
+        "name": "cleanup",
+        "startedAt": "2026-12-05T15:06:10.396Z",
+        "startedMs": 1796483170396,
+        "endedAt": "2026-12-05T15:06:25.516Z",
+        "result": "child-exit"
+      }
+    ]
+  }
+]

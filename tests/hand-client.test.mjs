@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { helperBuildKey, helperSourceHashes, handInventory } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
@@ -251,7 +252,7 @@ test('the client pins its cast choice across rechecks and replacement, then rele
 test('native stage slots admit one owner per display, fail closed, and recover when the descriptor closes', { skip: macCommandSkip('xcrun') }, async t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sleight-display-slot-'))), children = [];
   t.after(async () => { for (const c of children) c.child.stdin.end(); await Promise.all(children.map(c => c.ended)); rmSync(root, { recursive: true, force: true }); });
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('// BEGIN STAGE SLOT'), source.indexOf('// END STAGE SLOT'));
   const admission = source.slice(source.indexOf('    // Ordering out precedes unlocking'), source.indexOf('    func performStage('));
   const file = join(root, 'slot.swift'), binary = join(root, 'slot');
@@ -280,13 +281,13 @@ let unsafe = StageSlot(root: root + "/linked/nested")
 precondition(!unsafe.claim("1")); precondition(access(root + "/nested", F_OK) != 0)
 struct Options { var size = "stage", attention = true }
 struct Entry { var file: String? = "art.webp" }
-struct Frame { var stage: [String: Entry]? = ["stage-lie": Entry()] }
+struct Frame { var stage: [String: Entry]? = ["stage-lie": Entry()]; var rig: String? = nil }
 struct Loaded { var frame = Frame() }
 struct Base { var window = 1 }
 struct StageWorld { var call = false; var stopped = false, inputAge = 20.0, person = 2, base = Base(), displayID: String? = "1" }
 struct Seat { var rung = "stage" }
 struct Runtime {
-    var options = Options(), shown = true, seat: Seat? = Seat()
+    var options = Options(), shown = true, seat: Seat? = Seat(), foldUntil: Double? = nil
     mutating func hide(_ reason: String, immediate: Bool, at: Double? = nil) -> [Int] { shown = false; return [] }
 }
 final class Host {
@@ -301,7 +302,13 @@ precondition(first.stageAdmission(world))
 precondition(!second.stageAdmission(world) && second.panelVisible)
 precondition(!second.stageAdmission(world) && second.panelVisible)
 var active = world; active.inputAge = 0
-precondition(!first.stageAdmission(active) && !first.panelVisible && !first.stage.shown)
+precondition(first.stageAdmission(active) && first.panelVisible && first.stage.shown)
+first.stage.seat = Seat(rung: "small"); first.stage.foldUntil = 0.22
+first.releaseUnusedStageSlot(visible: true)
+precondition(!second.stageAdmission(world))
+first.stage.foldUntil = nil; first.releaseUnusedStageSlot(visible: true)
+precondition(!first.stageAdmission(active) && first.panelVisible && first.stage.shown)
+first.stage.seat = Seat()
 precondition(second.stageAdmission(world)); second.yieldStageSlot()
 precondition(first.stageAdmission(world)); first.panelVisible = true; first.stage.shown = true
 precondition(chmod(path, 0o644) == 0)
@@ -316,9 +323,15 @@ precondition(first.stageAdmission(world)); first.stage.shown = false; first.rele
 if first.stageSlot.display != "1" { exit(23) }
 first.panelVisible = false; first.releaseUnusedStageSlot(visible: first.panelVisible)
 precondition(first.stageSlot.display == nil)
+first.loaded?.frame.stage = nil
+precondition(!first.stageAdmission(world))
+first.loaded?.frame.rig = "pinned"
+precondition(first.stageAdmission(world))
+precondition(!second.stageAdmission(world))
+first.yieldStageSlot()
 print("owners=2 displays=2 duplicateStages=0 unsafeRefusals=4")
 `);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compile, 0, compile.stderr);
   const run = spawnSync(binary, [root], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   assertChildStatus(run, 0, run.stderr); assert.match(run.stdout, /duplicateStages=0/);
@@ -903,11 +916,11 @@ test('the sprite style\'s character result reaches the trace, nonce-bound, with 
   h.client.send(frame()); await settle();
   const { nonce } = h.children[0].menus[0], stdout = h.children[0].stdout;
   const event = more => ({ hand: 'character', nonce, id: 'fixture', loaded: false, reason: 'size', warnings: [], ...more });
-  for (const e of [event(), event({ reason: 'sandbox' }), event({ loaded: true, reason: null, warnings: ['chroma fringe'] })]) stdout.emit('data', Buffer.from(JSON.stringify(e) + '\n'));
+  for (const e of [event(), event({ reason: 'sandbox' }), event({ loaded: true, reason: null, warnings: ['chroma fringe', 'rig parse'] })]) stdout.emit('data', Buffer.from(JSON.stringify(e) + '\n'));
   await settle();
   assert.deepEqual(h.traces.filter(([d]) => d.startsWith('hand-character')),
     [['hand-character-refused', { id: 'fixture', reason: 'size' }], ['hand-character-refused', { id: 'fixture', reason: 'sandbox' }],
-      ['hand-character', { id: 'fixture', warnings: ['chroma fringe'] }]]);
+      ['hand-character', { id: 'fixture', warnings: ['chroma fringe', 'rig parse'] }]]);
   // A foreign nonce, an unknown reason, a reason on success or an extra key is refused like any other bad event.
   for (const bad of [event({ nonce: 'f'.repeat(64) }), event({ reason: 'oops' }), event({ loaded: true }), event({ extra: 1 })]) {
     stdout.emit('data', Buffer.from(JSON.stringify(bad) + '\n')); await settle();
@@ -999,12 +1012,10 @@ test('closing the hand client never kills a host turbo still uses', async t => {
 });
 
 test('the launcher creates the session client before turbo\'s bridge can fork', () => {
-  const launch = readFileSync(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url), 'utf8');
-  const launchRun = launch.slice(launch.indexOf('export async function run('));
-  // The own-runtime branch prepares its bridge before returning; this check owns the engine branch.
-  const engineStart = launchRun.indexOf('await recoverClipboard();');
+  const launch = readFileSync(new URL('../plugins/sleight/lib/legacy-engine/start.mjs', import.meta.url), 'utf8');
+  const engineStart = launch.indexOf('await recoverClipboard();');
   assert.ok(engineStart > 0, 'engine startup branch is present');
-  const run = launchRun.slice(engineStart);
+  const run = launch.slice(engineStart);
   assert.ok(run.indexOf('sessionHandClient(') > 0 && run.indexOf('sessionHandClient(') < run.indexOf('prepareInstalledStartup('), 'created first');
   assert.match(run, /process\.once\('exit', \(\) => hand\?\.close\(\)\)/);
 });
@@ -1082,7 +1093,7 @@ test('prepareHandHost builds through the helper pipeline and its handle starts o
   const root = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-hand-build-')))));
   const sourceRoot = join(root, 'sources'), cacheRoot = join(root, 'cache');
   mkdirSync(sourceRoot, { mode: 0o700 });
-  for (const name of ['peer-host.c', 'consent-host.swift']) writeFileSync(join(sourceRoot, name), 'source ' + name, { mode: 0o600 });
+  for (const name of ['peer-host.c', 'consent-host.swift', 'character-stage.swift']) writeFileSync(join(sourceRoot, name), 'source ' + name, { mode: 0o600 });
   let builds = 0;
   // Each fake helper writes its arguments next to itself.
   const compile = async ({ binary }) => { builds++; writeFileSync(binary, '#!/bin/sh\nprintf "%s" "$*" > "$0.args"\n', { mode: 0o700 }); };
@@ -1127,6 +1138,34 @@ function permissionRows() {
   return { applied, set: next => { payload = next; },
     provider: { menu: async () => ({ payload, offered: new Set(payload.grants.map(g => g.target)) }), apply: async (event, offered) => { applied.push([event, [...offered]]); } } };
 }
+
+test('Always allowed Remove refreshes live grants before another action or menu read', async t => {
+  const runtime = readFileSync(new URL('../plugins/sleight/lib/runtime-select.mjs', import.meta.url), 'utf8');
+  assert.match(runtime, /stopHost\.onPermissionChange\?\.\(\(\) => preapproved\.list\(\)\)/);
+  const { livePreapproved, PreapprovedApps } = await import('../plugins/sleight/lib/preapproved.mjs');
+  let version = 1;
+  const apps = () => new PreapprovedApps({ version: 1, apps: (version === 1 ? ['Safari', 'TextEdit'] : ['TextEdit'])
+    .map(app => ({ app, riskLevel: 'low' })) });
+  const live = livePreapproved(apps(), { file: 'fixture', io: { lstatSync: () => ({ ino: version }) }, load: apps });
+  const revoked = [];
+  live.onRemoved(names => revoked.push(...names));
+  const h = harness({ permissions: {
+    menu: async () => ({ payload: { grants: [], blocked: [] }, offered: new Set(['app:Safari']) }),
+    apply: async (event, offered) => {
+      if (!offered.has(event.target)) return false;
+      version++; return true;
+    },
+  } });
+  t.after(() => { h.client.close(); setHandPid(0); });
+  h.client.onPermissionChange(() => live.list());
+  h.client.send(frame()); await settle();
+  const child = h.children[0], nonce = child.menus[0].nonce;
+  const remove = target => child.stdout.emit('data', JSON.stringify({ permissions: 'revoke', nonce, target }) + '\n');
+  remove('app:Unlisted'); await settle(); assert.deepEqual(revoked, []);
+  remove('app:Safari'); await settle();
+  assert.deepEqual(revoked, ['Safari']);
+  assert.deepEqual(live.list(), ['TextEdit']);
+});
 
 test('the first menu frame carries the Permissions rows, and a click with this nonce reaches the writer with what the menu offered', async t => {
   t.after(() => setHandPid(0));
@@ -1250,16 +1289,21 @@ const testSprite = () => {
     sheets: { sheet: { width: 512, height: 192 } }, resolved }, resolve: () => resolved };
 };
 
-for (const size of ['stage', 320]) for (const perch of [true, false]) {
+for (const size of ['medium', 'stage', 320]) for (const perch of [true, false]) {
 test(`stage first use at ${size} with perch ${perch} renders once and refreshes without a second host`, async t => {
   const { checkBuiltinCharacter, resolveCharacterStates } = await import('../plugins/sleight/lib/hand/character.mjs');
   const { createCharacterStageCache } = await import('../plugins/sleight/lib/hand/character-stage.mjs');
   const { fixtureRender } = await import('./fixtures/character-stage-render.mjs');
   const root = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-client-stage-')))));
-  const loaded = { character: checkBuiltinCharacter('tsugi'), resolve: resolveCharacterStates };
+  // Keep an explicit unregistered raster control now that the cast is pinned.
+  const loaded = { character: { ...checkBuiltinCharacter('tsugi'), rigPin: undefined }, resolve: resolveCharacterStates };
   const cache = createCharacterStageCache({ root: join(root, 'cache'), render: fixtureRender });
   let release, calls = 0;
-  const stageCache = { ensure: () => { calls++; return new Promise(done => { release = async () => done(await cache.ensure(loaded.character)); }); } };
+  const stageCache = { ensure: (pack, options) => {
+    assert.equal(options.medium, size === 'medium');
+    calls++;
+    return new Promise(done => { release = async () => done(await cache.ensure(pack, options)); });
+  } };
   const child = fakeChild(); let starts = 0;
   const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'tsugi', perch, size }),
     stageCache, loadSprite: async () => loaded, watch: () => undefined, built: () => true, permissions: null, usage: null,
@@ -1275,7 +1319,209 @@ test(`stage first use at ${size} with perch ${perch} renders once and refreshes 
 
 }
 
-for (const size of ['small', 'medium']) test(`built-in ${size} size does not request stage rendering`, async t => {
+for (const ready of [true, false]) test(`medium to stage switches banks with a ${ready ? 'ready' : 'pending'} medium render`, async t => {
+  const child = fakeChild(), loaded = testSprite(), original = loaded.character;
+  original.builtin = true;
+  const requests = [];
+  let size = 'medium';
+  const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'pet', size }),
+    stageCache: { ensure: (pack, options) => new Promise(resolve => requests.push({ pack, options, resolve })) },
+    loadSprite: async () => loaded, recheckMs: 0, watch: () => undefined, built: () => true, permissions: null, usage: null,
+    prepare: async () => ({ status: 'ready', spawn: () => child }) });
+  t.after(() => { client.close(); setHandPid(0); });
+  const frames = () => child.lines.filter(f => f.hand === 'character');
+  const finishMedium = async () => { requests[0].resolve({ ...original, stageKey: 'a'.repeat(64) }); await settle(); };
+  client.send(frame()); await settle();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].pack, original);
+  assert.deepEqual(requests[0].options, { medium: true });
+  if (ready) {
+    await finishMedium();
+    assert.equal(frames().length, 2);
+    assert.equal(requests.length, 1, 'ready medium bank is reused');
+  }
+  size = 'stage'; client.send(frame()); await settle();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].pack, original);
+  assert.deepEqual(requests[1].options, { medium: false });
+  const before = frames().length;
+  if (!ready) {
+    await finishMedium();
+    assert.equal(frames().length, before, 'late medium completion dropped while stage is pending');
+  }
+  requests[1].resolve({ ...original, stageKey: 'b'.repeat(64) }); await settle();
+  assert.equal(frames().length, before + 1);
+  assert.equal(frames().at(-1).size, 'stage');
+  assert.equal(requests.length, 2);
+});
+
+for (const id of ['mabel', 'tsugi']) for (const size of ['medium', 'stage', 320]) test(`${id} at ${size} with a registered rig starts the strip worker only after rejection`, async t => {
+  const { checkBuiltinCharacter, resolveCharacterStates } = await import('../plugins/sleight/lib/hand/character.mjs');
+  const child = fakeChild();
+  let renders = 0;
+  const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: id, size }),
+    stageCache: { ensure: async () => { renders++; return null; } },
+    loadSprite: async () => ({ character: checkBuiltinCharacter(id), resolve: resolveCharacterStates }),
+    watch: () => undefined, built: () => true, permissions: null, usage: null,
+    prepare: async () => ({ status: 'ready', spawn: () => child }) });
+  t.after(() => { client.close(); setHandPid(0); });
+  client.send(frame()); await settle();
+  const first = child.lines.find(f => f.hand === 'character');
+  assert.equal(first?.id, id);
+  assert.equal(renders, 0);
+  const signal = async warning => {
+    child.stdout.emit('data', Buffer.from(JSON.stringify({ hand: 'character', nonce: first.nonce, id,
+      loaded: true, reason: null, warnings: [warning] }) + '\n'));
+    await settle();
+  };
+  await signal('rig unknown'); assert.equal(renders, 0);
+  await signal('rig pin'); assert.equal(renders, 1);
+});
+
+async function heldStageUpgrade(t, { withMedium = false } = {}) {
+  const { checkBuiltinCharacter, resolveCharacterStates } = await import('../plugins/sleight/lib/hand/character.mjs');
+  const { createCharacterStageCache } = await import('../plugins/sleight/lib/hand/character-stage.mjs');
+  const { fixtureRender } = await import('./fixtures/character-stage-render.mjs');
+  const root = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-retry-stage-')))));
+  const pack = checkBuiltinCharacter('mabel'), child = fakeChild();
+  const cache = createCharacterStageCache({ root: join(root, 'cache'), render: fixtureRender });
+  const ready = await cache.ensure(pack);
+  const mediumReady = withMedium && await cache.ensure(pack, { medium: true });
+  let release, changed, size = 'stage';
+  const pending = new Promise(resolve => { release = () => resolve(ready); });
+  const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'mabel', size }),
+    stageCache: { ensure: async (source, { medium }) => source !== pack ? null : medium ? mediumReady : pending },
+    loadSprite: async id => ({ character: id === 'mabel' ? pack : checkBuiltinCharacter(id), resolve: resolveCharacterStates }),
+    cursorPicker: { apply: async event => ({ ok: true, ...event }), catalog: async () => ({ rows: [], thumbnails: [] }) },
+    watch: (_, callback) => { changed = callback; }, built: () => true, permissions: null, usage: null,
+    prepare: async () => ({ status: 'ready', spawn: () => child }) });
+  t.after(() => { client.close(); setHandPid(0); });
+  client.activity(); await settle();
+  const channel = handClient.privateHandGeometry(client);
+  const ack = () => {
+    const { nonce, session, turn, seq, op } = child.lines.filter(f => f.hand === 'stage-producer').at(-1);
+    child.stdout.emit('data', JSON.stringify({ hand: 'stage-producer-ack', nonce, session, turn, seq, op, accepted: true }) + '\n');
+  };
+  const frames = () => child.lines.filter(f => f.hand === 'character');
+  assert.ok(channel.beginTurn('c'.repeat(32))); ack();
+  const rejectRig = () => child.stdout.emit('data', JSON.stringify({ hand: 'character', nonce: frames()[0].nonce, id: 'mabel',
+    loaded: true, reason: null, warnings: ['rig pin'] }) + '\n');
+  rejectRig(); await settle();
+  const status = state => client.send({ hand: 'status', state, pid: 501, windowId: 77, ...state === 'done' && { ok: true } });
+  return { client, child, frames, ready, mediumReady, channel, ack, status, release, rejectRig, resize(value) { size = value; changed(); } };
+}
+
+for (const blocked of [true, false]) test(`rejected rig switches from a ${blocked ? 'blocked' : 'sent'} stage bank to medium`, async t => {
+  const { child, frames, ready, mediumReady, channel, ack, release, resize } = await heldStageUpgrade(t, { withMedium: true });
+  assert.ok(channel.endTurn()); ack();
+  if (blocked) child.stdin.writableLength = 65537;
+  release(); await settle();
+  assert.equal(child.stdin.listenerCount('drain'), blocked ? 1 : 0);
+  assert.equal(frames().at(-1).stage?.cache, blocked ? undefined : ready.stageKey);
+  resize('medium'); await settle();
+  assert.equal(child.stdin.listenerCount('drain'), blocked ? 1 : 0);
+  child.stdin.writableLength = 0;
+  child.stdin.emit('drain'); await settle();
+  assert.equal(child.stdin.listenerCount('drain'), 0);
+  assert.equal(frames().at(-1).size, 'medium');
+  assert.notEqual(mediumReady.stageKey, ready.stageKey);
+  assert.equal(frames().at(-1).stage.cache, mediumReady.stageKey);
+  assert.equal(frames().filter(f => f.stage?.cache === mediumReady.stageKey).length, 1);
+});
+
+for (const close of ['end', 'public']) for (const pressure of ['none', 'soft limit', 'queued']) {
+  test(`strip upgrade after ${close} sends once under ${pressure}`, async t => {
+    const { client, child, frames, ready, channel, ack, status, release } = await heldStageUpgrade(t);
+    if (close === 'end') assert.ok(channel.endTurn());
+    else status('handback');
+    assert.equal(child.lines.filter(f => f.hand === 'stage-producer').at(-1).op, close);
+    client.send(frame({ hand: 'aim' }));
+    const aim = child.lines.at(-1);
+    assert.equal(aim.hand, 'aim');
+    if (pressure === 'soft limit') child.stdin.writableLength = 65537;
+    if (pressure === 'queued') {
+      const write = child.stdin.write.bind(child.stdin);
+      child.stdin.write = line => { write(line); return false; };
+    }
+    release(); await settle();
+    assert.equal(frames().length, pressure === 'soft limit' ? 1 : 2);
+    if (pressure !== 'soft limit') assert.equal(child.stdin.listenerCount('drain'), 0);
+    child.stdin.writableLength = 0;
+    child.stdin.emit('drain'); await settle();
+    const afterDrain = frames().length;
+    ack(); await settle(); status('handback');
+    child.stdin.emit('drain'); await settle();
+    assert.equal(frames().length, 2);
+    assert.equal(afterDrain, 2);
+    assert.equal(frames()[1].stage.cache, ready.stageKey);
+    assert.ok(frames()[1].seq > aim.seq && frames()[1].seq < child.lines.at(-1).seq);
+    assert.equal(child.stdin.listenerCount('drain'), 0);
+  });
+}
+
+test('strip upgrade coalesces repeated pressure and rebuilds at the current size and sequence', async t => {
+  const { child, client, frames, release, rejectRig, resize, channel, ack } = await heldStageUpgrade(t);
+  assert.ok(channel.endTurn()); ack();
+  child.stdin.writableLength = 65537;
+  rejectRig(); release(); await settle();
+  assert.equal(child.stdin.listenerCount('drain'), 1);
+  child.stdin.emit('drain'); await settle();
+  assert.equal(child.stdin.listenerCount('drain'), 1);
+  resize(320); await settle();
+  client.send(frame({ hand: 'aim' }));
+  const later = child.lines.at(-1);
+  assert.equal(later.hand, 'aim');
+  assert.equal(frames().length, 1);
+  child.stdin.writableLength = 0; child.stdin.emit('drain'); await settle();
+  assert.equal(frames().length, 2);
+  assert.equal(frames()[1].size, 320);
+  assert.ok(frames()[1].stage.cache && frames()[1].seq > later.seq);
+  assert.equal(child.stdin.listenerCount('drain'), 0);
+});
+
+for (const change of ['small', 'character', 'style', 'close']) test(`strip upgrade superseded by ${change} is discarded before drain`, async t => {
+  const { client, child, frames, release, resize } = await heldStageUpgrade(t);
+  child.stdin.writableLength = 65537;
+  release(); await settle();
+  assert.equal(child.stdin.listenerCount('drain'), 1);
+  if (change === 'close') client.close();
+  else if (change === 'small') resize('small');
+  else child.stdout.emit('data', JSON.stringify({ hand: 'picker', nonce: frames()[0].nonce, op: 'select',
+    ...change === 'character' ? { style: 'sprite', character: 'tsugi' } : { style: 'ring' } }) + '\n');
+  await settle();
+  assert.equal(child.stdin.listenerCount('drain'), 0);
+  child.stdin.writableLength = 0; child.stdin.emit('drain'); await settle();
+  assert.equal(frames().filter(f => f.id === 'mabel' && f.stage?.cache).length, 0);
+});
+
+for (const close of ['end', 'public']) for (const order of [
+  'aim handback receipt', 'aim done handback receipt', 'thinking receipt',
+  'aim receipt handback', 'receipt aim handback', 'aim handback aim receipt handback', 'receipt',
+]) test(`art refresh sends ready strips independent of producer ${close} and ${order}`, async t => {
+  const { client, child, frames, ready, channel, ack, status, release } = await heldStageUpgrade(t);
+  release(); await settle();
+  const whenReady = frames().length;
+  if (close === 'end') assert.ok(channel.endTurn());
+  else status('handback');
+  assert.equal(child.lines.filter(f => f.hand === 'stage-producer').at(-1).op, close);
+  for (const step of order.split(' ')) {
+    if (step === 'receipt') { ack(); await settle(); }
+    else if (step === 'aim') client.send(frame({ hand: 'aim' }));
+    else if (step === 'thinking') {
+      client.send(frame({ hand: 'status', state: step, windowRect: [0, 0, 400, 300] }));
+      const wire = child.lines.at(-1);
+      assert.equal(wire.state, step); assert.equal(wire.at, undefined); assert.equal(wire.windowRect, undefined);
+    } else status(step);
+  }
+  assert.equal(frames().length, 2); assert.equal(frames()[1].stage.cache, ready.stageKey);
+  assert.equal(whenReady, 2, 'ready strips must already be on the wire before closing');
+  child.stdout.emit('data', JSON.stringify({ hand: 'character', nonce: frames()[1].nonce, id: 'mabel',
+    loaded: false, reason: 'decode', warnings: [] }) + '\n');
+  await settle();
+  assert.equal(child.lines.some(f => f.op === 'notice' || f.op === 'style' && f.style === 'ring'), false);
+});
+
+for (const size of ['small']) test(`built-in ${size} size does not request stage rendering`, async t => {
   const child = fakeChild(), sprite = testSprite(); sprite.character.builtin = true;
   let renders = 0;
   const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'pet', perch: false, size }),
@@ -1379,8 +1625,8 @@ test('sprite sends the installed character after the menu, and falls back to the
   assert.deepEqual(spawns, [{ capture: 'hidden', consent: true, cursorStyle: 'glove' }]);
   fallback.close();
   assert.equal(sessionHandClient({ ...base, setting: () => { throw Error('read'); } }), undefined);
-  const launch = readFileSync(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url), 'utf8');
-  assert.match(launch, /try \{\n\s+hand = \(await import\('\.\/hand\/client\.mjs'\)\)\.sessionHandClient\(/, 'the launcher wraps the call so the relay always starts');
+  const launch = readFileSync(new URL('../plugins/sleight/lib/legacy-engine/start.mjs', import.meta.url), 'utf8');
+  assert.match(launch, /try \{\n\s+hand = \(await import\('\.\.\/hand\/client\.mjs'\)\)\.sessionHandClient\(/, 'the launcher wraps the call so the relay always starts');
 });
 
 test('host wire frames carry rect and caretX on acts, ok on done, and a move aim as click; preview aims drop silently', async t => {
@@ -1428,40 +1674,37 @@ test('perch (A2): the character frame carries the perch keys only with perch on,
   client.send(frame({ label: 'Save' })); await settle();
   const first = child.lines.find(l => l.hand === 'character');
   assert.equal(first.perch, undefined); assert.equal(first.perchSheet, undefined);
+  assert.equal(client.areaProtectionEnabled, false);
   perch = true; child.lines.length = 0;
   client.send(frame({ label: 'Save' })); await settle();
   const [again, options] = child.lines.filter(l => l.hand === 'character' || l.op === 'options');
   assert.deepEqual([again.hand, Object.keys(again.perch.table), options.perch], ['character', ['perch'], true]);
+  assert.equal(client.areaProtectionEnabled, true);
+  const clearing = client.clearForAction(), clear = child.lines.at(-1);
+  assert.equal(clear.keepStage, true);
+  child.stdout.emit('data', JSON.stringify({ hand: 'clear-ready', nonce: clear.nonce, token: clear.token }) + '\n');
+  assert.equal(await clearing, true);
   assert.ok(again.seq > first.seq);
 });
 
-test('sprite chips require recording, the host nonce and one offered replay coordinate', async t => {
-  const child = fakeChild(), opened = [];
-  let recording = true;
+test('a sprite session keeps its cues and never puts an action count on a window', async t => {
+  const child = fakeChild();
   const idle = { state: 'idle', sheet: 'sheet.png', row: 0, start: 0, frames: 1, ms: [100], loop: true, hotspot: { x: 32, y: 32 } };
   const sprite = { manifest: { id: 'cat', frame: { w: 64, h: 64 }, sheet: 'sheet.png', states: {}, scale: 0.5 }, folder: '/fixture/cat',
     sheets: { sheet: { width: 512, height: 64 } }, resolved: [idle] };
-  const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'cat', record_runs: recording }),
+  const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'cat', record_runs: true }),
     built: () => true, watch: () => undefined, permissions: null, usage: null,
     loadSprite: async () => ({ character: sprite, resolve: () => [idle] }),
-    prepare: async () => ({ status: 'ready', spawn: () => child }), openReplay: async (...args) => opened.push(args) });
+    prepare: async () => ({ status: 'ready', spawn: () => child }) });
   t.after(() => { client.close(); setHandPid(0); }); client.send(frame()); await settle();
-  const session = 'a'.repeat(32), nonce = child.menus[0].nonce;
-  client.cursor({ type: 'session', state: 'start', session, ts: 1793016000000 });
+  client.cursor({ type: 'session', state: 'start', session: 'a'.repeat(32), ts: 1793016000000 });
   const action = { type: 'action', call: 'b'.repeat(32), index: 0, kind: 'key', window: { pid: 501, id: 77 }, point: [20, 30], retry: true, transfer: 'take' };
   client.cursor({ ...action, phase: 'aim', seq: 3 });
   client.send({ ...frame({ kind: 'key' }), retry: true, transfer: 'take' });
   assert.equal(child.lines.at(-1).transfer, 'take'); assert.equal(child.lines.at(-1).retry, true);
   client.cursor({ ...action, phase: 'done', seq: 5 });
-  const chip = child.lines.filter(line => line.hand === 'edge' && line.op === 'put').at(-1);
-  assert.equal(chip.first, 3); assert.equal(chip.count, 1); assert.ok(chip.run);
-  const reply = over => child.stdout.emit('data', JSON.stringify({ hand: 'replay', nonce, run: chip.run, first: chip.first, ...over }) + '\n');
-  reply({ nonce: 'f'.repeat(64) }); reply({ first: 999 }); reply({ extra: true }); await settle(); assert.equal(opened.length, 0);
-  recording = false; reply({}); await settle(); assert.equal(opened.length, 0);
-  client.cursor({ type: 'status', state: 'thinking' });
-  assert.equal(child.lines.filter(line => line.hand === 'edge').at(-1).run, null);
-  recording = true; client.cursor({ type: 'status', state: 'thinking' }); reply({}); reply({}); await settle();
-  assert.deepEqual(opened, [[chip.run, 3]]);
+  client.cursor({ type: 'status', state: 'idle' });
+  assert.deepEqual(child.lines.filter(line => 'count' in line || line.hand === 'edge'), []);
 });
 
 

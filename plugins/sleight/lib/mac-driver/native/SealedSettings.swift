@@ -1,5 +1,6 @@
 // One store for settings authority. No production byte-sealing command exists.
 import Foundation
+import AppKit
 import CoreFoundation
 import CryptoKit
 import Security
@@ -221,12 +222,130 @@ func settingsCleanPreapproved(_ apps: [[String: Any]]) -> [[String: Any]] {
     for app in apps {
         let name = app["app"] as! String
         if let index = positions[name] {
-            let sameTeam = entries[index]["launchTeam"] as? String == app["launchTeam"] as? String
+            let team = entries[index]["launchTeam"] as? String
+            let sameTeam = team == app["launchTeam"] as? String
             if rank[app["riskLevel"] as! String]! < rank[entries[index]["riskLevel"] as! String]! { entries[index] = app }
             if !sameTeam { entries[index].removeValue(forKey: "launchTeam") }
         } else { positions[name] = entries.count; entries.append(app) }
     }
     return entries
+}
+// An Always click's entry. GT1: a measured signer is recorded; without one the entry keeps the team it had, as Node does.
+func settingsAlwaysEntry(_ app: String, risk: String, team: String?) -> [String: Any] {
+    var entry: [String: Any] = ["app": app, "riskLevel": risk, "source": "always-allow"]
+    if let team = team { entry["launchTeam"] = team }
+    return entry
+}
+// GT1: the signer an Always card shows and records. The same classes and team rule as the driver's launchTeam:
+// a valid Apple, App Store or Developer ID signature, "apple" for an Apple platform app without a team. nil records none.
+func settingsSigningAuthority(_ code: SecStaticCode, _ fields: [String: Any]) -> String {
+    let flags = (fields[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+    if flags & 0x0002 != 0 { return "ad-hoc" }
+    func matches(_ text: String) -> Bool {
+        var requirement: SecRequirement?
+        return SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess &&
+            SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSBasicValidateOnly), requirement) == errSecSuccess
+    }
+    if matches("anchor apple") { return "apple" }
+    if matches("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9] exists") { return "app-store" }
+    if matches("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists") { return "developer-id" }
+    return "untrusted"
+}
+private func settingsSigningFields(_ code: SecStaticCode) -> [String: Any]? {
+    var info: CFDictionary?
+    guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else { return nil }
+    return info as? [String: Any]
+}
+// Security checks cannot be cancelled. Keep one worker in flight, discard expired results,
+// and refuse later requests while an expired check still owns the worker.
+final class SettingsSignerWork {
+    private let idle = DispatchSemaphore(value: 1)
+    func run(timeout: Double, _ work: @escaping () -> OSStatus) -> OSStatus? {
+        guard timeout > 0, idle.wait(timeout: .now()) == .success else { return nil }
+        let done = DispatchSemaphore(value: 0), result = SettingsSignerStatus()
+        DispatchQueue.global().async { [self] in
+            result.set(work()); idle.signal(); done.signal()
+        }
+        guard done.wait(timeout: .now() + timeout) == .success else { return nil }
+        return result.get()
+    }
+}
+private final class SettingsSignerStatus {
+    private let lock = NSLock()
+    private var value: OSStatus = errSecInternalComponent
+    func set(_ status: OSStatus) { lock.lock(); value = status; lock.unlock() }
+    func get() -> OSStatus { lock.lock(); defer { lock.unlock() }; return value }
+}
+private let settingsStrictSignerWork = SettingsSignerWork()
+private func settingsSignerStart(_ pid: Int32) -> String? {
+    var info = proc_bsdinfo(); let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_start_tvsec > 0 else { return nil }
+    return "\(info.pbi_start_tvsec).\(info.pbi_start_tvusec)"
+}
+func settingsLaunchTeam(_ bundleId: String, url: URL, pid: Int32?, home: String) -> String? {
+    let began = pid.flatMap(settingsSignerStart)
+    if pid != nil && began == nil { return nil }
+    let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+    // macOS keeps Safari in this sealed system folder. Only Apple's own platform signature counts there, checked at the end.
+    let sealed = path.hasPrefix("/System/Volumes/Preboot/Cryptexes/App/System/Applications/")
+    guard path == url.path, path.hasSuffix(".app"),
+          sealed || ["/Applications", "/System/Applications", "/System/Library/CoreServices", home + "/Applications"].contains(where: { path.hasPrefix($0 + "/") }),
+          let data = try? Data(contentsOf: url.appendingPathComponent("Contents/Info.plist")), data.count <= 1048576,
+          let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+          plist["CFBundleIdentifier"] as? String == bundleId,
+          let executable = plist["CFBundleExecutable"] as? String, !executable.isEmpty,
+          !executable.contains("/"), executable != ".", executable != ".." else { return nil }
+    let binary = url.appendingPathComponent("Contents/MacOS/" + executable)
+    guard binary.resolvingSymlinksInPath().path == binary.path else { return nil }
+    if let pid = pid {
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+              app.bundleIdentifier == bundleId,
+              app.bundleURL?.standardizedFileURL.resolvingSymlinksInPath().path == path,
+              app.executableURL?.standardizedFileURL.resolvingSymlinksInPath().path == binary.path else { return nil }
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0,
+              URL(fileURLWithPath: String(cString: buffer)).standardizedFileURL.resolvingSymlinksInPath().path == binary.path else { return nil }
+    }
+    var made: SecStaticCode?
+    guard SecStaticCodeCreateWithPath(url as CFURL, [], &made) == errSecSuccess, let code = made,
+          settingsStrictSignerWork.run(timeout: 10, {
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode), nil)
+          }) == errSecSuccess,
+          let fields = settingsSigningFields(code), fields[kSecCodeInfoIdentifier as String] as? String == bundleId else { return nil }
+    let team = fields[kSecCodeInfoTeamIdentifier as String] as? String ?? "", authority = settingsSigningAuthority(code, fields)
+    if let pid = pid {
+        // A running app's live signer must be the one on disk.
+        var live: SecCode?, liveStatic: SecStaticCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid as String: pid] as CFDictionary, [], &live) == errSecSuccess,
+              let running = live, SecCodeCheckValidity(running, [], nil) == errSecSuccess,
+              SecCodeCopyStaticCode(running, [], &liveStatic) == errSecSuccess, let liveCode = liveStatic,
+              let liveFields = settingsSigningFields(liveCode), liveFields[kSecCodeInfoIdentifier as String] as? String == bundleId,
+              liveFields[kSecCodeInfoTeamIdentifier as String] as? String ?? "" == team,
+              settingsSigningAuthority(liveCode, liveFields) == authority,
+              settingsSignerStart(pid) == began else { return nil }
+    }
+    if authority == "apple" && team.isEmpty { return "apple" }
+    if sealed { return nil }
+    let scalars = team.unicodeScalars
+    guard ["apple", "app-store", "developer-id"].contains(authority), scalars.count == 10,
+          scalars.allSatisfy({ ("A"..."Z").contains($0) || ("0"..."9").contains($0) }) else { return nil }
+    return team
+}
+// One running copy, or the copy Launch Services opens when none runs. Several running copies measure nothing.
+func settingsMeasuredLaunchTeam(_ bundleId: String, home: String) -> String? {
+    let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).filter { !$0.isTerminated }
+    if running.count > 1 { return nil }
+    if let app = running.first {
+        guard let url = app.bundleURL else { return nil }
+        return settingsLaunchTeam(bundleId, url: url, pid: app.processIdentifier, home: home)
+    }
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else { return nil }
+    return settingsLaunchTeam(bundleId, url: url, pid: nil, home: home)
+}
+// The Always card's signer line, so the person sees the binding the click records.
+func settingsSignerLine(_ team: String?) -> String {
+    guard let team = team else { return "Signer: not verified, so the grant is not tied to one." }
+    return team == "apple" ? "Signer: Apple." : "Signer: team " + team + "."
 }
 func settingsSchema(_ file: String, _ bytes: Data) throws {
     guard bytes.count <= settingsByteLimit(file) else { throw SettingsFault.oversize }
@@ -239,7 +358,6 @@ func settingsSchema(_ file: String, _ bytes: Data) throws {
     case "preapproved.json":
         guard fields(["version", "apps"]), version(), let apps = data["apps"] as? [[String: Any]], apps.count <= 4096 else { throw SettingsFault.unsafe }
         for app in apps {
-            // 2.0 records `launchTeam`. This version accepts it and grants nothing from it (owner, 2026-11-10).
             guard Set(app.keys).isSubset(of: ["app", "riskLevel", "added", "source", "launchTeam"]), settingsText(app["app"], limit: 4096),
                 app["launchTeam"] == nil || settingsMatches(app["launchTeam"] as? String ?? "", #"^(apple|[A-Z0-9]{10})$"#),
                 let name = app["app"] as? String, name == name.trimmingCharacters(in: .whitespacesAndNewlines), !name.contains("*"),
@@ -331,6 +449,8 @@ struct SettingsChange {
     fileprivate var writes: [(String, Data)] = [], removals: [String] = []
     fileprivate var before: [String: String] = [:]
     let reason: String, cardApp: String?, risk: String?, needsSheet: Bool
+    // GT1: the signer an Always click measured, recorded with the entry. Nil keeps a team already there.
+    var launchTeam: String? = nil
     var review: String { writes.map { "\($0.0):\n\(String(data: $0.1, encoding: .utf8)!)" }.joined(separator: "\n") }
 }
 struct SettingsAdoptionReview {
@@ -343,7 +463,15 @@ final class SealedSettings {
     private let keyStore: KeyStore
 #if SLEIGHT_TEST_KEYSTORE
     var testFault: String?
+    var testSigner: ((String) -> String?)?
 #endif
+    // GT1: the Always intent's signer, measured here from the app's own signature and live process.
+    func signerMeasure(_ bundleId: String) -> String? {
+#if SLEIGHT_TEST_KEYSTORE
+        if let measure = testSigner { return measure(bundleId) }
+#endif
+        return settingsMeasuredLaunchTeam(bundleId, home: home)
+    }
     init(root: String, home: String, keyStore: KeyStore) throws {
         guard settingsAbsolute(root), settingsAbsolute(home),
             root == home || root.hasPrefix(home + "/") else { throw SettingsFault.unsafe }
@@ -523,7 +651,12 @@ final class SealedSettings {
             }
         }
         let fd = try directory(root); defer { close(fd) }
-        let lock = openat(fd, ".settings-lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o600)
+        var lock = openat(fd, ".settings-lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o600)
+        // A concurrent first creation can report ENOENT with the directory
+        // still bound. Retry once, then validate the descriptor and name below.
+        if lock < 0 && errno == ENOENT {
+            lock = openat(fd, ".settings-lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o600)
+        }
         guard lock >= 0 else { throw SettingsFault.unsafe }; defer { close(lock) }
         var st = stat()
         guard fstat(lock, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_nlink == 1, st.st_uid == getuid(),
@@ -596,6 +729,8 @@ final class SealedSettings {
             : family == "permissions" ? "change sleight permissions for " + value : "change sleight " + family
         var change = SettingsChange(reason: reason, cardApp: family == "allow" && op == "add" ? args[2] : nil,
             risk: family == "allow" && op == "add" ? args[3] : nil, needsSheet: !removal && family != "allow")
+        // GT1: the helper measures the signer itself, inside this intent. No argument can name a team.
+        if family == "allow" && op == "add" { change.launchTeam = signerMeasure(args[2]) }
         func put(_ file: String, _ data: [String: Any]) throws {
             let bytes = try JSONSerialization.data(withJSONObject: data, options: [.sortedKeys, .withoutEscapingSlashes])
             try settingsSchema(file, bytes); change.writes.append((file, bytes))
@@ -603,8 +738,10 @@ final class SealedSettings {
         if family == "allow" {
             var data = try currentObject("preapproved.json", absent: ["version": 1, "apps": [[String: Any]]()])
             var apps = data["apps"] as! [[String: Any]], app = args[2]
+            let kept = settingsCleanPreapproved(apps).first { $0["app"] as? String == app }?["launchTeam"] as? String
+            if op == "add" { change.launchTeam = change.launchTeam ?? kept }
             apps.removeAll { $0["app"] as? String == app }
-            if op == "add" { apps.append(["app": app, "riskLevel": args[3], "source": "always-allow"]) }
+            if op == "add" { apps.append(settingsAlwaysEntry(app, risk: args[3], team: change.launchTeam ?? kept)) }
             data["apps"] = apps; try put("preapproved.json", data)
         } else if family == "hand" {
             var data = try currentObject("hand.json", absent: ["version": 1, "enabled": false]); data["enabled"] = false; try put("hand.json", data)
@@ -657,7 +794,7 @@ final class SealedSettings {
     func commitIntent(_ change: SettingsChange, personConfirmed: Bool) throws {
         if let app = change.cardApp, let risk = change.risk {
             // Cards can overlap. Merge the person's choice under the same lock as the persistent counter.
-            try allow(app, risk: risk, person: personConfirmed); return
+            try allow(app, risk: risk, person: personConfirmed, team: change.launchTeam); return
         }
         guard !change.needsSheet && change.cardApp == nil || personConfirmed else { throw SettingsFault.person }
         try locked(preapproved: change.writes.contains(where: { $0.0 == "preapproved.json" }) || change.removals.contains("preapproved.json")) {
@@ -681,15 +818,17 @@ final class SealedSettings {
             try publish("preapproved.json", bytes: JSONSerialization.data(withJSONObject: list, options: [.sortedKeys, .withoutEscapingSlashes]), record: &record)
         }
     }
-    private func allow(_ app: String, risk: String, person: Bool) throws {
+    private func allow(_ app: String, risk: String, person: Bool, team: String? = nil) throws {
         guard person else { throw SettingsFault.person }
         try locked(preapproved: true) {
             var record = try keyStore.load() ?? SettingsKeyRecord.fresh()
             let verdict = verify("preapproved.json", record: record)
             guard ["trusted", "absent"].contains(verdict.state) else { throw SettingsFault.untrusted }
             var data: [String: Any] = verdict.content.flatMap { try? settingsJSON(Data($0.utf8)) } ?? ["version": 1, "apps": [[String: Any]]()]
-            var apps = settingsCleanPreapproved(data["apps"] as! [[String: Any]]); apps.removeAll { $0["app"] as? String == app }
-            apps.append(["app": app, "riskLevel": risk, "source": "always-allow"]); data["apps"] = apps
+            var apps = settingsCleanPreapproved(data["apps"] as! [[String: Any]])
+            let kept = apps.first { $0["app"] as? String == app }?["launchTeam"] as? String
+            apps.removeAll { $0["app"] as? String == app }
+            apps.append(settingsAlwaysEntry(app, risk: risk, team: team ?? kept)); data["apps"] = apps
             try publish("preapproved.json", bytes: JSONSerialization.data(withJSONObject: data, options: [.sortedKeys, .withoutEscapingSlashes]), record: &record)
         }
     }

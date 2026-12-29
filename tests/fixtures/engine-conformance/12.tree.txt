@@ -1,0 +1,108 @@
+Window: "sleight benchmark — Start Page", App: Safari.
+0 standard window sleight benchmark — Start Page, ID: SafariWindow?IsSecure=false&UUID=91AF8BE9-9983-4E3C-8661-76FD37E536E0, Secondary Actions: Raise
+	1 split group
+		2 splitter (disabled, settable, float) -1
+		3 tab group
+			4 scroll area Secondary Actions: Scroll Up, Scroll Down
+				5 collection StartPageCollectionView
+					6 section (disabled) Description: sleight benchmark - Favorites, ID: favoritesItemIdentifier
+						7 button (disabled) sleight benchmark - Favorites
+						8 button (disabled)
+							9 text Drag here to add to “sleight benchmark” Favorites.
+							10 button Open Bookmarks in Sidebar
+					11 section (disabled) Description: Suggestions, ID: suggestionsItemIdentifier
+						12 container suggestionsItemIdentifierHeader
+							13 button (disabled) Suggestions
+							14 toggle button Show All, Description: Show All in Suggestions, Value: off, ID: StartPageSuggestionsSectionExpansionToggle
+						15 button (disabled) Description: Settings · Relaybox - 127.0.0.1, ID: highlightItem
+							16 link Settings · Relaybox
+127.0.0.1
+								17 text Today Settings · Relaybox 127.0.0.1
+								18 image
+						19 button (disabled) Description: Mount Kilimanjaro - Wikipedia - en.wikipedia.org, ID: highlightItem
+							20 link Mount Kilimanjaro - Wikipedia
+en.wikipedia.org
+								21 text Today Mount Kilimanjaro - Wikipedia en.wikipedia.org
+								22 image
+						23 button (disabled) Description: developer.mozilla.org, ID: highlightItem
+							24 link developer.mozilla.org
+developer.mozilla.org
+								25 text Today developer.mozilla.org developer.mozilla.org
+								26 image
+						27 button (disabled) Description: Courthouse Wedding Dinner - Elliott Aster - guest-docs.tripleseat.com, ID: highlightItem
+							28 link Courthouse Wedding Dinner - Elliott Aster
+guest-docs.tripleseat.com
+								29 image Forward
+								30 text Courthouse Wedding Dinner - Elliott Aster guest-docs.tripleseat.com
+								31 image
+						32 button (disabled) Description: ‎lore.kernel.org/all/20261019-cells-rfc-6f4c85415f29@toxicpanda.com/ - lore.kernel.org, ID: highlightItem
+							33 link ‎lore.kernel.org/all/20261019-cells-rfc-6f4c85415f29@toxicpanda.com/
+lore.kernel.org
+								34 image Forward
+								35 text ‎lore.kernel.org/all/20261019-cells-rfc-6f4c85415f29@toxicpanda.com/ lore.kernel.org
+								36 image
+						37 button (disabled) Description: Americans could be detained for years in popular travel destination, officials warn - foxnews.com, ID: highlightItem
+							38 link Americans could be detained for years in popular travel destination, officials warn
+foxnews.com
+								39 image Forward
+								40 text Americans could be detained for years in popular travel destination, officials warn foxnews.com
+								41 image
+						42 button (disabled) Description: Yahoo Mail - mail.yahoo.com, ID: highlightItem
+							43 link Yahoo Mail
+mail.yahoo.com
+								44 image Forward
+								45 text Yahoo Mail mail.yahoo.com
+								46 image
+						47 button (disabled) Description: KOOKAI JAC TOP SIZE US 2 ☘️ - ebay.com, ID: highlightItem
+							48 link KOOKAI JAC TOP SIZE US 2 ☘️
+ebay.com
+								49 image Forward
+								50 text KOOKAI JAC TOP SIZE US 2 ☘️ ebay.com
+								51 image
+					52 section (disabled) Description: Privacy Report, ID: privacyReportIdentifier
+						53 container privacyReportIdentifierHeader
+							54 image build
+							55 button (disabled) Privacy Report
+						56 container privacyReportItem
+							57 text Safari prevents trackers from profiling you. Last 30 days Trackers prevented from profiling you 9 Websites that contacted trackers 20% Most contacted tracker hubspot.com was prevented from profiling you on one website
+							58 link Show More
+				59 scroll bar (settable, float) 0
+					60 value indicator (settable, float) 0
+					61 increment arrow button
+					62 decrement arrow button
+					63 increment page button
+					64 decrement page button
+			65 button Edit, Description: customizations, ID: customizationsPopoverButton
+	66 toolbar
+		67 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		68 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: Move next, Remove from toolbar
+		69 container BackForwardSegmentedControl
+			70 button (disabled) Description: Go back, Help: Show the previous page, ID: BackButton
+			71 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton
+		72 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			73 button Show Search Menu, ID: UnifiedField._magnifyingGlassButton
+			74 text field (settable) Description: smart search field, Placeholder: Search or enter website name, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD
+		75 button (disabled) Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		76 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		77 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	78 tab group Description: Tab bar, 2 tabs, ID: TabBar?isSeparate=false
+		79 tab Sleight Gate e13b9f15-2ea9-4af3-80d5-65fbe8bc8154, Value: off, Secondary Actions: close tab, ID: TabBarTab?isNarrow=false&isExpanded=false&tabCount=&isPinned=false&isCluster=false&clusterID=&isActive=false
+			80 image Description: favorite, ID: FaviconImageView
+			81 text Value: Sleight Gate e13b9f15-2ea9-4af3-80d5-65fbe8bc8154, ID: UnifiedTabBarButton._titleTextField
+		82 tab Start Page, Help: To interact with the items in this button, press Control-Option-Shift-Down Arrow., Value: on, Secondary Actions: close tab, ID: TabBarTab?isNarrow=false&isExpanded=false&tabCount=&isPinned=false&isCluster=false&clusterID=&isActive=true
+			83 image Description: favorite, ID: FaviconImageView
+			84 text Value: Start Page, ID: UnifiedTabBarButton._titleTextField
+	85 close button
+	86 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	87 minimize button
+88 menu bar
+	89 Safari
+	90 File
+	91 Edit
+	92 View, ID: SafariViewMenu
+	93 History
+	94 Bookmarks, ID: SafariBookmarksMenu
+	95 Window, ID: SafariWindowMenu
+	96 Help, ID: SafariHelpMenu
+
+The focused UI element is 74 text field (settable) Description: smart search field, Placeholder: Search or enter website name, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD

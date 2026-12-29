@@ -88,15 +88,16 @@ test('OT2: native identity reports the matched window\'s subrole for the parent 
   assert.equal(inspect({ ...target, windowNumber: 22 }, [11, 22]).windowSubrole, null);
 });
 
-test('native identity includes the HID system idle duration without requesting trust', () => {
-  assert.equal(inspect(target, [11, 22]).hidIdleSeconds, 12.5);
+test('native identity leaves person quiet to DriverPerson', () => {
+  const result = inspect(target, [11, 22]);
+  assert.equal(Object.hasOwn(result, 'hidIdleSeconds'), false);
+  assert.equal(Object.hasOwn(result, 'targetQuietSeconds'), false);
 });
 
-test('HID idle is sampled after the native reads so input during AX inspection cannot be missed', () => {
+test('native identity never calls HID idle as a person signal', () => {
   const events = [];
   assert.equal(inspect(target, [11, 22], 1, false, events).status, 'ok');
-  assert.equal(events.at(-1), 'hid');
-  assert.equal(events.filter(event => event === 'hid').length, 1);
+  assert.equal(events.includes('hid'), false);
 });
 
 test('the light check after Return gets sheets and the focused element only when it asks', () => {

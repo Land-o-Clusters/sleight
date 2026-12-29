@@ -1,3 +1,4 @@
+import { stallHost } from './helpers/replay-stall.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,11 +25,14 @@ test('native handoff card uses guarded Continue and fixed instructions outside p
   assert.match(source, /if let handoff = handoffFrame\(data, choices\)/);
 });
 
-test('premature Continue re-presents through the same deadline and dismisses ended cards', async () => {
+test('premature Continue re-presents through the same deadline and dismisses ended cards', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] });
   const f = uiFixture(); let ready = false;
   const waiter = createHandoffWaiter({ ui: f.ui, current: () => true, session: 's', turn: 't', timeoutMs: 1000 });
   const pending = waiter.wait('t1', async () => ready);
   const first = f.cards[0];
+  await stallHost(60);
+  t.mock.timers.tick(999);
   f.answer('continue');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.cards.length, 2);
@@ -39,18 +43,27 @@ test('premature Continue re-presents through the same deadline and dismisses end
   assert.deepEqual(f.dismissed, f.cards.map(card => card.id));
 });
 
-test('expiry during a Continue check dismisses the card and cannot grant a late resume', async () => {
+for (const real of [false, true])
+test('expiry during a Continue check dismisses the card and cannot grant a late resume' +
+  (real ? ' with the real timer' : ''), real ? { timeout: 2000 } : {}, async t => {
+  if (!real) t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] });
   const f = uiFixture(); let complete;
   const waiter = createHandoffWaiter({ ui: f.ui, current: () => true, session: 's', turn: 't', timeoutMs: 15 });
   const pending = waiter.wait('t1', () => new Promise(resolve => { complete = resolve; }));
   f.answer('continue');
+  assert.equal(typeof complete, 'function');
+  if (!real) {
+    await stallHost(150);
+    t.mock.timers.tick(15);
+  }
   assert.equal(await pending, false);
   complete(true); await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.cards.length, 1);
   assert.deepEqual(f.dismissed, [f.cards[0].id]);
 });
 
-test('null readiness ends the handoff immediately while false readiness remains retryable', async () => {
+test('null readiness ends the handoff immediately while false readiness remains retryable', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] });
   const f = uiFixture();
   const waiter = createHandoffWaiter({ ui: f.ui, current: () => true, session: 's', turn: 't', timeoutMs: 1000 });
   const pending = waiter.wait('t1', async () => null);
@@ -86,14 +99,18 @@ test('only an authenticated Continue for this card resumes, once', async () => {
   current = false; assert.equal(await waiter.wait('t1'), false);
 });
 
-test('cancel, expiry and turn end return without granting a resume', async () => {
+test('cancel, expiry and turn end return without granting a resume', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] });
   for (const mode of ['cancel', 'expiry', 'end']) {
     const f = uiFixture(), waiter = createHandoffWaiter({ ui: f.ui, current: () => true, session: 's', turn: 't', timeoutMs: 10 });
     const pending = waiter.wait('t1');
     if (mode === 'cancel') f.answer('cancel');
     if (mode === 'end') waiter.dispose();
+    assert.equal(f.cards.length, 1);
+    if (mode === 'expiry') t.mock.timers.tick(10);
     assert.equal(await pending, false, mode);
     f.answer('continue');
+    assert.deepEqual(f.dismissed, [f.cards[0].id]);
   }
 });
 

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { createRelay, stuckEscapeNote } from '../plugins/sleight/lib/relay.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
+import { quietDevice } from './fixtures/device-idle.mjs';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { createStuckEscapes, sendStuckEscape, stuckEscapeOption } from '../plugins/sleight/lib/stuck-escape.mjs';
 
@@ -34,7 +35,8 @@ function helper(options = {}) {
     request.resultAt ??= Date.now();
     const f = nativeLocal('stuck-escape.js', request, { apps: Array.from({ length: options.count ?? 1 }, () => app),
       spaceInventory, driverIdentities: [actual], focusedWindowId: '7',
-      idle: options.idle ?? 5, menuState: { selected: ax.noMenuBar ? null : ax.selected, open: ax.open || ['AXMenu', 'AXMenuItem'].includes(ax.focused) },
+      // Model an idle Mac across the fixture launch queue. Activity cases set their own samples.
+      idle: options.idle ?? 60, menuState: { selected: ax.noMenuBar ? null : ax.selected, open: ax.open || ['AXMenu', 'AXMenuItem'].includes(ax.focused) },
       afterEscape: ax.after ?? null, lease: { token: options.token ?? 'owned', expires: options.expired ? 0 : Date.now() + 30000,
         window: { appId: options.appId ?? request.appId, title: 'Fixture', windowNumber: 7, url: null } } });
     const posted = f.events.filter(e => e[0] === 'key').map(e => e.slice(1));
@@ -43,7 +45,7 @@ function helper(options = {}) {
       stderr: posted.length ? ['[sleight:stuck-escape-posted]\n'] : [] };
   }
   const posted = [], waits = [], stderr = [];
-  let reads = 0;
+  let reads = 0, sample;
   const ax = options.ax ?? stuckBar();
   const request = { appId: 'org.test.editor', pid: 321, processStart: 42, lease: { path: '/lease', token: 'owned' }, quietSeconds: 0.5, waitSeconds: 1.5, ...options.request };
   const running = { processIdentifier: options.pid ?? 321, launchDate: { timeIntervalSince1970: options.processStart ?? 42 } };
@@ -54,7 +56,7 @@ function helper(options = {}) {
     get AXChildren() { return list([bar, ...(ax.open ? [{ AXRole: 'AXMenu' }] : [])]); },
     get AXFocusedUIElement() { return ax.focused ? { AXRole: ax.focused } : undefined; } };
   const $ = value => typeof value === 'string' ? Object.assign(new String(value), { dataUsingEncoding: () => value }) : value;
-  Object.assign($, {
+  Object.assign($, quietDevice, {
     NSUTF8StringEncoding: 4,
     NSString: { stringWithContentsOfFileEncodingError: () => ({ isNil: () => false,
       raw: JSON.stringify({ token: options.token ?? 'owned', expires: options.expired ? 0 : Date.now() + 30000,
@@ -63,7 +65,8 @@ function helper(options = {}) {
       assert.equal(id, request.appId); return { count: options.count ?? 1, objectAtIndex: () => running };
     } },
     NSFileHandle: { fileHandleWithStandardError: { writeData: data => stderr.push(data) } },
-    CGEventSourceSecondsSinceLastEventType: () => { const idle = [options.idle ?? 5].flat(); return idle[Math.min(reads++, idle.length - 1)]; },
+    // Each HID read takes the next sample; the session read after it sees the same one.
+    CGEventSourceSecondsSinceLastEventType: state => { const idle = [options.idle ?? 5].flat(); return state === 1 ? sample = idle[Math.min(reads++, idle.length - 1)] : sample; },
     CGEventCreateKeyboardEvent: (_source, key, down) => ({ key, down }),
     CGEventSetFlags: (event, flags) => { event.flags = flags; },
     CGEventPostToPid: (pid, event) => { posted.push([pid, event.key, event.down, event.flags]); if (!event.down) ax.selected = ax.after; },
@@ -171,7 +174,7 @@ test('after an Escape the bar didn\'t show cleared, only the app\'s own read re-
 
 const target = { appId: 'org.test.editor', app: 'Editor', title: 'Draft', url: undefined };
 const identityOk = (extra = {}) => ({ status: 'ok', matches: 1, headerMatches: 1, appId: 'org.test.editor', title: 'Draft', url: undefined,
-  epoch: 'e', window: 7, pid: 321, processStart: 42, hidIdleSeconds: 10, ...extra });
+  epoch: 'e', window: 7, pid: 321, processStart: 42, escapeQuietSeconds: 10, ...extra });
 test('sendStuckEscape posts to the pid the identity check names, with no user input since the stuck result', async () => {
   const runs = [];
   const run = async (script, request) => { runs.push([script, request]); return { ok: true, posted: true, selected: false }; };
@@ -180,7 +183,7 @@ test('sendStuckEscape posts to the pid the identity check names, with no user in
   assert.equal(runs.length, 1); assert.equal(runs[0][0], 'stuck-escape.js');
   assert.deepEqual(runs[0][1], { appId: 'org.test.editor', pid: 321, processStart: 42, lease: { path: '/lease', token: 't' }, quietSeconds: 0.5, waitSeconds: 1.5 });
   // The engine typed right before its result: idle covers only the 50 ms since, which is enough here.
-  assert.equal((await sendStuckEscape(target, {}, { identity: async () => identityOk({ hidIdleSeconds: 0.06 }), run, since: 1950, clock: () => 2000 })).posted, true);
+  assert.equal((await sendStuckEscape(target, {}, { identity: async () => identityOk({ escapeQuietSeconds: 0.06 }), run, since: 1950, clock: () => 2000 })).posted, true);
   assert.equal((await sendStuckEscape(target, {}, { identity: async () => identityOk(), run })).posted, false);
   assert.equal(runs.length, 2);
 });
@@ -191,7 +194,7 @@ test('sendStuckEscape posts nothing for another process, a changed window or use
   const pinned = { ...target, nativeIdentity: { epoch: 'e', window: 7, pid: 321, processStart: 42 } };
   for (const [window, observed] of [[pinned, identityOk({ pid: 400 })], [pinned, identityOk({ processStart: 43 })],
     [target, identityOk({ title: 'Other' })], [target, identityOk({ matches: 2 })], [target, { status: 'mismatch', error: 'gone' }],
-    [target, identityOk({ hidIdleSeconds: 0.5 })], [target, identityOk({ hidIdleSeconds: null })]]) {
+    [target, identityOk({ escapeQuietSeconds: 0.5 })], [target, identityOk({ escapeQuietSeconds: null, targetQuietSeconds: 10 })]]) {
     const result = await sendStuckEscape(window, {}, { identity: async () => observed, run, since: 0, clock: () => 1500 });
     assert.equal(result.posted, false, JSON.stringify(observed)); assert.ok(result.reason);
   }
@@ -410,7 +413,9 @@ function boundEscape(patch = {}, argsPatch = {}) {
 }
 const escapeKeys = reply => reply.events.filter(event => event[0] === 'key');
 
-test('Escape binds the leased window among siblings and cannot borrow another window', { skip: nativeToolsSkip }, () => {
+// strip2 F9 and D157 deleted the Space and window re-checks: Escape stays with the approved app's verified process
+// (driver identity, pid and process start) and no longer reads the window inventory. Person input still stops it.
+test('Escape requires a visible bound window and verified process, and person input stops it', { skip: nativeToolsSkip }, () => {
   const data = escapeSpaceFixture();
   data.windows.unshift({ ...data.windows[0], windowId: '43', title: 'Sibling',
     bounds: { x: 400, y: 0, width: 200, height: 200 } });
@@ -420,15 +425,25 @@ test('Escape binds the leased window among siblings and cannot borrow another wi
   for (const patch of [
     f => { f.windows[1].onScreen = false; },
     f => { f.windows = [f.windows[0]]; },
-    f => { f.windows[1].processStart = 'replaced'; },
     f => { delete f.trees[42]; },
-    f => { f.windowSnapshots = [f.windows, [f.windows[0], { ...f.windows[1], onScreen: false }]]; },
   ]) {
-    const invalid = structuredClone(data); patch(invalid);
-    const refused = boundEscape({ spaceInventory: invalid });
+    const changed = structuredClone(data); patch(changed);
+    const refused = boundEscape({ spaceInventory: changed });
     assert.equal(refused.result.posted, false, JSON.stringify(refused));
     assert.deepEqual(escapeKeys(refused), []);
   }
+  for (const patch of [
+    f => { f.windows[1].processStart = 'replaced'; },
+    f => { f.windowSnapshots = [f.windows, [f.windows[0], { ...f.windows[1], onScreen: false }]]; },
+  ]) {
+    const changed = structuredClone(data); patch(changed);
+    const posted = boundEscape({ spaceInventory: changed });
+    assert.equal(posted.result.posted, true, JSON.stringify(posted));
+    assert.deepEqual(escapeKeys(posted), [['key', 321, 53, true, 0], ['key', 321, 53, false, 0]]);
+  }
+  const replaced = boundEscape({ driverIdentities: [{ ...releaseWindow, processStart: '101.25' }] });
+  assert.equal(replaced.result.posted, false, JSON.stringify(replaced));
+  assert.deepEqual(escapeKeys(replaced), []);
   for (const idle of [[20, 20, 20, 0], [20, 20, 20, 20, 20, 0]]) {
     const refused = boundEscape({ spaceInventory: data, idle });
     assert.equal(refused.result.posted, false, JSON.stringify(refused));
@@ -437,12 +452,17 @@ test('Escape binds the leased window among siblings and cannot borrow another wi
   }
 });
 
-test('Escape refuses an absent leased window even with one visible app window', { skip: nativeToolsSkip }, () => {
-  const reply = boundEscape({ apps: [{ appId: releaseWindow.bundleId, pid: 321, processStart: 9 }],
-    lease: { token: 'owned', expires: Date.now() + 30000, window: { appId: releaseWindow.bundleId } } },
-  { driverIdentity: undefined, processStart: 9 });
-  assert.equal(reply.result.posted, false, JSON.stringify(reply));
-  assert.deepEqual(escapeKeys(reply), []);
+// strip2 F9 (D157): without a window binding Escape goes to the approved app's process when its start matches.
+test('Escape without a leased window posts to the approved process and refuses a replaced one', { skip: nativeToolsSkip }, () => {
+  const lease = { token: 'owned', expires: Date.now() + 30000, window: { appId: releaseWindow.bundleId } };
+  const reply = boundEscape({ apps: [{ appId: releaseWindow.bundleId, pid: 321, processStart: 9 }], lease },
+    { driverIdentity: undefined, processStart: 9 });
+  assert.equal(reply.result.posted, true, JSON.stringify(reply));
+  assert.deepEqual(escapeKeys(reply), [['key', 321, 53, true, 0], ['key', 321, 53, false, 0]]);
+  const replaced = boundEscape({ apps: [{ appId: releaseWindow.bundleId, pid: 321, processStart: 10 }], lease },
+    { driverIdentity: undefined, processStart: 9 });
+  assert.equal(replaced.result.posted, false, JSON.stringify(replaced));
+  assert.deepEqual(escapeKeys(replaced), []);
 });
 
 test('Escape releases to the same process after its window changes following key-down', { skip: nativeToolsSkip }, () => {
@@ -525,7 +545,21 @@ test('registerLocalTools refuses a non-check Escape without driverIdentity', { s
   t.after(() => bound.close());
   const escape = createMacDriverTools({ driver: bound }).stuckEscape({ env: {}, binding: () => window });
   assert.deepEqual(await escape.send({ appId: window.bundleId, title: 'Draft', url: null },
-    { path: '/fixture/lease', token: 'owned' }, { since: 0, clock: () => 100 }), { posted: true, selected: false });
+    { path: '/fixture/lease', token: 'owned' }, { since: 0, clock: () => 100 }), { posted: false, reason: 'user input since the result' });
+  // Pair the injected-clock regression with the actual driver's unknown-quiet
+  // result. This fixture's native client has no listening witness.
+  const person = await bound.request('personState', { windowId: window.windowId, processStart: window.processStart });
+  assert.ok(person.quietSeconds > 0.5);
+  assert.equal(person.escapeQuietSeconds, null);
+  for (const at of [0, -1]) {
+    let posts = 0;
+    const reply = await sendStuckEscape(quietTarget, {}, {
+      identity: async () => ({ ...quietIdentity(person.escapeQuietSeconds), targetQuietSeconds: person.quietSeconds }),
+      run: async () => { posts++; return { ok: true, posted: true }; }, since: 0, clock: () => at,
+    });
+    assert.equal(reply.posted, false);
+    assert.equal(posts, 0);
+  }
 });
 
 test('runtime Escape refuses a non-finite since before binding or driver access', async t => {
@@ -540,9 +574,24 @@ test('runtime Escape refuses a non-finite since before binding or driver access'
 test('runtime Escape preserves the helper release outcome in its result and notice', async () => {
   const result = { ok: false, posted: true, released: false, releaseError: 'Escape release failed' };
   const tools = createMacDriverTools({ driver: { ping: async () => ({}), request: async method =>
-    method === 'verifyWindowIdentity' ? { window: releaseWindow } : method === 'health' ? { hidIdleSeconds: 20 } : result } });
+    method === 'verifyWindowIdentity' ? { window: releaseWindow } : method === 'personState' ? { escapeQuietSeconds: 20 } : result } });
   const escape = tools.stuckEscape({ binding: () => releaseWindow, env: {} });
   const reply = await escape.send({ appId: releaseWindow.bundleId, title: 'Draft', url: null }, {}, { since: 0, clock: () => 100 });
   assert.equal(reply.posted, true); assert.equal(reply.released, false); assert.equal(reply.releaseError, result.releaseError);
   assert.equal(macDriverStuckEscapeNote(reply), result.releaseError);
+});
+
+const quietTarget = { appId: 'org.test.editor', app: 'Editor', title: 'Draft', url: undefined };
+const quietIdentity = quiet => ({ status: 'ok', matches: 1, headerMatches: 1, appId: quietTarget.appId,
+  title: quietTarget.title, url: undefined, epoch: 'e', window: 7, pid: 321, processStart: 42, escapeQuietSeconds: quiet });
+
+for (const at of [100, 99]) test(`unknown target quiet refuses Escape at clock ${at}`, async () => {
+  let posts = 0;
+  const result = await sendStuckEscape(quietTarget, {}, {
+    identity: async () => quietIdentity(null),
+    run: async () => { posts++; return { ok: true, posted: true }; },
+    since: 100, clock: () => at,
+  });
+  assert.equal(result.posted, false);
+  assert.equal(posts, 0);
 });

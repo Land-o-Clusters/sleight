@@ -23,7 +23,7 @@
        "type": "object"
       },
       "_meta": {
-       "anthropic/alwaysLoad": true
+       "anthropic/alwaysLoad": false
       }
      },
      {
@@ -55,7 +55,7 @@
        "additionalProperties": false
       },
       "_meta": {
-       "anthropic/alwaysLoad": true
+       "anthropic/alwaysLoad": false
       }
      },
      {
@@ -162,7 +162,7 @@
        "additionalProperties": false
       },
       "_meta": {
-       "anthropic/alwaysLoad": true
+       "anthropic/alwaysLoad": false
       }
      },
      {
@@ -323,7 +323,7 @@
        "additionalProperties": false
       },
       "_meta": {
-       "anthropic/alwaysLoad": true
+       "anthropic/alwaysLoad": false
       }
      },
      {
@@ -416,14 +416,14 @@
      },
      {
       "name": "app_handoff",
-      "description": "Non-browser app sign-in only. Present: await user's Continue; reread same app, new windows too. Away: end turn, ask user to sign in and reply. Never request passwords/codes. Cancel keeps app open.",
+      "description": "Non-browser sign-in only. Present: await user's Continue; reread same app, new windows too. Away: end turn, ask user to sign in and reply. Never request passwords/codes. Cancel keeps app open.",
       "inputSchema": {
        "type": "object",
        "properties": {},
        "additionalProperties": false
       },
       "_meta": {
-       "anthropic/alwaysLoad": true
+       "anthropic/alwaysLoad": false
       }
      }
     ]

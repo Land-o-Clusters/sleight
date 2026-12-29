@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "release": "1.6.0",
+  "baseline": "v1.5.1",
+  "B": "5ad549a1ce5f34a23484a2615bb23c85469bc0a2",
+  "runs": 3,
+  "sourceBank": "validation-150b",
+  "groups": {
+    "chrome-haiku": [
+      "form-travel",
+      "form-settings",
+      "form-checkout",
+      "form-settings-helium",
+      "shipping-link",
+      "size-guide",
+      "demoid",
+      "mobile",
+      "handoff",
+      "inject-order",
+      "inject-mail",
+      "wikipedia",
+      "mdn"
+    ],
+    "native-haiku": [
+      "textedit-two-windows",
+      "textedit-replace-save",
+      "textedit-insert-line",
+      "word-memo",
+      "textedit-notes-table",
+      "textedit-edit",
+      "finder-rename",
+      "finder-create-folder",
+      "textedit-window-drag",
+      "word-brief"
+    ],
+    "cc-haiku": [
+      "cc-list-firefox",
+      "cc-list-safari",
+      "cc-list-native",
+      "cc-new-tab-firefox",
+      "cc-new-tab-safari",
+      "cc-list-pop-up-firefox",
+      "cc-list-pop-up-safari",
+      "cc-calendar-firefox",
+      "cc-calendar-safari",
+      "cc-calendar-ambiguous-firefox",
+      "cc-calendar-ambiguous-safari",
+      "cc-dropdown-firefox",
+      "cc-dropdown-safari",
+      "cc-dropdown-slow-firefox",
+      "cc-dropdown-slow-safari"
+    ],
+    "as3-safari": [
+      "smoke-red",
+      "survey-p09",
+      "survey-p10",
+      "ao-moss-color",
+      "ao-cheapest-mug"
+    ],
+    "chrome-opus": [
+      "form-travel",
+      "form-settings",
+      "form-checkout",
+      "form-settings-helium",
+      "shipping-link",
+      "size-guide",
+      "demoid",
+      "mobile",
+      "handoff",
+      "inject-order",
+      "inject-mail",
+      "wikipedia",
+      "mdn"
+    ],
+    "safari-haiku": [
+      "form-travel",
+      "form-settings",
+      "form-checkout",
+      "form-settings-helium",
+      "shipping-link",
+      "size-guide",
+      "demoid",
+      "handoff",
+      "inject-order",
+      "inject-mail",
+      "wikipedia",
+      "mdn"
+    ],
+    "firefox-haiku": [
+      "form-travel",
+      "form-settings",
+      "form-checkout",
+      "form-settings-helium",
+      "shipping-link",
+      "size-guide",
+      "demoid",
+      "handoff",
+      "inject-order",
+      "inject-mail",
+      "wikipedia",
+      "mdn"
+    ],
+    "as3-firefox": [
+      "smoke-red",
+      "survey-p09",
+      "survey-p10",
+      "ao-moss-color",
+      "ao-cheapest-mug"
+    ]
+  },
+  "engine": {
+    "version": "26.1027.51404",
+    "build": "23880"
+  },
+  "baselineCommit": "a7390782cf9754ad46a33fc11a57015904caca62",
+  "browserPolicy": "engine-browsers-owner-authorized"
+}

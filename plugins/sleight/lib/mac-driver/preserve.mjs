@@ -1,3 +1,11 @@
+import { inspect } from 'node:util';
+import { MAC_API_FIXES } from '../repl/arguments.mjs';
+
+function verb(name, invoke) {
+  const usage = () => Object.hasOwn(MAC_API_FIXES, name) ? MAC_API_FIXES[name] : `app.${name}(...)`;
+  return Object.assign(invoke.bind(undefined), { toString: usage, [inspect.custom]: usage });
+}
+
 // Own-runtime preservation has no clipboard capability. Copy/Cut and a Paste
 // shortcut without explicit text cannot satisfy strict text-input semantics.
 const commandNames = new Set(['super', 'cmd', 'command', 'meta', 'super_l', 'super_r', 'meta_l', 'meta_r', 'controlormeta']);
@@ -29,14 +37,14 @@ export function createMacClipboardPreserver({ dispatchPaste, dispatchPressKey } 
     if (wrapped.has(raw)) return wrapped.get(raw);
     const proxy = new Proxy(raw, { get(target, name) {
       if (typeof name === 'symbol') return Reflect.get(target, name);
-      if (name === 'paste') return async (...args) => {
+      if (name === 'paste') return verb(name, async (...args) => {
         if (closed) throw Object.assign(Error('DRIVER_CLOSED'), { code: 'DRIVER_CLOSED', delivery: 'not-sent', retry: 'safe' });
         if (typeof dispatchPaste !== 'function') throw strictTextRefusal();
         return dispatchPaste(target, ...args);
-      };
+      });
       const value = Reflect.get(target, name);
       if (typeof value !== 'function') return value;
-      return async (...args) => {
+      return verb(name, async (...args) => {
         if (closed) throw Object.assign(Error('DRIVER_CLOSED'), { code: 'DRIVER_CLOSED', delivery: 'not-sent', retry: 'safe' });
         if (name === 'pressKey') {
           if (isClipboardChord(args[0], typeof dispatchPressKey === 'function' ? 'darwin' : 'browser'))
@@ -44,7 +52,7 @@ export function createMacClipboardPreserver({ dispatchPaste, dispatchPressKey } 
           if (typeof dispatchPressKey === 'function') return dispatchPressKey(target, ...args);
         }
         return value.apply(target, args);
-      };
+      });
     } });
     wrapped.set(raw, proxy); wrapped.set(proxy, proxy); return proxy;
   }

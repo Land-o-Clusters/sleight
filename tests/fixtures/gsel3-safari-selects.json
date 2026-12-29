@@ -1,0 +1,259 @@
+[
+  {
+    "lane": "gpe2",
+    "target": "safari-haiku/form-travel",
+    "opener": "Country",
+    "option": "Japan",
+    "transcriptLines": [
+      138,
+      145
+    ],
+    "traceFile": "trace-31209.jsonl",
+    "traceLines": [
+      172,
+      174
+    ],
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=31163",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (collapsed) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (collapsed) Secondary Actions: cancel",
+      "\t\t\t\t\t\t\t\t\t\t37 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=31163",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (focused, expanded) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t\t\t\t\t\t37 menu (collapsed) Secondary Actions: cancel",
+      "\t\t\t\t61 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t62 menu item (selected, collapsed) Choose a country, ID: _popUpItemAction:",
+      "\t\t\t\t\t63 menu item (selectable, collapsed) Canada, ID: _popUpItemAction:",
+      "\t\t\t\t\t64 menu item (selectable, collapsed) Chile, ID: _popUpItemAction:",
+      "\t\t\t\t\t65 menu item (selectable, collapsed) Japan, ID: _popUpItemAction:",
+      "\t\t\t\t\t66 menu item (selectable, collapsed) Kenya, ID: _popUpItemAction:",
+      "\t\t\t\t\t67 menu item (selectable, collapsed) Norway, ID: _popUpItemAction:",
+      "\t\t\t\t\t68 menu item (selectable, collapsed) Portugal, ID: _popUpItemAction:"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T12:13:16.056Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":217,\"stage\":1,\"read\":65,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:13:16.180Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":217,\"stage\":2,\"read\":66,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:13:16.180Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":217,\"reason\":5}}"
+    ]
+  },
+  {
+    "lane": "gfl2",
+    "target": "safari-haiku/form-travel",
+    "opener": "Country",
+    "option": "Japan",
+    "transcriptLines": [
+      199,
+      206
+    ],
+    "traceFile": "trace-42160.jsonl",
+    "traceLines": [
+      266,
+      268
+    ],
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=42093",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (collapsed) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (collapsed) Secondary Actions: cancel",
+      "\t\t\t\t\t\t\t\t\t\t37 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=42093",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (focused, expanded) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t\t\t\t\t\t37 menu (collapsed) Secondary Actions: cancel",
+      "\t\t\t\t61 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t62 menu item (selected, collapsed) Choose a country, ID: _popUpItemAction:",
+      "\t\t\t\t\t63 menu item (selectable, collapsed) Canada, ID: _popUpItemAction:",
+      "\t\t\t\t\t64 menu item (selectable, collapsed) Chile, ID: _popUpItemAction:",
+      "\t\t\t\t\t65 menu item (selectable, collapsed) Japan, ID: _popUpItemAction:",
+      "\t\t\t\t\t66 menu item (selectable, collapsed) Kenya, ID: _popUpItemAction:",
+      "\t\t\t\t\t67 menu item (selectable, collapsed) Norway, ID: _popUpItemAction:",
+      "\t\t\t\t\t68 menu item (selectable, collapsed) Portugal, ID: _popUpItemAction:"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T12:28:25.462Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":328,\"stage\":1,\"read\":96,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:28:25.568Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":328,\"stage\":2,\"read\":97,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:28:25.569Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":328,\"reason\":5}}"
+    ]
+  },
+  {
+    "lane": "gsel2",
+    "target": "safari-haiku/form-travel",
+    "opener": "Country",
+    "option": "Japan",
+    "transcriptLines": [
+      152,
+      159
+    ],
+    "traceFile": "trace-50967.jsonl",
+    "traceLines": [
+      191,
+      194
+    ],
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=50730",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (collapsed) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (collapsed) Secondary Actions: cancel",
+      "\t\t\t\t\t\t\t\t\t\t37 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=50730",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (focused, expanded) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t\t\t\t\t\t37 menu (collapsed) Secondary Actions: cancel",
+      "\t\t\t\t61 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t62 menu item (selected, collapsed) Choose a country, ID: _popUpItemAction:",
+      "\t\t\t\t\t63 menu item (selectable, collapsed) Canada, ID: _popUpItemAction:",
+      "\t\t\t\t\t64 menu item (selectable, collapsed) Chile, ID: _popUpItemAction:",
+      "\t\t\t\t\t65 menu item (selectable, collapsed) Japan, ID: _popUpItemAction:",
+      "\t\t\t\t\t66 menu item (selectable, collapsed) Kenya, ID: _popUpItemAction:",
+      "\t\t\t\t\t67 menu item (selectable, collapsed) Norway, ID: _popUpItemAction:",
+      "\t\t\t\t\t68 menu item (selectable, collapsed) Portugal, ID: _popUpItemAction:"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T12:41:40.061Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":185,\"stage\":1,\"read\":57,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:41:40.166Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":185,\"stage\":2,\"read\":58,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:41:40.166Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-candidates\",\"version\":1,\"call\":185,\"before\":57,\"read\":58,\"beforeChild\":6,\"afterChild\":6,\"sameChild\":-1,\"menus\":2,\"openers\":1}}",
+      "{\"t\":\"2026-12-05T12:41:40.166Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":185,\"reason\":5}}"
+    ]
+  },
+  {
+    "lane": "gpe2",
+    "target": "as3-safari/survey-p09",
+    "opener": "How many times?",
+    "option": "3 times",
+    "transcriptLines": [
+      397,
+      405
+    ],
+    "traceFile": "trace-32157.jsonl",
+    "traceLines": [
+      342,
+      344
+    ],
+    "before": [
+      "+ \t\t\t\t\t\t\t\t\t\t164 pop up button (collapsed) How many times?, Value: Choose",
+      "+ \t\t\t\t\t\t\t\t\t\t\t165 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "+ \t\t\t\t\t\t\t\t\t\t164 pop up button (focused, expanded) How many times?, Value: Choose",
+      "+ \t\t\t\t\t\t\t\t\t\t\t165 menu (expanded) Secondary Actions: cancel",
+      "+ \t\t\t\t173 menu (expanded) Secondary Actions: cancel",
+      "+ \t\t\t\t\t174 menu item (selected, collapsed) Choose, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t175 menu item (selectable, collapsed) Once, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t176 menu item (selectable, collapsed) Twice, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t177 menu item (selectable, collapsed) 3 times, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t178 menu item (selectable, collapsed) 4 or more times, ID: _popUpItemAction:"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T12:19:46.435Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":364,\"stage\":1,\"read\":155,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:19:46.636Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":364,\"stage\":2,\"read\":156,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:19:46.636Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":364,\"reason\":5}}"
+    ]
+  },
+  {
+    "lane": "gfh1",
+    "target": "as3-safari/survey-p09",
+    "opener": "How many times?",
+    "option": "3 times",
+    "transcriptLines": [
+      212,
+      219
+    ],
+    "traceFile": "trace-36543.jsonl",
+    "traceLines": [
+      227,
+      229
+    ],
+    "before": [
+      "+ \t\t\t\t\t\t\t\t\t\t164 pop up button (collapsed) How many times?, Value: Choose",
+      "+ \t\t\t\t\t\t\t\t\t\t\t165 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "+ \t\t\t\t\t\t\t\t\t\t164 pop up button (focused, expanded) How many times?, Value: Choose",
+      "+ \t\t\t\t\t\t\t\t\t\t\t165 menu (expanded) Secondary Actions: cancel",
+      "+ \t\t\t\t173 menu (expanded) Secondary Actions: cancel",
+      "+ \t\t\t\t\t174 menu item (selected, collapsed) Choose, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t175 menu item (selectable, collapsed) Once, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t176 menu item (selectable, collapsed) Twice, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t177 menu item (selectable, collapsed) 3 times, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t178 menu item (selectable, collapsed) 4 or more times, ID: _popUpItemAction:"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T12:23:26.122Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":226,\"stage\":1,\"read\":81,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:23:26.306Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":226,\"stage\":2,\"read\":82,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:23:26.307Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":226,\"reason\":5}}"
+    ]
+  },
+  {
+    "lane": "gfl2",
+    "target": "as3-safari/survey-p09",
+    "opener": "How many times?",
+    "option": "3 times",
+    "transcriptLines": [
+      210,
+      217
+    ],
+    "traceFile": "trace-43757.jsonl",
+    "traceLines": [
+      231,
+      233
+    ],
+    "before": [
+      "+ \t\t\t\t\t\t\t\t\t\t164 pop up button (collapsed) How many times?, Value: Choose",
+      "+ \t\t\t\t\t\t\t\t\t\t\t165 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "+ \t\t\t\t\t\t\t\t\t\t164 pop up button (focused, expanded) How many times?, Value: Choose",
+      "+ \t\t\t\t\t\t\t\t\t\t\t165 menu (expanded) Secondary Actions: cancel",
+      "+ \t\t\t\t173 menu (expanded) Secondary Actions: cancel",
+      "+ \t\t\t\t\t174 menu item (selected, collapsed) Choose, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t175 menu item (selectable, collapsed) Once, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t176 menu item (selectable, collapsed) Twice, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t177 menu item (selectable, collapsed) 3 times, ID: _popUpItemAction:",
+      "+ \t\t\t\t\t178 menu item (selectable, collapsed) 4 or more times, ID: _popUpItemAction:"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T12:31:46.694Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":214,\"stage\":1,\"read\":80,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:31:46.876Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":214,\"stage\":2,\"read\":81,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:31:46.877Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":214,\"reason\":5}}"
+    ]
+  },
+  {
+    "lane": "gsel2",
+    "target": "cc-haiku/cc-dropdown-safari",
+    "opener": "Region",
+    "option": "Coast",
+    "transcriptLines": [
+      6,
+      12
+    ],
+    "traceFile": "trace-53787.jsonl",
+    "traceLines": [
+      70,
+      80
+    ],
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=53763",
+      "\t\t\t\t\t\t\t\t\t13 pop up button (collapsed) Region, Value: Choose a region"
+    ],
+    "after": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=53763",
+      "\t\t\t\t\t\t\t\t\t13 pop up button (expanded) Region, Value: Choose a region",
+      "\t\t\t\t20 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t21 menu item (selected, collapsed) Choose a region, ID: _popUpItemAction:",
+      "\t\t\t\t\t22 menu item (selectable, collapsed) Coast, ID: _popUpItemAction:",
+      "\t\t\t\t\t23 menu item (selectable, collapsed) Forest, ID: _popUpItemAction:"
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T12:44:50.883Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":28,\"stage\":1,\"read\":4,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:44:50.982Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":28,\"stage\":2,\"read\":5,\"firstRead\":0,\"complete\":1,\"expandedMenus\":1,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T12:44:50.982Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-candidates\",\"version\":1,\"call\":28,\"before\":4,\"read\":5,\"beforeChild\":2,\"afterChild\":2,\"sameChild\":-1,\"menus\":1,\"openers\":1}}",
+      "{\"t\":\"2026-12-05T12:44:50.982Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-check\",\"version\":1,\"call\":28,\"read\":5,\"firstRead\":5,\"step\":1,\"result\":0}}",
+      "{\"t\":\"2026-12-05T12:44:51.093Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-check\",\"version\":1,\"call\":30,\"read\":6,\"firstRead\":5,\"step\":6,\"result\":1}}"
+    ]
+  }
+]

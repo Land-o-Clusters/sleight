@@ -22,21 +22,20 @@ function nativeTable(source = native) {
     assert.ok(value, `native pattern ${name} missing`);
     return new RegExp(value.replaceAll('\\A', '^').replaceAll('\\z', '$'), 'i');
   };
-  return { terminals: names('TerminalNames'), ai: names('AiNames'),
-    terminalAumid: pattern('TerminalAumid'), aiAumid: pattern('AiAumid'),
+  return { terminals: names('TerminalNames'), stores: names('StoreNames'), prompts: names('PromptNames'),
+    terminalAumid: pattern('TerminalAumid'),
     terminalClass: source.match(/const string TerminalClass = "([^"]+)"/)?.[1] };
 }
 function parentTable(source = parent) {
   const names = name => [...source.match(new RegExp(`const ${name} = new Set\\(\\[([^\\]]+)\\]\\)`))[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
-  return { terminals: names('terminals'), ai: names('ai'),
+  return { terminals: names('terminals'), stores: names('stores'), prompts: names('prompts'),
     terminalAumid: source.match(/(\/\^microsoft\\\.windowsterminal[^\n]+?\/)\.test/)[1],
-    aiAumid: source.match(/(\/\^openai\\\.[^\n]+?\/)\.test/)[1],
     terminalClass: source.match(/(?:^|\|\|)\s*window\?\.className === '([^']+)'/m)[1] };
 }
 function assertParity(source = native, parentSource = parent) {
   const a = nativeTable(source), b = parentTable(parentSource);
-  for (const key of ['terminals', 'ai']) assert.deepEqual([...a[key]].sort(), [...b[key]].sort(), `${key}: native/parent name drift`);
-  for (const key of ['terminalAumid', 'aiAumid']) assert.equal(a[key].source,
+  for (const key of ['terminals', 'stores', 'prompts']) assert.deepEqual([...a[key]].sort(), [...b[key]].sort(), `${key}: native/parent name drift`);
+  for (const key of ['terminalAumid']) assert.equal(a[key].source,
     b[key].slice(1, -1), `${key}: native/parent AUMID drift`);
   assert.equal(a.terminalClass, b.terminalClass, 'native/parent class drift');
 }
@@ -47,21 +46,22 @@ function nativePolicy(window, allowForbidden = false, source = native) {
   const identities = [window.image, window.originalFilename, window.productName].map(value =>
     win32.basename(value ?? '').replace(/\.exe$/i, '').toLowerCase());
   const aumid = (window.aumid ?? '').toLowerCase();
-  const blocked = identities.some(name => table.terminals.includes(name) || table.ai.includes(name)) ||
-    window.className === table.terminalClass || table.terminalAumid.test(aumid) || table.aiAumid.test(aumid);
-  const settingsSource = source.match(/return ForbiddenTarget\(window\) && Regex.IsMatch\(\(window.Title \?\? ""\)\.Trim\(\),\s*@"([^"]+)"/)?.[1];
-  assert.ok(settingsSource, 'settings must reuse the target identity policy');
-  const settings = new RegExp(settingsSource.replaceAll('\\A', '^').replaceAll('\\z', '$'), 'i');
-  if (blocked && settings.test((window.title ?? '').trim())) return 'FORBIDDEN_SETTINGS';
+  const blocked = identities.some(name => table.terminals.includes(name)) ||
+    window.className === table.terminalClass || table.terminalAumid.test(aumid);
+  const file = win32.basename(window.image ?? '').toLowerCase();
+  if (table.prompts.includes(file) || aumid === 'windows.immersivecontrolpanel') return 'FORBIDDEN_SETTINGS';
+  if (table.stores.includes(file)) return 'FORBIDDEN_TARGET';
   return blocked && !allowForbidden ? 'FORBIDDEN_TARGET' : undefined;
 }
 function assertWiring(source = native) {
   assert.match(source, /static readonly bool AllowForbiddenTargets =\s*Environment.GetEnvironmentVariable\("SLEIGHT_ALLOW_FORBIDDEN_TARGETS"\) == "1";/);
   assert.match(source, /window.Image, window.OriginalFilename, window.ProductName/);
   assert.match(source, /Regex.Replace\(Path.GetFileName\(value \?\? ""\), @"\\.exe\\z", "", RegexOptions.IgnoreCase\)\.ToLowerInvariant\(\)/);
-  assert.match(source, /TerminalNames.Intersect\(identities\).Any\(\) \|\| AiNames.Intersect\(identities\).Any\(\)/);
-  assert.match(source, /window.ClassName == TerminalClass \|\| Regex.IsMatch\(aumid, TerminalAumid\) \|\|\s*Regex.IsMatch\(aumid, AiAumid\)/);
-  const settings = source.indexOf('if (ForbiddenSettings(window))'), target = source.indexOf('if (!AllowForbiddenTargets && ForbiddenTarget(window))');
+  assert.match(source, /TerminalNames.Intersect\(identities\).Any\(\)/);
+  assert.match(source, /window.ClassName == TerminalClass \|\| Regex.IsMatch\(aumid, TerminalAumid\)/);
+  assert.match(source, /PromptNames.Contains\(file\) \|\| String.Equals\(window.Aumid, "windows.immersivecontrolpanel"/);
+  assert.match(source, /StoreNames.Contains\(file\) \? "FORBIDDEN_TARGET" : null/);
+  const settings = source.indexOf('window.Refused = ProtectedSurface(window);'), target = source.indexOf('if (!AllowForbiddenTargets && ForbiddenTarget(window))');
   assert.ok(settings >= 0 && target > settings, 'settings refuse before the override branch');
   assert.match(source, /if \(!AllowForbiddenTargets && ForbiddenTarget\(window\)\) \{ window.Refused = "FORBIDDEN_TARGET"; return; \}/);
   assert.ok(source.indexOf('if (UnresolvedHost(window))') < settings);
@@ -69,20 +69,17 @@ function assertWiring(source = native) {
   assert.ok(source.indexOf('catalog.Contains(window.Image)') > target, 'the override cannot bypass own-host checks');
 }
 const identityOff = native.replace(/string\[\] TerminalNames = \{[^}]+\}/, 'string[] TerminalNames = { "never" }')
-  .replace(/string\[\] AiNames = \{[^}]+\}/, 'string[] AiNames = { "never" }')
-  .replace(/const string (TerminalAumid|AiAumid) = @"[^"]+"/g, 'const string $1 = @"\\Anever\\z"')
+  .replace(/const string (TerminalAumid) = @"[^"]+"/g, 'const string $1 = @"\\Anever\\z"')
   .replace('const string TerminalClass = "ConsoleWindowClass"', 'const string TerminalClass = "never"');
 test('UC3C native and parent terminal/OpenAI sets, AUMIDs and class are equal', () => assertParity());
 test('UC3C native policy binds its tables, static override and settings-first branches', () => assertWiring());
 
 const identityRows = [
   ...['windowsterminal', 'wt', 'conhost', 'openconsole', 'powershell', 'pwsh', 'powershell_ise', 'cmd', 'mintty', 'bash', 'git-bash',
-    'wsl', 'ubuntu', 'debian', 'kali', 'conemu', 'conemu64', 'cmder', 'alacritty', 'wezterm', 'wezterm-gui', 'hyper', 'tabby',
-    'chatgpt', 'codex', 'atlas'].flatMap(name => ['image', 'originalFilename', 'productName'].map(field =>
+    'wsl', 'ubuntu', 'debian', 'kali', 'conemu', 'conemu64', 'cmder', 'alacritty', 'wezterm', 'wezterm-gui', 'hyper', 'tabby'].flatMap(name => ['image', 'originalFilename', 'productName'].map(field =>
       [`${name} through ${field}`, { image: 'C:\\Apps\\notes.exe', [field]: `C:\\Apps\\${name.toUpperCase()}.EXE` }])),
   ['console class', { className: 'ConsoleWindowClass' }],
-  ...['Microsoft.WindowsTerminal_8wekyb3d8bbwe!App', 'Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe!App',
-    'OpenAI.ChatGPT', 'OpenAI.Codex_app', 'OpenAI.Atlas!app', 'OpenAI.ChatGPT-app'].map(aumid => [aumid, { aumid }]),
+  ...['Microsoft.WindowsTerminal_8wekyb3d8bbwe!App', 'Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe!App'].map(aumid => [aumid, { aumid }]),
 ];
 for (const [name, window] of identityRows) test(`UC3C direct launch policy: ${name}`, () => {
   assert.throws(() => assert.equal(nativePolicy(window, false, identityOff), 'FORBIDDEN_TARGET'),
@@ -93,15 +90,12 @@ for (const [name, window] of identityRows) test(`UC3C direct launch policy: ${na
     for (const title of ['Settings', ' preferences ', 'Settings - Windows Terminal', 'Windows Terminal: Preferences',
       'Profiles', 'Startup', 'Interaction', 'Appearance', 'Rendering', 'Compatibility', 'Actions', 'Defaults',
       'réglages…', 'Einstellungen', 'impostazioni', 'configuración', 'ajustes', 'preferencias', '設定', '设置', '偏好设置']) {
-      assert.equal(nativePolicy({ ...window, title }, allowForbidden), 'FORBIDDEN_SETTINGS', title);
       assert.equal(nativePolicy({ ...window, title }, allowForbidden), forbiddenWindowsTarget({ ...window, title }, { allowForbidden })?.code);
-      const settingsOff = native.replace('@"\\A(?:(?:settings', '@"\\Anever(?:(?:settings');
-      assert.throws(() => assert.equal(nativePolicy({ ...window, title }, allowForbidden, settingsOff), 'FORBIDDEN_SETTINGS'),
-        undefined, `settings-disabled mutant escaped test: ${name}, ${title}`);
     }
   }
 });
 for (const [name, window] of [
+  ...['ChatGPT', 'Codex', 'Atlas'].map(name => [name, { image: name + '.exe', aumid: 'OpenAI.' + name }]),
   ['direct Notepad read', { image: 'C:\\Windows\\notepad.exe' }],
   ['stripped renamed terminal remains outside the name policy', { image: 'C:\\Apps\\notes.exe' }],
   ['approval host is a warning', { image: 'C:\\Apps\\Code.exe', className: 'Chrome_WidgetWin_1' }],
@@ -128,8 +122,9 @@ test('UC3C native safety assertions reject broken branch, override, identity and
     ['window.Image, window.OriginalFilename, window.ProductName', 'window.Image'],
     ['window.ClassName == TerminalClass', 'false'],
     ['Regex.IsMatch(aumid, TerminalAumid)', 'false'],
-    ['Regex.IsMatch(aumid, AiAumid)', 'false'],
-    ['if (ForbiddenSettings(window))', 'if (!AllowForbiddenTargets && ForbiddenSettings(window))'],
+    ['StoreNames.Contains(file)', 'false'],
+    ['PromptNames.Contains(file)', 'false'],
+    ['window.Refused = ProtectedSurface(window);', 'window.Refused = null;'],
   ]) {
     assert.ok(native.includes(from), `mutation anchor missing: ${from}`);
     assert.throws(() => assertWiring(native.replace(from, to)), undefined, `surviving native mutant: ${from}`);

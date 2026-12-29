@@ -1,3 +1,4 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,6 +30,11 @@ const header = 'Window: "Calculator", App: Calculator.';
 const tree = rows => header + '\n' + ['standard window Calculator', ...rows].map((body, n) => body.replace(/^(\t*)(.*)/, (_, tabs, text) => tabs + n + ' ' + text)).join('\n');
 const base = ['\tcontainer ID: keypad', '\t\tbutton All Clear, ID: AllClear', '\t\tbutton Seven, ID: Seven', '\t\tbutton One, ID: One'];
 const changed = base.map(r => r.replace('All Clear, ID: AllClear', 'Clear, ID: Clear'));
+// These fixtures change siblings in place. Only the recorded calculator
+// removes two rows before One (22 to 20) and another before Edit.
+const keys = (text, shift = false) => ({ [Symbol.for('sleight.rowKeys')]: () => [
+  [...text.matchAll(/^\t*\d+ /gm)].map((_, n) => n + 1 + (shift && n >= 6 ? (n >= 131 ? 3 : 2) : 0))
+] });
 const cases = [];
 const add = (id, name, before, after, target = 4, acted = [3], allow = false) => cases.push({ id, name, before: Array.isArray(before) ? tree(before) : before, after: Array.isArray(after) ? tree(after) : after, target, acted, allow });
 add(1, 'Seven acted, then One', base, changed, 4, [3], true);
@@ -63,22 +69,23 @@ add('help', 'unchanged metadata is outside identity text',base.map(r=>r.replace(
 add('3b', 'siblings of an acted text field have no identity freedom', ['\tcontainer','\t\ttext field Hint','\t\ttext field Query','\t\tbutton One, ID: One'], ['\tcontainer','\t\ttext field Other','\t\ttext field Query','\t\tbutton One, ID: One'],4,[3]);
 for (const c of cases) test(`B${c.id} ${c.name}`, () => {
   for (const selector of [false,true]) {
-    const state = createMacReadState(), s = state.read({window, text:c.before,readId:1,truncated:false});
+    const state = createMacReadState(), s = state.read({window, text:c.before,...keys(c.before),readId:1,truncated:false});
     state.endCell([{type:'text',text:c.before}],[s]);
-    for (const n of c.acted) state.assertCurrent('click',{...window,readId:1,args:[n]},'cell')?.();
-    state.read({window,text:c.after,readId:2,truncated:false});
+    for (const n of c.acted) assertCurrent(state, 'click',{...window,readId:1,args:[n]},'cell')?.();
+    state.read({window,text:c.after,...keys(c.after, c.id === 13),readId:2,truncated:false});
     const targetId = new RegExp('\\t*' + c.target + ' .*?ID: ([^,\\n]+)').exec(c.before)?.[1];
     const target = selector ? {id:targetId} : c.target;
     if (selector && !targetId) continue;
-    const invoke = () => state.assertCurrent('click',{...window,readId:2,args:[target]},'cell');
-    if (c.allow) assert.doesNotThrow(invoke); else assert.throws(invoke,{code:'STALE_READ'});
+    const invoke = () => assertCurrent(state, 'click',{...window,readId:2,args:[target]},'cell');
+    if (selector && !c.after.includes('ID: ' + targetId)) assert.throws(invoke, { code: 'ELEMENT_NOT_FOUND' });
+    else assert.deepEqual(invoke().targets, [c.id === 13 ? 20 : c.target]);
   }
 });
-test('B10 endCell and a new cell retire the acted set', () => {
-  const s=createMacReadState(), a=s.read({window,text:tree(base),readId:1}); s.endCell([{type:'text',text:a.text}],[a]);
-  s.assertCurrent('click',{...window,readId:1,args:[3]},'old')();
-  s.read({window,text:tree(changed),readId:2});
-  assert.throws(()=>s.assertCurrent('click',{...window,readId:2,args:[4]},'new'),{code:'STALE_READ'});
+test('a new cell can act on a changed sibling', () => {
+  const s=createMacReadState(), a=s.read({window,text:tree(base),...keys(tree(base)),readId:1}); s.endCell([{type:'text',text:a.text}],[a]);
+  assertCurrent(s, 'click',{...window,readId:1,args:[3]},'old')();
+  s.read({window,text:tree(changed),...keys(tree(changed)),readId:2});
+  assert.doesNotThrow(()=>assertCurrent(s, 'click',{...window,readId:2,args:[4]},'new'));
 });
 test('E2b property: 1000 role, parent, state, value, money, modal and count mutations', () => {
   let allow=0, refuse=0;

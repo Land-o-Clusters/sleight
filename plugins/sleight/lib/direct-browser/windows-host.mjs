@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, realpathSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, readdirSync } from 'node:fs';
 import { spawn, execFileSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, isAbsolute, join, normalize, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { win32Paths } from '../platform/paths.mjs';
@@ -55,7 +56,12 @@ function windowsAccess(checks, script, ownerPid) {
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')],
       { windowsHide: true, cwd: win32.dirname(windowsPowerShell), timeout: 10000, maxBuffer: 4096,
         encoding: 'utf8', env: { SystemRoot: windowsSystemRoot, WINDIR: windowsSystemRoot }, stdio: ['ignore', 'pipe', 'pipe'], killSignal: 'SIGKILL' }));
-  } catch { throw Error('HOST_CACHE_UNSAFE'); }
+  } catch (error) {
+    // execFileSync errors also contain the full command, script and output.
+    const refusal = Error('HOST_CACHE_UNSAFE');
+    refusal.code = Number.isInteger(error.status) ? error.status : error.code;
+    throw refusal;
+  }
 }
 function sourcesFor(inventory, names = windowsHostSources) {
   if (inventory?.accepted !== true || inventory.protocol !== 1 || inventory.helperMode !== 'source' ||
@@ -173,6 +179,7 @@ export async function compileWindowsHost({ sources, binary, signal, compiler = f
   });
 }
 const lockLimit = 600000;
+const publicationDelays = [25, 75, 150];
 export function sweepWindowsPersonRuns(cacheRoot, { now = Date.now(), check } = {}) {
   // A failed deletion (notably a still-running exe on Windows) is left for the next prepare.
   for (const name of readdirSync(cacheRoot)) {
@@ -220,16 +227,20 @@ export async function prepareWindowsHandHost({ platform = process.platform, inve
   if (platform !== 'win32') return Object.freeze({ status: 'unavailable', code: 'PLATFORM' });
   if (!['cursor', 'person', 'driver'].includes(kind)) throw Error('HOST_KIND_INVALID');
   if (!['abi', 'metadata'].includes(winrt)) throw Error('HOST_WINRT_INVALID');
+  const start = performance.now();
+  let stage = 'inventory', attempts = 0;
+  const unavailable = (code, detail) => Object.freeze({ status: 'unavailable', code,
+    detail: { stage, elapsedMs: Math.round(performance.now() - start), ...attempts ? { attempts } : {}, ...detail } });
   const names = kind === 'driver' ? windowsDriverSources : kind === 'person' ? windowsPersonSources : windowsHostSources;
   const binaryName = kind === 'driver' ? 'driver-host.exe' : 'cursor-host.exe';
   try {
     inventory ??= sourceInventory(sourceRoot, names);
-  } catch { return Object.freeze({ status: 'unavailable', code: 'HOST_SOURCE_MISMATCH' }); }
+  } catch { return unavailable('HOST_SOURCE_MISMATCH'); }
   const hashes = sourcesFor(inventory, names), key = winrt === 'metadata' ? hash(JSON.stringify({ protocol: 1, arch: process.arch,
     sources: hashes, winrt })) : buildKey(hashes);
   let bank, lock, locked = false;
-  const unavailable = (code, detail) => Object.freeze({ status: 'unavailable', code, ...detail ? { detail } : {} });
   try {
+    stage = 'preflight';
     cacheRoot ??= accountCache();
     const bytes = sourceBytes(sourceRoot, hashes);
     const check = access ?? ((checks, ownerPid) => windowsAccess(checks, bytes['cache-access.ps1'], ownerPid));
@@ -244,7 +255,9 @@ export async function prepareWindowsHandHost({ platform = process.platform, inve
     if (existsSync(lock)) checks.push(['private', lock], ...existsSync(join(lock, 'owner.json')) ? [['private', join(lock, 'owner.json')]] : []);
     const hasRecord = existsSync(record);
     if (hasRecord) checks.push(['private', directory], ['private', record], ['private', join(directory, binaryName)]);
+    stage = 'access';
     const owner = readOwner(lock), proof = check(checks, Number.isSafeInteger(owner?.pid) && owner.pid > 0 ? owner.pid : undefined) ?? {};
+    stage = 'cache';
     if (kind === 'person') sweepWindowsPersonRuns(cacheRoot, { check });
     const compilerHash = hash(systemBytes(compiler));
     const cached = (aclChecked = false) => {
@@ -290,28 +303,52 @@ export async function prepareWindowsHandHost({ platform = process.platform, inve
         } });
     };
     if (hasRecord) try { return cached(true); } catch {}
+    stage = 'lock';
     if (!takeLock(lock, proof.ownerStarted, owner)) return unavailable('HOST_BUILD_BUSY');
     locked = true;
+    stage = 'staging';
     bank = mkdtempSync(join(cacheRoot, 'build-'));
     for (const [name, content] of Object.entries(bytes)) writeFileSync(join(bank, name), content, { flag: 'wx', mode: 0o600 });
     signal?.throwIfAborted();
     const binary = join(bank, binaryName);
+    stage = 'compile';
     await compile({ sources: names.filter(n => n.endsWith('.cs')).map(n => join(bank, n)), binary, signal, compiler, winrt });
+    stage = 'verify';
     signal?.throwIfAborted(); sourceBytes(sourceRoot, hashes); sourceBytes(bank, hashes);
     if (hash(systemBytes(compiler)) !== compilerHash) throw Error('HOST_COMPILER_UNSAFE');
     const binaries = { [binaryName]: hash(ordinary(binary)) };
-    writeFileSync(join(bank, 'build.json'), JSON.stringify({ protocol: 1, arch: process.arch, sources: hashes, binaries,
-      compiler: { path: compiler, sha256: compilerHash } }), { flag: 'wx', mode: 0o600 });
+    const manifest = JSON.stringify({ protocol: 1, arch: process.arch, sources: hashes, binaries,
+      compiler: { path: compiler, sha256: compilerHash } });
+    writeFileSync(join(bank, 'build.json'), manifest, { flag: 'wx', mode: 0o600 });
+    stage = 'publish';
     if (existsSync(directory)) { ancestors(directory); check([['private', directory]]); rmSync(directory, { recursive: true }); }
-    renameSync(bank, directory); bank = undefined;
+    // Windows can deny the directory rename while a reader holds the new exe.
+    // Keep the lock and retry only this move. Never remove a new destination.
+    for (;;) {
+      attempts++;
+      try { renameSync(bank, directory); break; }
+      catch (error) {
+        if (error.code !== 'EPERM' || attempts > publicationDelays.length || existsSync(directory)) throw error;
+        await delay(publicationDelays[attempts - 1], undefined, { signal });
+        signal?.throwIfAborted();
+        ancestors(bank);
+        if (existsSync(directory) || readOwner(lock)?.pid !== process.pid) throw error;
+        sourceBytes(bank, hashes);
+        if (hash(ordinary(binary)) !== binaries[binaryName] || ordinary(join(bank, 'build.json')).toString() !== manifest)
+          throw Error('HOST_PACKAGE_MISMATCH');
+      }
+    }
+    bank = undefined;
+    stage = 'receipt';
     return cached();
   } catch (error) {
     return unavailable(['HOST_CACHE_UNSAFE', 'HOST_SOURCE_MISMATCH', 'HOST_COMPILER_UNSAFE', 'WINDOWS_COMPILER_MISSING'].includes(error.message) ? error.message : 'NATIVE_HELPERS_UNAVAILABLE',
       { ...error.name === 'AbortError' ? { errorCode: 'ABORT_ERR' } : Number.isInteger(error.code) ? { exitCode: error.code } :
-          ['HOST_BUILD_TIMEOUT', 'HOST_COMPILER_OUTPUT_LIMIT'].includes(error.code ?? error.message) ? { errorCode: error.code ?? error.message } : {},
+          ['HOST_BUILD_TIMEOUT', 'HOST_COMPILER_OUTPUT_LIMIT', 'ETIMEDOUT', 'ENOBUFS', 'EBUSY', 'EPERM', 'EACCES', 'ENOENT',
+            'EEXIST', 'ENOSPC', 'EMFILE', 'ENOTEMPTY', 'HOST_PACKAGE_MISMATCH'].includes(error.code ?? error.message) ? { errorCode: error.code ?? error.message } : {},
         ...error.stdout ? { stdout: error.stdout } : {}, ...error.stderr ? { stderr: error.stderr } : {} });
   } finally {
-    if (bank) rmSync(bank, { recursive: true, force: true });
-    if (locked && readOwner(lock)?.pid === process.pid) rmSync(lock, { recursive: true, force: true });
+    try { if (bank) rmSync(bank, { recursive: true, force: true }); }
+    finally { if (locked && readOwner(lock)?.pid === process.pid) rmSync(lock, { recursive: true, force: true }); }
   }
 }

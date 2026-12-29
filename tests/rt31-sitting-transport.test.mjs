@@ -1,3 +1,4 @@
+import './helpers/offline-hold.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { guestTransport } from '../bench/windows/rt31-sitting.mjs';

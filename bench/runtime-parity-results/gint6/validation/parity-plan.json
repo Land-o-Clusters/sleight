@@ -1,0 +1,33 @@
+{
+  "rt1-20": {
+    "add": [
+      "tests/gint6-review.test.mjs"
+    ],
+    "reason": "Validated person begin frames supply native payment authority; an attributed begin clears the old message before validation, and a stale asynchronous refusal cannot clear a newer accepted message. Startup loads the payment setting and the existing private flow-rule file. Default, always and never modes, larger and ambiguous figures, rejected model and desktop frames, Stop races and validation refusals pass offline. Quit and menu grants require turbo plus a direct host. Change review remains specific to the ChatGPT engine path. Physical cards and model compliance need live qualification."
+  },
+  "rt1-22": {
+    "add": [
+      "tests/gint6-review.test.mjs"
+    ],
+    "reason": "The real mod ends the Glide turn, returns stats and receives synthetic desktop and terminal pane frames through the named-app screenshot contract. A 2048 by 1280 capture uses 10485760 decoded RGBA bytes and 6534436 base64 characters, above the former grouped-regex stack limit. Image encoding stays capped at 8 MiB base64, decoded images at 16 MP and desktop pane output at 16000 base64 characters. Physical pane presentation is unverified. Retained October traces may be absent, which keeps historical turn-receipts evidence incomplete."
+  },
+  "rt1-31": {
+    "add": [],
+    "reason": "Native real-client fixtures prove inactive launch, one guarded restoration of the previous app and window, continued input after a successful restore, person and Space refusals, a stop after failed or repeated activation and a drained turn-end report. Physical activation, Spaces and runtime cost remain unverified."
+  },
+  "rt1-38": {
+    "add": []
+  },
+  "rt1-42": {
+    "add": [
+      "tests/gpb2-runtime-choice.test.mjs",
+      "tests/gpb2c-runtime-choice.test.mjs",
+      "tests/runtime-select.test.mjs"
+    ],
+    "reason": "Startup, setup, doctor and watch honor explicit SLEIGHT_RUNTIME values. With neither ChatGPT nor the Codex engine installed, the default is Glide. Setup saves its prepared runtime, and doctor compares that record with startup selection. Offline tests cover both engine installations, explicit overrides, invalid settings, helper protocol and build receipts, and read-only grant preflights through the real driver client. No physical installation, permission dialog or installed update watch ran."
+  },
+  "rt1-25": {
+    "add": [],
+    "reason": "The check:fast native hover matrix passed 102 normal cases and detected 96 broken variants. The earlier combined run and three isolated GPH3 runs failed when the existing 100 ms AX-worker guard refused before input; different positive or mutation cases were affected. Fixture queue warmup did not resolve those failures and was reverted. The guard and all assertions are unchanged. This row retains a fresh source-bound recording alongside the saved timing-failure diagnostics. Physical tooltip delivery remains unverified."
+  }
+}

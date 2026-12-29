@@ -13,7 +13,7 @@ const explain = transcript => dragMethodAudit(transcript, { diagnostics: true })
 const verdict = ({ issues, issuesOmitted, ...audit }) => audit;
 
 for (const [code, reason, expression] of [
-  ['await cua.getApp({ windowId: 0 }).catch(e => null);', 'unknown-call', 'cua.getApp({ windowId: 0 }).catch(e => null)'],
+  ['await cua.unknownApp({ windowId: 0 }).catch(e => null);', 'unknown-call', 'cua.unknownApp({ windowId: 0 }).catch(e => null)'],
   ['globalThis.srcApp = app;', 'property-assignment', 'globalThis.srcApp = app'],
   ['const n = "x".unknownRead(0);', 'unknown-call', '"x".unknownRead(0)'],
 ]) test(`method audit identifies ${reason} without changing the grade: ${code}`, { skip }, () => {
@@ -21,7 +21,7 @@ for (const [code, reason, expression] of [
   const actual = explain(transcript);
   assert.deepEqual(verdict(actual), { drag: true, replacement: false, complete: false });
   assert.deepEqual(verdict(actual), dragMethodAudit(transcript));
-  assert.equal(actual.issues.length, 1);
+  assert.equal(actual.issues.length, code.includes('unknownApp') ? 2 : 1);
   const issue = actual.issues[0];
   assert.equal(issue.code, reason);
   assert.equal(issue.call, 2);

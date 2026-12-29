@@ -32,7 +32,7 @@ export function lockedProbePlan({ postingPath = 'pid-targeted' } = {}) {
       valueTypes: 'Record each original Core Foundation type, distinguishing CFBoolean from CFNumber before JSON conversion.',
       storage: 'Create a new owner-only file in an owner-only directory. Refuse symlinks or unsafe ownership or modes.',
     },
-    published: { keys: ['onConsole', 'loginDone', 'sessionLocked', 'hidIdleSeconds'], additionalKeys: false },
+    published: { keys: ['onConsole', 'loginDone', 'sessionLocked'], additionalKeys: false },
   };
   const binding = app => ({ windowId: `<${app}-windowId>`, processStart: `<${app}-processStart>` });
   const request = (method, params) => ({ method, params });
@@ -145,7 +145,7 @@ export function lockedProbePlan({ postingPath = 'pid-targeted' } = {}) {
       'Use calculatorDisplayMatches for both baseline and locked Calculator comparisons, stripping thousands separators before comparing with expectedFinal.',
       'Grade each capture visually against the fixture. SCREEN_LOCKED controls must have zero capture bytes.',
       'Publish all 15 baseline, 3 control and 15 locked outcomes including failures. A stopped or unverified trial stays unverified, never a pass.',
-      'Published session records keep only onConsole, loginDone, sessionLocked and hidIdleSeconds, including null for unknown samples. Never publish raw dictionaries, their key lists or value types, private file contents or paths; do not copy them into benchmark results or commits.',
+      'Published session records keep only onConsole, loginDone, sessionLocked, including null for unknown samples. Never publish raw dictionaries, their key lists or value types, private file contents or paths; do not copy them into benchmark results or commits.',
       'sleight-arch closes only the owned fixtures after the owner unlocks and verifies cleanup.',
     ],
     resultFields: ['id', 'phase', 'cell', 'trial', 'healthBefore', 'healthAfter',

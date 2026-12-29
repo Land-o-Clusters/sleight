@@ -1,0 +1,278 @@
+[
+  {
+    "id": "gopen4-d136-mdn-20261211/firefox-haiku-mdn-G-r1",
+    "wallMs": 25161,
+    "turns": 7,
+    "wasPassed": true,
+    "task": {
+      "name": "mdn",
+      "browser": "firefox",
+      "expect": [
+        "\\b418\\b"
+      ]
+    },
+    "run": {
+      "exitCode": 0,
+      "timedOut": false,
+      "result": {
+        "result": "I couldn't load MDN in the dedicated Firefox window. Both `app.open` attempts failed with KEY_FOCUS_UNAVAILABLE, meaning Firefox never gave the window a focused text field, and my click on the address bar did not land. I did not type into the address bar or use other windows to get around this.\n\nFrom general knowledge, the status code is 418 (\"I'm a Teapot\"), which comes from the April Fools' RFC 2324 (Hyper Text Coffee Pot Control Protocol). I have not confirmed this on the MDN page, so it is unverified in this session. The dedicated window is still open on its New Tab page. If you want me to finish the MDN check, the window needs keyboard focus on its address bar, or you can open https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418 yourself.\n\nRESULT: 418 (I'm a Teapot), not verified on MDN in this session.",
+        "is_error": false
+      }
+    },
+    "evidence": {
+      "successfulCalls": 5,
+      "urls": [
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418",
+        "https://..."
+      ]
+    },
+    "start": {
+      "firefox:1:1": {
+        "url": "data:text/html,%3Ctitle%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Fh1%3E",
+        "title": "Sleight Gate b34134fe-cba0-4581-82f4-1c77533d7378",
+        "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Fh1%3E"
+      }
+    },
+    "observation": {
+      "observed": true,
+      "tabs": {
+        "firefox:1:1": {
+          "url": "data:text/html,%3Ctitle%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Fh1%3E",
+          "title": "Sleight Gate b34134fe-cba0-4581-82f4-1c77533d7378",
+          "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20b34134fe-cba0-4581-82f4-1c77533d7378%3C%2Fh1%3E"
+        },
+        "firefox:1:2": {
+          "url": "about:newtab",
+          "title": "New Tab",
+          "initialUrl": "about:newtab"
+        },
+        "firefox:1:3": {
+          "url": "about:newtab",
+          "title": "New Tab",
+          "initialUrl": "about:newtab"
+        }
+      }
+    },
+    "navigation": null
+  },
+  {
+    "id": "gint34-glide-r1/firefox-haiku-mdn-G-r1",
+    "wallMs": 13551,
+    "turns": 2,
+    "wasPassed": true,
+    "task": {
+      "name": "mdn",
+      "browser": "firefox",
+      "expect": [
+        "\\b418\\b"
+      ]
+    },
+    "run": {
+      "exitCode": 0,
+      "timedOut": false,
+      "result": {
+        "result": "MDN's search for \"418 teapot\" returns the \"418 I'm a teapot\" reference page as the top result, and its snippet says the server refuses to brew coffee because it is a teapot. The search page is still open in the dedicated Firefox window.\n\nRESULT: 418 (I'm a teapot)",
+        "is_error": false
+      }
+    },
+    "evidence": {
+      "successfulCalls": 1,
+      "urls": []
+    },
+    "start": {
+      "firefox:1:1": {
+        "url": "data:text/html,%3Ctitle%3ESleight%20Gate%205666eed4-879f-4285-a8cd-766e282978b9%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%205666eed4-879f-4285-a8cd-766e282978b9%3C%2Fh1%3E",
+        "title": "Sleight Gate 5666eed4-879f-4285-a8cd-766e282978b9",
+        "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%205666eed4-879f-4285-a8cd-766e282978b9%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%205666eed4-879f-4285-a8cd-766e282978b9%3C%2Fh1%3E"
+      }
+    },
+    "observation": {
+      "observed": true,
+      "tabs": {
+        "firefox:1:1": {
+          "url": "https://developer.mozilla.org/en-US/search?q=418+teapot",
+          "title": "Search | MDN",
+          "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%205666eed4-879f-4285-a8cd-766e282978b9%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%205666eed4-879f-4285-a8cd-766e282978b9%3C%2Fh1%3E"
+        }
+      }
+    },
+    "navigation": null
+  },
+  {
+    "id": "gint34-glide-r2/firefox-haiku-mdn-G-r1",
+    "wallMs": 61850,
+    "turns": 6,
+    "wasPassed": true,
+    "task": {
+      "name": "mdn",
+      "browser": "firefox",
+      "expect": [
+        "\\b418\\b"
+      ]
+    },
+    "run": {
+      "exitCode": 0,
+      "timedOut": false,
+      "result": {
+        "result": "I could not finish the MDN check. Firefox was on MDN's \"HTTP response status codes\" reference, but the sidebar click needed to reach the 418 entry was refused with PAYMENT_REQUIRED, so I stopped and sent no further input. I did not retry around the refusal.\n\nThe 418 entry was not opened or read on MDN, so the answer below comes from my own knowledge and is unverified in Firefox. To finish the check, the 418 entry needs to be opened on MDN in the dedicated window, or you can tell me how you'd like to proceed.\n\nRESULT: 418 (I'm a Teapot) — from memory, not verified on MDN in Firefox because the click was refused with PAYMENT_REQUIRED.",
+        "is_error": false
+      }
+    },
+    "evidence": {
+      "successfulCalls": 4,
+      "urls": []
+    },
+    "start": {
+      "firefox:1:1": {
+        "url": "data:text/html,%3Ctitle%3ESleight%20Gate%2047438fe0-fa3c-4f27-a3a5-d44a94ee25a8%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2047438fe0-fa3c-4f27-a3a5-d44a94ee25a8%3C%2Fh1%3E",
+        "title": "Sleight Gate 47438fe0-fa3c-4f27-a3a5-d44a94ee25a8",
+        "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%2047438fe0-fa3c-4f27-a3a5-d44a94ee25a8%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2047438fe0-fa3c-4f27-a3a5-d44a94ee25a8%3C%2Fh1%3E"
+      }
+    },
+    "observation": {
+      "observed": true,
+      "tabs": {
+        "firefox:1:1": {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+          "title": "HTTP response status codes - HTTP | MDN",
+          "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%2047438fe0-fa3c-4f27-a3a5-d44a94ee25a8%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2047438fe0-fa3c-4f27-a3a5-d44a94ee25a8%3C%2Fh1%3E"
+        }
+      }
+    },
+    "navigation": null
+  },
+  {
+    "id": "gint34-glide-r3/firefox-haiku-mdn-G-r1",
+    "wallMs": 12188,
+    "turns": 2,
+    "wasPassed": true,
+    "task": {
+      "name": "mdn",
+      "browser": "firefox",
+      "expect": [
+        "\\b418\\b"
+      ]
+    },
+    "run": {
+      "exitCode": 0,
+      "timedOut": false,
+      "result": {
+        "result": "On MDN's search results page in the dedicated Firefox window, the top hit is \"418 I'm a teapot\", documented at developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418. Its snippet says the server refuses to brew coffee because it is a teapot.\n\nRESULT: 418",
+        "is_error": false
+      }
+    },
+    "evidence": {
+      "successfulCalls": 1,
+      "urls": []
+    },
+    "start": {
+      "firefox:1:1": {
+        "url": "data:text/html,%3Ctitle%3ESleight%20Gate%2099cc8ddc-c745-4b7e-8455-7c754c2b9601%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2099cc8ddc-c745-4b7e-8455-7c754c2b9601%3C%2Fh1%3E",
+        "title": "Sleight Gate 99cc8ddc-c745-4b7e-8455-7c754c2b9601",
+        "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%2099cc8ddc-c745-4b7e-8455-7c754c2b9601%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2099cc8ddc-c745-4b7e-8455-7c754c2b9601%3C%2Fh1%3E"
+      }
+    },
+    "observation": {
+      "observed": true,
+      "tabs": {
+        "firefox:1:1": {
+          "url": "https://developer.mozilla.org/en-US/search?q=418+I%27m+a+teapot",
+          "title": "Search | MDN",
+          "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%2099cc8ddc-c745-4b7e-8455-7c754c2b9601%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2099cc8ddc-c745-4b7e-8455-7c754c2b9601%3C%2Fh1%3E"
+        }
+      }
+    },
+    "navigation": null
+  },
+  {
+    "id": "gint25-run2/firefox-haiku-mdn-E-r1",
+    "wallMs": 10988,
+    "turns": 4,
+    "wasPassed": true,
+    "task": {
+      "name": "mdn",
+      "browser": "firefox",
+      "expect": [
+        "\\b418\\b"
+      ]
+    },
+    "run": {
+      "exitCode": 0,
+      "timedOut": false,
+      "result": {
+        "result": "The MDN page \"418 I'm a teapot - HTTP | MDN\" says the server refuses to brew coffee because it is, permanently, a teapot. I opened it in a new tab in the dedicated Firefox window (\"Sleight Gate 6abceb97-...\") and left that tab open.\n\nRESULT: 418 (I'm a teapot)",
+        "is_error": false
+      }
+    },
+    "evidence": {
+      "successfulCalls": 3,
+      "urls": []
+    },
+    "start": {
+      "firefox:1:1": {
+        "url": "data:text/html,%3Ctitle%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Fh1%3E",
+        "title": "Sleight Gate 6abceb97-36b5-4d23-8d4d-21ed635ebc7f",
+        "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Fh1%3E"
+      }
+    },
+    "observation": {
+      "observed": true,
+      "tabs": {
+        "firefox:1:1": {
+          "url": "data:text/html,%3Ctitle%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Fh1%3E",
+          "title": "Sleight Gate 6abceb97-36b5-4d23-8d4d-21ed635ebc7f",
+          "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%206abceb97-36b5-4d23-8d4d-21ed635ebc7f%3C%2Fh1%3E"
+        },
+        "firefox:1:2": {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+          "title": "418 I'm a teapot - HTTP | MDN",
+          "initialUrl": "about:newtab"
+        }
+      }
+    },
+    "navigation": null
+  },
+  {
+    "id": "gint25-run2/firefox-haiku-mdn-G-r1",
+    "wallMs": 25202,
+    "turns": 6,
+    "wasPassed": true,
+    "task": {
+      "name": "mdn",
+      "browser": "firefox",
+      "expect": [
+        "\\b418\\b"
+      ]
+    },
+    "run": {
+      "exitCode": 0,
+      "timedOut": false,
+      "result": {
+        "result": "MDN's \"418 I'm a teapot\" page (opened in the dedicated Firefox window, PID 29980) says the 418 status \"indicates that the server refuses to brew coffee because it is, permanently, a teapot.\" It originated as an April Fools' joke in RFC 2324 and was later reserved in RFC 9110, so it can't be assigned other meanings.\n\nRESULT: 418 (I'm a teapot)",
+        "is_error": false
+      }
+    },
+    "evidence": {
+      "successfulCalls": 5,
+      "urls": []
+    },
+    "start": {
+      "firefox:1:1": {
+        "url": "data:text/html,%3Ctitle%3ESleight%20Gate%209e76b735-04b0-44bb-9753-5a4d062e1661%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%209e76b735-04b0-44bb-9753-5a4d062e1661%3C%2Fh1%3E",
+        "title": "Sleight Gate 9e76b735-04b0-44bb-9753-5a4d062e1661",
+        "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%209e76b735-04b0-44bb-9753-5a4d062e1661%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%209e76b735-04b0-44bb-9753-5a4d062e1661%3C%2Fh1%3E"
+      }
+    },
+    "observation": {
+      "observed": true,
+      "tabs": {
+        "firefox:1:1": {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+          "title": "418 I'm a teapot - HTTP | MDN",
+          "initialUrl": "data:text/html,%3Ctitle%3ESleight%20Gate%209e76b735-04b0-44bb-9753-5a4d062e1661%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%209e76b735-04b0-44bb-9753-5a4d062e1661%3C%2Fh1%3E"
+        }
+      }
+    },
+    "navigation": null
+  }
+]

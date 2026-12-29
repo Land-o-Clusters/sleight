@@ -1,0 +1,50 @@
+<app_specific_instructions>
+## Browser Computer Use
+
+When navigating to a new website or starting a separate web task, prefer opening a new tab instead of reusing the current tab; reuse the current tab only when the user explicitly asks to continue there or when the current page is clearly the right place to continue the existing workflow. Open the tab and send its URL in the same call: `app.pressKey("super+t")`, then `app.typeText(url)` and `app.pressKey("Return")`; the new tab focuses its address field.
+</app_specific_instructions>
+Window: "Sleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a", App: Firefox.
+0 standard window Sleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a, Secondary Actions: Raise
+	1 container Sleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a
+		2 toolbar Browser tabs
+			3 tab group
+				4 tab (selected) Value: Sleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a, Sleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a
+Close tab
+				5 button Open a new tab (⌘T)
+			6 separator
+			7 button List all tabs
+		8 toolbar Navigation
+			9 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			10 button (disabled) Back
+			11 button (disabled) Forward
+			12 button Reload
+			13 separator
+			14 container
+				15 button Description: View site information, Help: Connection is not secure
+					16 text Not Secure
+				17 combo box (settable) Description: Search with Google or enter address, Value: data:text/html,%3Ctitle%3ESleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a%3C%2Ftitle%3E%3Ch1%3ESleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a%3C%2Fh1%3E
+					18 text data:text/html,%3Ctitle%3ESleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a%3C%2Ftitle%3E%3Ch1%3ESleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a%3C%2Fh1%3E
+				19 button Bookmark this page (⌘D)
+			20 separator
+			21 button Account
+			22 button Extensions
+			23 button Description: Firefox, Help: Open application menu
+		24 toolbar
+		25 scroll area
+			26 HTML Content Sleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a
+				27 heading 0
+	28 close button
+	29 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	30 minimize button
+31 menu bar
+	32 Firefox
+	33 File
+	34 Edit
+	35 View
+	36 History
+	37 Bookmarks
+	38 Tools
+	39 Window
+	40 Help
+
+The focused UI element is 1 container Sleight Gate 968bbcd6-89a4-4d9b-9f45-e4de0fd78c2a

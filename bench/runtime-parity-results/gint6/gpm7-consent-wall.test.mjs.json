@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+  "dirty": false,
+  "testFile": "tests/gpm7-consent-wall.test.mjs",
+  "testSha256": "cd54a50b28feb456bf7b8d475825e46d2fd2398df4f00ea11915276250d08843",
+  "exitCode": 0,
+  "output": "gpm7-consent-wall.test.mjs.tap",
+  "outputSha256": "bcff08be700400a34e79ad8d1f03eb649399f9685afbfc2f12fd4749d64d340a",
+  "rawOutputSha256": "bcff08be700400a34e79ad8d1f03eb649399f9685afbfc2f12fd4749d64d340a",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

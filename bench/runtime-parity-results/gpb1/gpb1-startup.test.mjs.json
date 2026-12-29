@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "de28c93d9189f7dfa52950a713f7fc568e3b044c",
+  "dirty": false,
+  "testFile": "tests/gpb1-startup.test.mjs",
+  "testSha256": "c15b1904a7143427fe7f0bdb05d6ee4bff976842b009811e03b1857e078cb4a7",
+  "exitCode": 0,
+  "output": "gpb1-startup.test.mjs.tap",
+  "outputSha256": "0a2998b4425bc845408b8a179e5ee6861eccc02b8494a880c30eceb223a5d854",
+  "rawOutputSha256": "0a2998b4425bc845408b8a179e5ee6861eccc02b8494a880c30eceb223a5d854",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

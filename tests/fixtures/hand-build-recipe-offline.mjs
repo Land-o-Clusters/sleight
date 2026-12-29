@@ -9,8 +9,9 @@ import { swiftModuleCache } from '../../bench/swift-cache.mjs';
 import { prepareStageCharacter } from '../../bench/hand/stage-live.mjs';
 import { loadCharacter } from '../../plugins/sleight/lib/hand/character.mjs';
 import { helperCompileArgs } from '../../plugins/sleight/lib/direct-browser/host-cache.mjs';
+import { consentHostInputs, cursorTestFlags } from '../../bench/consent-host-source.mjs';
 
-const work = process.argv[2] ?? process.env.CP1A_PROOF_ROOT, source = 'plugins/sleight/lib/direct-browser/native/consent-host.swift';
+const work = process.argv[2] ?? process.env.CP1A_PROOF_ROOT;
 assert.ok(work, 'provide the temporary proof root containing a private mabel fixture');
 const controller = new AbortController();
 process.once('SIGINT', () => controller.abort());
@@ -37,7 +38,7 @@ try {
   const binaries = {};
   for (const mode of ['default', 'optimized']) {
     const binary = binaries[mode] = join(work, 'consent-' + mode);
-    const args = helperCompileArgs('consent-host', { sources: [source], binary, moduleCache: swiftModuleCache() })
+    const args = helperCompileArgs('consent-host', { sources: consentHostInputs(work), settingsFlags: cursorTestFlags, binary, moduleCache: swiftModuleCache() })
       .filter(arg => mode === 'optimized' || arg !== '-O');
     const r = await run('/usr/bin/xcrun', args, { timeoutMs: 600000 });
     evidence.builds.push({ mode, args, code: r.code, bytes: r.code === 0 ? statSync(binary).size : null, stderr: r.stderr }); save();

@@ -5,7 +5,7 @@ import { platformPaths, platformJoin } from './platform/paths.mjs';
 // only reads: the relay checks apps before any action, turbo checks sites, and both read the file again when it changes, so a
 // block applies at once in every session. A file that isn't safe to read refuses every action until the user fixes it.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, utimesSync } from 'node:fs';
+import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, utimesSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { isAbsolute, join, normalize } from 'node:path';
 import { observeSettingsFile, readSettingsBytes, trustedSettingsContent, SETTINGS_BUILD_POLICY } from './sealed-settings.mjs';
@@ -140,7 +140,7 @@ function candidateSite(text, window, windowOnly = false) {
   const fromWindow = web && fields === 1 && allFields === fields && !/URL:/i.test(window?.title ?? '') ? webSite(window.url) ?? { unproven: true } : undefined;
   // Continuation lines can print raw at any depth, so every area must agree, including nested and repeated areas.
   // These text items carry no engine-only provenance, so an area can only supply a refusal candidate.
-  const areas = [...source.matchAll(/^(\t*)\d+ HTML content\b(.*)$/gm)];
+  const areas = [...source.matchAll(/^(\t*)\d+ (?:HTML content|web area)\b(.*)$/gim)];
   if (!areas.length) return fromWindow ?? (web ? { unproven: true } : undefined);
   const sites = areas.map(area => tokens(area[2]) === 1 ? webSite(/URL: ([^\s,]+)/.exec(area[2])?.[1]) : undefined);
   const key = site => { const { host, port } = hostPort(site.host); return `${host}:${port}`; };
@@ -154,6 +154,15 @@ export function pageSite(text, window) {
   return candidateSite(text, window, true);
 }
 
+/** The browser's own empty tab, start page, question or bar (Chrome's list under the address bar is a page of its own), which is
+ *  no site: a web page can't have these addresses, except about:blank. */
+export const ownPage = address => /^(?:about:(?:blank|newtab|home|privatebrowsing)|favorites:\/\/|(?:chrome|edge):\/\/(?:newtab|new-tab-page|[\w-]+\.top-chrome)|chrome:\/\/global\/content\/commonDialog\.xhtml)(?:[/?#]|$)/.test(address);
+/** The site of a page's own address as Glide's helper reports it (AXURL), or { unproven: true }. */
+export function addressSite(address) {
+  try { const url = new URL(address); if (/^https?:$/.test(url.protocol) && url.hostname) return { host: url.host, scheme: url.protocol.slice(0, -1) }; } catch {}
+  return { unproven: true };
+}
+
 // Preserve every refusal the old reply parser supplied. A missing candidate means no veto,
 // not permission: the relay must obtain a user answer before input without a window URL.
 export function pageSiteRefusal(text, window, refuse) {
@@ -161,15 +170,23 @@ export function pageSiteRefusal(text, window, refuse) {
   return candidate ? refuse(candidate) : undefined;
 }
 
+/** The line for a page of a blocked site, also when it stands in a frame of another page. The allow-only list judges the outer page. */
+export function frameRefusal(perms, page) {
+  const blocked = page.host && perms?.sites?.find(origin => covers(origin, page.host));
+  return blocked ? `You blocked sleight on ${blocked} (sleight-mcp permissions unblock ${blocked} lifts it).` : undefined;
+}
+
 /** The line for acting in a browser window on the engine path, or undefined. With no site blocks and no allow-only list,
  *  nothing to check. Otherwise a site the read can't prove refuses, a blocked host refuses whatever its scheme, and in
  *  allow-only mode the host (and the scheme, when the read shows one) must be listed. */
-export function pageRefusal(perms, page) {
+export function pageRefusal(perms, page, browser = true) {
   if (stopped(perms)) return stopped(perms);
+  // Glide passes false for native apps or null after a failed lookup. A pending lookup still needs a proven page.
+  if (!browser && !page) return undefined;
   if (!perms?.sites?.length && !perms?.only) return undefined;
   if (!page || page.unproven) return "You limited the sites sleight acts on, and it can't tell which site this window shows, so it doesn't act here (sleight-mcp permissions lists your limits).";
-  const blocked = perms.sites.find(origin => covers(origin, page.host));
-  if (blocked) return `You blocked sleight on ${blocked} (sleight-mcp permissions unblock ${blocked} lifts it).`;
+  const blocked = frameRefusal(perms, page);
+  if (blocked) return blocked;
   if (perms.only && !perms.only.some(origin => lists(origin, page))) return `You allow sleight only on ${words(perms.only)}, not ${page.scheme ? page.scheme + '://' : ''}${page.host} (sleight-mcp permissions lists them).`;
   return undefined;
 }
@@ -195,7 +212,9 @@ export function createPermissionCheck({ path = permissionsPath(), uid = process.
   // still reads as tampered.
   state();
   return Object.freeze({ state, app: query => appRefusal(state(), query), site: url => siteRefusal(state(), url),
-    page: page => pageRefusal(state(), page), sitesLimited: () => sitesLimited(state()) });
+    page: (page, browser) => pageRefusal(state(), page, browser), frame: page => frameRefusal(state(), page), sitesLimited: () => sitesLimited(state()),
+    // The same from the last check, without looking at the file again. Every tool call and every read makes one.
+    limited: () => sitesLimited(cached) });
 }
 
 // The app sleight last acted in, for the menu's Never Act in row. The relay notes it; the hand client reads it.

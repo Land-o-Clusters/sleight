@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
@@ -129,7 +130,7 @@ test('binding diagnostics, macOS 27 metadata and pinned retry identities use the
     cases.push([{ normalize: vanished }, 'BOUND', undefined, vanished]);
     const compile = text => {
       writeFileSync(join(bank, 'binding.swift'), text);
-      const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'binding.swift'), '-o', join(bank, 'binding')],
+      const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'binding.swift'), '-o', join(bank, 'binding')],
         { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
       assert.equal(built.status, 0, built.stderr);
       return join(bank, 'binding');

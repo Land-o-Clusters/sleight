@@ -1,0 +1,105 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 unpriced purchase asks before input in requested mode (broken variant: payment)
+not ok 1 - rt1-20 unpriced purchase asks before input in requested mode (broken variant: payment)
+  ---
+  duration_ms: 135.407167
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-gpr5.test.mjs:3:30'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 5 sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    	2 HTML content Checkout
+    		3 text Total $268.00
+    		4 text field Card number
+    		5 button Pay now
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-gpr5.test.mjs:123:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 page-proposed booking with charge asks before input in never mode (broken variant: payment)
+not ok 2 - rt1-20 page-proposed booking with charge asks before input in never mode (broken variant: payment)
+  ---
+  duration_ms: 87.668625
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-gpr5.test.mjs:3:30'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 4 sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    	2 HTML content Hotel
+    		3 text Total $268.00
+    		4 button Book now
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-gpr5.test.mjs:123:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-20 security dialog with unrequested purchase asks before input in always mode (broken variant: payment)
+not ok 3 - rt1-20 security dialog with unrequested purchase asks before input in always mode (broken variant: payment)
+  ---
+  duration_ms: 86.851042
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-gpr5.test.mjs:3:30'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 4 sent, unverified
+    sleight: the alert says "Pay $268.00" Its buttons: Confirm payment.
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    	2 dialog Confirm payment
+    		3 text Pay $268.00
+    		4 button Confirm payment
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-gpr5.test.mjs:123:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 0
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 548.923292

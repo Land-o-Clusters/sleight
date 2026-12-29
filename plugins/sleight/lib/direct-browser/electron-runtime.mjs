@@ -134,7 +134,6 @@ export async function selectAppConnection({ bundleId, session, turn, apps, ui, c
   // 1. The reviewed recipe, and the engine's own approval of this app this session.
   const recipe = d.recipeFor(registry, bundleId);
   if (recipe?.bundleId !== bundleId) fail('RECIPE_NOT_FOUND');
-  const engineApproved = instance => apps.includes(instance.bundleId);
   if (!apps.includes(bundleId)) fail('ELECTRON_ENGINE_APPROVAL_REQUIRED');
   const form = { profile: profile.path, temporary: profile.temporary };
   const launchedFrom = status => d.instanceFromRecipe(recipe, { ...form, pid: status.broker.identity.pid, pidBirth: status.broker.identity.birth });
@@ -229,7 +228,7 @@ export async function selectAppConnection({ bundleId, session, turn, apps, ui, c
     parts.browser = await parts.filter.connectPlaywright(playwright);
     // 8. Window metadata for this PID only, used while the engine's approval stands.
     parts.reader = d.createWindowReader({ pid: instance.pid, pidBirth: instance.pidBirth, run: windows });
-    parts.join = d.createNativeJoin({ app: expected, approved: () => engineApproved(instance) && grant.current(), readWindows: () => parts.reader.read(),
+    parts.join = d.createNativeJoin({ app: expected, approved: () => grant.current(), readWindows: () => parts.reader.read(),
       tolerance: recipe.joinTolerance });
     // 9. The host's fence lease, cached for the registry's synchronous check.
     await fence.renew();
@@ -358,7 +357,7 @@ const value = item => typeof item === 'function' ? item() : item;
 export const registryPath = fileURLToPath(new URL('./electron/recipes.json', import.meta.url));
 
 /** The worker's debugger consent: sleight's own native card, Always records in the operator's sealed store,
- * and the engine's approval read from the relay's begin frames (`approvedApps()`). */
+ * and the apps the relay allows now (`approvedApps()`). */
 export async function createWorkerConsent({ ui, approvedApps, onAlwaysUsed, dependencies = {} } = {}) {
   const { createElectronConsent, createGrantStore } = await import('./electron-consent.mjs');
   const grantStorePath = dependencies.grantStorePath ?? value((await import('./electron-config.mjs')).grantStorePath);

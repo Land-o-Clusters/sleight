@@ -19,13 +19,14 @@ import { downloadLink } from './download-link.mjs';
 import { prepareControlRecipe } from './control-recipes.mjs';
 import { hasPoint, validatePointStep, resolvePoint, assertPointTarget, assertPointNotProtected, assertDragSurface, pointKind, pointDragSteps } from './points.mjs';
 import { checkConsent, verifyConsent, releaseConsent } from './consent-wall.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
 const OPS = new Set('click type paste press select check uncheck hover scroll drag upload download dialog wait back forward reload viewport navigate'.split(' '));
 const REF_OPS = new Set('click type paste select check uncheck hover drag upload download'.split(' '));
 const WAIT_CAP = 5000, SCROLL_CAP = 10000, navigateNeeds = 'the ref of an http(s) link (browser_open takes a url); to press other elements use click';
 const TIMEOUT = 1000;
 const clickModifiers = Object.freeze({ cmd: 'Meta', ctrl: 'Control' });
 const pendingInputs = new WeakMap();
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const pause = (ms, options) => delay(ms, undefined, options);
 export const closedSubmitWarning = 'its submit is unconfirmed; check the opener or the account before paying again';
 export const shortStepOutcomes = Object.freeze({ quiet: 'page quiet after <ms> ms', pending: 'page activity still pending after <ms> ms (cap); page below',
   batch: 'Batch observation: <count> lines changed.' });
@@ -108,9 +109,27 @@ export function overlaySignature(el, unused, read = (node, key) => { const value
   } catch { return null; }
 }
 
-function scrollPoint(el) {
-  const r = el.getBoundingClientRect();
-  return { x: Math.max(1, Math.min(innerWidth - 1, r.x + r.width / 2)), y: Math.max(1, Math.min(innerHeight - 1, r.y + r.height / 2)) };
+function scrollPoint(el, axes) {
+  // A ref supplies its node; a ref-free wheel supplies Playwright's virtual
+  // pointer, via the pinned runtime's mouse._currentPoint(). Headless Chromium
+  // does not necessarily expose that as :hover.
+  const pointer = el && !el.getBoundingClientRect ? el : null;
+  axes = pointer ?? axes;
+  if (!el?.getBoundingClientRect) el = el ? document.elementFromPoint(el.x, el.y) : null;
+  const r = el?.getBoundingClientRect();
+  let height = innerHeight, width = innerWidth, scroller = document.scrollingElement;
+  for (let node = el; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (node.clientHeight > 0 && node.clientWidth > 0
+      && (axes?.dy && node.scrollHeight > node.clientHeight && /auto|scroll|overlay/.test(style.overflowY)
+        || axes?.dx && node.scrollWidth > node.clientWidth && /auto|scroll|overlay/.test(style.overflowX))) {
+      height = node.clientHeight; width = node.clientWidth; scroller = node; break;
+    }
+  }
+  return { x: pointer?.x ?? (r ? Math.max(1, Math.min(innerWidth - 1, r.x + r.width / 2)) : 1),
+    y: pointer?.y ?? (r ? Math.max(1, Math.min(innerHeight - 1, r.y + r.height / 2)) : 1), height, width, windowX: scrollX, windowY: scrollY,
+    scrollTop: scroller?.scrollTop ?? 0, scrollLeft: scroller?.scrollLeft ?? 0,
+    scrollHeight: scroller?.scrollHeight ?? 0, scrollWidth: scroller?.scrollWidth ?? 0 };
 }
 
 // Runs in the trusted utility world (closure-free, like inspectTarget). Puts the element clear of fixed and sticky bars, then says
@@ -210,7 +229,6 @@ function ruleMessage(result) {
 // queues work and returns nothing, and a hand that throws changes nothing here.
 export function createActionRunner({ check, snapshot, backgroundClick = (tab, locator, click) => click({}), actionTimeoutMs = 7000, now = Date.now, sleep = pause, hand } = {}) {
   if (typeof check !== 'function' || typeof snapshot !== 'function') throw Error('action runner needs check and snapshot');
-  const lossFixes = process.env.SLEIGHT_LB12 !== '0';
   // siteCheck() gives the user's line when the page now shows a site sleight may not act on (permissions.mjs). It runs in the
   // gate, right before each step's input, so a step that moved the page to such a site stops every step after it.
   return async function runSteps(tab, steps, ctx = {}, { pauseCheck, nextStep, siteCheck, observe, beforeObserve, download, downloadAllowed, onControl, onStep, onAction, controlObservation = {} } = {}) {
@@ -219,8 +237,6 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
     const { page, state } = tab, since = state.snapshotNo > 0 ? state.snapshotNo : undefined, lines = []; let stoppedAt = null;
     const input = {};
     let observed, observeError, confirmation, blocker, carry, carryPopupFrom, closed = false, observeWaitMs = 600, recordingStopped = false, paused = false;
-    const fullOnce = process.env.SLEIGHT_FULL_OBSERVE_ONCE === '1' && observe === 'full';
-    let fullObservation = false;
     const read = async options => { const capturedAt = now(), result = await snapshot(page, options); observed = { ...result, capturedAt }; return observed; };
     // Keep requests across step watchers: a wait after a click must see work that click left in flight.
     const batchWatch = watch(page, state, now);
@@ -282,7 +298,7 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
         const activation = step.do === 'press' ? activationKey(step.key) : null, enter = !!activation;
         let submits = step.do === 'click' && info.submit || enter && (info.submit || info.form && activation === 'enter');
         target = { ...info, element: info, page, locator, state, ref: step.ref, do: step.do, key: step.key,
-          paths: step.paths, submit: !!submits, payment: !!submits && (info.payment || info.formPayment),
+          values: step.values, paths: step.paths, submit: !!submits, payment: !!submits && (info.payment || info.formPayment),
           ...(step.do === 'dialog' ? { type: state.dialog.type(), message: state.dialog.message(), accept: step.accept } : {}) };
         const trusted = isV3Context(ctx);
         const gate = async () => {
@@ -312,7 +328,7 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
         };
         // Pin the element before popup preparation. Check final risk and consume
         // authority inside the actual click callback, after that preparation.
-        if (trusted && locator && step.do !== 'paste') { await ctx.prepareTarget(target); locator = target.locator; }
+        if (trusted && locator && step.do !== 'paste') { await ctx.prepareTarget(target, true); locator = target.locator; }
         if (!trusted) await gate();
         if (step.do === 'upload') {
           if (trusted) await gate();
@@ -362,6 +378,10 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
             }
             begin(); return locator.click({ ...options, ...extra, ...aim, ...modifiers });
           }, { recover: () => recoverClick, onRetry: () => { clickRetry = '; waited for the page to settle and retried the click once'; },
+            onVetoBeforePress() {
+              if (trusted && started && !stepFinished && submit && !point && !step.modifier &&
+                  !armed.boundary && !armed.pending.size && !armed.completed.size && !openedPopup()) ctx.returnUnsentOrder(target, submit);
+            },
             ...(point ? { point: { x: step.x, y: step.y }, recover: false } : {}),
             ...(step.modifier === undefined ? {} : { modifier: clickModifiers[step.modifier] }) });
           }
@@ -430,24 +450,63 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
             if (locator) return typeof locator.waitFor === 'function' ? locator.waitFor({ ...options, state: 'visible' }) : locator.waitForElementState('visible', options);
             if (step.until !== undefined || step.gone !== undefined || step.url !== undefined || step.ms === undefined)
               return waitForPage(page, step, { snapshot, active: batchWatch.active, now, sleep });
-            if (!lossFixes) {
-              await sleep(Math.min(step.ms ?? 100, WAIT_CAP));
-              return step.ms > WAIT_CAP ? `waited ${WAIT_CAP} ms (cap, not ${step.ms}); page below` : undefined;
-            }
             return;
           }
           if (step.do === 'scroll') {
             const end = now() + 4000, clamp = n => Math.max(-SCROLL_CAP, Math.min(SCROLL_CAP, n)), dx = clamp(step.dx ?? 0), dy = clamp(step.dy ?? 500);
             const note = dx !== (step.dx ?? 0) || dy !== (step.dy ?? 500) ? ` (dx/dy clamped to ${SCROLL_CAP})` : '';
-            if (locator) { await locator.scrollIntoViewIfNeeded(options); const point = await locator.evaluate(scrollPoint); await page.mouse.move(point.x, point.y); }
-            for (let n = 0; n <= (step.until ? 60 : 1); n++) {
+            if (locator) await locator.scrollIntoViewIfNeeded(options);
+            const point = locator ? await locator.evaluate(scrollPoint, { dx, dy }) : step.until
+              ? await page.evaluate(scrollPoint, { ...(page._connection?.toImpl?.(page)?.mouse?._currentPoint?.() ?? { x: 1, y: 1 }), dx, dy }) : null;
+            if (locator) await page.mouse.move(point.x, point.y);
+            const miss = atEnd => 'text not found within 500 wheel steps or 4 s; '
+              + (atEnd ? 'stopped at the end of the list (nothing moved for 3 wheels and 2 s); ' : '')
+              + 'try a smaller dy; read the list' + note;
+            const wheelDx = step.until && dx ? Math.sign(dx) * Math.min(Math.abs(dx), Math.max(1, point.width * .6)) : dx;
+            const wheelDy = step.until ? Math.sign(dy) * Math.min(Math.abs(dy), Math.max(1, point.height * .6)) : dy;
+            const paint = async () => {
+              const timer = new AbortController();
+              try {
+                await Promise.race([
+                  page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve()))),
+                  sleep(Math.max(0, Math.min(50, end - now())), { signal: timer.signal }),
+                ]);
+              } finally { timer.abort(); }
+            };
+            const wanted = step.until?.toLocaleLowerCase();
+            const findRow = result => result.text.split('\n').find(line => {
+              if (!/\[ref=/.test(line)) return false;
+              // Only the serialized accessible name, never the role or bracketed metadata.
+              const text = /^\s*-\s+\S+\s+("(?:\\.|[^"\\])*")/.exec(line)?.[1]?.toLocaleLowerCase();
+              if (!text) return false;
+              for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
+                const before = text.slice(0, at).match(/.$/u)?.[0] ?? '', after = text.slice(at + wanted.length).match(/^./u)?.[0] ?? '';
+                if (!(/\p{Nd}$/u.test(wanted) && /\p{Nd}/u.test(after))
+                  && !(/^\p{Nd}/u.test(wanted) && /\p{Nd}/u.test(before))) return true;
+              }
+              return false;
+            });
+            let previous = point, stuck = 0, lastProgress = now();
+            for (let n = 0; n <= (step.until ? 500 : 1); n++) {
               if (step.until) {
-                const result = await read({ ref: step.ref, find: step.until, maxChars: 2000 });
-                const row = result.text.split('\n').find(line => line.toLocaleLowerCase().includes(step.until.toLocaleLowerCase()) && /\[ref=/.test(line));
+                let row = findRow(await read({ ref: step.ref, find: step.until, maxChars: 2000 }));
+                if (row) {
+                  await paint();
+                  row = findRow(await read({ ref: step.ref, find: step.until, maxChars: 2000 }));
+                }
                 if (row) return 'found (untrusted page content): ' + clean(row) + note;
-                if (n === 60 || now() >= end || armed.boundary) return 'text not found within 60 wheel steps or 4 s; read the list' + note;
+                const position = await page.evaluate(scrollPoint, { x: point.x, y: point.y, dx, dy });
+                if (n > 0) {
+                  const progress = ['scrollTop', 'scrollLeft', 'scrollHeight', 'scrollWidth', 'windowX', 'windowY'].some(key => position[key] !== previous[key]);
+                  stuck = progress ? 0 : stuck + 1;
+                  if (progress) lastProgress = now();
+                }
+                previous = position;
+                const atEnd = stuck >= 3 && now() - lastProgress >= 2000;
+                if (atEnd || n === 500 || now() >= end || armed.boundary) return miss(atEnd);
               } else if (n === 1) return note && 'scrolled' + note + '; page below';
-              await page.mouse.wheel(dx, dy); await sleep(16);
+              await page.mouse.wheel(wheelDx, wheelDy);
+              if (step.until) await paint(); else await sleep(16);
             }
           }
         };
@@ -482,7 +541,7 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
         // a control, so they always settle in full, and so does any step that starts a submit.
         const quiet = (step.do === 'type' || step.do === 'press' && !enter) && !submits;
         const conditionWait = step.do === 'wait' && !locator && (step.until !== undefined || step.gone !== undefined || step.url !== undefined || step.ms === undefined);
-        const short = lossFixes && !conditionWait && (['viewport', 'back', 'forward', 'wait'].includes(step.do) || step.do === 'scroll' && !step.until);
+        const short = !conditionWait && (['viewport', 'back', 'forward', 'wait'].includes(step.do) || step.do === 'scroll' && !step.until);
         if (conditionWait) { settleNote = result; settleCapped = /\(cap\)/.test(result); }
         if (short) {
           const until = start + actionTimeoutMs, waiting = step.do === 'wait' && !locator;
@@ -545,7 +604,7 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
         if (consentDecline) consentNote = popupNotice || ['popup', 'dialog', 'close'].includes(boundary?.kind)
           ? 'Decline unverified: the action opened another surface or closed the tab'
           : await verifyConsent(page, state);
-        closed = lossFixes && boundary?.kind === 'close';
+        closed = boundary?.kind === 'close';
         if (boundary?.kind === 'dialog') state.dialog = boundary.dialog;
         if (submit && state.submitUnconfirmed === submit) {
           if (boundary?.kind === 'navigation' || boundary?.kind === 'document' || formChanged || armed.completed.size) state.submitUnconfirmed = false;
@@ -603,7 +662,7 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
         paused ||= error.paused === true;
         if (error.stuckPage) throw error;
         if (!state.dialog && /timeout|timed out|deadline|Snapshot (unavailable|acquisition)/i.test(error.message)) await probePage(tab);
-        if (lossFixes && started && armed?.boundary?.kind === 'close' && !consentDecline) {
+        if (started && armed?.boundary?.kind === 'close' && !consentDecline) {
           closed = true; lines.push(label + ': tab closed' + (submit && state.submitUnconfirmed === submit ? '; ' + closedSubmitWarning : '')); stoppedAt = index + 1; break;
         }
         if (started && submit && state.submitUnconfirmed === submit) submit.settledAt = now();
@@ -660,13 +719,10 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
     if (beforeObserve) await beforeObserve();
     // Never turn a delivered input into a tool error because its observation
     // failed. The caller delivers this snapshot and records its number.
-    const needsRead = !lossFixes || observe !== 'none' || stoppedAt !== null || lines.some(line => /\[ref=/.test(line));
+    const needsRead = observe !== 'none' || stoppedAt !== null || lines.some(line => /\[ref=/.test(line));
     if (!closed && !state.dialog && state.actionPending) lines.push('Read deferred: input still pending; wait for it before browser_read.');
     else if (!closed && !state.dialog && !state.stuck && needsRead) try {
-      await Promise.race([read({ since: fullOnce ? undefined : since, maxChars: 8000 }).then(value => {
-        fullObservation = fullOnce;
-        return value;
-      }), batchWatch.dialogReady]);
+      await Promise.race([read({ since, maxChars: 8000 }), batchWatch.dialogReady]);
     } catch (error) {
       if (!state.dialog && /Snapshot (unavailable|acquisition)/i.test(error.message)) await probePage(tab);
       if (!state.dialog) observeError = clean(error.message);
@@ -678,19 +734,18 @@ export function createActionRunner({ check, snapshot, backgroundClick = (tab, lo
     }
     if (blocker && observed && observed !== blocker && !observed.text.includes(blocker.text)) observed.text += '\nBlocker controls (untrusted page content):\n' + blocker.text;
     if (observed) {
-      // A full page includes unchanged rows. They are context, never change evidence.
-      const changed = fullOnce ? 0 : observed.text.split('\n').filter(line => /^[+~-]\s/.test(line)).length;
+      const changed = observed.text.split('\n').filter(line => /^[+~-]\s/.test(line)).length;
       // One final snapshot describes the whole batch, never the effect of each input.
       // Keep each dispatch/refusal line and the delivered snapshot; deduplicate only the shared count.
       const shared = changed && lines.filter(line => line.includes('input sent; observation below')).length > 1;
       const detail = changed ? changed + ' lines changed (batch observation below)'
-        : !fullOnce && /no (?:visible )?changes?/i.test(observed.text) ? `no visible change within ${observeWaitMs} ms` : 'input sent; page below';
+        : /no (?:visible )?changes?/i.test(observed.text) ? `no visible change within ${observeWaitMs} ms` : 'input sent; page below';
       for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace('input sent; observation below', shared ? 'input sent' : detail);
       if (shared) lines.push(shortStepOutcomes.batch.replace('<count>', changed));
     }
     if (observeError) lines.push('Read unavailable: ' + observeError + '; use browser_read before retrying.');
     if (!needsRead) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace('input sent; observation below', 'input sent');
-    return { lines, stoppedAt, observe: observed, ...(state.dialog ? { dialog: state.dialog } : {}), ...(Object.keys(input).length ? { input } : {}), ...(fullObservation && observed ? { fullObservation: true } : {}), ...(paused ? { paused: true } : {}), ...(closed ? { closed: true } : {}), ...(confirmation ? { confirmation } : {}) };
+    return { lines, stoppedAt, observe: observed, ...(state.dialog ? { dialog: state.dialog } : {}), ...(Object.keys(input).length ? { input } : {}), ...(paused ? { paused: true } : {}), ...(closed ? { closed: true } : {}), ...(confirmation ? { confirmation } : {}) };
     } finally { batchWatch.stop(); if (recordingStopped) carry?.stop(); }
   };
 }

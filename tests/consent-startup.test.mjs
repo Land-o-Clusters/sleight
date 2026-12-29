@@ -2,6 +2,11 @@ import { test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { registerTemp } from '../scripts/temp-leftovers.mjs';
+import { prepareHandHost, nativeHelpersBuilt, prepareNativeHelpers } from '../plugins/sleight/lib/direct-browser/host.mjs';
 import { createPaymentCard, prepareConsentHost } from '../plugins/sleight/lib/payment-card.mjs';
 import { replayBridge } from '../plugins/sleight/lib/replay.mjs';
 import { shellCardContext } from '../plugins/sleight/lib/launch.mjs';
@@ -282,6 +287,41 @@ test('preparation pending at the transport deadline reports preparation failure 
   assert.equal(f.messages.filter(message => message.method === 'tools/call').length, 1);
 });
 
+nodeTest('first payment after setup uses its validated helper without another compile', { skip: process.platform !== 'darwin' }, async t => {
+  const cacheRoot = registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'sleight-payment-setup-'))));
+  const clock = fakeClock(), builds = [], states = [];
+  const compile = async ({ name, binary }) => {
+    builds.push(name);
+    // A cold Swift compile takes longer than the first card's 20 s preparation budget.
+    if (builds.length > 2 && name === 'consent-host') await clock.advance(20001);
+    writeFileSync(binary, 'inert ' + name);
+  };
+  const setup = await prepareHandHost({ cacheRoot, compile, tools: async () => true });
+  assert.equal(setup.status, 'ready');
+  assert.deepEqual(builds, ['peer-host', 'consent-host']);
+  let probes = 0, ready;
+  const host = {
+    nativeHelpersBuilt: options => nativeHelpersBuilt({ ...options, cacheRoot }),
+    appleToolsPresent: async () => { probes++; return true; },
+    prepareNativeHelpers: async options => {
+      assert.equal(options.waitForBuild, true);
+      return ready = await prepareNativeHelpers({ ...options, cacheRoot, compile });
+    },
+  };
+  const card = createPaymentCard({ clock, now: clock.now, onStatus: ({ state }) => states.push(state),
+    prepare: options => prepareConsentHost({ ...options, platform: 'darwin', loadHost: async () => host }),
+    open: ({ prepared }) => prepared.receipt && ({
+      present(_id, _data, _choices, answer) { answer({ choice: 'once', person: true }); },
+      authenticate: event => event.person === true,
+    }) });
+  const answer = await card.ask({ site: 'shop.example', control: 'Buy' });
+  await card.close();
+  assert.deepEqual({ answer, probes, builds, states, elapsed: clock.now() - 1000 }, {
+    answer: 'once', probes: 0, builds: ['peer-host', 'consent-host'], states: ['preparing', 'answered'], elapsed: 0,
+  });
+  assert.equal(ready.status, 'ready');
+});
+
 test('a compiled consent bank works without Apple tools and waits for full receipt validation', async () => {
   const validated = deferred();
   let tools = 0, validations = 0, shown = 0;
@@ -291,7 +331,9 @@ test('a compiled consent bank works without Apple tools and waits for full recei
     prepareNativeHelpers: async ({ inventory }) => {
       validations++;
       assert.equal(inventory.accepted, true);
-      assert.equal(inventory.files.length, 2);
+      assert.deepEqual(inventory.files.map(({ path }) => path), [
+        'native/peer-host.c', 'native/consent-host.swift', 'native/character-stage.swift', 'mac-driver/native/SealedSettings.swift',
+      ]);
       return validated.promise;
     },
   };
@@ -307,6 +349,84 @@ test('a compiled consent bank works without Apple tools and waits for full recei
   assert.equal(await answer, 'once');
   assert.equal(shown, 1);
   await card.close();
+});
+
+test('a cold app helper waits for one compile and shares it with payments', async t => {
+  const clock = fakeClock();
+  let builds = 0, probes = 0, opens = 0, cached = false;
+  const host = {
+    nativeHelpersBuilt: () => cached,
+    appleToolsPresent: async () => { probes++; return true; },
+    async prepareNativeHelpers({ cacheOnly }) {
+      if (!cached) {
+        if (cacheOnly) return { status: 'unavailable' };
+        builds++;
+        await clock.advance(20000);
+        cached = true;
+      }
+      return { status: 'ready', receipt: {} };
+    },
+  };
+  const card = createPaymentCard({ clock, now: clock.now,
+    prepare: options => prepareConsentHost({ ...options, platform: 'darwin', loadHost: async () => host }),
+    open() {
+      opens++;
+      return { present(id, data, choices, answer) { answer({ id, choice: choices[0] }); }, authenticate: () => true };
+    } });
+  t.after(() => card.close());
+  const ask = () => card.askApp({ bundleId: 'com.apple.TextEdit', team: 'apple', host: 'Claude', question: 'Allow TextEdit?' });
+  const start = clock.now(), answer = await ask(), wait = clock.now() - start;
+  t.diagnostic('Simulated first app wait ' + wait + ' ms');
+  assert.deepEqual({ answer, wait, probes, builds, opens }, { answer: 'accept', wait: 20000, probes: 1, builds: 1, opens: 1 });
+  assert.equal(await card.ask({ control: 'Pay' }), 'once');
+  assert.equal(builds, 1);
+  assert.equal(opens, 1);
+});
+
+test('a late helper cannot present an expired app request after 45 seconds', async () => {
+  const clock = fakeClock(), build = deferred(), events = [];
+  let opens = 0;
+  const card = createPaymentCard({ clock, now: clock.now, prepare: () => build.promise,
+    onStatus: e => events.push(e), open() { opens++; } });
+  const answer = card.askApp({ bundleId: 'com.apple.TextEdit', team: 'apple', host: 'Claude', question: 'Allow TextEdit?' });
+  await clock.advance(44999);
+  assert.deepEqual(events.map(e => e.state), ['preparing']);
+  await clock.advance(1);
+  assert.equal(await answer, undefined);
+  build.resolve({ status: 'ready' });
+  await flush();
+  assert.equal(opens, 0);
+  await card.close();
+});
+
+test('an app joins the payment build during receipt validation', async () => {
+  const build = deferred(), calls = [];
+  let opens = 0;
+  const host = {
+    nativeHelpersBuilt: () => true,
+    prepareNativeHelpers({ cacheOnly }) {
+      calls.push(cacheOnly);
+      // The cache entry disappeared between the presence check and receipt validation.
+      return cacheOnly ? { status: 'unavailable' } : build.promise;
+    },
+  };
+  const card = createPaymentCard({
+    prepare: options => prepareConsentHost({ ...options, platform: 'darwin', loadHost: async () => host }),
+    open() { opens++; },
+  });
+  try {
+    const payment = card.ask({ control: 'Pay' });
+    await flush();
+    const app = card.askApp({ bundleId: 'com.apple.TextEdit', team: 'apple', host: 'Claude', question: 'Allow TextEdit?' });
+    assert.equal(await Promise.race([app, flush().then(() => 'still waiting')]), 'still waiting');
+    assert.deepEqual(calls, [false]);
+    assert.equal(opens, 0);
+    build.resolve({ status: 'unavailable' });
+    assert.equal(await payment, undefined);
+  } finally {
+    build.resolve({ status: 'unavailable' });
+    await card.close();
+  }
 });
 
 test('an uncached consent bank without Apple tools cannot compile or open UI', async () => {

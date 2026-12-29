@@ -1,3 +1,5 @@
+import { unescapeTreeValue } from './repl/tree-value.mjs';
+import { treeRowFields } from './tree-fields.mjs';
 // browser_open on the engine path (SLEIGHT_BROWSER_CORE=1), for a browser turbo doesn't drive. Same name and fields as
 // turbo's tool, so Claude learns one way to open a page. Every task in the Safari and Firefox race rounds (60 of 60,
 // race-1017) spent a model turn on a lone getApp before its first tab, a median 3.6 to 4.1 s; this opens in one call.
@@ -8,30 +10,8 @@ import { hasIdentifier } from './document-scope.mjs';
 
 const json = JSON.stringify;
 
-export const engineBrowserOpen = (env = process.env) => env.SLEIGHT_BROWSER_CORE === '1';
-
-const schema = { type: 'object', properties: { url: { type: 'string', maxLength: 2048 }, browser: { type: 'string', maxLength: 128 } },
-  required: ['url', 'browser'], additionalProperties: false };
-export const ENGINE_OPEN_TOOL = Object.freeze({ name: 'browser_open',
-  description: 'First call for a web page in a named browser: opens the URL in a new tab in one call and returns the window (title, tabs, page tree) plus the js handle for the next actions. Use it instead of getApp when the task gives a URL.',
-  inputSchema: schema });
-export const LEAN_ENGINE_OPEN_DESCRIPTION = 'Open a URL in a new tab of a named browser in one call; returns the window\'s title, tabs, tree and js handle.';
-export const BROWSER_OPEN_FIRST = 'For a web page in a named browser, call browser_open first; it returns the window.';
-export function withBrowserOpenFirst(text) {
-  if (typeof text !== 'string' || text.includes(BROWSER_OPEN_FIRST)) return text;
-  const after = "Use cua.getState() only to find an app or browser you can't name.";
-  if (text.includes(after)) return text.replace(after, after + ' ' + BROWSER_OPEN_FIRST);
-  return text + ' ' + BROWSER_OPEN_FIRST;
-}
-export const engineOpenTool = prompt => prompt === 'lean' ? { ...ENGINE_OPEN_TOOL, description: LEAN_ENGINE_OPEN_DESCRIPTION } : { ...ENGINE_OPEN_TOOL };
-
-// Turbo's own tool with one more sentence, and a browser field that takes any name: the relay routes by that name.
-export function widenTurboOpen(tool, browser) {
-  if (tool?.name !== 'browser_open') return tool;
-  const { enum: _, ...field } = tool.inputSchema?.properties?.browser ?? { type: 'string' };
-  return { ...tool, description: `${tool.description} Another browser app, by name, opens on the engine path in one call; act on it in js with the handle the result names. ${browser} is turbo's.`,
-    inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, browser: field } } };
-}
+export { engineBrowserOpen, ENGINE_OPEN_TOOL, LEAN_ENGINE_OPEN_DESCRIPTION, BROWSER_OPEN_FIRST,
+  withBrowserOpenFirst, engineOpenTool, widenTurboOpen } from './catalog-tools.mjs';
 
 // Turbo's arguments when the call names turbo's browser (its value or its app's name) or none; undefined sends it to the engine.
 export function turboRoute(args, turbo) {
@@ -100,7 +80,7 @@ function browserEntries(text) {
     if (payload || (entry.number > 0 && entry.depth === 0)) break;
     trusted.push(entry);
     payload = /^(?:HTML content|web area|document|text area|text entry area)(?: |,|$)/i.test(entry.line) ||
-      /^text(?: |,|$)(?!field(?: |,|$))/i.test(entry.line) || /(?:^|[ ,])Value: /.test(entry.line);
+      /^text(?: |,|$)(?!field(?: |,|$))/i.test(entry.line) || treeRowFields(entry.line).fields.some(([key]) => key === 'Value');
   }
   return { entries, trusted };
 }
@@ -111,8 +91,10 @@ function openRoute(text) {
     if (matches.length !== 1) return false;
     // ID-looking text in a value is payload, even on a real chrome field. Never treat it as an AX identifier.
     if (entries.some(entry => {
-      const value = /(?:^|[ ,])Value: /.exec(entry.line);
-      return value && entry.line.slice(value.index).includes(id);
+      const { fields } = treeRowFields(entry.line);
+      if (fields.some(([key, value]) => key === 'ID' && value.startsWith(id + ','))) return true;
+      const valueAt = fields.findIndex(([key]) => key === 'Value');
+      return valueAt >= 0 && fields.slice(valueAt).some(([, value]) => unescapeTreeValue(value).includes(id));
     })) return false;
     const at = trusted.indexOf(matches[0]);
     if (at < 0 || !role.test(matches[0].line) || underDocument(trusted, at)) return false;

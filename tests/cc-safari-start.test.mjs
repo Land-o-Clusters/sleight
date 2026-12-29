@@ -16,7 +16,7 @@ function fixture(t, { navigates = true, restoredOwner = false, finalState = () =
   const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-cc-safari-')));
   let launchedBrowser;
   t.after(async () => { try { await launchedBrowser?.stop(); } finally { removeTemp(root); } });
-  let running = false, windows = [], serial = 0, active, planned;
+  let running = false, windows = [], serial = 0, active, planned, launchIdentity;
   const calls = [], pollTimes = [];
   const bridge = { close: async () => { if (cleanupAt === 'close') throw Error('helper collection failed'); }, request: async (op, input = {}) => {
     calls.push(op);
@@ -25,7 +25,8 @@ function fixture(t, { navigates = true, restoredOwner = false, finalState = () =
     if (op === 'launch') {
       running = true;
       windows = restoredOwner ? [{ id: 'owner', startPage: false }] : [{ id: 'launch', startPage: true }];
-      return { pid: 4101, executable: process.execPath, launchDate: Date.now() / 1000 };
+      launchIdentity = { pid: 4101, launchDate: Date.now() / 1000 };
+      return { ...launchIdentity, executable: process.execPath };
     }
     if (op === 'snapshot') {
       if (calls.includes('navigate-fixture')) pollTimes.push(Date.now());
@@ -66,9 +67,16 @@ function fixture(t, { navigates = true, restoredOwner = false, finalState = () =
     }
     if (op === 'quit') {
       if (cleanupAt === 'quit') throw Error('quit failed');
-      running = false; windows = []; return { browserClosed: true };
+      running = cleanupAt === 'process';
+      if (cleanupAt !== 'windows') windows = [];
+      return { browserClosed: true };
     }
     assert.fail(`unexpected bridge operation ${op}`);
+  }, proveExit: async identity => {
+    assert.deepEqual(identity, launchIdentity);
+    if (running) throw Error('BENCH_SAFARI_EXIT_PROCESS_UNPROVED');
+    if (windows.length) throw Error('BENCH_SAFARI_EXIT_WINDOWS_UNPROVED');
+    return { ...identity, processExited: true, windowsGone: true };
   } };
   return { calls, pollTimes, root, windows: () => windows,
     launch: async (plan, { initialPage }) => {
@@ -82,13 +90,37 @@ function fixture(t, { navigates = true, restoredOwner = false, finalState = () =
     } };
 }
 
+test('new-tab grading reads both live tab titles before cleanup, even with a hidden background URL', async t => {
+  const ctx = { nonce: 'owned', seed: 'fixed', ownerAway: true, realProfile: 'fresh' };
+  t.after(() => ctx.closeServer?.());
+  const f = fixture(t);
+  const task = ccHeldOutTasks(undefined, { launchBrowser: f.launch }).find(task => task.id === 'cc-new-tab-safari');
+  await task.setup(ctx);
+  const arrival = ctx.url + 'arrival';
+  const title = /<title>([^<]+)<\/title>/.exec(await (await fetch(arrival)).text())[1];
+  ctx.cc.tabs = [{ page: 'start', tab: 'one' }, { page: 'arrival', tab: 'two' }];
+  ctx.cc.posted = { ...ctx.cc.expected, tab: 'two' };
+  const window = f.windows()[0], start = window.tabs[0], end = { id: 'new', title, url: arrival };
+  const grade = async tabs => {
+    window.tabs = tabs;
+    return task.check({ ...ctx, endEvidence: await task.observeEnd(ctx) });
+  };
+  assert.equal(await grade([{ ...start, url: '' }, { ...end, url: arrival.slice(7) }]), true);
+  assert.equal(await grade([start, { ...end, url: '' }]), true);
+  for (const tabs of [[end], [start], [end, { ...end, id: 'copy', url: '' }],
+    [start, { ...end, url: arrival + '-other' }], [start, { ...end, title: start.title }],
+    [start, { ...end, id: start.id }]]) assert.notEqual(await grade(tabs), true);
+  await task.cleanup(ctx);
+});
+
 for (const id of ['cc-list-safari', 'cc-list-pop-up-safari', 'cc-calendar-safari',
   'cc-calendar-ambiguous-safari', 'cc-dropdown-safari', 'cc-dropdown-slow-safari', 'cc-new-tab-safari']) {
   for (const schemeLess of [false, true]) test(`${id} reaches its fixture with ${schemeLess ? 'a scheme-less' : 'an exact'} URL`, async t => {
+    const ctx = { nonce: 'recorded-failure', seed: 'fixed', ownerAway: true, realProfile: 'fresh' };
+    // A failed fixture stop aborts subsequent after hooks. Close the listener first.
+    t.after(() => ctx.closeServer?.());
     const f = fixture(t, { schemeLess });
     const task = ccHeldOutTasks(undefined, { launchBrowser: f.launch }).find(task => task.id === id);
-    const ctx = { nonce: 'recorded-failure', seed: 'fixed', ownerAway: true, realProfile: 'fresh' };
-    t.after(async () => { await ctx.browser?.stop(); await ctx.closeServer?.(); });
     await task.setup(ctx);
     assert.equal(ctx.pendingAcquisitions.size, 0, 'recorded failure left browser acquisition unconfirmed');
     assert.match(ctx.url, /^http:\/\/127\.0\.0\.1:\d+\/held-out\/[^/]+\/recorded-failure\/$/);
@@ -107,6 +139,8 @@ for (const id of ['cc-list-safari', 'cc-list-pop-up-safari', 'cc-calendar-safari
     assert.ok(!f.calls.includes('navigate'));
     await task.cleanup(ctx);
     assert.equal(f.calls.filter(op => op === 'quit').length, 2);
+    assert.deepEqual(ctx.browser.collections.map(row => row.exitProof),
+      ctx.browser.launches.map(({ pid, launchDate }) => ({ pid, launchDate, processExited: true, windowsGone: true })));
   });
 }
 
@@ -162,10 +196,10 @@ test('Safari fixture readiness rejects navigation that never reaches its final U
 });
 
 test('Safari observation canonicalizes only the planned fixture with its exact title', async t => {
+  const ctx = { nonce: 'observe', ownerAway: true, realProfile: 'fresh' };
+  t.after(() => ctx.closeServer?.());
   const f = fixture(t, { schemeLess: true });
   const task = ccHeldOutTasks(undefined, { launchBrowser: f.launch }).find(task => task.id === 'cc-list-safari');
-  const ctx = { nonce: 'observe', ownerAway: true, realProfile: 'fresh' };
-  t.after(async () => { await ctx.browser?.stop(); await ctx.closeServer?.(); });
   await task.setup(ctx);
   const tab = f.windows()[0].tabs[0], title = tab.title, shortUrl = ctx.url.slice(7);
   for (const [observedTitle, observedUrl, expectedUrl] of [
@@ -180,7 +214,9 @@ test('Safari observation canonicalizes only the planned fixture with its exact t
   }
 });
 
-for (const cleanupAt of ['quit', 'close']) test(`Safari retains a failed acquisition when ${cleanupAt} cleanup fails`, async t => {
+for (const [cleanupAt, proofError] of [
+  ['quit'], ['close'], ['process', 'BENCH_SAFARI_EXIT_PROCESS_UNPROVED'], ['windows', 'BENCH_SAFARI_EXIT_WINDOWS_UNPROVED'],
+]) test(`Safari retains a failed acquisition when ${cleanupAt} cleanup fails`, async t => {
   const f = fixture(t, { navigates: false, cleanupAt });
   const task = ccHeldOutTasks(undefined, { launchBrowser: f.launch }).find(task => task.id === 'cc-list-safari');
   const ctx = { nonce: 'cleanup-failure', ownerAway: true, realProfile: 'fresh' };
@@ -188,6 +224,11 @@ for (const cleanupAt of ['quit', 'close']) test(`Safari retains a failed acquisi
   await assert.rejects(task.setup(ctx), error => {
     assert.equal(error.message, 'BENCH_BROWSER_CLEANUP_UNPROVED');
     assert.notEqual(error.cleanupConfirmed, true);
+    if (proofError) {
+      assert.equal(error.cause?.message, proofError);
+      assert.equal(error.browserReceipt.collections.at(-1).exitProofError, proofError);
+      assert.equal(error.browserReceipt.collections.at(-1).browserClosed, undefined);
+    }
     return true;
   });
   assert.deepEqual([...ctx.pendingAcquisitions], ['browser']);

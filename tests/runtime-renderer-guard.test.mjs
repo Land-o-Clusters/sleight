@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 // Offline: compile the sitting guard and run only its non-drawing replay mode.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +28,7 @@ test('renderer sitting guard replays idle, hold, staleness and owner-return refu
     const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-renderer-guard-')));
     try {
       const binary = join(root, 'guard');
-      const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
+      const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
         'bench/sitting-guard.swift', '-o', binary], { timeout: 180000, killSignal: 'SIGKILL', encoding: 'utf8' });
       assert.equal(build.status, 0, build.stderr);
       const result = spawnSync(binary, ['--replay-renderer'], {
@@ -65,7 +66,7 @@ test('renderer sitting guard replays idle, hold, staleness and owner-return refu
       for (const name of names) fixture += `result["${name}"] = rows.map { steps in\n var state = State_${name}()\n return steps.map { s in state.sample(now: s["t"] as! Double, idle: s["idle"] as? Double ?? .nan, held: s["held"] as! Bool) as Any? ?? NSNull() }\n}\n`;
       fixture += 'print(String(decoding: try! JSONSerialization.data(withJSONObject: result), as: UTF8.self))\n';
       writeFileSync(join(root, 'variants.swift'), fixture);
-      const compiled = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
+      const compiled = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
         join(root, 'variants.swift'), '-o', join(root, 'variants')], { timeout: 60000, killSignal: 'SIGKILL', encoding: 'utf8' });
       assert.equal(compiled.status, 0, compiled.stderr);
       const replay = spawnSync(join(root, 'variants'), [], { input: JSON.stringify(cases.map(c => c[1])) + '\n',

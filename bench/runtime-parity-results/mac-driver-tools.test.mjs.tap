@@ -1,0 +1,341 @@
+TAP version 13
+# Subtest: conditional local tool result notices have their own hash and no startup wording
+ok 1 - conditional local tool result notices have their own hash and no startup wording
+  ---
+  duration_ms: 1.294333
+  type: 'test'
+  ...
+# Subtest: missing Xcode tools produce the repository skip reason before any fixture compile
+ok 2 - missing Xcode tools produce the repository skip reason before any fixture compile
+  ---
+  duration_ms: 0.119542
+  type: 'test'
+  ...
+# Subtest: supported tools use the existing script runner only after unavailable preparation
+ok 3 - supported tools use the existing script runner only after unavailable preparation
+  ---
+  duration_ms: 1.272791
+  type: 'test'
+  ...
+# Subtest: Stop, lease and policy refusals never reach fallback, even during failed preparation
+ok 4 - Stop, lease and policy refusals never reach fallback, even during failed preparation
+  ---
+  duration_ms: 0.416416
+  type: 'test'
+  ...
+# Subtest: open fallback validates a background open and never mistakes the read-only script for a write
+ok 5 - open fallback validates a background open and never mistakes the read-only script for a write
+  ---
+  duration_ms: 1.137375
+  type: 'test'
+  ...
+# Subtest: a hard local timeout restarts the real shared client and never replays its input
+ok 6 - a hard local timeout restarts the real shared client and never replays its input
+  ---
+  duration_ms: 53.74475
+  type: 'test'
+  ...
+# Subtest: a failed timeout restart is disclosed and never opens a fallback route
+ok 7 - a failed timeout restart is disclosed and never opens a fallback route
+  ---
+  duration_ms: 0.186334
+  type: 'test'
+  ...
+# Subtest: optional probes and the open-file result retain the hard-timeout recovery notice
+ok 8 - optional probes and the open-file result retain the hard-timeout recovery notice
+  ---
+  duration_ms: 0.982792
+  type: 'test'
+  ...
+# Subtest: local helper transport uses one driver method, never a script fallback after dispatch
+ok 9 - local helper transport uses one driver method, never a script fallback after dispatch
+  ---
+  duration_ms: 0.375084
+  type: 'test'
+  ...
+# Subtest: an uncertain Escape spends the episode without claiming a delivered key
+ok 10 - an uncertain Escape spends the episode without claiming a delivered key
+  ---
+  duration_ms: 0.46925
+  type: 'test'
+  ...
+# Subtest: app approvals, decline, current-call checks and Accessibility hints keep the existing boundary
+ok 11 - app approvals, decline, current-call checks and Accessibility hints keep the existing boundary
+  ---
+  duration_ms: 2.495542
+  type: 'test'
+  ...
+# Subtest: short probes wait outside driver deadlines and queued actions recheck Stop
+ok 12 - short probes wait outside driver deadlines and queued actions recheck Stop
+  ---
+  duration_ms: 0.449416
+  type: 'test'
+  ...
+# Subtest: shared scheduling bounds the queue and cancellation fences pending work
+ok 13 - shared scheduling bounds the queue and cancellation fences pending work
+  ---
+  duration_ms: 0.4395
+  type: 'test'
+  ...
+# Subtest: Stop during lazy startup cannot deliver a local action afterward
+ok 14 - Stop during lazy startup cannot deliver a local action afterward
+  ---
+  duration_ms: 0.544916
+  type: 'test'
+  ...
+# Subtest: SA1C native menu helper rejects mismatched and missing caller tags
+ok 15 - SA1C native menu helper rejects mismatched and missing caller tags
+  ---
+  duration_ms: 128.754041
+  type: 'test'
+  ...
+# Subtest: native status menus, notifications and tap filters use fixture data only
+ok 16 - native status menus, notifications and tap filters use fixture data only
+  ---
+  duration_ms: 286.541541
+  type: 'test'
+  ...
+# Subtest: local Escape and real click share the fail-closed Space gate before any input
+    # Subtest: real-click: current Space
+    ok 1 - real-click: current Space
+      ---
+      duration_ms: 8.324208
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: current Space
+    ok 2 - stuck-escape.js: current Space
+      ---
+      duration_ms: 14.357292
+      type: 'test'
+      ...
+    # Subtest: real-click: other Space
+    ok 3 - real-click: other Space
+      ---
+      duration_ms: 13.204458
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: other Space
+    ok 4 - stuck-escape.js: other Space
+      ---
+      duration_ms: 14.437625
+      type: 'test'
+      ...
+    # Subtest: real-click: omitted CG key
+    ok 5 - real-click: omitted CG key
+      ---
+      duration_ms: 8.959167
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: omitted CG key
+    ok 6 - stuck-escape.js: omitted CG key
+      ---
+      duration_ms: 11.600208
+      type: 'test'
+      ...
+    # Subtest: real-click: unreadable CG value
+    ok 7 - real-click: unreadable CG value
+      ---
+      duration_ms: 8.401416
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: unreadable CG value
+    ok 8 - stuck-escape.js: unreadable CG value
+      ---
+      duration_ms: 8.906
+      type: 'test'
+      ...
+    # Subtest: real-click: hidden
+    ok 9 - real-click: hidden
+      ---
+      duration_ms: 9.593375
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: hidden
+    ok 10 - stuck-escape.js: hidden
+      ---
+      duration_ms: 10.231
+      type: 'test'
+      ...
+    # Subtest: real-click: minimized
+    ok 11 - real-click: minimized
+      ---
+      duration_ms: 12.016166
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: minimized
+    ok 12 - stuck-escape.js: minimized
+      ---
+      duration_ms: 8.824834
+      type: 'test'
+      ...
+    # Subtest: real-click: current full screen
+    ok 13 - real-click: current full screen
+      ---
+      duration_ms: 7.683625
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: current full screen
+    ok 14 - stuck-escape.js: current full screen
+      ---
+      duration_ms: 8.669875
+      type: 'test'
+      ...
+    # Subtest: real-click: Split View tile
+    ok 15 - real-click: Split View tile
+      ---
+      duration_ms: 8.306417
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: Split View tile
+    ok 16 - stuck-escape.js: Split View tile
+      ---
+      duration_ms: 8.650542
+      type: 'test'
+      ...
+    # Subtest: real-click: unreadable full-screen geometry
+    ok 17 - real-click: unreadable full-screen geometry
+      ---
+      duration_ms: 7.539417
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: unreadable full-screen geometry
+    ok 18 - stuck-escape.js: unreadable full-screen geometry
+      ---
+      duration_ms: 9.462292
+      type: 'test'
+      ...
+    # Subtest: real-click: no window
+    ok 19 - real-click: no window
+      ---
+      duration_ms: 7.993375
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: no window
+    ok 20 - stuck-escape.js: no window
+      ---
+      duration_ms: 9.014917
+      type: 'test'
+      ...
+    # Subtest: real-click: verified window among siblings
+    ok 21 - real-click: verified window among siblings
+      ---
+      duration_ms: 8.667375
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: verified window among siblings
+    ok 22 - stuck-escape.js: verified window among siblings
+      ---
+      duration_ms: 9.032583
+      type: 'test'
+      ...
+    # Subtest: real-click: ambiguous AX matches
+    ok 23 - real-click: ambiguous AX matches
+      ---
+      duration_ms: 8.168875
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: ambiguous AX matches
+    ok 24 - stuck-escape.js: ambiguous AX matches
+      ---
+      duration_ms: 9.058875
+      type: 'test'
+      ...
+    # Subtest: real-click: missing AX window
+    ok 25 - real-click: missing AX window
+      ---
+      duration_ms: 8.064
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: missing AX window
+    ok 26 - stuck-escape.js: missing AX window
+      ---
+      duration_ms: 8.618167
+      type: 'test'
+      ...
+    # Subtest: real-click: off-Space AX missing
+    ok 27 - real-click: off-Space AX missing
+      ---
+      duration_ms: 8.268917
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: off-Space AX missing
+    ok 28 - stuck-escape.js: off-Space AX missing
+      ---
+      duration_ms: 9.124042
+      type: 'test'
+      ...
+    # Subtest: real-click: unknown minimized
+    ok 29 - real-click: unknown minimized
+      ---
+      duration_ms: 9.065959
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: unknown minimized
+    ok 30 - stuck-escape.js: unknown minimized
+      ---
+      duration_ms: 9.356708
+      type: 'test'
+      ...
+    # Subtest: real-click: unknown full screen
+    ok 31 - real-click: unknown full screen
+      ---
+      duration_ms: 10.137292
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: unknown full screen
+    ok 32 - stuck-escape.js: unknown full screen
+      ---
+      duration_ms: 12.941709
+      type: 'test'
+      ...
+    # Subtest: real-click: user input during Space checks
+    ok 33 - real-click: user input during Space checks
+      ---
+      duration_ms: 10.6785
+      type: 'test'
+      ...
+    # Subtest: stuck-escape.js: user input during Space checks
+    ok 34 - stuck-escape.js: user input during Space checks
+      ---
+      duration_ms: 9.676958
+      type: 'test'
+      ...
+    1..34
+ok 17 - local Escape and real click share the fail-closed Space gate before any input
+  ---
+  duration_ms: 329.957291
+  type: 'test'
+  ...
+# Subtest: menu_bar apps preserves Accessibility denial and the System Settings hint
+ok 18 - menu_bar apps preserves Accessibility denial and the System Settings hint
+  ---
+  duration_ms: 32.407042
+  type: 'test'
+  ...
+# Subtest: a cooperative local timeout leaves the same compiled helper healthy
+ok 19 - a cooperative local timeout leaves the same compiled helper healthy
+  ---
+  duration_ms: 1263.806916
+  type: 'test'
+  ...
+# Subtest: real client and native registrar preserve framing, session refusal and argument validation
+ok 20 - real client and native registrar preserve framing, session refusal and argument validation
+  ---
+  duration_ms: 38.756459
+  type: 'test'
+  ...
+# Subtest: GL1A 9: driver tools refuse their current and stale identities and omit them from apps
+ok 21 - GL1A 9: driver tools refuse their current and stale identities and omit them from apps
+  ---
+  duration_ms: 25.981125
+  type: 'test'
+  ...
+1..21
+# tests 55
+# suites 0
+# pass 55
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 39669.935833

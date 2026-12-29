@@ -1,0 +1,154 @@
+TAP version 13
+# Subtest: the two arms are Codex runs on the two models, one per surface name
+ok 1 - the two arms are Codex runs on the two models, one per surface name
+  ---
+  duration_ms: 0.572875
+  type: 'test'
+  ...
+# Subtest: they race wherever sleight races, and nowhere else
+ok 2 - they race wherever sleight races, and nowhere else
+  ---
+  duration_ms: 0.117459
+  type: 'test'
+  ...
+# Subtest: codex-sleight on Firefox plans the engine path under Codex: gpt-6-luna, effort high, its own CODEX_HOME, sleight's server alone
+ok 3 - codex-sleight on Firefox plans the engine path under Codex: gpt-6-luna, effort high, its own CODEX_HOME, sleight's server alone
+  ---
+  duration_ms: 0.862291
+  type: 'test'
+  ...
+# Subtest: codex-sleight on Chrome plans turbo under Codex: the bench turbo server beside sleight, the browser's own debugging connection
+ok 4 - codex-sleight on Chrome plans turbo under Codex: the bench turbo server beside sleight, the browser's own debugging connection
+  ---
+  duration_ms: 0.957209
+  type: 'test'
+  ...
+# Subtest: codex-sleight-sol on Firefox plans the engine path under Codex: gpt-6.1-sol, effort high, its own CODEX_HOME, sleight's server alone
+ok 5 - codex-sleight-sol on Firefox plans the engine path under Codex: gpt-6.1-sol, effort high, its own CODEX_HOME, sleight's server alone
+  ---
+  duration_ms: 0.168125
+  type: 'test'
+  ...
+# Subtest: codex-sleight-sol on Chrome plans turbo under Codex: the bench turbo server beside sleight, the browser's own debugging connection
+ok 6 - codex-sleight-sol on Chrome plans turbo under Codex: the bench turbo server beside sleight, the browser's own debugging connection
+  ---
+  duration_ms: 0.302416
+  type: 'test'
+  ...
+# Subtest: a live-shaped plan carries the config per task and the round arm prep names the arm's home, not the engine list
+ok 7 - a live-shaped plan carries the config per task and the round arm prep names the arm's home, not the engine list
+  ---
+  duration_ms: 0.968125
+  type: 'test'
+  ...
+# Subtest: round prep sets up the arm's home and never touches the engine's Always allow list
+ok 8 - round prep sets up the arm's home and never touches the engine's Always allow list
+  ---
+  duration_ms: 0.518625
+  type: 'test'
+  ...
+# Subtest: admission refuses a Codex home with any server but sleight's, and a missing proxy
+ok 9 - admission refuses a Codex home with any server but sleight's, and a missing proxy
+  ---
+  duration_ms: 0.34175
+  type: 'test'
+  ...
+# Subtest: a run writes its servers into the arm's home, keeps a copy, and records the model Codex ran and the proxy's decisions
+ok 10 - a run writes its servers into the arm's home, keeps a copy, and records the model Codex ran and the proxy's decisions
+  ---
+  duration_ms: 2.574333
+  type: 'test'
+  ...
+# Subtest: config.toml text: strings are escaped, servers keep their order, and Codex accepts the file
+ok 11 - config.toml text: strings are escaped, servers keep their order, and Codex accepts the file
+  ---
+  duration_ms: 53.643625
+  type: 'test'
+  ...
+# Subtest: the home is set up once: a private folder, the codex arm's login copied and left alone, a config with no servers
+ok 12 - the home is set up once: a private folder, the codex arm's login copied and left alone, a config with no servers
+  ---
+  duration_ms: 1.034583
+  type: 'test'
+  ...
+# Subtest: the world and claim runner's config is the Claude-hosted sleight arm's server under the claim's policy
+ok 13 - the world and claim runner's config is the Claude-hosted sleight arm's server under the claim's policy
+  ---
+  duration_ms: 0.13175
+  type: 'test'
+  ...
+# Subtest: host wording in sleight's local prompts goes back to the wording the hooks match, and the log keeps the original
+ok 14 - host wording in sleight's local prompts goes back to the wording the hooks match, and the log keeps the original
+  ---
+  duration_ms: 0.149042
+  type: 'test'
+  ...
+# Subtest: accepted forms carry the session choice when asked and never the Always field
+ok 15 - accepted forms carry the session choice when asked and never the Always field
+  ---
+  duration_ms: 0.03925
+  type: 'test'
+  ...
+# Subtest: race policy: the round's browser and hand-off apps are accepted, everything else declined, and the owner's Always is never answered
+ok 16 - race policy: the round's browser and hand-off apps are accepted, everything else declined, and the owner's Always is never answered
+  ---
+  duration_ms: 0.882209
+  type: 'test'
+  ...
+# Subtest: bench policy: the claim and world suites' allowlist, from approve.mjs
+ok 17 - bench policy: the claim and world suites' allowlist, from approve.mjs
+  ---
+  duration_ms: 8.94475
+  type: 'test'
+  ...
+# Subtest: the guards are the PreToolUse hooks: select_window only for the gate window, engine js never names a browser under turbo
+ok 18 - the guards are the PreToolUse hooks: select_window only for the gate window, engine js never names a browser under turbo
+  ---
+  duration_ms: 0.42125
+  type: 'test'
+  ...
+# Subtest: proxy arguments
+ok 19 - proxy arguments
+  ---
+  duration_ms: 0.070125
+  type: 'test'
+  ...
+# Subtest: approvalSummary counts accepted and lists declined prompts and refused tools
+ok 20 - approvalSummary counts accepted and lists declined prompts and refused tools
+  ---
+  duration_ms: 0.3415
+  type: 'test'
+  ...
+# Subtest: behind the proxy the engine's approval is answered from the bench policy, with no dialog and nothing remembered
+ok 21 - behind the proxy the engine's approval is answered from the bench policy, with no dialog and nothing remembered
+  ---
+  duration_ms: 203.453459
+  type: 'test'
+  ...
+# Subtest: behind the proxy an app outside the race allowlist is declined, logged, and no dialog opens
+ok 22 - behind the proxy an app outside the race allowlist is declined, logged, and no dialog opens
+  ---
+  duration_ms: 177.058375
+  type: 'test'
+  ...
+# Subtest: behind the proxy a refused tool call gets the hook's reason and never reaches sleight
+ok 23 - behind the proxy a refused tool call gets the hook's reason and never reaches sleight
+  ---
+  duration_ms: 254.5805
+  type: 'test'
+  ...
+# Subtest: the proxy passes sleight's exit through and closes with its client
+ok 24 - the proxy passes sleight's exit through and closes with its client
+  ---
+  duration_ms: 174.633417
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1000.13325

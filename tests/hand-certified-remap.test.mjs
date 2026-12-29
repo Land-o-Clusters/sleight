@@ -1,7 +1,9 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
@@ -16,7 +18,7 @@ let binary;
 function host() {
   if (binary) return binary;
   const original = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
-  let source = readFileSync(original, 'utf8');
+  let source = readConsentHostSource(original);
   const variants = {
     'no-certified-remapping': s => s.replace('guard validGeometryCertificate(proof, world: world) else', 'guard false && validGeometryCertificate(proof, world: world) else'),
     'accept-reused-incarnation': s => s.replace('prior.incarnation == proof.incarnation,', ''),
@@ -30,7 +32,7 @@ function host() {
   }
   const input = join(root, 'host.swift'); writeFileSync(input, source);
   binary = join(root, 'host');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr); return binary;
 }

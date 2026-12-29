@@ -1,0 +1,346 @@
+TAP version 13
+# Subtest: native driver compiles and validates stdin with a fake inventory only
+    # Subtest: health and inventory use fixture data without inspecting the desktop
+    ok 1 - health and inventory use fixture data without inspecting the desktop
+      ---
+      duration_ms: 133.762792
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: SA2U AX-less window preserves inventory and resolution but refuses acquisition
+    ok 2 - SA2U AX-less window preserves inventory and resolution but refuses acquisition
+      ---
+      duration_ms: 27.437916
+      type: 'test'
+      ...
+    # Subtest: SA2U unreadable root AXSubrole refuses policy sampling
+    ok 3 - SA2U unreadable root AXSubrole refuses policy sampling
+      ---
+      duration_ms: 7.274584
+      type: 'test'
+      ...
+    # Subtest: SA2U unreadable root AXIdentifier refuses policy sampling
+    ok 4 - SA2U unreadable root AXIdentifier refuses policy sampling
+      ---
+      duration_ms: 7.13025
+      type: 'test'
+      ...
+    # Subtest: installed main registers input and keeps local reads available
+    ok 5 - installed main registers input and keeps local reads available
+      ---
+      duration_ms: 7.530709
+      type: 'test'
+      ...
+    # Subtest: production local-tool registrar admits every read-only variant
+    ok 6 - production local-tool registrar admits every read-only variant
+      ---
+      duration_ms: 7.993542
+      type: 'test'
+      ...
+    # Subtest: a slow production read probe times out without retiring the helper or its retained read
+    ok 7 - a slow production read probe times out without retiring the helper or its retained read
+      ---
+      duration_ms: 1771.314708
+      type: 'test'
+      ...
+    # Subtest: framing refuses wrong nonce
+    ok 8 - framing refuses wrong nonce
+      ---
+      duration_ms: 6.257666
+      type: 'test'
+      ...
+    # Subtest: framing refuses duplicate id
+    ok 9 - framing refuses duplicate id
+      ---
+      duration_ms: 5.987959
+      type: 'test'
+      ...
+    # Subtest: framing refuses duplicate escaped key
+    ok 10 - framing refuses duplicate escaped key
+      ---
+      duration_ms: 5.51025
+      type: 'test'
+      ...
+    # Subtest: framing refuses incomplete EOF
+    ok 11 - framing refuses incomplete EOF
+      ---
+      duration_ms: 5.115084
+      type: 'test'
+      ...
+    # Subtest: framing refuses bad UTF8
+    ok 12 - framing refuses bad UTF8
+      ---
+      duration_ms: 4.926417
+      type: 'test'
+      ...
+    # Subtest: framing refuses boolean id
+    ok 13 - framing refuses boolean id
+      ---
+      duration_ms: 5.221583
+      type: 'test'
+      ...
+    # Subtest: framing refuses unknown envelope key
+    ok 14 - framing refuses unknown envelope key
+      ---
+      duration_ms: 5.2195
+      type: 'test'
+      ...
+    # Subtest: expired request retires without dispatch
+    ok 15 - expired request retires without dispatch
+      ---
+      duration_ms: 7.397042
+      type: 'test'
+      ...
+    # Subtest: invalid params and unknown methods keep the helper alive
+    ok 16 - invalid params and unknown methods keep the helper alive
+      ---
+      duration_ms: 7.360708
+      type: 'test'
+      ...
+    # Subtest: bad startup nonce and unknown options refuse before runtime
+    ok 17 - bad startup nonce and unknown options refuse before runtime
+      ---
+      duration_ms: 8.844209
+      type: 'test'
+      ...
+    # Subtest: tree text matches the relay parser, numbering and parent format
+    ok 18 - tree text matches the relay parser, numbering and parent format
+      ---
+      duration_ms: 10.229417
+      type: 'test'
+      ...
+    # Subtest: unchanged reads keep numbers and replace the retained map
+    ok 19 - unchanged reads keep numbers and replace the retained map
+      ---
+      duration_ms: 10.812416
+      type: 'test'
+      ...
+    # Subtest: ambiguous labels and missing numbers refuse
+    ok 20 - ambiguous labels and missing numbers refuse
+      ---
+      duration_ms: 9.9745
+      type: 'test'
+      ...
+    # Subtest: depth limit reports truncation and does not number omitted descendants
+    ok 21 - depth limit reports truncation and does not number omitted descendants
+      ---
+      duration_ms: 9.867959
+      type: 'test'
+      ...
+    # Subtest: wrong process incarnation and invalid depth refuse
+    ok 22 - wrong process incarnation and invalid depth refuse
+      ---
+      duration_ms: 8.013
+      type: 'test'
+      ...
+    # Subtest: explicit window selection and metadata identity are available
+    ok 23 - explicit window selection and metadata identity are available
+      ---
+      duration_ms: 9.661042
+      type: 'test'
+      ...
+    # Subtest: GLF2 verifyWindowIdentity carries the process facts for its pid and omits absent ones
+    ok 24 - GLF2 verifyWindowIdentity carries the process facts for its pid and omits absent ones
+      ---
+      duration_ms: 16.1305
+      type: 'test'
+      ...
+    # Subtest: wide trees stop with explicit truncation at 10000 nodes
+    ok 25 - wide trees stop with explicit truncation at 10000 nodes
+      ---
+      duration_ms: 761.898292
+      type: 'test'
+      ...
+    # Subtest: a failed read clears the previous retained elements
+    ok 26 - a failed read clears the previous retained elements
+      ---
+      duration_ms: 10.609042
+      type: 'test'
+      ...
+    # Subtest: tree byte limit is explicit and provider strings cannot forge rows
+    ok 27 - tree byte limit is explicit and provider strings cannot forge rows
+      ---
+      duration_ms: 284.265083
+      type: 'test'
+      ...
+    # Subtest: admission rejects a compiled menu named bar x
+    ok 28 - admission rejects a compiled menu named bar x
+      ---
+      duration_ms: 10.023916
+      type: 'test'
+      ...
+    # Subtest: admission rejects a compiled menu named button y
+    ok 29 - admission rejects a compiled menu named button y
+      ---
+      duration_ms: 8.408541
+      type: 'test'
+      ...
+    # Subtest: admission rejects a compiled menu named item z
+    ok 30 - admission rejects a compiled menu named item z
+      ---
+      duration_ms: 8.613833
+      type: 'test'
+      ...
+    # Subtest: menu-bar titles hide routine states and expose meaningful states to admission
+    ok 31 - menu-bar titles hide routine states and expose meaningful states to admission
+      ---
+      duration_ms: 18.523375
+      type: 'test'
+      ...
+    # Subtest: role delimiters prevent labels from changing role or state classification
+    ok 32 - role delimiters prevent labels from changing role or state classification
+      ---
+      duration_ms: 8.7755
+      type: 'test'
+      ...
+    # Subtest: SA2S production policy sampler carries root identity and secure focus without reading values
+    ok 33 - SA2S production policy sampler carries root identity and secure focus without reading values
+      ---
+      duration_ms: 8.470584
+      type: 'test'
+      ...
+    # Subtest: SA2S every fixture window payload preserves policy keys and unreadable flags
+    ok 34 - SA2S every fixture window payload preserves policy keys and unreadable flags
+      ---
+      duration_ms: 28.185083
+      type: 'test'
+      ...
+    # Subtest: recorded Excel tree retains relay state, structural keys, menus and guards
+    ok 35 - recorded Excel tree retains relay state, structural keys, menus and guards
+      ---
+      duration_ms: 35.425667
+      type: 'test'
+      ...
+    # Subtest: recorded Calculator tree retains relay state, structural keys, menus and guards
+    ok 36 - recorded Calculator tree retains relay state, structural keys, menus and guards
+      ---
+      duration_ms: 30.427
+      type: 'test'
+      ...
+    # Subtest: empty CG titles and hidden AX numbers match unique pid/bounds and retain the AX title
+    ok 37 - empty CG titles and hidden AX numbers match unique pid/bounds and retain the AX title
+      ---
+      duration_ms: 148.094833
+      type: 'test'
+      ...
+    # Subtest: every role and subrole mapping has an explicit table case
+    ok 38 - every role and subrole mapping has an explicit table case
+      ---
+      duration_ms: 17.221292
+      type: 'test'
+      ...
+    # Subtest: focus, selected text, details, placeholder and a document URL survive relay parsing
+    ok 39 - focus, selected text, details, placeholder and a document URL survive relay parsing
+      ---
+      duration_ms: 9.899667
+      type: 'test'
+      ...
+    # Subtest: context is echoed on errors and lock fields guard reads and captures with strict booleans
+    ok 40 - context is echoed on errors and lock fields guard reads and captures with strict booleans
+      ---
+      duration_ms: 62.484125
+      type: 'test'
+      ...
+    # Subtest: getApp polls for the first window without launching from a fixture
+    ok 41 - getApp polls for the first window without launching from a fixture
+      ---
+      duration_ms: 133.629625
+      type: 'test'
+      ...
+    # Subtest: registered fake actions honor none/full, input disposition and lock admission
+    ok 42 - registered fake actions honor none/full, input disposition and lock admission
+      ---
+      duration_ms: 23.103709
+      type: 'test'
+      ...
+    # Subtest: future registered methods are session-guarded before their handler
+    ok 43 - future registered methods are session-guarded before their handler
+      ---
+      duration_ms: 100.5705
+      type: 'test'
+      ...
+    # Subtest: unqualified hover retains native action disposition and locked-session checks
+    ok 44 - unqualified hover retains native action disposition and locked-session checks
+      ---
+      duration_ms: 47.407125
+      type: 'test'
+      ...
+    # Subtest: full read refuses an unsupported settle before admitting any input
+    ok 45 - full read refuses an unsupported settle before admitting any input
+      ---
+      duration_ms: 13.349375
+      type: 'test'
+      ...
+    # Subtest: secondary actions retain AX order and exclude ambiguous display names
+    ok 46 - secondary actions retain AX order and exclude ambiguous display names
+      ---
+      duration_ms: 9.145208
+      type: 'test'
+      ...
+    # Subtest: a 300 ms request can walk a small fake tree
+    ok 47 - a 300 ms request can walk a small fake tree
+      ---
+      duration_ms: 9.842542
+      type: 'test'
+      ...
+    # Subtest: a 700 ms request can walk a small fake tree
+    ok 48 - a 700 ms request can walk a small fake tree
+      ---
+      duration_ms: 9.241625
+      type: 'test'
+      ...
+    # Subtest: a 3000 ms request can walk a small fake tree
+    ok 49 - a 3000 ms request can walk a small fake tree
+      ---
+      duration_ms: 9.236875
+      type: 'test'
+      ...
+    # Subtest: custom descriptions and humanized action names resolve only from the retained node list
+    ok 50 - custom descriptions and humanized action names resolve only from the retained node list
+      ---
+      duration_ms: 9.074541
+      type: 'test'
+      ...
+    # Subtest: a long focus footer remains inside the tree byte cap without splitting Unicode
+    ok 51 - a long focus footer remains inside the tree byte cap without splitting Unicode
+      ---
+      duration_ms: 236.534084
+      type: 'test'
+      ...
+    # Subtest: cooperative walk budget returns a healthy partial tree with final-check time left
+    ok 52 - cooperative walk budget returns a healthy partial tree with final-check time left
+      ---
+      duration_ms: 99.656792
+      type: 'test'
+      ...
+    # Subtest: hard deadline retires a helper blocked in a fake provider
+    ok 53 - hard deadline retires a helper blocked in a fake provider
+      ---
+      duration_ms: 535.345875
+      type: 'test'
+      ...
+    # Subtest: queue time counts against the next request deadline
+    ok 54 - queue time counts against the next request deadline
+      ---
+      duration_ms: 533.671875
+      type: 'test'
+      ...
+    1..54
+ok 1 - native driver compiles and validates stdin with a fake inventory only
+  ---
+  duration_ms: 36651.789917
+  type: 'test'
+  ...
+# native helper binary 4423848 bytes
+# Excel: 121 recorded rows, 5963 source bytes, 5976 driver bytes
+# Calculator: 122 recorded rows, 7235 source bytes, 6968 driver bytes
+# 59 roles, 13 subroles, 1 unknown-role fallback
+1..1
+# tests 55
+# suites 0
+# pass 55
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 36728.752667

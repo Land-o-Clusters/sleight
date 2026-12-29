@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -31,6 +32,7 @@ test('JM1 fixes the vocabulary beside the exact fixture RGB fills', async () => 
   assert.deepEqual(JSON.parse(html.match(/const palette=(\{[^}]+\})/)[1]), Object.fromEntries(Object.entries(jobColors).map(([key, color]) => [key, color.hex])));
 });
 
+tableTest("job-motion-grade table 34", test => {
 for (const order of [phases, ['teal', 'violet', 'amber'], ['violet', 'amber', 'teal']]) {
   for (const amber of jobColors.amber.names) for (const teal of jobColors.teal.names) for (const violet of jobColors.violet.names) {
     const synonyms = { amber, teal, violet };
@@ -41,6 +43,7 @@ for (const order of [phases, ['teal', 'violet', 'amber'], ['violet', 'amber', 't
     });
   }
 }
+}, 72);
 test('JM1 normalizes only name case and surrounding whitespace', () => {
   assert.equal(gradeJob(input([' YELLOW ', 'TeAl', 'PURPLE'])).ok, true);
   for (const answer of [['yellow', 'purple', 'teal'], ['yellow', 'yellow', 'purple'], ['yellow', 'teal'],

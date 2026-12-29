@@ -1,0 +1,48 @@
+# Files test:bench runs and check skips (TSA2B, 2026-11-10). Run test:bench when plugins/, bench/
+# or scripts/ change and before a bench bank. These files import no plugin code transitively.
+# Some guard only bench tools. Pinned safety files stay in check and fast.
+# Seconds are TSA1 summed int29 timings.
+tests/ab-score.test.mjs                             # 0.0 s, bench scoring, grading, planning or report code
+tests/background-drag-native.test.mjs               # 1.8 s, measurement, build or capture tooling
+tests/bench-arm-hooks.test.mjs                      # 0.0 s, bench scoring, grading, planning or report code
+tests/bench-finder-birth.test.mjs                   # 0.0 s, bench scoring, grading, planning or report code
+tests/bench-load.test.mjs                           # 0.0 s, measurement, build or capture tooling
+tests/bench-run-archive.test.mjs                    # 0.0 s, bench scoring, grading, planning or report code
+tests/bf2-job-fixtures.test.mjs                     # 0.0 s, bench scoring, grading, planning or report code
+tests/browser-result-census.test.mjs                # 0.0 s, bench scoring, grading, planning or report code
+tests/capture-recorder-build.test.mjs               # 0.9 s, measurement, build or capture tooling
+tests/chess-drag-path.test.mjs                      # 0.7 s, measurement, build or capture tooling
+tests/chess-launch.test.mjs                         # 0.0 s, measurement, build or capture tooling
+tests/coldstart-steps.test.mjs                      # 0.0 s, measurement, build or capture tooling
+tests/comparison-gif.test.mjs                       # 1.0 s, measurement, build or capture tooling
+tests/demo-probes.test.mjs                          # 0.0 s, measurement, build or capture tooling
+tests/document-read-replay.test.mjs                 # 0.0 s, replay and trace analysis
+tests/engine-docs.test.mjs                          # 0.5 s, bench scoring, grading, planning or report code
+tests/engine-time-probes.test.mjs                   # 0.0 s, measurement, build or capture tooling
+tests/error-tally.test.mjs                          # 0.0 s, bench scoring, grading, planning or report code
+tests/finder-role-bridge-probe.test.mjs             # 0.1 s, bench scoring, grading, planning or report code
+tests/flag-ab.test.mjs                              # 0.1 s, bench scoring, grading, planning or report code
+tests/fowl-batch-census.test.mjs                    # 0.0 s, bench scoring, grading, planning or report code
+tests/hand-check4-accessibility.test.mjs            # 19.2 s, measurement, build or capture tooling
+tests/hand-check4-sampler.test.mjs                  # 20.5 s, measurement, build or capture tooling
+tests/hand-check4-window-query.test.mjs             # 0.4 s, measurement, build or capture tooling
+tests/helper-evidence.test.mjs                      # 0.0 s, bench scoring, grading, planning or report code
+tests/job-motion-grade.test.mjs                     # 0.1 s, bench scoring, grading, planning or report code
+tests/linux-copy-diagnostics.test.mjs               # 0.1 s, bench scoring, grading, planning or report code
+tests/lock-notification-log.test.mjs                # 19.5 s, measurement, build or capture tooling
+tests/sf4-screening.test.mjs                        # 0.0 s, replay and trace analysis
+tests/sf5-acquisition-count.test.mjs                # 0.0 s, replay and trace analysis
+tests/turbo-census.test.mjs                         # 0.0 s, bench scoring, grading, planning or report code
+tests/turbo-phase-split.test.mjs                    # 0.1 s, measurement, build or capture tooling
+tests/turn-study.test.mjs                           # 0.1 s, bench scoring, grading, planning or report code
+tests/tx1-turn-study.test.mjs                       # 0.0 s, bench scoring, grading, planning or report code
+tests/watch.test.mjs                                # 0.3 s, bench scoring, grading, planning or report code
+tests/windows-guest-child.test.mjs                  # 0.0 s, Windows VM guest or row harness
+tests/windows-kit-probe.test.mjs                    # 0.0 s, Windows VM guest or row harness
+tests/windows-plan-compat.test.mjs                  # 0.0 s, Windows VM guest or row harness
+tests/windows-typing-native-checks.test.mjs         # 0.0 s, Windows VM guest or row harness
+tests/windows-uc3f-task.test.mjs                    # 0.0 s, Windows VM guest or row harness
+tests/world-browser-fixtures.test.mjs               # 0.0 s, bench scoring, grading, planning or report code
+tests/world-calculator-read.test.mjs                # 0.0 s, bench scoring, grading, planning or report code
+tests/world-chrome-device.test.mjs                  # 0.1 s, bench scoring, grading, planning or report code
+tests/world-method-diagnostics.test.mjs             # 0.1 s, bench scoring, grading, planning or report code

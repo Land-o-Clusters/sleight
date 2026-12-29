@@ -1,0 +1,269 @@
+TAP version 13
+# Subtest: selected-number refusal advises reselection by title without the stale number
+ok 1 - selected-number refusal advises reselection by title without the stale number
+  ---
+  duration_ms: 0.948167
+  type: 'test'
+  ...
+# Subtest: selected-number refusal advises reselection by URL without the stale number
+ok 2 - selected-number refusal advises reselection by URL without the stale number
+  ---
+  duration_ms: 0.090458
+  type: 'test'
+  ...
+# Subtest: a selection source changes only advice and preserves every identity check
+ok 3 - a selection source changes only advice and preserves every identity check
+  ---
+  duration_ms: 0.203416
+  type: 'test'
+  ...
+# Subtest: an unsaved window needs one native match and retains its AX reference identity
+ok 4 - an unsaved window needs one native match and retains its AX reference identity
+  ---
+  duration_ms: 0.133791
+  type: 'test'
+  ...
+# Subtest: same-title replacement, app restart or helper replacement cannot reuse a lease identity
+ok 5 - same-title replacement, app restart or helper replacement cannot reuse a lease identity
+  ---
+  duration_ms: 0.0885
+  type: 'test'
+  ...
+# Subtest: native duplicate-title identity needs an explicit number instead of guessing from focus
+ok 6 - native duplicate-title identity needs an explicit number instead of guessing from focus
+  ---
+  duration_ms: 2.548125
+  type: 'test'
+  ...
+# Subtest: LW1: native identity reports how many windows had the header before an explicit number narrowed them
+ok 7 - LW1: native identity reports how many windows had the header before an explicit number narrowed them
+  ---
+  duration_ms: 0.818333
+  type: 'test'
+  ...
+# Subtest: native identity maps AX geometry to CG numbers and detects a known number disappearing
+ok 8 - native identity maps AX geometry to CG numbers and detects a known number disappearing
+  ---
+  duration_ms: 0.767875
+  type: 'test'
+  ...
+# Subtest: a window without a title (Finder's desktop) is skipped instead of failing the identity
+ok 9 - a window without a title (Finder's desktop) is skipped instead of failing the identity
+  ---
+  duration_ms: 0.467125
+  type: 'test'
+  ...
+# Subtest: OT2: native identity reports the matched window's subrole for the parent lease
+ok 10 - OT2: native identity reports the matched window's subrole for the parent lease
+  ---
+  duration_ms: 0.473375
+  type: 'test'
+  ...
+# Subtest: native identity includes the HID system idle duration without requesting trust
+ok 11 - native identity includes the HID system idle duration without requesting trust
+  ---
+  duration_ms: 0.222042
+  type: 'test'
+  ...
+# Subtest: HID idle is sampled after the native reads so input during AX inspection cannot be missed
+ok 12 - HID idle is sampled after the native reads so input during AX inspection cannot be missed
+  ---
+  duration_ms: 0.699666
+  type: 'test'
+  ...
+# Subtest: the light check after Return gets sheets and the focused element only when it asks
+ok 13 - the light check after Return gets sheets and the focused element only when it asks
+  ---
+  duration_ms: 2.910917
+  type: 'test'
+  ...
+# Subtest: pre-selection identity can read an unfocused window without weakening ordinary admission
+ok 14 - pre-selection identity can read an unfocused window without weakening ordinary admission
+  ---
+  duration_ms: 0.55525
+  type: 'test'
+  ...
+# Subtest: DPo distinguishes a dead leased pid from a reused pid before and after the AX query
+ok 15 - DPo distinguishes a dead leased pid from a reused pid before and after the AX query
+  ---
+  duration_ms: 1.98125
+  type: 'test'
+  ...
+# Subtest: DPm distinguishes the closing AX reference from a remaining window without activating the app
+ok 16 - DPm distinguishes the closing AX reference from a remaining window without activating the app
+  ---
+  duration_ms: 0.58175
+  type: 'test'
+  ...
+# Subtest: DPp counts modal children only under the retained closing target
+ok 17 - DPp counts modal children only under the retained closing target
+  ---
+  duration_ms: 1.652792
+  type: 'test'
+  ...
+# Subtest: DPr target sheet checks do not descend into document children
+ok 18 - DPr target sheet checks do not descend into document children
+  ---
+  duration_ms: 0.713375
+  type: 'test'
+  ...
+# Subtest: DPh counts AXWindows on the leased running pid without reading titles or documents
+ok 19 - DPh counts AXWindows on the leased running pid without reading titles or documents
+  ---
+  duration_ms: 0.24025
+  type: 'test'
+  ...
+# Subtest: DPk reports a fixed reason when native close counts fail instead of losing the exception
+ok 20 - DPk reports a fixed reason when native close counts fail instead of losing the exception
+  ---
+  duration_ms: 1.429209
+  type: 'test'
+  ...
+# Subtest: DPj ignores six ordered-out CG windows after the last AX window closes
+ok 21 - DPj ignores six ordered-out CG windows after the last AX window closes
+  ---
+  duration_ms: 0.259959
+  type: 'test'
+  ...
+# Subtest: DPj counts another-Space documents, floating panels and standalone alerts on layers 0 through 23
+ok 22 - DPj counts another-Space documents, floating panels and standalone alerts on layers 0 through 23
+  ---
+  duration_ms: 0.917083
+  type: 'test'
+  ...
+# Subtest: DPj failed or unknown CG and Space lookups keep the proof unknown within the 150 ms deadline
+ok 23 - DPj failed or unknown CG and Space lookups keep the proof unknown within the 150 ms deadline
+  ---
+  duration_ms: 1.915584
+  type: 'test'
+  ...
+# Subtest: DPh reports remaining windows and sheet or dialog descendants
+ok 24 - DPh reports remaining windows and sheet or dialog descendants
+  ---
+  duration_ms: 0.866084
+  type: 'test'
+  ...
+# Subtest: DPh keeps native uncertainty for missing windows, restarted processes and incomplete children
+ok 25 - DPh keeps native uncertainty for missing windows, restarted processes and incomplete children
+  ---
+  duration_ms: 2.378875
+  type: 'test'
+  ...
+# Subtest: DPh does not traverse menu contents when a windowless app exposes its menu bar
+ok 26 - DPh does not traverse menu contents when a windowless app exposes its menu bar
+  ---
+  duration_ms: 0.276291
+  type: 'test'
+  ...
+# Subtest: AD3 single macOS 27 window binds the server number, pid and process start
+ok 27 - AD3 single macOS 27 window binds the server number, pid and process start
+  ---
+  duration_ms: 0.262333
+  type: 'test'
+  ...
+# Subtest: AD3 equal-title replacement with a retained AX object but a new server number refuses
+ok 28 - AD3 equal-title replacement with a retained AX object but a new server number refuses
+  ---
+  duration_ms: 0.048625
+  type: 'test'
+  ...
+# Subtest: AD3 recycled pid with a new launch time refuses
+ok 29 - AD3 recycled pid with a new launch time refuses
+  ---
+  duration_ms: 0.415583
+  type: 'test'
+  ...
+# Subtest: AD3 same-title server windows stay ambiguous without an explicit number
+ok 30 - AD3 same-title server windows stay ambiguous without an explicit number
+  ---
+  duration_ms: 0.38775
+  type: 'test'
+  ...
+# Subtest: AD3 unreadable server list cannot certify even a readable AX number
+ok 31 - AD3 unreadable server list cannot certify even a readable AX number
+  ---
+  duration_ms: 0.2715
+  type: 'test'
+  ...
+# Subtest: AD3 missing AXDocument uses server identity but a readable conflicting document refuses
+ok 32 - AD3 missing AXDocument uses server identity but a readable conflicting document refuses
+  ---
+  duration_ms: 0.543958
+  type: 'test'
+  ...
+# Subtest: AD3 server title must corroborate pid and geometry
+ok 33 - AD3 server title must corroborate pid and geometry
+  ---
+  duration_ms: 0.264875
+  type: 'test'
+  ...
+# Subtest: AD3 server matching rejects missing titles, invalid numbers, wrong owners and conflicting bounds
+ok 34 - AD3 server matching rejects missing titles, invalid numbers, wrong owners and conflicting bounds
+  ---
+  duration_ms: 1.744125
+  type: 'test'
+  ...
+# Subtest: AD3 a restart during the metadata sample cannot certify either process
+ok 35 - AD3 a restart during the metadata sample cannot certify either process
+  ---
+  duration_ms: 0.2395
+  type: 'test'
+  ...
+# Subtest: AD3X only layer zero can certify a matching title and bounds
+ok 36 - AD3X only layer zero can certify a matching title and bounds
+  ---
+  duration_ms: 0.667791
+  type: 'test'
+  ...
+# Subtest: AD3X off-screen and minimized duplicates still prevent server certification
+ok 37 - AD3X off-screen and minimized duplicates still prevent server certification
+  ---
+  duration_ms: 0.345458
+  type: 'test'
+  ...
+# Subtest: AD3X a different-bounds duplicate cannot move input off the bound window
+ok 38 - AD3X a different-bounds duplicate cannot move input off the bound window
+  ---
+  duration_ms: 0.501708
+  type: 'test'
+  ...
+# Subtest: AD3X Foundation filters machine rows before bridging and reuses each window number
+ok 39 - AD3X Foundation filters machine rows before bridging and reuses each window number
+  ---
+  duration_ms: 0.433625
+  type: 'test'
+  ...
+# 1002 machine rows, 1 bridged row, 1 AX number/position/size read
+# Subtest: AD3X JXA BOOL process liveness accepts boolean and numeric representations
+ok 40 - AD3X JXA BOOL process liveness accepts boolean and numeric representations
+  ---
+  duration_ms: 1.994667
+  type: 'test'
+  ...
+# Subtest: AD3X JXA isNil supports methods and scalar BOOLs and rejects wrong shapes
+ok 41 - AD3X JXA isNil supports methods and scalar BOOLs and rejects wrong shapes
+  ---
+  duration_ms: 5.119833
+  type: 'test'
+  ...
+# Subtest: AD3X AXWindowNumber scalar unwraps NSNumber and refuses malformed or conflicting values
+ok 42 - AD3X AXWindowNumber scalar unwraps NSNumber and refuses malformed or conflicting values
+  ---
+  duration_ms: 5.749042
+  type: 'test'
+  ...
+# Subtest: AD3X metadata-only close counts share the BOOL and nil validation
+ok 43 - AD3X metadata-only close counts share the BOOL and nil validation
+  ---
+  duration_ms: 1.8115
+  type: 'test'
+  ...
+1..43
+# tests 43
+# suites 0
+# pass 43
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 85.827375

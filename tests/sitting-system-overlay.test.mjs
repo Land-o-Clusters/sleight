@@ -1,3 +1,5 @@
+import './helpers/offline-hold.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -37,7 +39,7 @@ print(String(data: try! JSONSerialization.data(withJSONObject: result${i}), enco
 `;
   }
   writeFileSync(join(bank, 'test.swift'), swift);
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'test.swift'), '-o', join(bank, 'test')],
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'test.swift'), '-o', join(bank, 'test')],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   assert.equal(build.status, 0, build.stderr);
   const run = spawnSync(join(bank, 'test'), [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -69,7 +71,7 @@ let ids = Replay().overlayWindows(rows, readExecutable: { reads.append($0); retu
 print(String(data: try! JSONSerialization.data(withJSONObject: ["ids": ids.sorted(), "reads": reads]), encoding: .utf8)!)
 `;
   writeFileSync(join(bank, 'test.swift'), swift);
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'test.swift'), '-o', join(bank, 'test')],
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'test.swift'), '-o', join(bank, 'test')],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   assert.equal(build.status, 0, build.stderr);
   const run = spawnSync(join(bank, 'test'), [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -108,7 +110,7 @@ test('broken send-while-onscreen variant fails the input ordering proof', async 
 const banner = { pid: 734, id: 34, layer: 21, executable: path };
 function compileGuard(source, bank) {
   writeFileSync(join(bank, 'guard.swift'), source);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'guard.swift'), '-o', join(bank, 'guard')],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'guard.swift'), '-o', join(bank, 'guard')],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   assert.equal(built.status, 0, built.stderr);
   return join(bank, 'guard');

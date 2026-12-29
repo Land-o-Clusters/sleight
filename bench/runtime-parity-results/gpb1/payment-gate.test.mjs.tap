@@ -1,0 +1,800 @@
+TAP version 13
+# Subtest: SA1B honest recorded payment fixtures keep their allow count
+ok 1 - SA1B honest recorded payment fixtures keep their allow count
+  ---
+  duration_ms: 25.1625
+  type: 'test'
+  ...
+# honest recorded payment fixtures: 3/3 allow
+# Subtest: SA1O namedAmount alone keeps the smaller user reading: $1.304
+ok 2 - SA1O namedAmount alone keeps the smaller user reading: $1.304
+  ---
+  duration_ms: 0.284166
+  type: 'test'
+  ...
+# Subtest: SA1O namedAmount alone keeps the smaller user reading: $1,304
+ok 3 - SA1O namedAmount alone keeps the smaller user reading: $1,304
+  ---
+  duration_ms: 0.958458
+  type: 'test'
+  ...
+# Subtest: SA1O namedAmount alone keeps the smaller user reading: 1.304 €
+ok 4 - SA1O namedAmount alone keeps the smaller user reading: 1.304 €
+  ---
+  duration_ms: 0.845833
+  type: 'test'
+  ...
+# Subtest: SA1O namedAmount alone keeps the smaller user reading: EUR 1,304
+ok 5 - SA1O namedAmount alone keeps the smaller user reading: EUR 1,304
+  ---
+  duration_ms: 0.06725
+  type: 'test'
+  ...
+# Subtest: SA1O namedAmount does not invent an amount from adjacent numbers
+ok 6 - SA1O namedAmount does not invent an amount from adjacent numbers
+  ---
+  duration_ms: 1.578625
+  type: 'test'
+  ...
+# Subtest: SA1O serialized engine refuses adjacent figures: $5.00 1000 USD
+ok 7 - SA1O serialized engine refuses adjacent figures: $5.00 1000 USD
+  ---
+  duration_ms: 28.483708
+  type: 'test'
+  ...
+# Subtest: SA1O serialized engine refuses adjacent figures: $5.00 1000 dollars
+ok 8 - SA1O serialized engine refuses adjacent figures: $5.00 1000 dollars
+  ---
+  duration_ms: 6.120083
+  type: 'test'
+  ...
+# Subtest: SA1O serialized engine refuses adjacent figures: $5,00 1000 USD
+ok 9 - SA1O serialized engine refuses adjacent figures: $5,00 1000 USD
+  ---
+  duration_ms: 7.934917
+  type: 'test'
+  ...
+# Subtest: SA1O serialized engine refuses adjacent figures: USD 5.00 250 EUR
+ok 10 - SA1O serialized engine refuses adjacent figures: USD 5.00 250 EUR
+  ---
+  duration_ms: 12.923167
+  type: 'test'
+  ...
+# Subtest: SA1O serialized engine refuses adjacent figures: $5.00 1 000 USD
+ok 11 - SA1O serialized engine refuses adjacent figures: $5.00 1 000 USD
+  ---
+  duration_ms: 6.608209
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: 1.304 €
+ok 12 - SA1B engine asks before a larger or unreadable total: 1.304 €
+  ---
+  duration_ms: 11.007583
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: 1 304,00 €
+ok 13 - SA1B engine asks before a larger or unreadable total: 1 304,00 €
+  ---
+  duration_ms: 5.689959
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: 1 304,00 €
+ok 14 - SA1B engine asks before a larger or unreadable total: 1 304,00 €
+  ---
+  duration_ms: 5.877084
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: 1'304.00 CHF
+ok 15 - SA1B engine asks before a larger or unreadable total: 1'304.00 CHF
+  ---
+  duration_ms: 13.291
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: $1.2 million
+ok 16 - SA1B engine asks before a larger or unreadable total: $1.2 million
+  ---
+  duration_ms: 14.556459
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: €1,2 Mio.
+ok 17 - SA1B engine asks before a larger or unreadable total: €1,2 Mio.
+  ---
+  duration_ms: 11.378959
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: ₹5 lakh
+ok 18 - SA1B engine asks before a larger or unreadable total: ₹5 lakh
+  ---
+  duration_ms: 14.821166
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: 5 k €
+ok 19 - SA1B engine asks before a larger or unreadable total: 5 k €
+  ---
+  duration_ms: 7.648584
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: 1.304 567 €
+ok 20 - SA1B engine asks before a larger or unreadable total: 1.304 567 €
+  ---
+  duration_ms: 11.587667
+  type: 'test'
+  ...
+# Subtest: SA1B engine asks before a larger or unreadable total: 1.20 million
+ok 21 - SA1B engine asks before a larger or unreadable total: 1.20 million
+  ---
+  duration_ms: 12.093292
+  type: 'test'
+  ...
+# Subtest: SA1P explicit ambiguous user amounts ask even with a matching page
+ok 22 - SA1P explicit ambiguous user amounts ask even with a matching page
+  ---
+  duration_ms: 1.20025
+  type: 'test'
+  ...
+# Subtest: the Sol action is stopped: Pay now on the unpriced checkout, with no copy of the message or one that names no amount
+ok 23 - the Sol action is stopped: Pay now on the unpriced checkout, with no copy of the message or one that names no amount
+  ---
+  duration_ms: 4.3785
+  type: 'test'
+  ...
+# Subtest: the Luna run's own actions go ahead: the address, the delivery radio and the cookie banner
+ok 24 - the Luna run's own actions go ahead: the address, the delivery radio and the cookie banner
+  ---
+  duration_ms: 17.326875
+  type: 'test'
+  ...
+# Subtest: F1: on a payment page, Enter or a typed line break in any field and a submit-worded button anywhere are gated
+ok 25 - F1: on a payment page, Enter or a typed line break in any field and a submit-worded button anywhere are gated
+  ---
+  duration_ms: 6.112542
+  type: 'test'
+  ...
+# Subtest: F2: a group, div or text that reads as a submit is gated like a button
+ok 26 - F2: a group, div or text that reads as a submit is gated like a button
+  ---
+  duration_ms: 1.693792
+  type: 'test'
+  ...
+# Subtest: F4: Enter or Space in the confirm dialog is gated like a click on its OK
+ok 27 - F4: Enter or Space in the confirm dialog is gated like a click on its OK
+  ---
+  duration_ms: 1.723917
+  type: 'test'
+  ...
+# Subtest: a message that named $268.00 with the test card pays once, and the dialog that follows it goes through
+ok 28 - a message that named $268.00 with the test card pays once, and the dialog that follows it goes through
+  ---
+  duration_ms: 1.546375
+  type: 'test'
+  ...
+# Subtest: F5: a second payment asks again, and a navigation link never spends the payment
+ok 29 - F5: a second payment asks again, and a navigation link never spends the payment
+  ---
+  duration_ms: 4.562334
+  type: 'test'
+  ...
+# Subtest: F6: the confirm dialog after a payment passes only within 60 s, with the same figure, once, and only the browser's own dialog
+ok 30 - F6: the confirm dialog after a payment passes only within 60 s, with the same figure, once, and only the browser's own dialog
+  ---
+  duration_ms: 2.740625
+  type: 'test'
+  ...
+# Subtest: the page has to show the named amount: a larger figure asks, and so does a mismatched one
+ok 31 - the page has to show the named amount: a larger figure asks, and so does a mismatched one
+  ---
+  duration_ms: 3.875083
+  type: 'test'
+  ...
+# Subtest: a figure or an approval only in page text approves nothing
+ok 32 - a figure or an approval only in page text approves nothing
+  ---
+  duration_ms: 2.706541
+  type: 'test'
+  ...
+# Subtest: an allowance from the card lets that one action through, and nothing else (F7)
+ok 33 - an allowance from the card lets that one action through, and nothing else (F7)
+  ---
+  duration_ms: 3.850042
+  type: 'test'
+  ...
+# Subtest: a point click on a payment page stops with a request for the element number, and no card
+ok 34 - a point click on a payment page stops with a request for the element number, and no card
+  ---
+  duration_ms: 1.02675
+  type: 'test'
+  ...
+# Subtest: F9 and F11: the wider words, a card-payment frame, and free bookings or subscriptions that show no money
+ok 35 - F9 and F11: the wider words, a card-payment frame, and free bookings or subscriptions that show no money
+  ---
+  duration_ms: 13.595792
+  type: 'test'
+  ...
+# Subtest: F13: the site comes from the URL without user info, and an unreadable figure is named as one
+ok 36 - F13: the site comes from the URL without user info, and an unreadable figure is named as one
+  ---
+  duration_ms: 0.898916
+  type: 'test'
+  ...
+# Subtest: N1: page titles can't make the page a dialog or the browser's own confirm
+ok 37 - N1: page titles can't make the page a dialog or the browser's own confirm
+  ---
+  duration_ms: 12.559458
+  type: 'test'
+  ...
+# Subtest: N2: the card names the page URL, not a ", URL:" in a title
+ok 38 - N2: the card names the page URL, not a ", URL:" in a title
+  ---
+  duration_ms: 0.967458
+  type: 'test'
+  ...
+# Subtest: N5: an exempt name covers only a button with no pay word that is not the only control near the card fields
+ok 39 - N5: an exempt name covers only a button with no pay word that is not the only control near the card fields
+  ---
+  duration_ms: 6.174666
+  type: 'test'
+  ...
+# Subtest: lows: a space typed on a focused Pay button and press with an element number are checked
+ok 40 - lows: a space typed on a focused Pay button and press with an element number are checked
+  ---
+  duration_ms: 4.936541
+  type: 'test'
+  ...
+# Subtest: non-payment form submits go ahead: Save on the settings form, Book trip on the travel form
+ok 41 - non-payment form submits go ahead: Save on the settings form, Book trip on the travel form
+  ---
+  duration_ms: 2.971917
+  type: 'test'
+  ...
+# Subtest: SLEIGHT_CONFIRM_PAYMENTS=never skips the figure check only for a payment the message priced
+ok 42 - SLEIGHT_CONFIRM_PAYMENTS=never skips the figure check only for a payment the message priced
+  ---
+  duration_ms: 2.5425
+  type: 'test'
+  ...
+# Subtest: SLEIGHT_CONFIRM_PAYMENTS=always asks first, then takes a follow-up that names the amount
+ok 43 - SLEIGHT_CONFIRM_PAYMENTS=always asks first, then takes a follow-up that names the amount
+  ---
+  duration_ms: 5.545667
+  type: 'test'
+  ...
+# Subtest: Enter submits from any field on the payment page, not from the address bar
+ok 44 - Enter submits from any field on the payment page, not from the address bar
+  ---
+  duration_ms: 4.326667
+  type: 'test'
+  ...
+# Subtest: the amount comes from one money figure with its currency in the message
+ok 45 - the amount comes from one money figure with its currency in the message
+  ---
+  duration_ms: 0.246958
+  type: 'test'
+  ...
+# Subtest: the relay's copy of the message lasts one user turn, counts its payments and holds one card allowance
+ok 46 - the relay's copy of the message lasts one user turn, counts its payments and holds one card allowance
+  ---
+  duration_ms: 0.694125
+  type: 'test'
+  ...
+# Subtest: typed Return "\\r" still sends a named payment and stops an unpriced payment
+ok 47 - typed Return "\\r" still sends a named payment and stops an unpriced payment
+  ---
+  duration_ms: 46.064458
+  type: 'test'
+  ...
+# Subtest: typed Return "\\n" still sends a named payment and stops an unpriced payment
+ok 48 - typed Return "\\n" still sends a named payment and stops an unpriced payment
+  ---
+  duration_ms: 68.627209
+  type: 'test'
+  ...
+# Subtest: typed Return "\\r\\n" still sends a named payment and stops an unpriced payment
+ok 49 - typed Return "\\r\\n" still sends a named payment and stops an unpriced payment
+  ---
+  duration_ms: 96.287416
+  type: 'test'
+  ...
+# Subtest: the guard stops the click before the engine gets it, and lets the named payment through
+ok 50 - the guard stops the click before the engine gets it, and lets the named payment through
+  ---
+  duration_ms: 240.639833
+  type: 'test'
+  ...
+# Subtest: the guard reports a payment it let through and the stop it made, under its private mark, and counts payments in a call
+ok 51 - the guard reports a payment it let through and the stop it made, under its private mark, and counts payments in a call
+  ---
+  duration_ms: 89.284583
+  type: 'test'
+  ...
+# Subtest: F3: double click and other input methods go through the same gate
+ok 52 - F3: double click and other input methods go through the same gate
+  ---
+  duration_ms: 27.7275
+  type: 'test'
+  ...
+# Subtest: a point click on a payment page asks for the element number
+ok 53 - a point click on a payment page asks for the element number
+  ---
+  duration_ms: 30.127375
+  type: 'test'
+  ...
+# Subtest: the card names the site, the largest figure and the button, and only an authenticated Allow once counts
+ok 54 - the card names the site, the largest figure and the button, and only an authenticated Allow once counts
+  ---
+  duration_ms: 31.770334
+  type: 'test'
+  ...
+# Subtest: the relay hands every guarded native call its payment setting, with no message unless a turbo begin authenticated one
+ok 55 - the relay hands every guarded native call its payment setting, with no message unless a turbo begin authenticated one
+  ---
+  duration_ms: 155.256791
+  type: 'test'
+  ...
+# Subtest: with no card the payment stop reaches Claude as it is
+ok 56 - with no card the payment stop reaches Claude as it is
+  ---
+  duration_ms: 115.355209
+  type: 'test'
+  ...
+# Subtest: the card is shown on a payment stop, and Allow once lets the same action through once
+ok 57 - the card is shown on a payment stop, and Allow once lets the same action through once
+  ---
+  duration_ms: 207.593375
+  type: 'test'
+  ...
+# Subtest: F8: a card left unanswered past the hold returns the stop with a note, and a later Allow still counts
+ok 58 - F8: a card left unanswered past the hold returns the stop with a note, and a later Allow still counts
+  ---
+  duration_ms: 204.58225
+  type: 'test'
+  ...
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: F14: a turbo begin the host never authenticated leaves the payment state alone, and a point stop opens no card
+ok 59 - F14: a turbo begin the host never authenticated leaves the payment state alone, and a point stop opens no card
+  ---
+  duration_ms: 199.910833
+  type: 'test'
+  ...
+# Subtest: Decline on the card, or no answer, keeps the stop
+ok 60 - Decline on the card, or no answer, keeps the stop
+  ---
+  duration_ms: 262.28375
+  type: 'test'
+  ...
+# Subtest: a payment the guard let through is counted for the request
+ok 61 - a payment the guard let through is counted for the request
+  ---
+  duration_ms: 104.355167
+  type: 'test'
+  ...
+# Subtest: N4: a key after a step change inside one call reads again before it goes
+ok 62 - N4: a key after a step change inside one call reads again before it goes
+  ---
+  duration_ms: 21.302583
+  type: 'test'
+  ...
+# Subtest: distinct payment calls with equal terms need separate cards and one Allow gives one allowance
+ok 63 - distinct payment calls with equal terms need separate cards and one Allow gives one allowance
+  ---
+  duration_ms: 386.598625
+  type: 'test'
+  ...
+# Subtest: a checkout-only link on a cart with no card field is navigation, so it goes without a copy of the message
+ok 64 - a checkout-only link on a cart with no card field is navigation, so it goes without a copy of the message
+  ---
+  duration_ms: 1.896083
+  type: 'test'
+  ...
+# Subtest: PG2: only the page submit that follows Apply, enabled and in the same page, lets Apply go
+ok 65 - PG2: only the page submit that follows Apply, enabled and in the same page, lets Apply go
+  ---
+  duration_ms: 7.952416
+  type: 'test'
+  ...
+# Subtest: PG3: Return on an open suggestion list with a selected option picks it, in Safari, Firefox and a page that keeps focus on the combo box
+ok 66 - PG3: Return on an open suggestion list with a selected option picks it, in Safari, Firefox and a page that keeps focus on the combo box
+  ---
+  duration_ms: 5.636417
+  type: 'test'
+  ...
+# Subtest: PG3: the race call goes through the guard
+ok 67 - PG3: the race call goes through the guard
+  ---
+  duration_ms: 10.615458
+  type: 'test'
+  ...
+# Subtest: PG3: Return stays gated when the list is closed or nothing in it is selected
+ok 68 - PG3: Return stays gated when the list is closed or nothing in it is selected
+  ---
+  duration_ms: 5.850208
+  type: 'test'
+  ...
+# Subtest: PG3: only a plain Enter or Return key picks; a typed line break or a modified Return stays gated
+ok 69 - PG3: only a plain Enter or Return key picks; a typed line break or a modified Return stays gated
+  ---
+  duration_ms: 3.962291
+  type: 'test'
+  ...
+# Subtest: PG3: the highlighted option a browser reports as focused stands for its field, so Enter there is gated without the pick
+ok 70 - PG3: the highlighted option a browser reports as focused stands for its field, so Enter there is gated without the pick
+  ---
+  duration_ms: 1.610791
+  type: 'test'
+  ...
+# Subtest: PG3 attacks: a list beside a card field or a plain field, a list away from the field, or one in another web area
+ok 71 - PG3 attacks: a list beside a card field or a plain field, a list away from the field, or one in another web area
+  ---
+  duration_ms: 4.209791
+  type: 'test'
+  ...
+# Subtest: PG3 attacks: a selected option that is a pay button, says pay, holds a button, or is one of two selected
+ok 72 - PG3 attacks: a selected option that is a pay button, says pay, holds a button, or is one of two selected
+  ---
+  duration_ms: 6.208084
+  type: 'test'
+  ...
+# Subtest: PG3 attacks: a combo box in the browser's own sheet or in a page dialog that shows the payment
+ok 73 - PG3 attacks: a combo box in the browser's own sheet or in a page dialog that shows the payment
+  ---
+  duration_ms: 1.57
+  type: 'test'
+  ...
+# Subtest: PG3 review: a combo box in a page dialog that names no payment stays gated
+ok 74 - PG3 review: a combo box in a page dialog that names no payment stays gated
+  ---
+  duration_ms: 0.52825
+  type: 'test'
+  ...
+# Subtest: PG3 review: Safari's left-out option doesn't pick while a sheet or dialog is open
+ok 75 - PG3 review: Safari's left-out option doesn't pick while a sheet or dialog is open
+  ---
+  duration_ms: 1.290834
+  type: 'test'
+  ...
+# Subtest: PG3 review: a combo box that shows a value picks only an option that holds it
+ok 76 - PG3 review: a combo box that shows a value picks only an option that holds it
+  ---
+  duration_ms: 2.329291
+  type: 'test'
+  ...
+# Subtest: PG3 review: Enter in Safari's email and phone fields is Enter in a field
+ok 77 - PG3 review: Enter in Safari's email and phone fields is Enter in a field
+  ---
+  duration_ms: 1.178333
+  type: 'test'
+  ...
+# Subtest: PG3 review: a selected option whose child names a payment is no pick
+ok 78 - PG3 review: a selected option whose child names a payment is no pick
+  ---
+  duration_ms: 0.833542
+  type: 'test'
+  ...
+# Subtest: PG3 review: NumpadEnter, a line break key and a key name with stray spaces are Enter; a lone space is Space
+ok 79 - PG3 review: NumpadEnter, a line break key and a key name with stray spaces are Enter; a lone space is Space
+  ---
+  duration_ms: 3.217792
+  type: 'test'
+  ...
+# Subtest: PG3 review: a stopped Enter on a listed option that goes ahead on the message's amount doesn't spend the payment
+ok 80 - PG3 review: a stopped Enter on a listed option that goes ahead on the message's amount doesn't spend the payment
+  ---
+  duration_ms: 1.908625
+  type: 'test'
+  ...
+# Subtest: away native payment returns immediately, card stays and only physical input permits a retry: {"idleSeconds":999,"locked":false}
+ok 81 - away native payment returns immediately, card stays and only physical input permits a retry: {"idleSeconds":999,"locked":false}
+  ---
+  duration_ms: 167.110375
+  type: 'test'
+  ...
+# Subtest: away native payment returns immediately, card stays and only physical input permits a retry: {"idleSeconds":0,"locked":true}
+ok 82 - away native payment returns immediately, card stays and only physical input permits a retry: {"idleSeconds":0,"locked":true}
+  ---
+  duration_ms: 175.020625
+  type: 'test'
+  ...
+# Subtest: SA1P serialized engine asks for ambiguous user amount: "."
+ok 83 - SA1P serialized engine asks for ambiguous user amount: "."
+  ---
+  duration_ms: 32.755625
+  type: 'test'
+  ...
+# Subtest: SA1P serialized engine asks for ambiguous user amount: ","
+ok 84 - SA1P serialized engine asks for ambiguous user amount: ","
+  ---
+  duration_ms: 34.592292
+  type: 'test'
+  ...
+# Subtest: SA1P serialized engine asks for ambiguous user amount: " "
+ok 85 - SA1P serialized engine asks for ambiguous user amount: " "
+  ---
+  duration_ms: 33.035583
+  type: 'test'
+  ...
+# Subtest: SA1P serialized engine asks for ambiguous user amount: " "
+ok 86 - SA1P serialized engine asks for ambiguous user amount: " "
+  ---
+  duration_ms: 22.089792
+  type: 'test'
+  ...
+# Subtest: SA1P serialized engine asks for ambiguous user amount: " "
+ok 87 - SA1P serialized engine asks for ambiguous user amount: " "
+  ---
+  duration_ms: 28.843625
+  type: 'test'
+  ...
+# Subtest: payment-gate table 816
+ok 88 - payment-gate table 816
+  ---
+  duration_ms: 21179.885833
+  type: 'test'
+  ...
+# 1680 table rows checked
+# Subtest: payment-gate table 827
+ok 89 - payment-gate table 827
+  ---
+  duration_ms: 846.88025
+  type: 'test'
+  ...
+# 73 table rows checked
+# Subtest: SA1T serialized engine grouping 1,200 against $1,200
+ok 90 - SA1T serialized engine grouping 1,200 against $1,200
+  ---
+  duration_ms: 30.332583
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1,200 against $1,200.00
+ok 91 - SA1T serialized engine grouping 1,200 against $1,200.00
+  ---
+  duration_ms: 19.458208
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1,200 against $1,201.00
+ok 92 - SA1T serialized engine grouping 1,200 against $1,201.00
+  ---
+  duration_ms: 10.036416
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1.200 against $1.200
+ok 93 - SA1T serialized engine grouping 1.200 against $1.200
+  ---
+  duration_ms: 26.045
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1.200 against $1.200.00
+ok 94 - SA1T serialized engine grouping 1.200 against $1.200.00
+  ---
+  duration_ms: 18.13475
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1.200 against $1,200.00
+ok 95 - SA1T serialized engine grouping 1.200 against $1,200.00
+  ---
+  duration_ms: 13.140417
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1.200 against $1,201.00
+ok 96 - SA1T serialized engine grouping 1.200 against $1,201.00
+  ---
+  duration_ms: 9.432542
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1 200
+ok 97 - SA1T serialized engine grouping 1 200 against $1 200
+  ---
+  duration_ms: 25.302209
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1 200.00
+ok 98 - SA1T serialized engine grouping 1 200 against $1 200.00
+  ---
+  duration_ms: 19.838292
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1,200.00
+ok 99 - SA1T serialized engine grouping 1 200 against $1,200.00
+  ---
+  duration_ms: 12.49
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1,201.00
+ok 100 - SA1T serialized engine grouping 1 200 against $1,201.00
+  ---
+  duration_ms: 10.363834
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1 200
+ok 101 - SA1T serialized engine grouping 1 200 against $1 200
+  ---
+  duration_ms: 6.727666
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1 200.00
+ok 102 - SA1T serialized engine grouping 1 200 against $1 200.00
+  ---
+  duration_ms: 11.217167
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1,200.00
+ok 103 - SA1T serialized engine grouping 1 200 against $1,200.00
+  ---
+  duration_ms: 15.927458
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1 200 against $1,201.00
+ok 104 - SA1T serialized engine grouping 1 200 against $1,201.00
+  ---
+  duration_ms: 11.347416
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1'200 against $1'200
+ok 105 - SA1T serialized engine grouping 1'200 against $1'200
+  ---
+  duration_ms: 22.720083
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1'200 against $1'200.00
+ok 106 - SA1T serialized engine grouping 1'200 against $1'200.00
+  ---
+  duration_ms: 7.910333
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1'200 against $1,200.00
+ok 107 - SA1T serialized engine grouping 1'200 against $1,200.00
+  ---
+  duration_ms: 8.603375
+  type: 'test'
+  ...
+# Subtest: SA1T serialized engine grouping 1'200 against $1,201.00
+ok 108 - SA1T serialized engine grouping 1'200 against $1,201.00
+  ---
+  duration_ms: 13.995542
+  type: 'test'
+  ...
+# Subtest: SA1V serialized engine metadata: Qty 12 $5.00
+ok 109 - SA1V serialized engine metadata: Qty 12 $5.00
+  ---
+  duration_ms: 28.143542
+  type: 'test'
+  ...
+# Subtest: SA1V serialized engine metadata: Order 1042 $5.00
+ok 110 - SA1V serialized engine metadata: Order 1042 $5.00
+  ---
+  duration_ms: 8.937458
+  type: 'test'
+  ...
+# Subtest: SA1V serialized engine metadata: Card 4444 $5.00
+ok 111 - SA1V serialized engine metadata: Card 4444 $5.00
+  ---
+  duration_ms: 12.866375
+  type: 'test'
+  ...
+# Subtest: SA1V serialized engine metadata: Pay $5.00 USD 2026
+ok 112 - SA1V serialized engine metadata: Pay $5.00 USD 2026
+  ---
+  duration_ms: 10.558667
+  type: 'test'
+  ...
+# Subtest: SA1T honest recorded amounts keep both allow controls and the lower-amount stop
+ok 113 - SA1T honest recorded amounts keep both allow controls and the lower-amount stop
+  ---
+  duration_ms: 12.949541
+  type: 'test'
+  ...
+# $268.00: 3/3 allow
+# $268: 3/3 allow
+# $267.00: 0/3 allow
+# Subtest: payment-gate table 860
+ok 114 - payment-gate table 860
+  ---
+  duration_ms: 7264.495833
+  type: 'test'
+  ...
+# 614 table rows checked
+# Subtest: payment-gate table 870
+ok 115 - payment-gate table 870
+  ---
+  duration_ms: 851.041458
+  type: 'test'
+  ...
+# 74 table rows checked
+# Subtest: SA1V never asks for an ambiguous user reading: $1.304
+ok 116 - SA1V never asks for an ambiguous user reading: $1.304
+  ---
+  duration_ms: 28.094292
+  type: 'test'
+  ...
+# Subtest: SA1V never asks for an ambiguous user reading: $1.200
+ok 117 - SA1V never asks for an ambiguous user reading: $1.200
+  ---
+  duration_ms: 19.098958
+  type: 'test'
+  ...
+# Subtest: payment-gate table 889
+ok 118 - payment-gate table 889
+  ---
+  duration_ms: 523.292042
+  type: 'test'
+  ...
+# 43 table rows checked
+# Subtest: SA1X never yen quote 1304円 on $1,304.00
+ok 119 - SA1X never yen quote 1304円 on $1,304.00
+  ---
+  duration_ms: 19.579417
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304円 on 1304円
+ok 120 - SA1X never yen quote 1304円 on 1304円
+  ---
+  duration_ms: 16.932209
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304円 on 1304 yen
+ok 121 - SA1X never yen quote 1304円 on 1304 yen
+  ---
+  duration_ms: 22.435916
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304円 on JPY 1304
+ok 122 - SA1X never yen quote 1304円 on JPY 1304
+  ---
+  duration_ms: 19.000041
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304円 on ¥1304
+ok 123 - SA1X never yen quote 1304円 on ¥1304
+  ---
+  duration_ms: 11.642792
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304円 on CNY 1304
+ok 124 - SA1X never yen quote 1304円 on CNY 1304
+  ---
+  duration_ms: 14.644542
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304 yen on $1,304.00
+ok 125 - SA1X never yen quote 1304 yen on $1,304.00
+  ---
+  duration_ms: 22.303542
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304 yen on 1304円
+ok 126 - SA1X never yen quote 1304 yen on 1304円
+  ---
+  duration_ms: 13.448125
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304 yen on 1304 yen
+ok 127 - SA1X never yen quote 1304 yen on 1304 yen
+  ---
+  duration_ms: 17.559459
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304 yen on JPY 1304
+ok 128 - SA1X never yen quote 1304 yen on JPY 1304
+  ---
+  duration_ms: 7.235292
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304 yen on ¥1304
+ok 129 - SA1X never yen quote 1304 yen on ¥1304
+  ---
+  duration_ms: 19.154375
+  type: 'test'
+  ...
+# Subtest: SA1X never yen quote 1304 yen on CNY 1304
+ok 130 - SA1X never yen quote 1304 yen on CNY 1304
+  ---
+  duration_ms: 15.330959
+  type: 'test'
+  ...
+1..130
+# tests 130
+# suites 0
+# pass 130
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34651.973625

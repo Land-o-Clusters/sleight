@@ -32,7 +32,7 @@ function checkPixels(img, sheet, rows) {
       : referenced.has(r) && visible > 0 && !(sheet === 'sheet' && r === 0 && c === 6)) throw Error(`${sheet} cell ${r},${c} fails pixel checks`);
   }
 }
-// Keep this block in consent-host.swift in sync with manifest.json after rebuilding the cast.
+// Keep this block in character-stage.swift in sync with manifest.json after rebuilding the cast.
 export function swiftPins(manifest) {
   return '// BEGIN BUILTIN CHARACTER HASHES\nlet spriteBuiltinHashes: [String: [String: String]] = [\n'
     + CAST.map(id => `    "${id}": [\n` + Object.entries(manifest.packs[id]).filter(([name]) => name.endsWith('.webp')).map(([name, hash]) => `        "${name}": "${hash}"`).join(',\n') + '\n    ]').join(',\n')

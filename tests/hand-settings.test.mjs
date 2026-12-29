@@ -201,7 +201,7 @@ test('doctor and status lines name each state, and only an unsafe file or captur
 test('doctor prints the ghost hand section after turbo, read-only', async t => {
   const w = world(t), lines = [];
   const { doctor } = await import('../plugins/sleight/lib/launch.mjs');
-  const code = await doctor({ ...offlineDoctor, settings: () => [], env: { CODEX_HOME: '/no-such-sleight-home', SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' }, log: x => lines.push(x),
+  const code = await doctor({ ...offlineDoctor, settings: () => [], env: { SLEIGHT_RUNTIME: 'engine', CODEX_HOME: '/no-such-sleight-home', SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' }, log: x => lines.push(x),
     runtime: () => ({ selected: 'engine', ok: true, lines: [] }), documentation: () => {},
     permissions: () => [], codex: () => [], cursor: () => [], grok: () => [], grokbot: () => [],
     turbo: async () => ['turbo (direct browser path)'], hand: async () => handDoctorLines(w.setting(), false) });
@@ -209,4 +209,13 @@ test('doctor prints the ghost hand section after turbo, read-only', async t => {
   assert.match(lines[0], /^sleight \d+\.\d+\.\d+$/);
   assert.deepEqual(lines.slice(2, 5), ['turbo (direct browser path)', 'ghost hand', 'ok        hand: off (the default; sleight-mcp hand on turns it on)']);
   assert.throws(() => lstatSync(w.path), /ENOENT/);
+});
+
+test('legacy person-input settings are ignored without changing artwork settings', t => {
+  const w = world(t);
+  assert.equal(w.setting().personInput, undefined);
+  w.write({ version: 1, enabled: false, personInput: 'pause-and-ask' });
+  assert.equal(w.setting().enabled, false); assert.equal(w.setting().personInput, undefined);
+  writeHandSetting({ capture: 'visible' }, { path: w.path });
+  assert.equal(w.setting().personInput, undefined);
 });

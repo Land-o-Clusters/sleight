@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "0fa4ff28eb4bd406b8b808332f27fa55883bd237",
+  "dirty": false,
+  "testFile": "tests/glf1a-binding.test.mjs",
+  "testSha256": "b237c1ae586e8486b6db1f2c8fd13934fa78b7bf1e4f254efdd489aeab46ab44",
+  "exitCode": 0,
+  "output": "glf1a-binding.test.mjs.tap",
+  "outputSha256": "c86c1d921342e4f8d757ef3bebd0966b6cb03b83a1dc20580e2f51a0343dc95e",
+  "rawOutputSha256": "c86c1d921342e4f8d757ef3bebd0966b6cb03b83a1dc20580e2f51a0343dc95e",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

@@ -7,8 +7,10 @@ import { helperCompileArgs } from '../../plugins/sleight/lib/direct-browser/host
 import { checkBuiltinCharacter, installCharacter, loadCharacter, STAGE_STATES } from '../../plugins/sleight/lib/hand/character.mjs';
 import { createCharacterStageCache } from '../../plugins/sleight/lib/hand/character-stage.mjs';
 import { privateStageHome } from './private-stage-home.mjs';
+import { cursorTestFlags, readConsentHostSource } from '../consent-host-source.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 export const HOST = join(root, 'plugins/sleight/lib/direct-browser/native/consent-host.swift');
+export const readHostSource = () => readConsentHostSource(HOST);
 export function observerSource(text) {
   const marker = 'let app = NSApplication.shared\nif arguments.isEmpty';
   const hand = '    let hand = HandHost()\n    hand.settingsMenu = settingsMenu';
@@ -18,11 +20,11 @@ export function observerSource(text) {
 }
 export async function buildCheck4(work, execute) {
   const main = join(work, 'main.swift'), host = join(work, 'consent-host'), sampler = join(work, 'check4-sampler'), area = join(work, 'check4-area');
-  writeFileSync(main, privateStageHome(observerSource(readFileSync(HOST, 'utf8')), work), { mode: 0o600 });
+  writeFileSync(main, privateStageHome(observerSource(readHostSource()), work), { mode: 0o600 });
   const modules = join(work, 'modules');
   await execute('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', ...helperCompileArgs('consent-host', {
     sources: [main, join(root, 'bench/hand/check4-host.swift')], binary: host, moduleCache: modules,
-    settingsFlags: ['-D', 'SLEIGHT_STAGE_BENCH'], recipe: 'optimized',
+    settingsFlags: ['-D', 'SLEIGHT_STAGE_BENCH', ...cursorTestFlags], recipe: 'optimized',
   })], { timeout: 600000, maxBuffer: 8 << 20 });
   await execute('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', ...helperCompileArgs('benchmark-helper', {
     sources: [join(root, 'bench/hand/check4-sampler.swift')], binary: sampler, moduleCache: modules,

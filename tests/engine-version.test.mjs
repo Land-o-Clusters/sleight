@@ -205,7 +205,9 @@ test('rounds.sh records the engine into --out around a FowlBrowser runner round 
   mkdirSync(join(dir, 'tools'));
   writeFileSync(join(dir, 'tools/rounds.mjs'), "import { mkdirSync } from 'node:fs'; mkdirSync(process.argv[process.argv.indexOf('--out') + 1], { recursive: true }); process.exit(3);\n");
   const script = readFileSync(join(repo, 'bench/fowl/rounds.sh'), 'utf8');
-  const tail = script.slice(script.indexOf('[ -z "$OUT" ] || node "$REPO/bench/engine-version.mjs" record'));
+  // The runner starts through clean_run (rounds.sh's env -i helper since gfw1), defined near the top of the script.
+  const tail = /^clean_run\(\) \{\n[\s\S]*?\n\}\n/m.exec(script)[0] +
+    script.slice(script.indexOf('[ -z "$OUT" ] || node "$REPO/bench/engine-version.mjs" record'));
   const run = spawnSync('/bin/sh', ['-eu', '-c', `cd "${dir}"\n${tail}`, 'rounds-fixture', '--out', 'out', '--model', 'x'], { encoding: 'utf8',
     env: { PATH: process.env.PATH, HOME: dir, USER: 'fixture', REPO: repo, OUT: 'out', MODEL: 'x', CODEX_HOME: join(dir, 'codex'), SLEIGHT_CHATGPT_APP: join(dir, 'no-app') }, timeout: 60000, killSignal: 'SIGKILL' });
   assertChildStatus(run, 3, run.stderr);

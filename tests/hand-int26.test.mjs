@@ -7,9 +7,10 @@ import { pathToFileURL } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
 import * as live from '../bench/hand/stage-live.mjs';
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import * as progress from '../bench/hand/stage-progress.mjs';
 import * as surface from '../bench/hand/stage-surface.mjs';
-import { stageSurfaceFixture } from './fixtures/stage-surface.mjs';
+import { stageSurfaceFixture, stageProbeFixture } from './fixtures/stage-surface.mjs';
 
 async function mutant(t, file, before, after) {
   const url = new URL('../bench/hand/' + file, import.meta.url), source = readFileSync(url, 'utf8');
@@ -140,7 +141,7 @@ test('INT26 broken seat evidence bound', async t => {
 });
 
 test('INT26 live query exports numeric panel generations and trail installation consults the call monitor', () => {
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   const check = text => {
     assert.match(text, /"panelGenerations": panelGenerations, "hideReasonCounts": stage.hideReasonCounts/);
     assert.match(text, /if self.panel == nil \{ panelGenerations \+= 1 \}/);
@@ -157,7 +158,7 @@ async function markerForwarding(module) {
   const { resolve } = await import('node:path');
   const out = mkdtempSync(join(tmpdir(), 'sleight-int26-forward-'));
   const { rmSync } = await import('node:fs');
-  const controller = new AbortController(); let opened = 0, forwarded;
+  const controller = new AbortController(), probe = stageProbeFixture(); let opened = 0, forwarded;
   try {
     await module.runLiveStage({ ownerAway: true, ownerAwayFile: 'fixture-away', out, size: 'stage' }, {
       acquireLock: async () => async () => {}, runtime: {
@@ -166,12 +167,12 @@ async function markerForwarding(module) {
         startPriority: async () => ({ close: async () => {} }), holdAwake: () => ({ ready: Promise.resolve(), close: async () => {} }),
         machineIdentity: async () => 'offline', buildBench: async () => 'offline', moduleCache: () => out,
         prepareCharacter: () => ({ identity: { sha256: 'b'.repeat(64) } }),
-        makeHelper: () => async () => ({ screenRecording: true }),
+        makeHelper: () => probe.helper,
         openFixture: async (...args) => {
           if (++opened > 1) forwarded = args[6].ownerAwayFile;
           return { ready: { machine: { mac: 'offline', macOS: 'offline', maximumHz: 120 } }, rows: [],
             sampler: { stop: async () => {} }, close: async () => ({ code: 0 }),
-            request: async () => { throw progress.stageUnitFailure('child', 'test end'); } };
+            request: async () => { if (opened === 1) return probe.snapshot; throw progress.stageUnitFailure('child', 'test end'); } };
         },
         collectEvidence: async deps => { await assert.rejects(deps.baseline('changing'), /test end/); return {}; },
       },
@@ -214,15 +215,15 @@ test('INT26 broken collection-time script validity check', async t => {
 });
 
 async function snapshotSeamAssertion(module) {
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readConsentHostSource();
   const seam = 'CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]';
   assert.doesNotThrow(() => module.stageCostSource(source));
   assert.throws(() => module.stageCostSource(source.replace(seam, 'nil')), /snapshot seam changed/);
   assert.throws(() => module.stageCostSource(source + '\n' + seam), /snapshot seam changed/);
 }
-test('INT26 benchmark world adapter pins all eight production snapshot seams', () => snapshotSeamAssertion(live));
+test('INT26 benchmark world adapter pins all six production snapshot seams', () => snapshotSeamAssertion(live));
 test('INT26 broken snapshot seam count', async t => {
-  const broken = await mutant(t, 'stage-live.mjs', 'source.split(snapshot).length !== 9', '!source.includes(snapshot)');
+  const broken = await mutant(t, 'stage-live.mjs', 'source.split(snapshot).length !== 7', '!source.includes(snapshot)');
   await assert.rejects(snapshotSeamAssertion(broken), { name: 'AssertionError' });
 });
 

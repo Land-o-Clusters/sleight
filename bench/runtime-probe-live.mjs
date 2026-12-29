@@ -12,6 +12,7 @@ import { PROBE_APPS, main, parseProbeOptions, assertProbeSafety } from './runtim
 import { ROOT, runtimeBuild, sourceIdentity, outputStem, writeRuntimeReport } from './runtime-arm.mjs';
 import { validRuntimeReceipt } from './runtime-gate.mjs';
 import { awaitEngineIdle, bindOwnBinary, observeRuntimeAttempt, hashHelper } from './runtime-evidence.mjs';
+import { measureSpaceDelivery } from './space-delivery.mjs';
 import { retryDocumentBinding } from './sitting-process.mjs';
 
 export async function bindProbeFixture(sittingGuard, request, lease) {
@@ -179,46 +180,9 @@ export async function sampleCoordinateParents({ bundle, sample, check, evidence 
     refusalRate: refusals / evidence.samples.length, maximumNodes: 66, inputCalls: 0 });
 }
 
-export async function measureEngineDelivery({ state, action, records, check, engineOnly, evidence = { trials: [] } }) {
+export async function measureEngineDelivery({ engineOnly, ...options }) {
   if (engineOnly !== true) throw Error('ENGINE_ONLY_REQUIRED');
-  const splitView = { state: 'split-view', status: 'attended', attempts: 0, clicksReceived: 0, typesReceived: 0,
-    reason: 'Split View tiling and proof require an attended setup; the sitting never tiles or switches Spaces.' };
-  await check();
-  const initial = await state();
-  const offSpace = { state: 'off-space', status: 'attended', attempts: 0, clicksReceived: 0, typesReceived: 0,
-    reason: 'The witness is on the active Space; moving it requires an attended setup.' };
-  const valid = value => value && typeof value.onActiveSpace === 'boolean' && value.visible === true &&
-    value.miniaturized === false && Number.isSafeInteger(value.windowNumber) && value.windowNumber > 0;
-  Object.assign(evidence, { engineOnly: true, states: [offSpace, splitView], engineCalls: 0, engineCallsAttempted: 0,
-    deliveryMeasured: false, unmeasured: ['off-space', 'split-view'] });
-  if (!valid(initial)) throw Error('DELIVERY_STATE_UNAVAILABLE');
-  if (initial.onActiveSpace) return Object.assign(evidence, { engineOnly: true, states: [offSpace, splitView], engineCalls: 0, engineCallsAttempted: 0 });
-  offSpace.status = 'measured'; delete offSpace.reason;
-  const requireState = async () => {
-    await check(); const current = await state();
-    if (!valid(current) || current.onActiveSpace || current.windowNumber !== initial.windowNumber) throw Error('DELIVERY_STATE_CHANGED');
-  };
-  for (let index = 0; index < 3; index++) {
-    const trial = { index, engineCalls: 0, engineCallsAttempted: 0 }; evidence.trials.push(trial);
-    const from = records().length;
-    const dispatch = async (method, value) => {
-      await requireState(); trial.engineCallsAttempted++; evidence.engineCallsAttempted++;
-      await action(method, value); trial.engineCalls++; evidence.engineCalls++;
-    };
-    await dispatch('click', { id: 'probe-button' });
-    await dispatch('click', { id: 'plain' });
-    const baseline = records().filter(r => r.name === 'textChange' && r.target === 'plain').at(-1)?.details?.length ?? 0;
-    const token = 'OS2-token';
-    await dispatch('typeText', token);
-    await requireState();
-    const received = records().slice(from);
-    trial.clickReceived = received.some(r => r.record === 'callback' && r.name === 'button' && r.target === 'probe-button');
-    trial.typeReceived = received.filter(r => r.record === 'callback' && r.name === 'textChange' && r.target === 'plain').at(-1)?.details?.length === baseline + token.length;
-    trial.witness = received;
-    offSpace.attempts++; offSpace.clicksReceived += Number(trial.clickReceived); offSpace.typesReceived += Number(trial.typeReceived);
-  }
-  return Object.assign(evidence, { engineOnly: true, states: [offSpace, splitView], engineCalls: evidence.trials.reduce((n, row) => n + row.engineCalls, 0),
-    deliveryMeasured: true, unmeasured: ['split-view'] });
+  return measureSpaceDelivery({ ...options, runtime: 'engine' });
 }
 
 // RT2 docs/design/mac-driver.md (codex/rt2, 2026-10-30): binding + readId + positional args.

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, utimesSync } from 'node:fs';
+import fs, { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { PassThrough } from 'node:stream';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
 
@@ -105,6 +107,8 @@ test('failed or aborted compiler cleans its private staging and lock without pub
   for (const error of [Object.assign(Error('compiler failed'), { code: 23 }), Object.assign(Error('aborted'), { name: 'AbortError' })]) {
     const built = await api.prepareWindowsHandHost({ ...options, compile: async () => { throw error; } });
     assert.equal(built.status, 'unavailable'); assert.deepEqual(readdirSync(options.cacheRoot), []);
+    assert.equal(built.detail.stage, 'compile');
+    assert.ok(Number.isSafeInteger(built.detail.elapsedMs) && built.detail.elapsedMs >= 0);
     assert.equal(built.detail?.[error.name === 'AbortError' ? 'errorCode' : 'exitCode'], error.name === 'AbortError' ? 'ABORT_ERR' : 23);
   }
 });
@@ -116,12 +120,89 @@ test('concurrent builders serialize, and cache symlinks and failed ACL checks re
   const held = new Promise(resolve => { release = resolve; });
   const build = api.prepareWindowsHandHost({ ...options, compile: async args => { began(); await held; await options.compile(args); } });
   await compiling;
-  assert.equal((await api.prepareWindowsHandHost(options)).code, 'HOST_BUILD_BUSY');
+  const second = await api.prepareWindowsHandHost(options);
+  assert.equal(second.code, 'HOST_BUILD_BUSY');
+  assert.equal(second.detail.stage, 'lock');
   release(); assert.equal((await build).status, 'ready');
   const link = join(root, 'link'); symlinkSync(options.cacheRoot, link, 'dir');
   assert.equal((await api.prepareWindowsHandHost({ ...options, cacheRoot: join(link, 'child') })).code, 'HOST_CACHE_UNSAFE');
   assert.equal(existsSync(join(options.cacheRoot, 'child')), false);
   assert.equal((await api.prepareWindowsHandHost({ ...options, access() { throw Error('HOST_CACHE_UNSAFE'); } })).code, 'HOST_CACHE_UNSAFE');
+});
+
+test('ACL checker distinguishes a timeout from a refusal without exposing the command or output', async t => {
+  const { api, options, calls } = await fixture(t);
+  let cause;
+  t.mock.method(childProcess, 'execFileSync', () => {
+    throw Object.assign(Error('private command'), { stderr:'private error', stdout:'private output', ...cause });
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  for (cause of [{code:'ETIMEDOUT', status:null}, {status:65}]) {
+    const built = await api.prepareWindowsHandHost({...options, access:undefined});
+    assert.equal(built.code, 'HOST_CACHE_UNSAFE');
+    assert.equal(built.detail.stage, 'access');
+    assert.equal(built.detail.errorCode, cause.code);
+    assert.equal(built.detail.exitCode, cause.status ?? undefined);
+    assert.doesNotMatch(JSON.stringify(built), /private/);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('a transient Windows reader delays only publication, never recompiles or bypasses checks', async t => {
+  const { api, options, calls } = await fixture(t);
+  const rename = fs.renameSync, access = options.access;
+  let attempts = 0, checked = false;
+  t.mock.method(fs, 'renameSync', (bank, directory) => {
+    assert.equal(readdirSync(options.cacheRoot).filter(name => name.endsWith('.lock')).length, 1);
+    if (++attempts === 1) throw Object.assign(Error('reader'), { code: 'EPERM' });
+    return rename(bank, directory);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const built = await api.prepareWindowsHandHost({ ...options, access(checks) {
+    if (checks.some(([op, path]) => op === 'private' && path.endsWith('cursor-host.exe'))) checked = true;
+    return access(checks);
+  } });
+  assert.equal(built.status, 'ready');
+  assert.equal(calls.length, 1); assert.equal(attempts, 2); assert.ok(checked);
+  assert.equal(readFileSync(api.windowsHostExecutable(built.receipt, {platform:'win32'}), 'utf8'), 'fake PE');
+});
+
+test('publication stops on cancellation, a changed bank, an occupied destination or a permanent error', async t => {
+  const rename = fs.renameSync;
+  let intercept;
+  t.mock.method(fs, 'renameSync', (...args) => intercept(...args));
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  for (const mode of ['abort', 'tamper', 'occupied', 'other', 'persistent']) {
+    const { api, options, calls } = await fixture(t);
+    const controller = new AbortController();
+    let attempts = 0, target;
+    intercept = (bank, directory) => {
+      attempts++;
+      if (attempts > 1 && mode !== 'persistent') return rename(bank, directory);
+      if (mode === 'abort') controller.abort();
+      if (mode === 'tamper') {
+        writeFileSync(join(bank, 'cursor-host.exe'), 'different');
+        const record = join(bank, 'build.json'), data = JSON.parse(readFileSync(record));
+        data.binaries['cursor-host.exe'] = sha('different');
+        writeFileSync(record, JSON.stringify(data));
+      }
+      if (mode === 'occupied') { target = directory; mkdirSync(target); }
+      throw Object.assign(Error('publication failed'), { code: mode === 'other' ? 'ENOSPC' : 'EPERM' });
+    };
+    const result = await api.prepareWindowsHandHost({ ...options, signal:controller.signal });
+    assert.equal(result.status, 'unavailable', mode);
+    assert.equal(result.detail.stage, 'publish');
+    assert.equal(calls.length, 1);
+    assert.equal(result.detail.attempts, attempts);
+    if (mode === 'persistent') assert.ok(attempts > 1 && attempts <= 5);
+    else assert.equal(attempts, 1, mode);
+    if (mode === 'abort') assert.equal(result.detail.errorCode, 'ABORT_ERR');
+    if (mode === 'occupied') assert.deepEqual(readdirSync(target), []);
+    assert.equal(readdirSync(options.cacheRoot).length, target ? 1 : 0, mode);
+  }
 });
 
 test('host handle validates capture/style and refuses consent before spawning', async t => {

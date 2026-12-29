@@ -88,7 +88,9 @@ test('every relative import in the exported runtime fixture resolves inside the 
     'plugins/sleight/hooks/narration.mjs', 'plugins/sleight/hooks/stop-notice.mjs'])];
   for (const path of paths) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
-    cpSync(join(source, path), join(root, path), { recursive: true });
+    // The real exporter reads a Git tree. Exclude interpreter caches left by other suites in this checkout.
+    cpSync(join(source, path), join(root, path), { recursive: true,
+      filter: file => !file.endsWith(sep + '__pycache__') && !file.endsWith('.pyc') });
   }
   mkdirSync(join(root, 'tests'));
   const manifest = JSON.parse(readFileSync(join(source, 'bench/windows/check-manifest.json'), 'utf8'));
@@ -128,5 +130,11 @@ test('every relative import in the exported runtime fixture resolves inside the 
   // A removed exporter dependency must fail the same audit used for the real kit.
   rmSync(join(output, 'plugins/sleight/skills/make-character/tool/lib/svg.mjs'));
   assert.ok(unresolvedImports(output).some(failure => failure.endsWith(' -> ./svg.mjs')));
-  assert.deepEqual(readdirSync(join(output, 'plugins/sleight/hooks')).sort(), ['narration.mjs', 'stop-notice.mjs']);
+  const hooks = join(output, 'plugins/sleight/hooks');
+  assert.deepEqual(readdirSync(hooks).sort(), [
+    'inert-python.mjs', 'narration.mjs', 'preapproved-write-guard-base.mjs', 'preapproved-write-guard.mjs',
+    'shell-guard.mjs', 'shell-words.mjs', 'stop-notice.mjs', 'writer-outputs.mjs',
+  ]);
+  rmSync(join(hooks, 'shell-guard.mjs'));
+  assert.ok(unresolvedImports(output).includes('plugins/sleight/lib/browser-agent.mjs -> ../hooks/shell-guard.mjs'));
 });

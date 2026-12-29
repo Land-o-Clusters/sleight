@@ -15,6 +15,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CODEX_HOME } from './codex-arm.mjs';
 import { CODEX_SLEIGHT_ARM_MODELS } from './fowl/support.mjs';
+import { benchmarkApprovalServer } from './approval-plan.mjs';
 
 export const CODEX_SLEIGHT_HOME = process.env.CODEX_SLEIGHT_BENCH_HOME || join(homedir(), '.codex-bench-sleight');
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -112,10 +113,12 @@ export function assertOnlyServers(found, planned) {
 const LOCAL_TOOLS = ['js', 'js_reset', 'drag', 'hover', 'menu_bar', 'notifications', 'select_window', 'open_file'];
 export function codexSleightRunConfig({ model, effort = 'high', dir, suite, worldTasks = [], ownerPresent = false, surfaces, trace, repo = root, home = CODEX_SLEIGHT_HOME, node = process.execPath, hostEnv = process.env }) {
   const env = { ...(hostEnv.SLEIGHT_RS !== undefined ? { SLEIGHT_RS: hostEnv.SLEIGHT_RS } : {}), BENCH_ROOT: repo, BENCH_SUITE: suite, ...(ownerPresent ? { BENCH_OWNER_PRESENT: '1' } : {}),
+    ...(['own', 'engine'].includes(hostEnv.SLEIGHT_RUNTIME) ? { SLEIGHT_RUNTIME: hostEnv.SLEIGHT_RUNTIME } : {}),
     ...(suite === 'world' ? { BENCH_WORLD_TASKS: JSON.stringify(worldTasks) } : {}),
     ...(surfaces ? { SLEIGHT_SURFACES: surfaces } : {}), ...(trace ? { SLEIGHT_TRACE: trace } : {}) };
   const servers = codexSleightServers({ node, dir, policy: 'bench',
-    mcpServers: { 'plugin:sleight:computer': { command: join(repo, 'plugins/sleight/bin/sleight-mcp'), env } },
+    mcpServers: { 'plugin:sleight:computer': benchmarkApprovalServer({ repo, suite,
+      taskIds: JSON.parse(env.BENCH_WORLD_TASKS ?? '[]'), ownerPresent, env }) },
     allowed: LOCAL_TOOLS.map(tool => `mcp__plugin_sleight_computer__${tool}`).join(',') });
   return { home, servers: Object.keys(servers), toml: codexSleightToml({ model, effort, servers, comment: `${suite} suite` }) };
 }

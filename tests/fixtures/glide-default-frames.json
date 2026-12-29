@@ -1,7 +1,31 @@
 [
   {
+    "hand": "aim",
+    "windowRect": [
+      0,
+      0,
+      900,
+      600
+    ],
+    "kind": "click",
+    "pid": 42,
+    "windowId": 7,
+    "at": [
+      25,
+      40
+    ],
+    "holdMs": 0,
+    "rect": [
+      10,
+      20,
+      30,
+      40
+    ],
+    "seq": 1
+  },
+  {
     "hand": "act",
-    "seq": 1,
+    "seq": 2,
     "kind": "click",
     "pid": 42,
     "windowId": 7,
@@ -31,6 +55,37 @@
     ]
   },
   {
-    "hand": "hide"
+    "hand": "status",
+    "windowRect": [
+      0,
+      0,
+      900,
+      600
+    ],
+    "state": "error",
+    "pid": 42,
+    "windowId": 7,
+    "at": [
+      25,
+      40
+    ],
+    "seq": 3
+  },
+  {
+    "hand": "status",
+    "windowRect": [
+      0,
+      0,
+      900,
+      600
+    ],
+    "state": "handback",
+    "pid": 42,
+    "windowId": 7,
+    "at": [
+      25,
+      40
+    ],
+    "seq": 4
   }
 ]

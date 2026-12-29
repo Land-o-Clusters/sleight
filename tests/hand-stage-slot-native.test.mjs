@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { assertChildStatus } from './fixtures/child-status.mjs';
 
 test('CHV6 held stage slot rechecks every identity without reopening its ancestor directories', { skip: process.platform !== 'darwin' }, t => {
   const root = registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'stage-slot-native-'))));
-  const text = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const text = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   let body = text.slice(text.indexOf('// BEGIN STAGE SLOT'), text.indexOf('// END STAGE SLOT'));
   if (process.env.CHV6_SLOT_BROKEN === 'ignore-ancestor') {
     const site = 'for link in directoryLinks {';
@@ -59,7 +60,7 @@ precondition(unlink(lock) == 0); precondition(link(saved, lock) == 0); precondit
 precondition(held.isEmpty, "release closes the lock and every directory descriptor")
 print("{\\"reopens\\":\\(extra),\\"checks\\":30,\\"remainingDescriptors\\":\\(held.count)}")
 `);
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), main, '-o', binary],
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), main, '-o', binary],
     { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
   assertChildStatus(build, 0, build.stderr);
   const run = spawnSync(binary, [root], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });

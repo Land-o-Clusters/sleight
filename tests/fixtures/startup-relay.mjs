@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { createRelay } from '../../plugins/sleight/lib/relay.mjs';
-import { createStartupCache } from '../../plugins/sleight/lib/startup-cache.mjs';
+import { createStartupCache } from '../../plugins/sleight/lib/legacy-engine/startup-cache.mjs';
 
 // A delayed protocol fixture, with no engine, app, browser or helper process.
 const serverIn = new PassThrough(), serverOut = new PassThrough();

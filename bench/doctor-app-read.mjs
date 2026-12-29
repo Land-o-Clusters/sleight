@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, writeFileS
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { userInfo } from 'node:os';
-import { doctor, resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { doctor } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { sanitizeHelperEvidence } from './helper-evidence.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 

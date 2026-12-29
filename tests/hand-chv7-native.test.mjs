@@ -1,3 +1,5 @@
+import { cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -12,7 +14,7 @@ import { prepareStageCharacter } from '../bench/hand/stage-live.mjs';
 import { checkBuiltinCharacter, installCharacter, loadCharacter, resolveCharacterStates } from '../plugins/sleight/lib/hand/character.mjs';
 import { characterFrame } from '../plugins/sleight/lib/hand/character-frame.mjs';
 
-const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
 function region(name) {
   const start = source.indexOf('// BEGIN ' + name + '\n'), end = source.indexOf('// END ' + name + '\n', start);
   assert.ok(start >= 0 && end > start, 'missing production region: ' + name);
@@ -23,7 +25,7 @@ function native(t, name, code) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const input = join(root, name + '.swift'), binary = join(root, name);
   writeFileSync(input, 'import Foundation\nimport Darwin\nimport AppKit\n' + code);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-O', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-O', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const ran = spawnSync(binary, [], { encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
@@ -153,7 +155,10 @@ test('CHV7 drawing surface uses decoded alpha bounds while logical clearance sta
   const install = source.slice(source.indexOf('    func install(_ plan: PerchPlan'), source.indexOf('    func fadeOut(_ duration:', source.indexOf('    func install(_ plan: PerchPlan')));
   assert.match(install, /spritePanelGeometry\(/);
   assert.match(install, /stagePanelBounds\(plan, metrics\)/);
-  assert.match(source, /clear\(stagePanelBounds\(pose, metrics\), next.world, pointer: 40\)/);
+  assert.match(source, /guard certified\(pose, metrics, next.world\) else/);
+  assert.match(source, /let panelClear = safe\(panel\)\s+if !panelClear \{[^}]+guard travel,/);
+  assert.match(source, /guard stageRectValid\(box\), panel\.contains\(box\) else/);
+  assert.match(source, /let sweep = last\.union\(box\)\.integral\.intersection\(panel\)\s+guard safe\(sweep\) else/);
   assert.match(source, /clear\(stagePanelBounds\(previous.pose, previous.metrics\), world, pointer: 40\)/);
 });
 
@@ -181,7 +186,7 @@ test('CHV7 every bench and shipped frame keeps identical native pixels in a crop
     text = text.replace(site, replacement);
   }
   writeFileSync(input, text);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-O', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-O', ...cursorTestFlags, '-module-cache-path', swiftModuleCache(), input, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const bench = prepareStageCharacter(root, process.env.CHV7_BENCH_PACK);

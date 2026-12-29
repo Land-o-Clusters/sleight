@@ -1,3 +1,5 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
@@ -23,7 +25,7 @@ const fixture = {
   windows: [{ windowId: '7', pid: 42, processStart: '1.2', bundleId: 'test.fixture', app: 'Fixture', title: 'Draft', bounds: frame,
     onScreen: true, layer: 0, hidden: false }],
   trees: { 7: { AXRole: 'AXWindow', AXTitle: 'Draft', AXMinimized: false, AXFullScreen: false, pid: 42, frame,
-    children: [{ AXRole: 'AXStaticText', AXValue: '0', pid: 42, frame }, { AXRole: 'AXGroup', pid: 42, frame,
+    children: [{ AXRole: 'AXStaticText', AXValue: '0', pid: 42, frame }, { AXRole: 'AXGroup', AXFocused: true, pid: 42, frame,
       children: ids.map(id => ({ AXRole: 'AXButton', AXIdentifier: id, AXTitle: id, AXEnabled: true,
         actions: ['AXPress'], pid: 42, frame: { x: 10, y: 10, width: 20, height: 20 } })) }] } },
   menu: { AXRole: 'AXMenuBar', pid: 42, frame, children: [bar('Apple', [item('Private')]),
@@ -51,6 +53,13 @@ test('GLS1 recorded seven-click cell through the real native client and parent a
     const contract = source.slice(source.indexOf('\n') + 1, source.indexOf('// Source:'));
     source = 'let driverBuild = "' + createHash('sha256').update(contract + body).digest('hex') + '"\n' + contract + body;
   }
+  // Count the same AX boundary operations on both revisions. In-memory children use
+  // the live provider's nil-cache branch so absent AXChildren costs an IPC.
+  const axAnchor = /func attributes\(_ names: \[String\], request: DriverRequest,\s*[^{}]*\) throws -> DriverObject \{/g;
+  assert.equal([...source.matchAll(axAnchor)].length, 1, 'one DriverNode AX instrumentation anchor');
+  source = source.replace(axAnchor, '$&\n        if fake != nil { gls4AXCalls += 1 }');
+  source = source.replace('let children = fake["children"] as? [DriverObject] ?? []',
+    'if cached == nil && fake["children"] == nil { _ = try attributes([kAXChildrenAttribute], request: request) }\n            let children = fake["children"] as? [DriverObject] ?? []');
   if (process.env.GLS4_EVENT_MUTANT === '1') {
     const anchor = 'if let action = request.actionEvent {';
     assert.ok(source.includes(anchor)); source = source.replace(anchor, 'if let action = request.actionEvent, false {');
@@ -59,7 +68,7 @@ test('GLS1 recorded seven-click cell through the real native client and parent a
   const at = source.lastIndexOf('\ndriverMain()'); assert.ok(at > 0);
   await writeFile(path, source.slice(0, at) + await readFile(new URL('./fixtures/gls4-recorded-cell.swift', import.meta.url), 'utf8'));
   await writeFile(dataPath, JSON.stringify(fixture));
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), path, '-o', binary],
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', ...base ? [] : ['-D', 'SLEIGHT_DRIVER_FIXTURES'], '-module-cache-path', join(root, 'modules'), path, '-o', binary],
     { timeout: 240000, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 65536 });
   assert.equal(compile.status, 0, compile.stderr);
   const events = process.env.GLS4_EVENT_PROOF === '1' ? createRuntimeActionEvents() : undefined;
@@ -74,7 +83,7 @@ test('GLS1 recorded seven-click cell through the real native client and parent a
       stdio: ['pipe', 'pipe', 'pipe', ...actionEvents ? ['pipe'] : []] }) }) });
   t.after(() => driver.close());
   const inputRegistrar = await prepareMacInputRegistrar(driver, info.build);
-  const safety = createMacSafety({ driver, inputRegistrar, ...base ? { readReuse: false } : {},
+  const safety = createMacSafety({ driver, inputRegistrar,
     lease: { acquire: () => 'lease', renew() {}, release() {}, close() {} },
     approve: () => true, policy: () => ({ allow: true }), targetParents: () => [1], ancestry: () => [{ pid: 999, path: '/fixture/host' }],
     permissions: { app() {}, page() {}, sitesLimited: () => false } });
@@ -82,17 +91,35 @@ test('GLS1 recorded seven-click cell through the real native client and parent a
   safety.setPolicy({ checkPause() {}, beforeAction: ({ args, personToken }) => ({ args, personToken }) });
   const reads = createMacReadState();
   let current = await safety.request('getApp', { selector: 'Fixture' });
-  const snapshot = reads.read(current); reads.endCell([{ type: 'text', text: current.text }], [snapshot]);
-  const context = { cell: 'recorded', observe: result => reads.read(result),
-    beforeRequest: (method, params) => reads.assertCurrent(method, params, 'recorded'), fullTree: params => reads.fullTree(params) };
+  reads.endCell([{ type: 'text', text: current.text }], [reads.read(current)]);
+  const cell = 'recorded';
+  const context = { cell, observe: result => reads.read(result),
+    beforeRequest: (method, params) => assertCurrent(reads, method, params, cell), fullTree: params => reads.fullTree(params) };
   const rows = [];
+  await driver.request('fixtureResetStats', {});
   for (const id of ids) {
     current = await safety.request('click', { windowId: '7', processStart: '1.2', readId: current.readId, args: [{ id }] }, context);
     if (!base) assert.equal(current.semanticPress, true);
     assert.equal(current.delivery, 'sent-unverified');
-    rows.push({ id, ...current.timing });
+    rows.push({ id, ...current.timing, ...(await driver.request('fixtureResetStats', {})) });
   }
   assert.equal((await driver.request('fixtureStats', {})).clicks, 7);
+  if (!base) for (const row of rows) {
+    assert.ok(Number.isFinite(row.sendMs) && row.sendMs >= 0, row.id + ' missing send phase');
+    assert.ok(row.axCalls > 0 && row.axCalls < 300, `${row.id} AX calls: ${row.axCalls}`);
+  }
+  // Real protocol client with inert semantic text delivery.
+  if (!base) {
+    const typed = await safety.request('typeText', { windowId: '7', processStart: '1.2', readId: current.readId, args: ['abc'] }, context);
+    const quiet = await safety.request('typeText', { windowId: '7', processStart: '1.2', readId: typed.readId, args: ['def'] }, context);
+    assert.equal(quiet.charactersDelivered, 3);
+    await assert.rejects(safety.request('modifiers', { windowId: '7', processStart: '1.2', readId: quiet.readId,
+      args: [{ keys: ['meta'], state: 'down' }] }, context), { code: 'INVALID_PARAMS' });
+    const afterRefusal = await safety.request('typeText', { windowId: '7', processStart: '1.2', readId: quiet.readId, args: ['jkl'] }, context);
+    const open = await safety.request('pressKey', { windowId: '7', processStart: '1.2', readId: afterRefusal.readId, args: ['Return'] }, context);
+    const after = await safety.request('typeText', { windowId: '7', processStart: '1.2', readId: open.readId, args: ['ghi'] }, context);
+    t.diagnostic(JSON.stringify({ firstText: typed.timing, quiet: quiet.timing, afterRefusal: afterRefusal.timing, opener: open.timing, afterOpener: after.timing }));
+  }
   if (events) {
     for (let i = 0; i < 32; i++) await new Promise(resolve => setImmediate(resolve));
     const acts = eventRows.filter(row => row.type === 'action' && row.phase === 'act');
@@ -105,7 +132,7 @@ test('GLS1 recorded seven-click cell through the real native client and parent a
   }
   t.diagnostic(JSON.stringify({ base: base ?? 'working', actions: rows }));
   const means = {};
-  for (const key of ['admissionMs', 'admissionReadMs', 'personMs', 'policyMs', 'sendMs', 'settleMs', 'postReadMs', 'observeMs', 'totalMs'])
+  for (const key of ['sendMs', 'settleMs', 'postReadMs'])
     means[key] = rows.reduce((sum, row) => sum + row[key], 0) / rows.length;
   t.diagnostic(JSON.stringify({ base: base ?? 'working', means }));
 });

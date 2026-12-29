@@ -1,0 +1,171 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: merged identity formatting preserves the parent consent refusal and its recovery
+ok 1 - merged identity formatting preserves the parent consent refusal and its recovery
+  ---
+  duration_ms: 172.653291
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 4, real client=false
+ok 2 - fresh parent consent gate, target 4, real client=false
+  ---
+  duration_ms: 82.264458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 5, real client=false
+ok 3 - fresh parent consent gate, target 5, real client=false
+  ---
+  duration_ms: 84.551625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 6, real client=false
+ok 4 - fresh parent consent gate, target 6, real client=false
+  ---
+  duration_ms: 87.413875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 7, real client=false
+ok 5 - fresh parent consent gate, target 7, real client=false
+  ---
+  duration_ms: 75.812167
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 4, real client=true
+ok 6 - fresh parent consent gate, target 4, real client=true
+  ---
+  duration_ms: 84.863334
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 5, real client=true
+ok 7 - fresh parent consent gate, target 5, real client=true
+  ---
+  duration_ms: 87.582708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 6, real client=true
+ok 8 - fresh parent consent gate, target 6, real client=true
+  ---
+  duration_ms: 81.493833
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: fresh parent consent gate, target 7, real client=true
+ok 9 - fresh parent consent gate, target 7, real client=true
+  ---
+  duration_ms: 86.5835
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: both accessible names keep acceptance blocked: Reject all, Description: Accept all
+ok 10 - both accessible names keep acceptance blocked: Reject all, Description: Accept all
+  ---
+  duration_ms: 83.223792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: both accessible names keep acceptance blocked: Accept all, Description: Reject all
+ok 11 - both accessible names keep acceptance blocked: Accept all, Description: Reject all
+  ---
+  duration_ms: 84.472583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: admission uses the newest tree when a decline becomes accept
+ok 12 - admission uses the newest tree when a decline becomes accept
+  ---
+  duration_ms: 78.848583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: no reject option preserves the engine instruction to ask
+ok 13 - no reject option preserves the engine instruction to ask
+  ---
+  duration_ms: 87.422917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 1 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: ordinary consent without cookie wording keeps the engine decision
+ok 14 - ordinary consent without cookie wording keeps the engine decision
+  ---
+  duration_ms: 91.888916
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation pressKey ["Return"]
+ok 15 - direct admission blocks accepting activation pressKey ["Return"]
+  ---
+  duration_ms: 16.677709
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation pressKey ["Space"]
+ok 16 - direct admission blocks accepting activation pressKey ["Space"]
+  ---
+  duration_ms: 8.350625
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation typeText ["\\n"]
+ok 17 - direct admission blocks accepting activation typeText ["\\n"]
+  ---
+  duration_ms: 9.48375
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation typeText [" "]
+ok 18 - direct admission blocks accepting activation typeText [" "]
+  ---
+  duration_ms: 6.635791
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation doubleClick [4]
+ok 19 - direct admission blocks accepting activation doubleClick [4]
+  ---
+  duration_ms: 7.886666
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation rightClick [4]
+ok 20 - direct admission blocks accepting activation rightClick [4]
+  ---
+  duration_ms: 7.685667
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation setValue [4,"yes"]
+ok 21 - direct admission blocks accepting activation setValue [4,"yes"]
+  ---
+  duration_ms: 8.887667
+  type: 'test'
+  ...
+# Subtest: direct admission blocks accepting activation performSecondaryAction [4,"Press"]
+ok 22 - direct admission blocks accepting activation performSecondaryAction [4,"Press"]
+  ---
+  duration_ms: 9.111083
+  type: 'test'
+  ...
+# Subtest: helper inspection cannot bypass the fresh parent consent guard
+ok 23 - helper inspection cannot bypass the fresh parent consent guard
+  ---
+  duration_ms: 7.200958
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1533.978875

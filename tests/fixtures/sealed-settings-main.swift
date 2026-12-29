@@ -66,6 +66,62 @@ do {
             }
         }
         print("launch team selftest passed: 2 sealed round trips, 7 invalid entries, 6 duplicate pairs")
+    } else if op == "selftest-always-team" {
+        // GT1: the sealed Always writer records a measured team and keeps a recorded one when none is given.
+        func team(_ app: String) throws -> String? {
+            let row = try store.verifyAll().first { $0.file == "preapproved.json" }!
+            guard row.state == "trusted", let content = row.content else { exit(1) }
+            return (try settingsJSON(Data(content.utf8))["apps"] as! [[String: Any]]).first { $0["app"] as? String == app }?["launchTeam"] as? String
+        }
+        try store.testWrite("preapproved.json", bytes: JSONSerialization.data(withJSONObject: ["version": 1,
+            "apps": [["app": "A", "riskLevel": "low", "launchTeam": "FIXTURE123"]]] as [String: Any]))
+        // The helper's own measurement decides the team; this seam stands in for the app's signature.
+        var measured: [String: String] = ["B": "OTHERTEAM1"]
+        store.testSigner = { measured[$0] }
+        let kept = try store.prepareIntent(["allow", "add", "A", "high"])
+        guard kept.launchTeam == "FIXTURE123", settingsSignerLine(kept.launchTeam) == "Signer: team FIXTURE123." else { exit(1) }
+        try store.commitIntent(kept, personConfirmed: true)
+        guard try team("A") == "FIXTURE123" else { exit(1) }
+        try store.testAlwaysAllow(app: "B", physical: true)
+        guard try team("B") == "OTHERTEAM1", try team("A") == "FIXTURE123" else { exit(1) }
+        measured["A"] = "apple"
+        let change = try store.prepareIntent(["allow", "add", "A", "high"])
+        guard change.launchTeam == "apple", settingsSignerLine(change.launchTeam) == "Signer: Apple." else { exit(1) }
+        try store.commitIntent(change, personConfirmed: true)
+        guard try team("A") == "apple" else { exit(1) }
+        try store.testAlwaysAllow(app: "C", physical: true)
+        guard try team("C") == nil, settingsSignerLine(nil).hasPrefix("Signer: not verified"),
+              settingsSignerLine("OTHERTEAM1") == "Signer: team OTHERTEAM1." else { exit(1) }
+        // No argument can name a team: a fifth value refuses the whole intent.
+        var refused = 0
+        for value in ["FIXTURE123", "apple", "", "fixture123"] where !settingsIntentCheck(["allow", "add", "D", "high", value]) { refused += 1 }
+        do { _ = try store.prepareIntent(["allow", "add", "D", "high", "FIXTURE123"]); exit(1) } catch { }
+        guard refused == 4 else { exit(1) }
+        // The real measurement: an Apple platform app on disk, and the same bundle outside the app folders.
+        let calculator = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        guard settingsLaunchTeam("com.apple.calculator", url: calculator, pid: nil, home: root) == "apple",
+              settingsLaunchTeam("com.apple.TextEdit", url: calculator, pid: nil, home: root) == nil else { exit(1) }
+        // Safari's sealed folder, where macOS has one. Its other folder names are links, which measure nothing.
+        let safari = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"
+        if FileManager.default.fileExists(atPath: safari) {
+            guard settingsLaunchTeam("com.apple.Safari", url: URL(fileURLWithPath: safari), pid: nil, home: root) == "apple",
+                  settingsLaunchTeam("com.apple.Safari", url: URL(fileURLWithPath: "/System/Cryptexes/App/System/Applications/Safari.app"), pid: nil, home: root) == nil
+            else { exit(1) }
+        }
+        guard settingsLaunchTeam("com.apple.calculator", url: calculator, pid: getpid(), home: root) == nil else { exit(1) }
+        let worker = SettingsSignerWork(), release = DispatchSemaphore(value: 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { release.signal() }
+        let began = Date()
+        guard worker.run(timeout: 0.01, { release.wait(); return errSecSuccess }) == nil,
+              Date().timeIntervalSince(began) < 1,
+              worker.run(timeout: 0.01, { exit(1) }) == nil else { exit(1) }
+        release.signal()
+        print("signer bounds passed: live pid refused, strict deadline, no concurrent work")
+        let outside = URL(fileURLWithPath: root + "/Outside/Calculator.app")
+        try FileManager.default.createDirectory(at: outside.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: outside, withDestinationURL: calculator)
+        guard settingsLaunchTeam("com.apple.calculator", url: outside, pid: nil, home: root) == nil else { exit(1) }
+        print("always team selftest passed: 3 measured teams, 1 kept, 4 argv teams refused, disk measurement apple")
     } else if op == "selftest-duplicates" {
         guard args.count == 4 else { exit(64) }
         let risks = args[3].split(separator: ",").map(String.init)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { HELPER_REL, NODE_REL, REPL_REL } from '../plugins/sleight/lib/setup.mjs';
 
 // The exact cua_repl entry Codex wrote to ~/.codex/plugins/cache/openai-bundled/unified-computer-use/26.1103.41825/

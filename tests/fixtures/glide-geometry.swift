@@ -74,7 +74,7 @@ let childData: DriverObject = ["AXRole": "AXButton", "AXTitle": "same", "AXIdent
 let rootData: DriverObject = ["AXRole": "AXWindow", "AXTitle": "Fixture", "AXMinimized": false, "AXFullScreen": false,
     "key": "root", "pid": 42, "frame": frameData, "children": [childData]]
 var readWindow = window; readWindow["app"] = "Fixture"; readWindow["title"] = "Fixture"; readWindow["layer"] = 0
-let fixture: DriverObject = ["apps": [], "windows": [readWindow], "trees": ["7": rootData]]
+let fixture: DriverObject = ["apps": [["pid": 42, "processStart": "start"]], "windows": [readWindow], "trees": ["7": rootData]]
 let core = DriverCore(fixture: fixture)
 core.observeRead = { _ in DriverReadObservation(sample: { 0 }, geometryCoverage: true) }
 let binding: DriverObject = ["windowId": "7", "processStart": "start", "reuseIfUnchanged": 0]

@@ -15,7 +15,7 @@ function run(argv) {
   // No hardware-origin input guard: session/once only. Review decisions belong to the client's form.
   const wide = mode === 'flow';
   // Scope comes from the launcher, never from words in the request or explanation.
-  const allowLabel = mode === 'approval' && scope === 'session' ? 'Allow this session' : 'Allow once';
+  const allowLabel = mode !== 'approval' ? 'Allow once' : { session: 'Allow this session', thread: 'Allow in this thread' }[scope] ?? 'Allow once';
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
 

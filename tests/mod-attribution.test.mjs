@@ -15,30 +15,30 @@ import { MOD_ID, MODEL_ID, MOD_META } from './fixtures/mod-attribution.mjs';
 // Explicit test-only broken variants instrument the loaded relay, never disk.
 const mutant = process.env.MB1B_MUTANT;
 const replacements = {
-  'wide-shape': ["value.length === 45 && /^toolu_plugin_[0-9a-f]{32}$/.test(value)", "/^toolu_[A-Za-z0-9_]+$/.test(value)"],
+  'wide-shape': ["value.length === 45 && /^toolu_plugin_[0-9a-f]{32}$/.test(value)", "/^toolu_[A-Za-z0-9_]+$/.test(value)", 'mod-attribution'],
   'doctor-row': ['  log(claudeModDoctorLine());', ''],
-  'exact-meta': ["const modAttributed = msg => modHost() &&", "const modAttributed = msg => Object.keys(msg.params?._meta ?? {}).length === 1 && modHost() &&"],
+  'exact-meta': ["const modAttributed = msg => attributedToMod(msg, modHost());", "const modAttributed = msg => Object.keys(msg.params?._meta ?? {}).length === 1 && attributedToMod(msg, modHost());"],
   'stale-queue': ["      if (epoch !== remoteEpoch) return { available: false, deferred: false };", ''],
   'shared-nonce': ["directHost?.bootstrapEnvelope() ?? { version: 1, session: randomUUID(), nonce: randomBytes(32).toString('hex') }", "{ version: 1, session: 'shared-session', nonce: 'a'.repeat(64) }"],
-  'no-mods': ["modHost() && modToolUseId(msg.params?._meta?.['claudecode/toolUseId'])", 'false'],
-  'name-only': ["modHost() && modToolUseId(msg.params?._meta?.['claudecode/toolUseId'])", 'modHost()'],
+  'no-mods': ["attributedToMod(msg, modHost())", 'false'],
+  'name-only': ["attributedToMod(msg, modHost())", 'modHost()'],
   'all-tools': ["    // Check attribution before any stats ownership", "    if (msg.method === 'tools/call' && msg.params?.name !== TURN_END_TOOL) { refuseModFrame(msg); return; }\n    // Check attribution before any stats ownership"],
   'echo-refusal': ["text: 'Trusted turn binding unavailable.'", "text: JSON.stringify(msg.params)"],
   'fixed-nonce': ["remoteEnvelope = { ...remoteEnvelope, nonce: randomBytes(32).toString('hex') }", 'remoteEnvelope = { ...remoteEnvelope }'],
   'stale-begin': ['generation === stopGeneration && epoch === remoteEpoch', 'generation === stopGeneration'],
   'stats-reset': ["      if (privateFrame && (!modAttributed(msg)", "      if (Object.hasOwn(args, 'sleight_stats_begin')) statsOpen = undefined;\n      if (privateFrame && (!modAttributed(msg)"],
-  'host-bypass': ["const modAttributed = msg => modHost() &&", 'const modAttributed = msg =>'],
+  'host-bypass': ["const modAttributed = msg => attributedToMod(msg, modHost());", 'const modAttributed = msg => attributedToMod(msg, true);'],
   'no-attribution-log': ["stderr.write('sleight: mod frame refused:", "(() => {})('sleight: mod frame refused:"],
   'nonce-log': ["        installedBootstrapped = true;", "        stderr.write(remoteEnvelope.nonce);\n        installedBootstrapped = true;"],
   'no-end-attribution': ["      if (privateFrame && (!modAttributed(msg)", "      if (privateFrame && args.sleight_turbo?.event !== 'end' && (!modAttributed(msg)"],
   'stale-end-clears': ['const modEnd = attributed && modEndFrame(args);', "const modEnd = attributed && args.sleight_turbo?.event === 'end';"],
   'stale-end-refused': ["      if (args.sleight_turbo?.event === 'end') {", "      if (args.sleight_turbo?.event === 'end' && !modEndFrame(args)) { refuseModFrame(msg); return; }\n      if (args.sleight_turbo?.event === 'end') {"],
-  'nested-meta': ["modToolUseId(msg.params?._meta?.['claudecode/toolUseId'])", "modToolUseId(msg.params?.arguments?._meta?.['claudecode/toolUseId'] ?? msg.params?._meta?.['claudecode/toolUseId'])"],
+  'nested-meta': ["modToolUseId(message?.params?._meta?.['claudecode/toolUseId'])", "modToolUseId(message?.params?.arguments?._meta?.['claudecode/toolUseId'] ?? message?.params?._meta?.['claudecode/toolUseId'])", 'mod-attribution'],
 };
 let hook;
 if (mutant) {
   assert.ok(Object.hasOwn(replacements, mutant), 'known explicit broken variant');
-  const relayUrl = new URL(`../plugins/sleight/lib/${mutant === 'doctor-row' ? 'launch' : 'relay'}.mjs`, import.meta.url).href;
+  const relayUrl = new URL(`../plugins/sleight/lib/${mutant === 'doctor-row' ? 'launch' : replacements[mutant][2] ?? 'relay'}.mjs`, import.meta.url).href;
   hook = registerHooks({ load(url, context, next) {
     const loaded = next(url, context);
     if (url !== relayUrl) return loaded;
@@ -215,6 +215,19 @@ test('model payment begin binds neither the worker nor the engine payment messag
   assert.equal((await h.payment()).message, null);
   assert.equal(h.worker.filter(row => row[0] === 'begin').length, 0);
   assert.equal(result.isError, true);
+});
+
+test('payment-only frames require mod attribution, a current envelope and a non-Turbo composer, and never bind the engine', async t => {
+  const h = await harness(t, { turbo: true });
+  const { envelope } = await h.bootstrap();
+  const frame = { paymentOnly: true, text: 'Buy the red mug for $12.', turbo: false };
+  assert.equal((await h.begin(envelope, MODEL_ID, frame)).isError, true);
+  assert.equal((await h.begin({ ...envelope, nonce: 'z'.repeat(64) }, MOD_ID, frame)).isError, true);
+  for (const extra of [{ origin: 'bridge' }, { origin: 'desktop' }, { paymentOnly: 'true' }, { turbo: true }])
+    assert.equal((await h.begin(envelope, MOD_ID, { ...frame, ...extra })).isError, true);
+  assert.equal((await h.begin(envelope, MOD_ID, frame)).isError, false);
+  assert.equal((await h.payment()).message, null);
+  assert.equal(h.worker.filter(row => row[0] === 'begin').length, 0);
 });
 
 for (const id of [MODEL_ID, MOD_ID]) test(`ordinary JS still runs with ${id.slice(0, 13)}`, async t => {

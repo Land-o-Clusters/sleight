@@ -22,7 +22,7 @@ const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) 
 for (const boundary of ['endTurn', 'close', 'disconnect', 'worker-exit']) test(`pending compiler is collected on ${boundary}`, { skip: process.platform !== 'darwin', timeout: 15000 }, async t => {
   const root = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-turbo-cancel-')))));
   mkdirSync(join(root, 'sources'), { mode: 0o700 });
-  for (const name of ['peer-host.c', 'consent-host.swift']) writeFileSync(join(root, 'sources', name), 'offline compiler input', { mode: 0o600 });
+  for (const name of ['peer-host.c', 'consent-host.swift', 'character-stage.swift']) writeFileSync(join(root, 'sources', name), 'offline compiler input', { mode: 0o600 });
   let child, exited, compiler;
   const dependencies = { ...base, forkWorker() {
     child = fork(fileURLToPath(new URL('fixtures/turbo-cancel-worker.mjs', import.meta.url)), [root],

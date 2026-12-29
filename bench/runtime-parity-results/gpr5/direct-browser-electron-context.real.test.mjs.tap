@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: real file documents report an opaque origin and still get distinct app-document identities
+ok 1 - real file documents report an opaque origin and still get distinct app-document identities
+  ---
+  duration_ms: 433.716708
+  type: 'test'
+  ...
+# headless Chromium reports location.origin "file://" for a file document
+# Subtest: real exact request pays once on an app document and a changed term confirms
+ok 2 - real exact request pays once on an app document and a changed term confirms
+  ---
+  duration_ms: 490.556166
+  type: 'test'
+  ...
+# Subtest: real upload transfers exact bytes on an app document and refuses once the frame moves to another file
+ok 3 - real upload transfers exact bytes on an app document and refuses once the frame moves to another file
+  ---
+  duration_ms: 898.323833
+  type: 'test'
+  ...
+# Subtest: real file outside the recipe root and a revoked grant are refused
+ok 4 - real file outside the recipe root and a revoked grant are refused
+  ---
+  duration_ms: 249.445625
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2203.796833

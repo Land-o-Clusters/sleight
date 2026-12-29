@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Renderer-only RSS: production --hand, no fixture windows in the measured process, no capture or app input.
 // Offline: --dry-run. Live: --owner-away-file FILE --character DIR --out NEW_DIR [--size all|small|medium|stage].
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { autoSequence, playSequence } from './cursor-sequence.mjs';
 import { createCostSampler } from './cost-sampler.mjs';
 import { HOST_SOURCE, ROOT, compileArgs, helperClient, openTextEditFixture, playRect, startHandHost, tilde } from './vc7-live.mjs';
 import { privateStageHome } from './private-stage-home.mjs';
+import { cursorTestFlags, readConsentHostSource } from '../consent-host-source.mjs';
 import { prepareStageCharacter, stageWire, stageRunGuard } from './stage-live.mjs';
 import { characterEnv } from './synthetic-character.mjs';
 
@@ -219,12 +220,13 @@ export function reportMarkdown(result) {
 
 async function prepareRendererSession({ opts, work, guard, check, live, cleanups }) {
   const source = join(work, 'main.swift'), hostBin = join(work, 'consent-host'), helperBin = join(work, 'metadata-helper');
-  writeFileSync(source, privateStageHome(rendererObserverSource(readFileSync(HOST_SOURCE, 'utf8')), work), { mode: 0o600 });
+  writeFileSync(source, privateStageHome(rendererObserverSource(readConsentHostSource(HOST_SOURCE)), work), { mode: 0o600 });
   const { swiftModuleCache } = await import('../swift-cache.mjs');
   for (const [src, binary] of [[source, hostBin], [join(ROOT, 'bench/hand/capture.swift'), helperBin]]) {
     check();
     // compileArgs selects the production -O recipe by the source identity, then replace its source path.
-    const args = compileArgs(binary === hostBin ? HOST_SOURCE : src, binary, swiftModuleCache()).map(a => a === HOST_SOURCE ? source : a);
+    const args = compileArgs(binary === hostBin ? HOST_SOURCE : src, binary, swiftModuleCache(),
+      binary === hostBin ? { sources: [source], settingsFlags: cursorTestFlags } : undefined);
     if (binary === hostBin) args.splice(args.indexOf('-o'), 0, join(ROOT, 'bench/hand/stage-renderer-rss-observer.swift'));
     await guard.execute('/usr/bin/xcrun', args, { timeout: 300000, killSignal: 'SIGKILL', maxBuffer: 4 << 20 });
   }

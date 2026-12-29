@@ -20,6 +20,7 @@ export function createCCFixture(kind, { nonce, seed = randomBytes(24).toString('
 }
 
 export const ccBase = fixture => `/held-out/${fixture.kind}/${fixture.nonce}/`;
+export const ccArrivalTitle = nonce => `Archive arrival ${nonce}`;
 const children = parent => parent === 'coast'
   ? [{ value: 'coast-dune', label: 'Dune workshop' }, { value: 'coast-harbor', label: 'Harbor workshop' }]
   : parent === 'forest' ? [{ value: 'forest-cedar', label: 'Cedar workshop' }, { value: 'forest-pine', label: 'Pine workshop' }] : undefined;
@@ -79,7 +80,8 @@ function page(fixture, path, origin) {
       await post('tab',{page:${JSON.stringify(arrival ? 'arrival' : 'start')},tab});` +
       (arrival ? `byId('submit').onclick=async()=>{await post('state',{receipt:${JSON.stringify(fixture.expected.receipt)},tab});saved();};` : '');
   }
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Held-out ${esc(kind)} ${esc(fixture.nonce)}</title>
+  const title = path === 'arrival' ? ccArrivalTitle(fixture.nonce) : `Held-out ${kind} ${fixture.nonce}`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)}</title>
     <style>body{font:16px system-ui;margin:24px;max-width:850px}label{display:block;margin:16px 0}button,select{font:inherit;padding:6px;margin:3px}#calendar{display:flex;gap:24px}#calendar>div{width:180px}#calendar section{width:280px}#calendar section button{width:36px;margin:0;padding:6px 0}code{overflow-wrap:anywhere}</style>
     <main>${body}<p id="status" role="status"></p></main><script>(async()=>{${common}\n${script}\n})().catch(error=>{document.getElementById('status').textContent=error.message;});</script></html>`;
 }

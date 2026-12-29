@@ -1,0 +1,33 @@
+[
+  {
+    "options": {},
+    "edits": [
+      {
+        "before": "  if (!Number.isFinite(observed.hidIdleSeconds) || observed.hidIdleSeconds <= 0 ||\n      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.hidIdleSeconds < (now - since) / 1000) return 'hid-input';\n",
+        "after": "  if (!Number.isFinite(observed.targetQuietSeconds) || observed.targetQuietSeconds <= 0 ||\n      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.targetQuietSeconds < (now - since) / 1000) return 'person-active';\n"
+      }
+    ]
+  },
+  {
+    "options": {
+      "prompt": "lean"
+    },
+    "edits": [
+      {
+        "before": "  if (!Number.isFinite(observed.hidIdleSeconds) || observed.hidIdleSeconds <= 0 ||\n      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.hidIdleSeconds < (now - since) / 1000) return 'hid-input';\n",
+        "after": "  if (!Number.isFinite(observed.targetQuietSeconds) || observed.targetQuietSeconds <= 0 ||\n      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.targetQuietSeconds < (now - since) / 1000) return 'person-active';\n"
+      }
+    ]
+  },
+  {
+    "options": {
+      "dp1": false
+    },
+    "edits": [
+      {
+        "before": "  if (!Number.isFinite(observed.hidIdleSeconds) || observed.hidIdleSeconds <= 0 ||\n      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.hidIdleSeconds < (now - since) / 1000) return 'hid-input';\n",
+        "after": "  if (!Number.isFinite(observed.targetQuietSeconds) || observed.targetQuietSeconds <= 0 ||\n      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.targetQuietSeconds < (now - since) / 1000) return 'person-active';\n"
+      }
+    ]
+  }
+]

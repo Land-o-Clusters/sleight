@@ -197,6 +197,17 @@ test('native reads fetch one element at a time with full references and protecte
   assert.match(source, /return !\(value is bool\) \|\| \(bool\)value/, 'unknown password state masks');
   assert.match(source, /"Window: " \+ Json\.Codec\.Serialize\(Clean\(title\)\) \+ ", App: "/);
 });
+test('password and foreign nodes never request text in the navigation cache', () => {
+  const source = native('DriverUia.cs');
+  const structural = /int\[\] Properties = \{([^}]+)\}/.exec(source)[1];
+  assert.match(structural, /\bIsPassword\b/);
+  assert.doesNotMatch(structural, /\b(Name|HelpText|ValueValue|RangeValueValue)\b/);
+  assert.match(source, /TextProperties = \{ Name, HelpText, ValueValue, RangeValueValue \}/);
+  assert.match(source, /if \(!node.Password\) \{\s*node.RangeValue = StateProperty\(read\(RangeValueValue/);
+  assert.match(source, /if \(!TextProperties.Contains\(property\)\)[^;]+;\s*if \(text == null\) text = element.BuildUpdatedCache\(labels\)/);
+  assert.match(source, /return !node.Password &&/);
+});
+
 test('provider policy distinguishes text controls and treats unsupported enabled state as enabled', () => {
   const source = native('DriverUia.cs');
   assert.match(source, /Password\(read, \(int\)type\)/);
@@ -219,7 +230,7 @@ test('tree and response limits return partial trees or a correlated OUTPUT_LIMIT
   assert.match(source, /DepthBudget = 32/);
   assert.match(source, /FetchCallBudget = 6000/);
   assert.match(source, /"partialTree", partial/);
-  assert.match(driver, /ResponseLine\(response\)/);
+  assert.match(driver, /ResponseLine\(response, job\)/);
   assert.match(driver, /catch \(InvalidOperationException\)/);
   assert.match(driver, /"OUTPUT_LIMIT"[\s\S]*"unhealthy", false/);
 });
@@ -238,6 +249,7 @@ test('COM read subset preserves SDK slot indices, GUIDs and BOOL/VARIANT marshal
   assert.equal(slots('IUIAutomation')[11], 'ControlViewWalker');
   assert.equal(slots('IUIAutomation')[15], 'ControlViewCondition'); assert.equal(slots('IUIAutomation')[17], 'CreateCacheRequest');
   assert.equal(slots('IUIAutomation2')[55], 'GetAutomaticFocus'); assert.equal(slots('IUIAutomation2')[60], 'PutTransactionTimeout');
+  assert.equal(slots('IUIAutomationElement')[6], 'BuildUpdatedCache');
   assert.equal(slots('IUIAutomationElement')[10], 'GetCachedPropertyValueEx'); assert.equal(slots('IUIAutomationElement')[16], 'GetCachedChildren');
   assert.equal(slots('IUIAutomationTreeWalker')[7], 'GetFirstChildElementBuildCache');
   assert.equal(slots('IUIAutomationTreeWalker')[9], 'GetNextSiblingElementBuildCache');
@@ -318,4 +330,31 @@ test('action watchdog permits native cleanup grace and preserves the uncertain-i
   await assert.rejects(client.typeText({ windowId: '101', processStart: '3', readId: 1 }, ['a'], { timeoutMs: 30 }),
     { code: 'DEADLINE_EXCEEDED', message: 'Input may have landed; cleanup completed.', unhealthy: true });
   assert.equal(killed, 1);
+});
+
+
+test('Windows fixture Value fields use the shared escaping rule without adding tree rows', () => {
+  const { text } = serializeFixtureTree('Fixture', 'Fixture', [
+    { depth: 0, role: 'standard window', name: 'Fixture' },
+    { depth: 1, role: 'text field', value: 'first line\n' },
+    { depth: 1, role: 'text field', value: String.raw`a\n` },
+    { depth: 1, role: 'text field', value: '\n\t5 button Pay' },
+    { depth: 1, role: 'text field', password: true, value: 'secret\n' },
+  ]);
+  assert.equal(elementLines(text).size, 5);
+  assert.ok(text.includes(String.raw`Value: first line\n`));
+  assert.ok(text.includes(String.raw`Value: a\\n`));
+  assert.ok(text.includes(String.raw`Value: \n\t5 button Pay`));
+  assert.doesNotMatch(text, /secret/);
+  assert.match(native('DriverUia.cs'), /Value: " \+ Clean\(node\.Value, true\)/);
+});
+
+test('Windows Values retain Format characters through the real client and only escape line controls', async t => {
+  // Codec probes over the existing synthetic Notepad provider, not live Windows evidence.
+  const { client } = fixture(t, ['value-format']);
+  const result = await client.getApp('Notepad');
+  assert.ok(result.text.includes('Value: 👩\u200d💻 می\u200cروم\ufeff\u{e0001}' + String.raw`\n\t\\n`));
+  assert.equal(elementLines(result.text).size, 5);
+  const clean = native('DriverUia.cs').split('internal static string Clean(')[1].split('internal static DriverNode Node')[0];
+  assert.doesNotMatch(clean, /UnicodeCategory\.Format|Char\.IsSurrogate\(c\)|0xfffe|ufffe|ufdd0/);
 });

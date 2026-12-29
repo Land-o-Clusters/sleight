@@ -85,7 +85,7 @@ test('the covered refusal names the endpoint and stops a repeated engine fallbac
 
 test('the skill and full drag description retain the measured steer to the local drag tool', async () => {
   const { localToolDefinitions, skillRules } = await import('../plugins/sleight/lib/launch.mjs');
-  const skill = skillRules(undefined, {});
+  const skill = skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' });
   assert.ok(skill.includes('Reorder rows or move selected text: `drag` (select text in `js`), not `app.drag`.'));
   const tool = localToolDefinitions({}).find(tool => tool.name === 'drag');
   assert.ok(tool.description.startsWith("A drag that holds the mouse down and moves in steps, for what app.drag in the js tool can't do, such as reordering list rows or moving selected text (select it with js first)."));

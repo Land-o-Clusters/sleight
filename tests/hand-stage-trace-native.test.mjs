@@ -1,6 +1,8 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { writeConsentHostFixture } from '../bench/consent-host-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -11,8 +13,8 @@ import { macCommandSkip } from './requirements.mjs';
 test('benchmark trace overflows without a partial replay or application startup', { skip: macCommandSkip('xcrun'), timeout: 900000 }, t => {
   const root = registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'sleight-trace-native-'))));
   const main = join(root, 'main.swift'), binary = join(root, 'host');
-  copyFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), main);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_STAGE_BENCH', '-module-cache-path', join(root, 'modules'), main,
+  writeConsentHostFixture(main);
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_STAGE_BENCH', '-module-cache-path', join(root, 'modules'), main,
     new URL('../bench/hand/stage-fixture.swift', import.meta.url).pathname, '-o', binary],
   { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);

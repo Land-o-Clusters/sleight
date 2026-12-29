@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -66,7 +67,7 @@ if CommandLine.arguments.dropFirst() == ["--selftest-uc3f-mutants"] {
     source = source.replace('if CommandLine.arguments.dropFirst() == ["--dump-uc3f"]', fixtures + '\nif CommandLine.arguments.dropFirst() == ["--dump-uc3f"]');
     writeFileSync(join(bank, 'guard.swift'), source);
     const binary = join(bank, 'guard');
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'guard.swift'), '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'guard.swift'), '-o', binary],
       { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assert.equal(built.status, 0, built.stderr);
     const base = { presence: 'away', blockSeconds: UC3F_BLOCK_SECONDS.away, ownerConfirmed: false, initialIdle: 10,

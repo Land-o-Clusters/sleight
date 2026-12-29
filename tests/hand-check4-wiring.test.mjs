@@ -6,7 +6,7 @@ import { check4HandPolicy } from '../bench/hand/check4-server.mjs';
 import { createHandClient } from '../plugins/sleight/lib/hand/client.mjs';
 import { handSetting } from '../plugins/sleight/lib/hand/settings.mjs';
 import { createCursorEvents } from '../plugins/sleight/lib/hand/events.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { readFileSync } from 'node:fs';
 
 test('private MCP style reaches native aims and the turn lifecycle when installed settings are absent', async t => {
@@ -53,7 +53,7 @@ test('private relay owns its retention bank and cursor settings before ordinary 
   assert.ok(sent.some(event => event.type === 'status' && event.state === 'done'));
   assert.equal(sessionCursorEvents(), cursor);
   const server = readFileSync(new URL('../bench/hand/check4-server.mjs', import.meta.url), 'utf8');
-  const launch = readFileSync(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url), 'utf8');
+  const launch = readFileSync(new URL('../plugins/sleight/lib/legacy-engine/start.mjs', import.meta.url), 'utf8');
   assert.match(server, /sessionCursorEvents\(\{ setting: check4HandPolicy\(pack.manifest.id\).setting \}\)/);
   assert.match(server, /runRetentionOptions: \{ root: join\(dirname\(config.status\), 'runs'\), config: join\(dirname\(config.status\), 'hand.json'\) \}/);
   assert.match(launch, /startRunRetention\(\{\s*\.\.\.runRetentionOptions,/);

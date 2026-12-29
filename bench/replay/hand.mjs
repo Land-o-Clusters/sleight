@@ -63,9 +63,10 @@ export async function prepareHandSides(variants, out, signal, { load = path => i
       const source = join(worktree, 'plugins/sleight/lib/direct-browser/native/consent-host.swift');
       const module = await load(pathToFileURL(join(worktree, 'bench/hand/check4-build.mjs')).href);
       if (realpathSync(module.HOST) !== source) throw Error('Private host builder does not belong to selected worktree');
-      const sourceSHA256 = hashFile(source);
+      const sourceHash = () => module.readHostSource ? createHash('sha256').update(module.readHostSource()).digest('hex') : hashFile(source);
+      const sourceSHA256 = sourceHash();
       const binaries = await module.buildCheck4(cache, guard.execute);
-      if (hashFile(source) !== sourceSHA256) throw Error('Host source changed during build');
+      if (sourceHash() !== sourceSHA256) throw Error('Host source changed during build');
       const mabel = await module.prepareMabel(cache);
       const identity = { ...step.build, worktree, sourceSHA256, binarySHA256: hashFile(binaries.host),
         samplerSHA256: hashFile(binaries.sampler), cache, character: mabel.identity };

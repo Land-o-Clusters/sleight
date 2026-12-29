@@ -1,3 +1,5 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
@@ -13,7 +15,7 @@ test('kernel tree meter retains a child cost after reaping and includes a live c
     const source = readFileSync(new URL('../bench/hand/stage-fixture.swift', import.meta.url), 'utf8');
     const begin = source.indexOf('// BEGIN PROCESS TREE COST'), end = source.indexOf('// END PROCESS TREE COST');
     assert.ok(begin >= 0 && end > begin, 'the baseline does not meter child resource usage');
-    const product = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+    const product = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
     const instrumented = process.env.CA6F_BROKEN_VARIANT === 'tree-no-query-spawns' ? product : live.stageCostSource(product);
     const query = instrumented.slice(instrumented.indexOf('func stageCallQuery('), instrumented.indexOf('final class StageCallMonitor {'));
     let meter = source.slice(begin, end);
@@ -110,7 +112,7 @@ precondition(exited && (zombie["cpuS"] as! Double) <= (reaped["cpuS"] as! Double
 print(String(data: try JSONSerialization.data(withJSONObject: ["before": first, "live": live, "after": after, "zombie": zombie, "reaped": reaped,
     "beforeIdle": beforeIdle, "afterIdle": afterIdle]), encoding: .utf8)!)
 `);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
       { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr);
     const ran = spawnSync(binary, [], { encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });

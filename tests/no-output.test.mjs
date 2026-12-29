@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
-import { finalExpression, autoPrintCode, noOutputNotice } from '../plugins/sleight/lib/no-output.mjs';
+import { finalExpression, noOutputNotice } from '../plugins/sleight/lib/no-output.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 
 const empty = [{ type: 'text', text: 'JavaScript code completed with no output.' }];
@@ -43,71 +43,20 @@ test('real output, images and error-shaped text do not get an empty-result notic
   }
 });
 
-test('autoprint is opt-in and prints a pure final expression exactly once', async () => {
-  const code = 'let value="hello"; value + "!";';
-  assert.equal(autoPrintCode(code), code);
-  const rewritten = autoPrintCode(code, true);
-  assert.notEqual(rewritten, code);
-  const output = [];
-  await new (Object.getPrototypeOf(async function() {}).constructor)('nodeRepl', rewritten)({ write: value => output.push(value) });
-  assert.deepEqual(output, ['hello!']);
-});
-
-test('non-native final expressions keep the no-output notice and optional printing rules', () => {
+test('non-native final expressions keep the no-output notice', () => {
   for (const code of ['const d = "rows"; d.split("\\n").join("\\n");',
     'const d = await source.read(); d.filter(row => row.visible);']) {
     assert.match(noOutputNotice(code, empty), /nodeRepl\.write/);
-    assert.equal(autoPrintCode(code), code);
-    assert.equal(autoPrintCode(code, true), code);
   }
 });
 
-test('autoprint does not repeat a prior action', async () => {
-  const code = 'await tab.click(1); "done";';
-  let clicks = 0;
-  const output = [];
-  await new (Object.getPrototypeOf(async function() {}).constructor)('tab', 'nodeRepl', autoPrintCode(code, true))(
-    { click: async () => { clicks++; } }, { write: value => output.push(value) });
-  assert.equal(clicks, 1);
-  assert.deepEqual(output, ['done']);
-});
-
-test('autoprint refuses calls, writes, computed actions and template interpolation', () => {
-  for (const expression of ['await tab.click(1)', 'app.click(1)', 'value = 3', 'value++',
-    '++value', '(fn)()', 'tab["click"](1)', 'new Thing()', 'delete value.x',
-    '`value: ${tab.click(1)}`', 'fn?.()', '(value, app.click(1))', '/"/.test(value)']) {
-    const code = 'let value = 1; ' + expression + ';';
-    assert.equal(autoPrintCode(code, true), code, expression);
-  }
-});
-
-test('printed strings and object values are bounded without invoking getters or custom inspectors', async () => {
-  for (const value of ['x'.repeat(10000), { get danger() { throw new Error('getter'); }, text: 'x'.repeat(10000) }]) {
-    const output = [];
-    await new (Object.getPrototypeOf(async function() {}).constructor)('value', 'nodeRepl', autoPrintCode('value;', true))(
-      value, { write: text => output.push(text) });
-    assert.equal(output.length, 1);
-    assert.ok(output[0].length <= 4000);
-  }
-});
-
-test('an expression exception still propagates once', async () => {
-  const code = 'missingValue;';
-  await assert.rejects(new (Object.getPrototypeOf(async function() {}).constructor)('nodeRepl', autoPrintCode(code, true))(
-    { write() { assert.fail('must not write'); } }), /missingValue/);
-});
-
-test('recorded empty results have reproducible hint and autoprint coverage', () => {
+test('recorded empty results have reproducible hint coverage', () => {
   const rows = JSON.parse(readFileSync(new URL('fixtures/no-output-haiku.json', import.meta.url)));
   assert.equal(rows.length, 34);
   assert.equal(rows.filter(row => noOutputNotice(row.code, empty)).length, 23);
-  assert.equal(rows.filter(row => autoPrintCode(row.code, true) !== row.code).length, 17);
 });
 
-function relayResult(t, code, result, enabled = false) {
-  const previous = process.env.SLEIGHT_AUTOPRINT;
-  if (enabled) process.env.SLEIGHT_AUTOPRINT = '1'; else delete process.env.SLEIGHT_AUTOPRINT;
-  t.after(() => { if (previous === undefined) delete process.env.SLEIGHT_AUTOPRINT; else process.env.SLEIGHT_AUTOPRINT = previous; });
+function relayResult(t, code, result) {
   const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();
   const sent = [], received = [];
   serverIn.on('data', b => sent.push(...b.toString().trim().split('\n').map(JSON.parse)));
@@ -124,10 +73,4 @@ test('relay appends the hint only to a successful empty result', t => {
   assert.match(out.received.result.content.at(-1).text, /nodeRepl\.write/);
   const failed = relayResult(t, 'result;', { isError: true, content: empty });
   assert.equal(failed.received.result.content.length, 1);
-});
-
-test('relay applies optional printing before guard setup and forwards one call', t => {
-  const out = relayResult(t, 'let result=1; result;', { content: [{ type: 'text', text: '1' }] }, true);
-  assert.match(out.sent.params.arguments.code, /maxStringLength: 2000/);
-  assert.equal(out.received.result.content.length, 1);
 });

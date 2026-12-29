@@ -24,19 +24,19 @@ async function fixture(t, { initial, base = document, after = menu, nativeChange
   let text = base, writes = [];
   const clicks = [], keys = [], values = [], typed = [], sent = [], received = [], images = [];
   let identityChecks = 0;
-  const native = { windowNumber: 22, hidIdleSeconds: 1000, status: 'ok' };
+  const native = { windowNumber: 22, targetQuietSeconds: 1000, status: 'ok' };
   // onAction(name, argument, text) returns the window an action leaves, for a scripted sequence.
   const raw = { getAXState: async () => { onRead?.(); return text; }, getAXStateAndScreenshot: async () => { onRead?.(); return { state: text, screenshot }; },
     getScreenshot: async () => screenshot, click: async number => {
     clicks.push(number); text = onAction ? onAction('click', number, text) : clicks.length === 1 ? after : afterItem;
     if (actionOutput) writes.push('clicked:' + number);
     if (nativeChange === 'window') native.windowNumber = 23;
-    if (nativeChange === 'focus') native.hidIdleSeconds = 0;
+    if (nativeChange === 'focus') native.targetQuietSeconds = 0;
     if (nativeChange === 'unfocused') native.status = 'mismatch';
   }, pressKey: async key => {
     keys.push(key); text = onAction ? onAction('pressKey', key, text) : keys.length + clicks.length === 1 ? after : afterItem;
     if (nativeChange === 'window') native.windowNumber = 23;
-    if (nativeChange === 'focus') native.hidIdleSeconds = 0;
+    if (nativeChange === 'focus') native.targetQuietSeconds = 0;
     if (nativeChange === 'unfocused') native.status = 'mismatch';
   }, setValue: async (number, value) => { values.push([number, value]); if (onAction) text = onAction('setValue', number, text); },
   typeText: async value => { typed.push(value); if (onAction) text = onAction('typeText', value, text); } };
@@ -161,7 +161,7 @@ for (const shape of ['menu', 'navigation']) for (const failure of ['hid', 'windo
         if (failure === 'error') throw Error('final check unavailable');
         if (failure === 'missing') return {};
         if (failure === 'timeout') return new Promise(() => {});
-        return { ...observed, ...(failure === 'hid' ? { hidIdleSeconds: 0 } :
+        return { ...observed, ...(failure === 'hid' ? { targetQuietSeconds: 0 } :
           failure === 'window' ? { windowNumber: 23 } : { status: 'mismatch' }) };
       } });
     const result = await h.call(shape === 'navigation' ? 'await app.pressKey("Return"); await app.click("Other");' :
@@ -183,7 +183,7 @@ test('TW2: final refusal releases a pending clipboard transaction and returns th
     if (request.op === 'release') held = false;
     if (request.op === 'read') return { count: 1, items: [] };
   }, identity: async (expected, native, count) => ({ ...expected, ...native, matches: 1,
-    epoch: 'helper', window: 1, pid: 123, processStart: 1, ...(count === 3 ? { hidIdleSeconds: 0 } : {}) }) });
+    epoch: 'helper', window: 1, pid: 123, processStart: 1, ...(count === 3 ? { targetQuietSeconds: 0 } : {}) }) });
   const result = await h.call('await app.click("File"); await app.pressKey("Super+C");');
   assert.equal(result.isError, true);
   assert.match(JSON.stringify(result), /window or URL changed/);
@@ -199,7 +199,7 @@ test('TW2: input during remainder clipboard preparation is caught by the final c
     if (request.op === 'acquire') { acquisitions++; held = true; }
     if (request.op === 'release') held = false;
     if (request.op === 'read') {
-      if (acquisitions === 2) h.native.hidIdleSeconds = 0;
+      if (acquisitions === 2) h.native.targetQuietSeconds = 0;
       return { count: 1, items: [] };
     }
   } });
@@ -242,7 +242,7 @@ test('TW2: helper startup retry cannot reset the original call forwarding time',
   let now = 1000;
   t.mock.method(performance, 'now', () => now);
   const h = await fixture(t, { retryFirst: true, beforeRetry: native => {
-    now = 2100; native.hidIdleSeconds = 0.15;
+    now = 2100; native.targetQuietSeconds = 0.15;
   } });
   const result = await h.call('await app.click("File"); await app.click("Save");');
   assert.equal(result.isError, true);
@@ -414,7 +414,7 @@ for (const [name, options] of [
   ['the same title at another URL', { afterItem: page.replace('file:///tmp/report.txt', 'file:///tmp/copy/report.txt') }],
   ['another app', { afterItem: page.replace('App: Fixture Editor.', 'App: Other Editor.') }],
   ['another window of the app', { afterItem: 'Window: "Styles", App: Fixture Editor.\n0 standard window Styles\n\t1 button Apply' }],
-  ['user input during the call', { identity: (expected, native) => ({ ...dialogIdentity(expected, native), ...(expected.title ? { hidIdleSeconds: 0 } : {}) }) }],
+  ['user input during the call', { identity: (expected, native) => ({ ...dialogIdentity(expected, native), ...(expected.title ? { targetQuietSeconds: 0 } : {}) }) }],
   ['a lost focus', { identity: lostFocus() }],
   ['a dialog read without the window it covered', { bare: true }],
   // LW1 review: window-identity narrows two same-title windows to the focused one.
@@ -517,7 +517,7 @@ for (const [name, options, reason] of [
   ['another document', { afterItem: page.replaceAll('report.txt', 'other.txt') }, 'other-title'],
   ['a second same-title window', { identity: (expected, native) => ({ ...dialogIdentity(expected, native), ...(expected.title ? { headerMatches: 2,
     ...(!expected.nativeIdentity && !expected.windowNumber ? { matches: 2, window: 0 } : {}) } : {}) }) }, 'identity: Input lease: step=window-inventory window identity is ambiguous'],
-  ['HID input', { identity: (expected, native) => ({ ...dialogIdentity(expected, native), ...(expected.title ? { hidIdleSeconds: 0 } : {}) }) }, 'hid-input'],
+  ['HID input', { identity: (expected, native) => ({ ...dialogIdentity(expected, native), ...(expected.title ? { targetQuietSeconds: 0 } : {}) }) }, 'person-active'],
   ['lost focus', { identity: lostFocus() }, 'identity: Input lease: step=window-root the native window changed'],
 ]) test(`LW2: the trace names why a dialog stop did not continue (${name})`, async t => {
   const events = [];
@@ -581,13 +581,13 @@ for (const [idleSeconds, continues] of [[5, false], [20, true]]) test(`LW3: ${co
   let ms = 1000;
   const events = [];
   const h = await fixture(t, { base: page, after: alert, afterItem: page, clock: () => ms,
-    identity: (expected, native) => ({ ...dialogIdentity(expected, native), hidIdleSeconds: idleSeconds }),
+    identity: (expected, native) => ({ ...dialogIdentity(expected, native), targetQuietSeconds: idleSeconds }),
     trace: (direction, msg) => { if (direction === 'dialog-continuation-refused') events.push(msg.reason); } });
   ms = 11000;
   assert.match(JSON.stringify(await h.call('await app.click({ label: "Replace All" });')), /All done/);
   assert.equal((await h.call(dismiss)).isError === true, !continues);
   assert.deepEqual(h.keys, continues ? ['super+End'] : []);
-  assert.deepEqual(events, continues ? [] : ['hid-input']);
+  assert.deepEqual(events, continues ? [] : ['person-active']);
 });
 
 test('LW3: a relaunched app forgets the standard windows it showed before', async t => {
@@ -656,7 +656,7 @@ test('LW4: a document without a URL or a certified window never continues after 
 // needs HID idle since the parent was recorded.
 test('LW1: input after the dialog appeared, though none during the call, stops', async t => {
   let ms = 1000;
-  const h = await dialogFixture(t, { clock: () => ms, identity: (expected, native) => ({ ...dialogIdentity(expected, native), hidIdleSeconds: 5 }) });
+  const h = await dialogFixture(t, { clock: () => ms, identity: (expected, native) => ({ ...dialogIdentity(expected, native), targetQuietSeconds: 5 }) });
   ms = 11000;
   const result = await h.call(dismiss);
   assert.equal(result.isError, true);
@@ -733,7 +733,7 @@ test('OF1: a remainder the final check refuses returns the original stop, with n
   // Admission, the check after the stop, then the final check just before the rest goes to the engine.
   let checks;
   const h = await dialogFixture(t, { errorFirst: true, identity: (expected, native) => checks !== undefined && ++checks === 3
-    ? { ...dialogIdentity(expected, native), hidIdleSeconds: 0 } : dialogIdentity(expected, native) });
+    ? { ...dialogIdentity(expected, native), targetQuietSeconds: 0 } : dialogIdentity(expected, native) });
   checks = 0;
   const result = await h.call(dismiss);
   assert.equal(checks, 3);
@@ -939,7 +939,6 @@ test('AB1: Ctrl+T without a trailing read continues too', async t => {
 });
 
 for (const [name, options, reason] of [
-  ['the baseline flag', { tabContinuation: false }, 'off'],
   ['careful mode', { guardMode: 'careful' }, 'careful'],
   ['another window in front', { nativeChange: 'window' }, 'identity: Input lease: step=window-number the selected window number changed. Changed target identity. Read the intended window again before acting. Next: await cua.getApp("org.test.editor").'],
   ['the window no longer focused', { nativeChange: 'unfocused' }, 'identity: Input lease: step=native-identity the native window changed. Unconfirmed target identity. Read the intended window again before acting. Next: await cua.getApp("org.test.editor").'],
@@ -998,7 +997,7 @@ async function timedTab(t, { user } = {}) {
     identity: (expected, native, count) => {
       if (count === user) { now += 300; userPress = now - 100; }
       return { ...expected, ...native, matches: 1, epoch: 'helper', window: 1, pid: 123, processStart: 1,
-        hidIdleSeconds: (now - (userPress ?? enginePress ?? 0)) / 1000 };
+        targetQuietSeconds: (now - (userPress ?? enginePress ?? 0)) / 1000 };
     } });
 }
 test('AB1: the engine\'s own key press before the stop does not stop the tab continuation, and the trace says idle did not cover the call', async t => {
@@ -1010,7 +1009,7 @@ test('AB1: the engine\'s own key press before the stop does not stop the tab con
   assert.deepEqual(h.continued, ['tab']);
   assert.deepEqual(h.refusals, []);
   const [checked] = h.traces.filter(trace => trace.direction === 'tab-continuation-checked');
-  assert.deepEqual([checked.hidIdleSeconds, checked.idleSinceStop, checked.idleCoversCall], [0.4, true, false]);
+  assert.deepEqual([checked.targetQuietSeconds, checked.idleSinceStop, checked.idleCoversCall], [0.4, true, false]);
 });
 
 // Loss study 2026-10-19 fix 5: every Firefox Cmd+T call spent 1.13 to 1.70 s beyond the engine time its result reported. That
@@ -1047,8 +1046,8 @@ test('AB1: an ARIA tab list in the page does not change the tab count either way
 test('AB1: user HID input after the stop refuses the tab continuation at the first check', async t => {
   const h = await timedTab(t, { user: 2 });
   stoppedAtTab(h, await h.call(tabCall));
-  assert.deepEqual(h.refusals, ['hid-input']);
-  assert.deepEqual([h.traces.at(-1).hidIdleSeconds, h.traces.at(-1).idleSinceStop], [0.1, false]);
+  assert.deepEqual(h.refusals, ['person-active']);
+  assert.deepEqual([h.traces.at(-1).targetQuietSeconds, h.traces.at(-1).idleSinceStop], [0.1, false]);
 });
 
 test('AB1: user HID input after the first check refuses the remainder at the final check', async t => {
@@ -1056,14 +1055,14 @@ test('AB1: user HID input after the first check refuses the remainder at the fin
   stoppedAtTab(h, await h.call(tabCall));
   assert.equal(h.identityChecks(), 3);
   assert.deepEqual(h.refusals, ['final-check']);
-  assert.deepEqual([h.traces.at(-1).hidIdleSeconds, h.traces.at(-1).idleSinceStop], [0.1, false]);
+  assert.deepEqual([h.traces.at(-1).targetQuietSeconds, h.traces.at(-1).idleSinceStop], [0.1, false]);
 });
 
 test('AB1: a refusal after the helper answered records the idle sample it saw', async t => {
   const h = await tabFixture(t, { focus: { ...fieldFocus, sheets: 1 } });
   stoppedAtTab(h, await h.call(tabCall));
   assert.deepEqual(h.refusals, ['native-sheet']);
-  assert.deepEqual([h.traces.at(-1).hidIdleSeconds, h.traces.at(-1).idleSinceStop], [1000, true]);
+  assert.deepEqual([h.traces.at(-1).targetQuietSeconds, h.traces.at(-1).idleSinceStop], [1000, true]);
 });
 
 // Item 5 of the 2026-10-18 Firefox study: a selected window's stop told Claude to call select_window with the old title, which
@@ -1138,7 +1137,7 @@ test('AB1: a sheet the helper sees only at the final check stops the remainder, 
   stoppedAtTab(h, await h.call(tabCall));
   assert.equal(h.identityChecks(), 3);
   assert.deepEqual(h.refusals, ['final-check']);
-  assert.deepEqual([h.traces.at(-1).hidIdleSeconds, h.traces.at(-1).idleSinceStop], [1000, true]);
+  assert.deepEqual([h.traces.at(-1).targetQuietSeconds, h.traces.at(-1).idleSinceStop], [1000, true]);
 });
 
 const tabIdentity = change => async (expected, native, count) => ({ ...expected, ...native, matches: 1, epoch: 'helper', window: 1,
@@ -1215,7 +1214,7 @@ async function safariTab(t, { opened = sfStart, landed = sfShop, user, ...option
     identity: (expected, native, count) => {
       if (count === user) { now += 300; userPress = now - 100; }
       return { ...expected, ...native, matches: 1, epoch: 'helper', window: 1, pid: 123, processStart: 1,
-        hidIdleSeconds: (now - (userPress ?? enginePress ?? 0)) / 1000 };
+        targetQuietSeconds: (now - (userPress ?? enginePress ?? 0)) / 1000 };
     }, ...options });
 }
 
@@ -1233,16 +1232,9 @@ test('LB4: Safari\'s Cmd+T, URL and Return run in one call, on the tab path', as
   assert.doesNotMatch(all, /Input lease stopped|guard-stop/);
 });
 
-test('LB4: SLEIGHT_TABC=0 replays the race: the navigation branch claims the Start Page and the call stops after Cmd+T', async t => {
-  const h = await safariTab(t, { tabFirst: false });
-  stoppedAtTab(h, await h.call(sfCall));
-  assert.ok(!h.continued.includes('tab'));
-  assert.deepEqual(h.refusals, ['other-continuation']);
-});
-
 for (const [name, options, reason, tabReason] of [
   // The user starts typing a URL in the window after the stop: their keys could interleave with the rest's.
-  ['a user typing a URL after the stop', { user: 2 }, 'hid-input'],
+  ['a user typing a URL after the stop', { user: 2 }, 'person-active'],
   // The user typed a URL into the other tab during the call: that tab is selected and retitled, no tab was added.
   ['a user typing a URL into another tab', { opened: sfWindow('Mail', { page: 'Mail' }).replace('Gate', 'Mail') }, 'no-new-tab'],
   // A page that retitles itself: still one tab and no strip, its page still there (and the navigation branch refuses a page).
@@ -1316,7 +1308,6 @@ test('LB6: a landing read that shows another window keeps the call\'s own result
 
 for (const [name, options, code = sfCall] of [
   ['a tree that already landed', {}],
-  ['SLEIGHT_TABC=0', { tabFirst: false, landed: sfLag, opened: sfStart }],
   ['a rest that ends without Return', { landed: sfLag, onAction: undefined }, 'await app.pressKey("super+t");\nawait app.typeText("http://127.0.0.1:5413/shop");\nawait app.pressKey("Tab");'],
 ]) test(`LB6: no extra read on ${name}`, async t => {
   const h = await safariTab(t, options);
@@ -1324,16 +1315,13 @@ for (const [name, options, code = sfCall] of [
   assert.equal(h.sent.filter(msg => String(msg.id).startsWith('sleight-tab-landing-')).length, 0);
 });
 
-// OT2 (SLEIGHT_POPOVER_CONTINUATION): a popover root covers the window under it like the palette path's plain window and
-// floating window; =0 records only dialogs and sheets. An untitled palette can't be shown gone (the helper skips windows
+// OT2: a popover root covers the window under it like the palette path's plain window and floating window. An untitled palette can't be shown gone (the helper skips windows
 // without a title), so its button close stops.
 const closeButton = 'await app.click({ id: "close" }); await app.pressKey("super+End");';
 for (const [name, root, title, { open = false, ...options }, continues, reason, code = closeButton] of [
   ['a popover its own button closed continues', 'popover', 'Format', {}, true],
   ['Escape on a popover continues', 'popover', 'Format', {}, true, undefined, 'await app.pressKey("Escape"); await app.pressKey("super+End");'],
-  ['a popover with the flag off stops', 'popover', 'Format', { popoverContinuation: false }, false, 'no-covered-window'],
-  ['a floating window with the flag off continues, as before', 'floating window', 'Format', { popoverContinuation: false }, true],
-  ['an untitled window with the flag off continues, as before', 'window', '', { popoverContinuation: false }, true],
+  ['a floating window its own button closed continues', 'floating window', 'Format', {}, true],
   ['an untitled popover its button closed stops', 'popover', '', {}, false, 'palette-untitled'],
   ['a popover still open after its button stops', 'popover', 'Format', { open: true }, false, 'palette-still-open'],
 ]) test(`OT2: ${name}`, async t => {
@@ -1352,7 +1340,7 @@ for (const [name, root, title, { open = false, ...options }, continues, reason, 
   if (reason) assert.ok(events.includes(reason), JSON.stringify(events));
 });
 
-// OT2 (SLEIGHT_PARENT_LEASE): Insert Table and Word's alert (2026-10-17 office runs, 7 stale-lease refusals). The call's
+// OT2, the parent lease: Insert Table and Word's alert (2026-10-17 office runs, 7 stale-lease refusals). The call's
 // own OK closed the dialog, its result showed the document under a second header without a URL (a filtered write),
 // so the lease dropped; the next call's recovery re-acquisition showed the document and stopped as stale.
 const parentOf = (expected, native, extra = {}) => ({ ...dialogIdentity(expected, native), windowSubrole: 'AXStandardWindow',
@@ -1503,8 +1491,7 @@ test('OT2: a lease that moved during the parent check refuses', async t => {
 });
 
 for (const [name, options, reason, code = nextCall] of [
-  ['the flag off', { parentLease: false }, undefined],
-  ['user input since the document was seen', { parent: { hidIdleSeconds: 0 } }, 'hid-input'],
+  ['user input since the document was seen', { parent: { targetQuietSeconds: 0 } }, 'person-active'],
   ['another window with the same title and URL', { parent: { headerMatches: 2, windowNumber: 23, window: 2 } }, 'identity-mismatch'],
   ['a new process', { parent: { pid: 456 } }, 'covered-process-changed'],
   ['the dialog still present natively', { gone: false }, 'dialog-still-open'],
@@ -1519,8 +1506,8 @@ for (const [name, options, reason, code = nextCall] of [
   // Review C: a literal number may be the dialog's.
   ['an element number in the rest', {}, 'element-numbers', 'await app.click(2);'],
   // Review F.
-  ['a missing HID idle time', { parent: { hidIdleSeconds: undefined } }, 'hid-input'],
-  ['a non-finite HID idle time', { parent: { hidIdleSeconds: Number.NaN } }, 'hid-input'],
+  ['a missing HID idle time', { parent: { targetQuietSeconds: undefined } }, 'person-active'],
+  ['a non-finite HID idle time', { parent: { targetQuietSeconds: Number.NaN } }, 'person-active'],
   ['a helper that never answers the dialog check', { menuContinuationTimeoutMs: 30, gone: () => new Promise(() => {}) }, 'dialog-still-open'],
   ['a helper that never answers the window check', { menuContinuationTimeoutMs: 30, parent: () => new Promise(() => {}) }, 'identity-unavailable'],
 ]) test(`OT2: the parent lease refuses ${name}`, async t => {
@@ -1733,9 +1720,6 @@ test('SL4: a filtered read plus click refuses a retitle even with the same certi
   assert.ok(result.content.some(item => item.text === 'sleight: nothing from this call ran. Fixture Editor\'s window changed since the last call (it was "Shop" in Fixture Editor). Act on the window above.'));
 });
 
-// WB1 (SLEIGHT_WB1=1): the call's own label click opened a gallery window titled like that label (Word's Styles button,
-// 03-17-17 #3 call 5, 2026-10-18), and the gallery pick after it ran in the same call. Native truth: the gallery is the app's
-// focused window, number 31, in the leased window's process.
 const galleryDoc = document.replace('\t3 button Other', '\t3 button Other\n\t5 menu button Styles, Value: 0');
 const gallery = 'Window: "Styles", App: Fixture Editor.\n0 window Styles, Secondary Actions: Raise\n\t1 container Styles\n\t\t6 button Description: Heading 1, Help: Heading 1, Value: 0, ID: gallery-heading-1';
 const galleryIdentity = (change = {}) => async (expected, native) => expected.title === 'Styles'
@@ -1743,22 +1727,9 @@ const galleryIdentity = (change = {}) => async (expected, native) => expected.ti
   : { ...expected, ...native, matches: 1, headerMatches: 1, epoch: 'helper', window: 1, pid: 123, processStart: 1 };
 const galleryPick = 'await app.click({ label: "Styles" }); await app.click({ id: "gallery-heading-1" });';
 
-test('WB1: a gallery the call\'s own click opened takes the rest of the call', async t => {
-  const events = [];
-  const h = await fixture(t, { base: galleryDoc, after: gallery, afterItem: galleryDoc, identity: galleryIdentity(), routeSteering: true,
-    trace: (direction, msg) => { if (/continuation/.test(direction)) events.push(direction + ':' + (msg?.kind ?? msg?.reason)); } });
-  const result = await h.call(galleryPick);
-  assert.notEqual(result.isError, true, JSON.stringify(result).slice(0, 600));
-  assert.deepEqual(h.clicks, [5, 6]);
-  assert.equal(h.received.length, 1);
-  assert.match(JSON.stringify(result), /opened a panel, then click id \\"gallery-heading-1\\" in \\"Styles\\"/);
-  assert.doesNotMatch(JSON.stringify(result), /sleight:guard-stop|window or URL changed/);
-  assert.ok(events.includes('menu-continuation:palette'), events.join(' '));
-});
-
 for (const [name, options] of [
-  ['the flag off', { routeSteering: false }],
-  ['user input since the call', { identity: galleryIdentity({ hidIdleSeconds: 0 }) }],
+  ['an otherwise eligible gallery', {}],
+  ['user input since the call', { identity: galleryIdentity({ targetQuietSeconds: 0 }) }],
   ['the gallery reported as the leased window', { identity: galleryIdentity({ windowNumber: 22 }) }],
   ['another process', { identity: galleryIdentity({ pid: 999 }) }],
   ['two windows with that title', { identity: galleryIdentity({ headerMatches: 2 }) }],
@@ -1769,37 +1740,25 @@ for (const [name, options] of [
   // Review F1: a dialog subrole, a secure field in the opened window, or typing after the click.
   ['a native dialog subrole', { identity: galleryIdentity({ windowSubrole: 'AXDialog' }) }],
   ['a window with a secure field', { after: gallery + '\n\t\t7 secure text field (settable) Description: Password' }],
-]) test(`WB1: the gallery continuation stops on ${name}`, async t => {
-  const h = await fixture(t, { base: galleryDoc, after: gallery, afterItem: galleryDoc, identity: galleryIdentity(), routeSteering: true, ...options });
+]) test(`The call stops at ${name}`, async t => {
+  const h = await fixture(t, { base: galleryDoc, after: gallery, afterItem: galleryDoc, identity: galleryIdentity(), ...options });
   const result = await h.call(galleryPick);
   assert.equal(result.isError, true);
   assert.deepEqual(h.clicks, [5]);
   assert.doesNotMatch(JSON.stringify(result), /sleight:guard-stop:/);
 });
 
-test('WB1 F1: typing after the click that opened the window stops there', async t => {
-  const h = await fixture(t, { base: galleryDoc, after: gallery, afterItem: galleryDoc, identity: galleryIdentity(), routeSteering: true });
+test('Typing after the click that opened the window stops there', async t => {
+  const h = await fixture(t, { base: galleryDoc, after: gallery, afterItem: galleryDoc, identity: galleryIdentity() });
   const result = await h.call('await app.click({ label: "Styles" }); await app.typeText("secret");');
   assert.equal(result.isError, true);
   assert.deepEqual(h.clicks, [5]);
   assert.deepEqual(h.typed, []);
 });
 
-// The relay hands both flags to its read compactor: a changed Undo item (WB2) and a clicked field the typing missed (WB1).
-const undoDoc = document.replace('\t3 button Other', "\t3 button Other\n\t7 menu button (disabled) Can't Undo\n\t8 combo box (settable) Description: Search Document");
-for (const on of [true, false]) test(`WB2 and WB1 notes reach the result through the relay only when on (${on})`, async t => {
-  const styled = await fixture(t, { base: undoDoc, after: undoDoc.replace("(disabled) Can't Undo", 'Undo Style'), undoReceipts: on });
-  const undone = JSON.stringify(await styled.call('await app.pressKey("super+alt+1");'));
-  assert.equal(/the Undo item changed from \\"Can't Undo\\" to \\"Undo Style\\"/.test(undone), on, undone.slice(0, 800));
-  const typed = await fixture(t, { base: undoDoc, after: undoDoc, routeSteering: on });
-  const missed = JSON.stringify(await typed.call('await app.click(8); await app.typeText("amber");'));
-  assert.deepEqual(typed.typed, ['amber']);
-  assert.equal(/the text typed after clicking element 8 \(Search Document\) isn't in that field/.test(missed), on, missed.slice(0, 800));
-});
-
-test('WB1: a plain menu still continues as a menu with the flag on', async t => {
+test('A plain menu continues', async t => {
   const events = [];
-  const h = await fixture(t, { routeSteering: true, trace: (direction, msg) => { if (direction === 'menu-continuation') events.push(msg.kind); } });
+  const h = await fixture(t, { trace: (direction, msg) => { if (direction === 'menu-continuation') events.push(msg.kind); } });
   const result = await h.call('await app.click("File"); await app.click("Save");');
   assert.notEqual(result.isError, true);
   assert.deepEqual(h.clicks, [2, 4]);
@@ -1886,7 +1845,7 @@ for (const ck3 of [true, false]) test(`RS1e: a retitling new-tab batch with a tr
 for (const [name, changed] of [
   ['window number', { windowNumber: 23 }], ['process', { pid: 456 }], ['process start', { processStart: 2 }],
   ['helper epoch', { epoch: 'replacement' }], ['app', { appId: 'org.test.other' }],
-  ['HID input', { hidIdleSeconds: 0 }], ['ambiguous header', { matches: 2, headerMatches: 2 }],
+  ['HID input', { targetQuietSeconds: 0 }], ['ambiguous header', { matches: 2, headerMatches: 2 }],
   ['secure focus', { focus: { ...fieldFocus, subrole: 'AXSecureTextField' } }],
   ['sheet', { focus: { ...fieldFocus, sheets: 1 } }],
   ['page focus', { focus: { ...fieldFocus, inPage: true } }],

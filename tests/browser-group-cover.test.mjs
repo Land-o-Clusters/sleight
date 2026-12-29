@@ -29,6 +29,17 @@ test('pre-group cover lists only visible overlapping windows in front of the exa
   assert.equal(got.covering[0].fraction, 0.25);
 });
 
+test('probe cover describes the bound window even when the same browser owns a larger one', () => {
+  const otherWindow = { ...browser, id: 21, frame: { ...frame, x: 5000, width: 2000 } };
+  const state = { ...snapshot([otherWindow, finder, browser]), frontmostPid: finder.pid };
+  assert.deepEqual(module.browserCoverSample(state, browser.pid, String(browser.id)),
+    { occlusion: 'covered', coverFraction: 0.25, frontmost: false });
+  assert.deepEqual(module.browserCoverSample(state, browser.pid, String(otherWindow.id)),
+    { occlusion: 'uncovered', coverFraction: 0, frontmost: false });
+  assert.deepEqual(module.browserCoverSample(state, browser.pid, '22'),
+    { occlusion: 'unknown', coverFraction: null, frontmost: false });
+});
+
 test('pre-group check closes only a proven Finder fixture cover then verifies a fresh window list', async () => {
   let windows = [finder, browser];
   const events = [], actions = [];
@@ -86,7 +97,7 @@ test('a claimed close that remains visible waits instead of repeatedly pressing 
 test('persistent cover or inspection errors release admission after three fake-clock waits', async () => {
   for (const kind of ['owner', 'AX untrusted', 'helper timeout', 'missing browser', 'unconfirmed close', 'dialog']) {
     let reads = 0, elapsed = 0;
-    const warnings = [], events = [];
+    const warnings = [], events = [], coverWaitsMs = [];
     await module.waitForBrowserUncovered(50, { roots,
       snapshot: async () => {
         reads++;
@@ -94,10 +105,11 @@ test('persistent cover or inspection errors release admission after three fake-c
         return snapshot(kind === 'missing browser' ? [] : [kind === 'owner' ? { ...finder, document: '' } : finder, browser]);
       },
       act: async () => ({ closed: kind === 'dialog', dialog: kind === 'dialog' }),
-      log: event => events.push(event), warn: line => warnings.push(line),
+      log: event => events.push(event), warn: line => warnings.push(line), onWait: ms => coverWaitsMs.push(ms),
       wait: async ms => { elapsed += ms; assert.ok(elapsed <= 180000, 'fourth wait stalled admission'); assert.equal(ms, 60000); },
     });
     assert.equal(elapsed, 180000, kind);
+    assert.deepEqual(coverWaitsMs, [60000, 60000, 60000], kind);
     assert.equal(reads, 4, kind);
     assert.equal(warnings.length, 1, kind);
     assert.doesNotMatch(warnings[0], /\n/);

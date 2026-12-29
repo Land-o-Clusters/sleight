@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createReadCompactor } from '../plugins/sleight/lib/compact-reads.mjs';
 import { createResultBudget } from '../plugins/sleight/lib/result-budget.mjs';
-import { BROWSER_READ_LIMIT, trimBrowserResults, trimBrowserTree } from '../plugins/sleight/lib/browser-read-cap.mjs';
+import { BROWSER_READ_LIMIT, trimBrowserResults } from '../plugins/sleight/lib/browser-read-cap.mjs';
 
 const header = 'Browser tab: 1, Title: "Article", URL: "https://example.com/article".';
 const tree = (count, width = 30) => [header, '0 AXWebArea Article',
@@ -300,19 +300,3 @@ test('docs that leave no room still keep the root and at least 20 rows', () => {
   assert.match(out[1].text, /omitted/);
 });
 
-test('trimBrowserTree caps a headerless tree and a diff block', () => {
-  const raw = ['0 AXWebArea Article',
-    ...Array.from({ length: 600 }, (_, i) => `\t${i + 1} text ${'x'.repeat(30)}`)].join('\n');
-  const out = trimBrowserTree(raw);
-  assert.doesNotMatch(out, /Browser tab:/);
-  assert.match(out, /^0 AXWebArea Article/);
-  assert.ok(out.length <= BROWSER_READ_LIMIT);
-  assert.match(out, /omitted/);
-  const diff = ['0 AXWebArea Article',
-    ...Array.from({ length: 600 }, (_, i) => `+ \t${i + 1} text ${'x'.repeat(30)}`)].join('\n');
-  const capped = trimBrowserTree(diff);
-  assert.doesNotMatch(capped, /Browser tab:/);
-  assert.match(capped, /^0 AXWebArea Article|^\+ 0 AXWebArea Article/);
-  assert.ok(capped.length <= BROWSER_READ_LIMIT, `diff output ${capped.length}`);
-  assert.match(capped, /omitted/);
-});

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { probeSurfaces as selectSurfaces } from '../plugins/sleight/lib/launch.mjs';
+import { probeSurfaces as selectSurfaces } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { discoverExtensions } from '../plugins/sleight/lib/browser-discovery.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 function server(t, browsers, extra = {}) {

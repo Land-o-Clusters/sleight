@@ -46,6 +46,60 @@ function boundFixture(title) {
   return f;
 }
 
+for (const name of ['renamed.txt', 'renamed.txt.txt']) {
+  test(`Finder cleanup closes the newly opened ${name} Info window and confirms its removal`, () => {
+    const f = fixture();
+    const info = { title: `${name} Info`, role: 'AXWindow' };
+    f.request.ownerAwayFile = '/test/owner-away';
+    f.api.finderInfoAllowed = () => true;
+    f.api.finderInfoWindow = () => true;
+    f.api.finderInfoFolder = () => f.request.target;
+    f.api.finderInfoFile = (root, base) => base === name ? `${root}/${base}` : null;
+    f.windows.push(info);
+    f.close();
+    assert.deepEqual(f.closed, [...f.windows.slice(0, 4), info]);
+    assert.ok(!f.api.windows().includes(info));
+  });
+}
+
+for (const fault of ['foreign-file', 'foreign-breadcrumb', 'missing-breadcrumb', 'unverified-info-window',
+  'duplicate-title', 'away-revoked', 'changed-title', 'unconfirmed-close']) {
+  test(`Finder Get Info cleanup fails closed for ${fault}`, () => {
+    const f = fixture();
+    f.request.ownerAwayFile = '/test/owner-away';
+    f.api.finderInfoAllowed = () => true;
+    f.api.finderInfoWindow = () => fault !== 'unverified-info-window';
+    f.api.finderInfoFolder = () => fault === 'foreign-breadcrumb' ? '/owner' : fault === 'missing-breadcrumb' ? null : f.request.target;
+    f.api.finderInfoFile = (root, base) => base === 'renamed.txt' ? `${root}/${base}` : null;
+    const info = { title: 'renamed.txt Info', role: 'AXWindow' };
+    if (fault === 'foreign-file') info.document = 'file:///owner/renamed.txt';
+    if (fault === 'duplicate-title') f.windows[4].title = info.title;
+    f.windows.push(info);
+    const press = f.api.closeButton;
+    f.api.closeButton = (window, validate, baseline, app) => {
+      if (window !== info) return press(window, validate);
+      assert.equal(app, f.app, 'close button must be checked against the Finder PID');
+      if (fault === 'away-revoked') f.api.finderInfoAllowed = () => false;
+      if (fault === 'changed-title') window.title = 'private.txt Info';
+      validate();
+      assert.equal(fault, 'unconfirmed-close');
+    };
+    assert.throws(() => f.close(), /ownership unconfirmed|identity changed|still open/);
+    assert.ok(f.api.windows().includes(info));
+    assert.deepEqual(f.closed, f.windows.slice(0, 4));
+  });
+}
+
+test('Finder Get Info breadcrumb binds every component and the startup volume', () => {
+  const { source } = fixture();
+  const breadcrumb = '\u200e Macintosh HD  ▸  private  ▸  var  ▸  folders  ▸  T  ▸  sleight-bench  ▸  Files-3af212f3-dd37252c7b35e07f ';
+  assert.equal(source.finderInfoLocation(breadcrumb, 'Macintosh HD'), '/private/var/folders/T/sleight-bench/Files-3af212f3-dd37252c7b35e07f');
+  for (const value of [breadcrumb.replace('Macintosh HD', 'Other Disk'), breadcrumb + ' ▸ ..',
+    breadcrumb.replace(' ▸  T', ' ▸  /T'), breadcrumb.replace(' ▸  T', ' ▸ ')]) {
+    assert.equal(source.finderInfoLocation(value, 'Macintosh HD'), null);
+  }
+});
+
 for (const title of ['Archive', 'Created', 'Recents', 'Desktop']) {
   for (const recovery of [false, true]) test(`Finder ${recovery ? 'recovery' : 'cleanup'} closes a bound documentless owned window titled ${title}`, () => {
     const f = boundFixture(title), owned = f.windows[0];
@@ -134,18 +188,30 @@ test('Finder cleanup presses only owned AXCloseButtons and preserves a baseline 
     f.app.AXWindows = f.app.AXWindows.filter(w => w.AXCloseButton !== button);
     return 0;
   };
+  native.AXUIElementGetPid = (_element, output) => { output[0] = 735; return 0; };
+  f.request.ownerAwayFile = '/test/away';
+  const infoFile = `${f.request.target}/renamed.txt`;
+  native.NSFileType = 'NSFileType';
+  native.NSFileManager = { defaultManager: {
+    fileExistsAtPath: name => name === f.request.ownerAwayFile,
+    attributesOfItemAtPathError: path => path === infoFile ? { objectForKey: () => 'NSFileTypeRegular' } : null,
+  } };
   native.NSThread = { sleepForTimeInterval() {} };
   native.NSURL = {
-    fileURLWithPath: path => ({ absoluteString: `file://${path}` }),
+    fileURLWithPath: path => ({ absoluteString: `file://${path}`, getResourceValueForKeyError: output => { output[0] = 'Macintosh HD'; return true; } }),
     URLWithString: value => ({ isNil: () => false, isFileURL: value.startsWith('file:'),
       URLByResolvingSymlinksInPath: { path: decodeURIComponent(new URL(value).pathname) } }),
   };
   f.source.$ = native;
   for (const w of f.windows) Object.assign(w, { AXRole: w.role, AXDocument: w.document, AXTitle: w.title, AXCloseButton: {} });
-  f.app.AXWindows = [...f.windows];
+  const breadcrumb = `\u200e Macintosh HD  ▸  ${f.request.target.slice(1).split('/').join('  ▸  ')} `;
+  const info = { AXRole: 'AXWindow', AXSubrole: 'AXStandardWindow', AXIdentifier: 'Info', AXTitle: 'renamed.txt Info',
+    AXCloseButton: { AXRole: 'AXButton' }, AXChildren: [{ AXRole: 'AXScrollArea', AXChildren: [{ AXRole: 'AXGroup',
+      AXChildren: [{ AXRole: 'AXStaticText', AXIdentifier: 'Where Value', AXValue: breadcrumb }] }] }] };
+  f.app.AXWindows = [...f.windows, info];
   const api = f.source.nativeAX({ cleanup: true }, { check() {}, emit() {}, now: () => 0 });
   f.source.closeOwnedWindow(f.windows[0], f.request, f.app, api);
-  assert.deepEqual(presses, f.windows.slice(0, 4).map(w => w.AXCloseButton));
+  assert.deepEqual(presses, [...f.windows.slice(0, 4), info].map(w => w.AXCloseButton));
   assert.deepEqual(f.app.AXWindows, f.windows.slice(4));
 });
 

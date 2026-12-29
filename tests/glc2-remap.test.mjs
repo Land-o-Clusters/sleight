@@ -21,6 +21,7 @@ const mutations = {
   i: ['if (surfaceChanged(delivered, current, ctx)) return', 'if (false) return'],
   j: ["if (row.parents.some(p => role(p) === 'web area')) continue;", ''],
   k: ["flags(r.body).some(f => ['settable', 'selected', 'checked'].includes(f))", 'false'],
+  'd10-no-anchor': ['anchored = idAnchor(delivered, current, target, ctx)', 'anchored = undefined'],
 };
 let hook;
 if (process.env.GLC2_BASELINE) {
@@ -37,10 +38,8 @@ if (process.env.GLC2_BASELINE) {
     return { ...loaded, source: String(loaded.source).replace(pair[0], pair[1]) };
   } });
 }
-const { compareMacElement, createMacReadState } = await import('../plugins/sleight/lib/mac-driver/diff.mjs');
+const { compareMacElement } = await import('../plugins/sleight/lib/mac-driver/diff.mjs');
 process.on('exit', () => hook?.deregister());
-const window = { app: 'Calculator', title: 'Calculator', windowId: '101', pid: 120,
-  processStart: '100.25', bundleId: 'com.apple.calculator', identityVerified: true };
 const header = 'Window: "Calculator", App: Calculator.';
 function tree(rows) {
   return header + '\n' + ['standard window Calculator', ...rows].map((r, i) => {
@@ -116,7 +115,16 @@ for (const own of [false, true]) add(21, 'field written=' + own,
 add(22, 'ancestor identity', ['\tcontainer Inbox', '\t\tbutton Open, ID: open'], ['\tcontainer Archive', '\t\tbutton Open, ID: open'], 2, null);
 add(23, 'new text after target', [button], [button, '\ttext New message'], 1, 1);
 add(24, 'selector and alignment disagree', [button], ['\tbutton Other, ID: other', button], 1, 1, { acted: [1], selectorWant: null });
-add(26, 'removed seen row', ['\ttext Alice', button], [button], 2, null);
+for (const [label, next] of [['Open', 1], ['Delete', null]]) {
+  const target = `\tbutton ${label}, ID: open`;
+  add(26, 'D10a removed sibling above ' + label, ['\ttext Alice', target], [target], 2, next);
+}
+for (const context of ['Send to: Mom', 'Total: $735', 'This cannot be undone']) {
+  for (const [label, next] of [['Apply', 1], ['Allow', null]]) {
+    const target = `\tbutton ${label}, ID: apply`;
+    add('D10a', `removed "${context}" above ${label}`, [`\ttext ${context}`, target], [target], 2, next);
+  }
+}
 add(27, 'inserted checked state', [button], ['\tcheckbox (checked) Also delete on server', button], 1, null);
 
 // Extra edges of the same E1-E4 contract, independent of the numbered table.
@@ -127,7 +135,11 @@ for (const [name, viewport, child, replacement, want] of [
   ['web ancestor', 'web area', 'text Description: Count, Value: 1', 'text Description: Count, Value: 2', null],
 ]) add('E1', name, ['\t' + viewport, '\t\t' + child, button], ['\t' + viewport, '\t\t' + replacement, button], 3, want);
 add('E1', 'whole viewport removed', ['\tscroll area ID: status', '\t\ttext Description: Count, Value: 1', button], [button], 3, 1);
-add('E1', 'part of a viewport removed', ['\tscroll area ID: status', '\t\ttext Description: Count, Value: 1', button], ['\tscroll area ID: status', button], 3, null);
+for (const [label, next] of [['Open', 2], ['Delete', null]]) {
+  const target = `\tbutton ${label}, ID: open`, viewport = '\tscroll area ID: status';
+  add('E1', 'D10a part of a viewport removed above ' + label,
+    [viewport, '\t\ttext Description: Count, Value: 1', target], [viewport, target], 3, next);
+}
 for (const [name, oldValue, newValue, want] of [
   ['recipient', 'Mom', 'Eve', null], ['email', 'mom@x.com', 'eve@evil.com', null],
   ['grouped money', '1,200.00', '12.00', null], ['money introduced', '12', '1,200.00', null],
@@ -164,8 +176,11 @@ add('modal', 'later sheet subtree is context', [button, '\tsheet', '\t\ttext Rep
   [button, '\tsheet', '\t\ttext Replace 300 files?'], 1, null);
 add('14b', 'selector ambiguous in delivered read only', [button, button], [button], 1, 1, { selectorWant: null });
 
-add('E4', 'removed control cannot reuse an already-aligned acted control', ['\tbutton B, ID: b', '\tbutton A, ID: a', button],
-  ['\tbutton A, ID: a', button], 3, null, { acted: [1] });
+for (const [label, next] of [['Open', 2], ['Delete', null]]) {
+  const target = `\tbutton ${label}, ID: open`;
+  add('E4', 'D10a removed control above ' + label, ['\tbutton B, ID: b', '\tbutton A, ID: a', target],
+    ['\tbutton A, ID: a', target], 3, next, { acted: [1] });
+}
 
 add('E1', 'only the viewport ID suffix may drift', ['\tscroll area Description: Status;value:one, ID: status', '\t\ttext Description: Count, Value: 1', button],
   ['\tscroll area Description: Status;value:two, ID: status', '\t\ttext Description: Count, Value: 1', button], 3, null);
@@ -175,39 +190,14 @@ add('E4', 'removed row cannot move to another identical container', ['\tcontaine
 add('modal', 'expanded menu leaf after target stays bound', [button, '\tmenu (expanded)', '\t\tmenu item Original, ID: command'],
   [button, '\tmenu (expanded)', '\t\tmenu item Changed, ID: command'], 1, null);
 
-function exercise(row, target) {
-  const state = createMacReadState(), initial = state.read({ window, readId: 1, text: row.before });
-  state.endCell([{ type: 'text', text: row.before }], [initial]);
-  for (const i of row.acted ?? []) {
-    const value = row.writes?.get(i), method = value === undefined ? 'click' : 'setValue';
-    state.assertCurrent(method, { ...window, readId: 1, args: [i, ...value === undefined ? [] : [value]] }, 'cell')();
-  }
-  state.read({ window, readId: 2, text: row.after });
-  const params = { ...window, readId: 2, args: [target] };
-  try {
-    const complete = state.assertCurrent('click', params, 'cell');
-    return { to: typeof target === 'number' ? params.args[0] : true, notices: complete.notices };
-  } catch (error) {
-    assert.equal(error.code, 'STALE_READ'); assert.equal(error.delivery, 'not-sent'); assert.equal(error.retry, 'safe');
-    assert.match(error.message, /next=read-again/); return { to: null };
-  }
-}
+// D157 (strip1b): input resolves against the newest map and never remaps or refuses a stale number, so only
+// the offline comparison API is pinned here.
 for (const row of cases) test(`GLR1 ${row.id}: ${row.name}`, () => {
-  const decision = exercise(row, row.target); assert.equal(decision.to, row.want, 'number delivery');
   const numeric = compareMacElement(row.before, row.after, row.target, { acted: row.acted, writes: row.writes });
   assert.equal(numeric.to ?? null, row.want, 'numeric comparison');
-  if (row.want !== null && row.want !== row.target) assert.match(decision.notices.join('\n'), /went to element/);
-  const body = row.before.split('\n').find(line => new RegExp('^\\t*' + row.target + ' ').test(line));
-  const label = row.label ?? /(?:button|row) (?:\([^)]*\) )?([^,]+)/.exec(body)?.[1];
-  const id = row.idValue ?? /ID: ([^,]+)/.exec(body)?.[1];
-  for (const selector of [{ id }, { label }]) {
-    assert.equal(typeof Object.values(selector)[0], 'string', 'complete selector fixture');
-    const expected = Object.hasOwn(selector, 'label') && Object.hasOwn(row, 'labelWant') ? row.labelWant : Object.hasOwn(row, 'selectorWant') ? row.selectorWant : row.want;
-    assert.equal(exercise(row, selector).to, expected === null ? null : true, JSON.stringify(selector));
-  }
 });
 
-test('GLR1 seeded numeric/selector agreement and forbidden context mutations, 1000 trees', () => {
+test('GLR1 seeded numeric comparison and forbidden context mutations, 1000 trees', () => {
   let seed = 0x61c2;
   const random = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % n; };
   for (let trial = 0; trial < 1000; trial++) {
@@ -221,37 +211,12 @@ test('GLR1 seeded numeric/selector agreement and forbidden context mutations, 10
     if (mutation === 4) changed.splice(at, 1);
     const row = { before: tree(rows), after: tree(changed), target };
     const numeric = compareMacElement(row.before, row.after, target).to ?? null;
-    row.want = numeric;
-    const selector = exercise(row, { id: 'open' }).to;
-    assert.equal(selector, numeric === null ? null : true, `trial ${trial}`);
     if (mutation === 0 && at + 1 < target) assert.equal(numeric, null, `prefix identity trial ${trial}`);
-    if (mutation === 4 && at + 1 <= target) assert.equal(numeric, null, `removed seen row trial ${trial}`);
+    if (mutation === 4 && at + 1 <= target) {
+      assert.equal(numeric, at + 1 === target ? null : target - 1, `D10a removed row trial ${trial}`);
+      const boundary = text => text.replace('button Open, ID: open', 'button Delete, ID: open');
+      const guarded = { before: boundary(row.before), after: boundary(row.after), target };
+      assert.equal(compareMacElement(guarded.before, guarded.after, target).to, undefined, `consequential trial ${trial}`);
+    }
   }
-});
-
-test('trash is consequential and binds the whole tree', () => {
-  const before = tree(['\tbutton Move to Trash, ID: open', '\ttext Alice']);
-  const row = { before, after: before.replace('Alice', 'Bob'), target: 1, want: null };
-  for (const target of [1, { id: 'open' }, { label: 'Move to Trash' }]) assert.equal(exercise(row, target).to, null);
-});
-
-test('E2 keeps a remapped acted button bound across following read IDs', () => {
-  const state = createMacReadState();
-  const before = tree(['\tbutton Add', '\ttext Ready', '\tbutton Cancel, ID: cancel']);
-  const after = tree(['\tbutton Add', '\ttext Ready', '\tbutton Undo Banner', '\tbutton Cancel, ID: cancel']);
-  const first = state.read({ window, readId: 1, text: before });
-  state.endCell([{ type: 'text', text: before }], [first]);
-  state.read({ window, readId: 2, text: after });
-  const input = target => ({ ...window, readId: 2, args: [target] });
-  const initial = input(3), done = state.assertCurrent('click', initial, 'cell');
-  assert.equal(initial.args[0], 4); done();
-  state.read({ window, readId: 3, text: after });
-  const repeated = { ...input(3), readId: 3 };
-  const again = state.assertCurrent('click', repeated, 'cell');
-  assert.equal(repeated.args[0], 4, 'the inserted banner is not the acted Cancel control'); again();
-  assert.doesNotThrow(() => state.assertCurrent('click', { ...input({ id: 'cancel' }), readId: 3 }, 'cell'));
-  // Returning to the delivered position with the original identity is safe.
-  state.read({ window, readId: 4, text: before });
-  const returned = { ...input(3), readId: 4 };
-  state.assertCurrent('click', returned, 'cell'); assert.equal(returned.args[0], 3);
 });

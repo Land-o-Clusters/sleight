@@ -41,46 +41,49 @@ internal static class DriverConfinementChecks
     }
     static void Lifecycle()
     {
-        Case("T12 native topology walk includes children siblings and grandchildren", () => {
-            var descendants = DriverInventory.NativeDescendants(new IntPtr(101),
-                h => h.ToInt64() == 101 ? new IntPtr(102) : h.ToInt64() == 102 ? new IntPtr(104) : IntPtr.Zero,
-                h => h.ToInt64() == 102 ? new IntPtr(103) : IntPtr.Zero,
-                h => new IntPtr(h.ToInt64() == 104 ? 102 : 101));
-            Check(descendants.SetEquals(new[] { new IntPtr(102), new IntPtr(103), new IntPtr(104) }));
+        Case("WCU2 password manager identities are exact", () => {
+            foreach (string name in new[] { "1Password", "Bitwarden", "Dashlane", "LastPass", "KeePassXC", "Enpass", "Proton Pass" }) {
+                var w = Window(); w.Image = name + ".exe";
+                Check(DriverIdentity.ProtectedSurface(w) == "FORBIDDEN_TARGET");
+                w.Image = name + "Tools.exe"; w.ProductName = name;
+                Check(DriverIdentity.ProtectedSurface(w) == null);
+            }
         });
-        Case("T12 native topology walk refuses cycles", () => {
-            Refuses("TARGET_UNAVAILABLE", () => DriverInventory.NativeDescendants(new IntPtr(101), h => new IntPtr(102),
-                h => new IntPtr(102), h => new IntPtr(101)));
+        Case("WCU2 OS consent credential and logon surfaces", () => {
+            foreach (string name in new[] { "Consent", "CredentialUIBroker", "LogonUI", "SmartScreen", "SystemSettings", "CredWiz" }) {
+                var w = Window(); w.Image = name + ".exe";
+                Check(DriverIdentity.ProtectedSurface(w) == "FORBIDDEN_SETTINGS");
+            }
+            var settings = Window(); settings.Aumid = "windows.immersivecontrolpanel";
+            Check(DriverIdentity.ProtectedSurface(settings) == "FORBIDDEN_SETTINGS");
         });
-        Case("T12 incomplete native enumeration releases no content", () => {
-            int content = 0;
-            Refuses("TARGET_UNAVAILABLE", () => {
-                DriverInventory.RequireCompleteTopology(new HashSet<IntPtr>(), new HashSet<IntPtr>(new[] { new IntPtr(102) })); content++;
-            }); Check(content == 0);
+        Case("WCU2 OpenAI apps follow ordinary session policy", () => {
+            foreach (string name in new[] { "ChatGPT", "Codex", "Atlas" }) {
+                var w = Window(); w.Image = name + ".exe"; w.Aumid = "OpenAI." + name;
+                Check(!DriverIdentity.ForbiddenTarget(w) && DriverIdentity.ProtectedSurface(w) == null);
+            }
         });
-        Case("H4 Lifetime observes root and descendants without writes", () => {
-            var calls = new List<string>();
-            var proof = DriverInventory.Lifetime(new IntPtr(101), h => { calls.Add("read:" + h); return Life(); },
-                h => new HashSet<IntPtr>(new[] { new IntPtr(102) }), () => 1);
-            Check(proof.Length == 2 && calls.Contains("read:101") && calls.Contains("read:102"));
+        Case("WCU2 Lifetime samples only its root", () => {
+            var proof = DriverInventory.Lifetime(new IntPtr(101), h => { Check(h == new IntPtr(101)); return Life(); }, () => 1);
+            Check(proof.Length == 2 && proof[1] == "1");
         });
         Case("H4 Lifetime catches owning thread replacement", () => {
             int samples = 0;
             Refuses("IDENTITY_CHANGED", () => DriverInventory.Lifetime(new IntPtr(101), h => {
                 var life = Life(); if (++samples > 1) life.Thread++; return life;
-            }, h => new HashSet<IntPtr>(), () => 1));
+            }, () => 1));
         });
         Case("H4 Lifetime catches thread birth replacement", () => {
             int samples = 0;
             Refuses("IDENTITY_CHANGED", () => DriverInventory.Lifetime(new IntPtr(101), h => {
                 var life = Life(); if (++samples > 1) life.ThreadBirth++; return life;
-            }, h => new HashSet<IntPtr>(), () => 1));
+            }, () => 1));
         });
         Case("H4 Observe inventory reads unselected root without effects", () => {
             var writes = InventoryEffectAudit.Collect(); var reads = new List<IntPtr>(); var bindings = new DriverBindings();
             Check(writes.Count == 0);
             var row = DriverInventory.Observe(new IntPtr(101), h => true, h => { reads.Add(h); return Window(); },
-                h => DriverInventory.Lifetime(h, w => { reads.Add(w); return Life(); }, w => new HashSet<IntPtr>(), () => 1), w => { }, bindings);
+                h => DriverInventory.Lifetime(h, w => { reads.Add(w); return Life(); }, () => 1), w => { }, bindings);
             Check(row.Refused == null && row.BindingId != null && reads.Count > 0 && writes.Count == 0);
         });
         Case("H4 Observe exposes lifetime failure as refused inventory", () => {
@@ -98,13 +101,16 @@ internal static class DriverConfinementChecks
             }
             Check(epoch.Sample(new IntPtr(101)) == before && revoked == 0);
         });
-        Case("H4 root child change revokes only its binding", () => {
-            var epoch = new DriverTopologyEpoch(); epoch.Track(new IntPtr(101), 41, new HashSet<IntPtr>());
-            long before = epoch.Sample(new IntPtr(101)); int revoked = 0;
-            epoch.Record(0x8000, new IntPtr(102), -4, 0, 41, (r, h) => true, h => revoked++);
-            Check(epoch.Sample(new IntPtr(101)) != before && revoked == 1);
-            epoch.Record(0x8001, new IntPtr(102), 0, 0, 0, (r, h) => false, h => revoked++);
-            Check(revoked == 2);
+        Case("WCU2 client reorder and nonfocus children preserve the binding", () => {
+            var epoch = new DriverTopologyEpoch(); var root = new IntPtr(101);
+            epoch.Track(root, 41, new HashSet<IntPtr> { new IntPtr(102) });
+            long before = epoch.Sample(root); int revoked = 0;
+            foreach (uint kind in new uint[] { 0x8000, 0x8001, 0x8004, 0x800f }) {
+                epoch.Record(kind, new IntPtr(102), -4, 0, 41, (r,h) => true, h => revoked++);
+                epoch.Record(kind, new IntPtr(103), 0, 0, 41, (r,h) => true, h => revoked++);
+            }
+            epoch.Record(0x8004, root, 0, 0, 41, (r,h) => true, h => revoked++);
+            Check(epoch.Sample(root) == before && revoked == 0);
         });
         Case("H4 caps refuse and prune over 4096 root lifetimes", () => {
             var epoch = new DriverTopologyEpoch(); var bindings = new DriverBindings();
@@ -125,28 +131,26 @@ internal static class DriverConfinementChecks
             bindings.Remember(extra); epoch.Track(extra.Handle, 41, new HashSet<IntPtr>());
             bindings.Clear(); epoch.Clear(); Check(bindings.Count == 0 && epoch.Count == 0);
         });
-        Case("INT23B late topology overflow isolates the affected root", () => {
-            var epoch = new DriverTopologyEpoch();
-            epoch.Track(new IntPtr(101), 41, new HashSet<IntPtr>(Enumerable.Range(1000, 4096).Select(i => new IntPtr(i))));
-            epoch.Track(new IntPtr(201), 42, new HashSet<IntPtr>());
-            long before = epoch.Sample(new IntPtr(201)); bool healthy = true;
-            try { epoch.Record(0x8000, new IntPtr(9000), 0, 0, 41, (root, hwnd) => root == new IntPtr(101), hwnd => { }); }
-            catch { healthy = false; }
-            Check(healthy);
-            Refuses("TARGET_UNAVAILABLE", () => epoch.Sample(new IntPtr(101)));
-            Refuses("TARGET_UNAVAILABLE", () => epoch.Track(new IntPtr(101), 41, new HashSet<IntPtr>()));
-            Check(epoch.Sample(new IntPtr(201)) == before);
+        Case("WCU2 a new focus path replaces its predecessor", () => {
+            var epoch = new DriverTopologyEpoch(); var root = new IntPtr(101);
+            epoch.Track(root, 41, new HashSet<IntPtr> { new IntPtr(102) });
+            epoch.Focus(root, new HashSet<IntPtr> { new IntPtr(103) });
+            int revoked = 0;
+            epoch.Record(0x8001, new IntPtr(102), 0, 0, 0, (r,h) => true, h => revoked++);
+            Check(revoked == 0);
+            epoch.Record(0x8001, new IntPtr(103), 0, 0, 0, (r,h) => false, h => revoked++);
+            Check(revoked == 1);
         });
-        Case("INT23B foreign-process child events retire their root", () => {
-            foreach (uint kind in new uint[] { 0x8000, 0x8001, 0x8004, 0x800f }) {
-                var epoch = new DriverTopologyEpoch();
-                epoch.Track(new IntPtr(101), 41, new HashSet<IntPtr>(kind == 0x8000 ? new IntPtr[0] : new[] { new IntPtr(102) }));
+        Case("WCU2 destruction or reparenting retires only the bound root", () => {
+            foreach (uint kind in new uint[] { 0x8001, 0x800f }) foreach (int id in new[] { 101, 102, 103 }) {
+                var epoch = new DriverTopologyEpoch(); var root = new IntPtr(101);
+                epoch.Track(root, 41, new HashSet<IntPtr> { new IntPtr(102), new IntPtr(103) });
                 epoch.Track(new IntPtr(201), 42, new HashSet<IntPtr>());
-                long before = epoch.Sample(new IntPtr(101)), other = epoch.Sample(new IntPtr(201));
-                int revoked = 0;
-                epoch.Record(kind, new IntPtr(102), 0, 0, 99,
-                    (root, child) => root == new IntPtr(101) && kind != 0x8001 && kind != 0x800f, root => { Check(root == new IntPtr(101)); revoked++; });
-                Check(epoch.Sample(new IntPtr(101)) != before && epoch.Sample(new IntPtr(201)) == other && revoked == 1);
+                long before = epoch.Sample(root), other = epoch.Sample(new IntPtr(201)); int revoked = 0;
+                epoch.Record(kind, new IntPtr(id), 0, 0, 99, (r,h) => false, r => { Check(r == root); revoked++; });
+                Check(epoch.Sample(new IntPtr(201)) == other && revoked == 1);
+                if (id == 101 && kind == 0x8001) Refuses("IDENTITY_CHANGED", () => epoch.Sample(root));
+                else Check(epoch.Sample(root) > before);
             }
         });
         Case("T16 production observation detects turnover during native identity lookup", () => {

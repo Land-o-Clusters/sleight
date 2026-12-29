@@ -1,55 +1,47 @@
 import AppKit
 
 // Only count metadata crosses this boundary. Requests share their first
-// admission baseline, and one runtime remembers the last completed action.
+// admission baseline.
 final class DriverClipboardWatch {
     final class Admission {
         let baseline: Int
         init(_ baseline: Int) { self.baseline = baseline }
     }
     private let count: () throws -> Int
-    private let now: () -> Double
-    private let personInputSince: (Double) -> Bool
-    private var lastCount: Int?
-    private var lastActionEnded: Double = 0
-    init(count: @escaping () throws -> Int = DriverClipboardWatch.systemCount,
-         now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
-         personInputSince: @escaping (Double) -> Bool) {
-        self.count = count; self.now = now; self.personInputSince = personInputSince
+    init(count: @escaping () throws -> Int = DriverClipboardWatch.systemCount) {
+        self.count = count
     }
     static func systemCount() throws -> Int {
         // The single reviewed OS boundary returns an integer, never contents.
-        return try NSPasteboard.general.changeCount
+        return NSPasteboard.general.changeCount
     }
     private func readCount(admitted: Bool) throws -> Int {
         do { return try count() }
         catch {
-            var fault = DriverFault("ACTION_UNSUPPORTED")
+            var fault = DriverFault("ACTION_UNSUPPORTED", site: .clipboardWatchActionUnsupported)
             fault.disposition = ["delivery": admitted ? "unknown" : "not-sent",
                 "retry": admitted ? "read-first" : "safe", "reason": "clipboard-count-unavailable"]
             if !admitted { fault.disposition["clipboard"] = "untouched" }
             throw fault
         }
     }
+    // The baseline is read when input is admitted. A change between two actions
+    // came from someone else (the person, a clipboard manager, the app) and never
+    // refuses input (strip2 F4). A change during an action is reported by finish(),
+    // because that change can be this action's own write (protection 7).
     func admit(_ admission: inout Admission?) throws {
         guard admission == nil else { return }
-        let current = try readCount(admitted: false)
-        if let previous = lastCount, current != previous, !personInputSince(lastActionEnded) {
-            // Report each observed change once. Keep the last completed action's
-            // time so another late change still refuses before the next input.
-            lastCount = current
-            var fault = DriverFault("CLIPBOARD_CHANGED")
-            fault.disposition = ["delivery": "not-sent", "retry": "read-first", "clipboardChanged": true,
-                "reason": "since-last-action"]
-            throw fault
-        }
-        admission = Admission(current)
+        admission = Admission(try readCount(admitted: false))
     }
     func finish(_ admission: Admission?) throws -> Bool {
         guard let admission = admission else { return false }
-        let current = try readCount(admitted: true)
-        lastCount = current; lastActionEnded = now()
-        return current != admission.baseline
+        return try readCount(admitted: true) != admission.baseline
+    }
+    // A person's pause hands the clipboard to the person. Their copy during the
+    // pause is theirs, so the action resumes on a fresh baseline.
+    func rebase(_ admission: inout Admission?) throws {
+        guard admission != nil else { return }
+        admission = Admission(try readCount(admitted: true))
     }
     // A compound shares one Admission. It must check between input steps and
     // stop before its next step when this returns true.

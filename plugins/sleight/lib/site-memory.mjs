@@ -1,6 +1,7 @@
 // Generated hints from opt-in action-log annotations. No values, selectors, URLs beyond the origin, or free text.
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ActionLog, actionLogPath } from './action-outcomes.mjs';
@@ -147,7 +148,7 @@ export class SiteMemory {
   // Optional updates try once; only an explicit clear waits for another writer. Every update rereads under the lock.
   update(change, { wait = false } = {}) {
     try { this.directory(true); } catch { throw memoryError('SITE_MEMORY_UNSAFE', this.path); }
-    const held = wait ? this.acquire() : this.tryAcquire(), temp = this.path + '.' + randomUUID() + '.tmp';
+    const held = wait ? this.acquire() : this.tryAcquire();
     try {
       const data = this.read(), result = change(data);
       if (result === false) return false;
@@ -157,11 +158,10 @@ export class SiteMemory {
         data.origins.shift(); bytes = JSON.stringify(data) + '\n';
       }
       if (Buffer.byteLength(bytes) > BYTES) throw memoryError('SITE_MEMORY_UNSAFE', this.path);
-      writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600 });
-      renameSync(temp, this.path);
+      writeFileAtomic(this.path, bytes, { mode: 0o600 });
       emptyEpochs.set(this.path, { epoch: data.epoch, present: true });
       return result;
-    } finally { try { unlinkSync(temp); } catch {} this.release(held); }
+    } finally { this.release(held); }
   }
   generation() {
     if (!this.log) return undefined;

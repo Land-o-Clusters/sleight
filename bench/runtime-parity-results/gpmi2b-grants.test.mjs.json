@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "527cd06c0560fc0ae0124a1c76f5404ad9a54cc1",
+  "dirty": false,
+  "testFile": "tests/gpmi2b-grants.test.mjs",
+  "testSha256": "45d43bc6ae3051ce0c46adcd90a1a241594c0a9debfb9ed3c1f3feb7b8da4888",
+  "exitCode": 0,
+  "output": "gpmi2b-grants.test.mjs.tap",
+  "outputSha256": "21b8ceea1d3de1920320293b7c5355e2e563682ec37136b7c995fbcf06be2fc6",
+  "rawOutputSha256": "21b8ceea1d3de1920320293b7c5355e2e563682ec37136b7c995fbcf06be2fc6",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

@@ -1,0 +1,193 @@
+TAP version 13
+# Subtest: every high-stakes form has its key, low-stakes and read-only forms have none
+ok 1 - every high-stakes form has its key, low-stakes and read-only forms have none
+  ---
+  duration_ms: 1.418209
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions unblock com.example.App
+ok 2 - SA1H F8: binds permissions unblock com.example.App
+  ---
+  duration_ms: 0.059958
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions unblock https://example.com
+ok 3 - SA1H F8: binds permissions unblock https://example.com
+  ---
+  duration_ms: 0.04725
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions sites only https://example.com
+ok 4 - SA1H F8: binds permissions sites only https://example.com
+  ---
+  duration_ms: 0.054625
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions sites all
+ok 5 - SA1H F8: binds permissions sites all
+  ---
+  duration_ms: 0.049875
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions repair
+ok 6 - SA1H F8: binds permissions repair
+  ---
+  duration_ms: 0.028709
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions repair --discard
+ok 7 - SA1H F8: binds permissions repair --discard
+  ---
+  duration_ms: 0.03525
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions frobnicate
+ok 8 - SA1H F8: binds permissions frobnicate
+  ---
+  duration_ms: 0.034125
+  type: 'test'
+  ...
+# Subtest: SA1H F8: binds permissions revoke
+ok 9 - SA1H F8: binds permissions revoke
+  ---
+  duration_ms: 0.039875
+  type: 'test'
+  ...
+# Subtest: the sheet text comes only from the host's table: every key and browser name here is in it
+ok 10 - the sheet text comes only from the host's table: every key and browser name here is in it
+  ---
+  duration_ms: 0.346208
+  type: 'test'
+  ...
+# Subtest: SA1H F8: Mac and Windows confirmation tables have the same keys
+ok 11 - SA1H F8: Mac and Windows confirmation tables have the same keys
+  ---
+  duration_ms: 0.613209
+  type: 'test'
+  ...
+# Subtest: SA1R: sites all reasons describe the limit and preserve site blocks on both hosts
+ok 12 - SA1R: sites all reasons describe the limit and preserve site blocks on both hosts
+  ---
+  duration_ms: 0.422375
+  type: 'test'
+  ...
+# Subtest: SA1R: long confirmation notices bound origins without losing the site mode
+ok 13 - SA1R: long confirmation notices bound origins without losing the site mode
+  ---
+  duration_ms: 30.04775
+  type: 'test'
+  ...
+# Subtest: SA1H F8: notices bind discard, site mode and a short origin list
+ok 14 - SA1H F8: notices bind discard, site mode and a short origin list
+  ---
+  duration_ms: 0.621041
+  type: 'test'
+  ...
+# Subtest: a pass lets the change through; every other answer refuses in one line that names why
+ok 15 - a pass lets the change through; every other answer refuses in one line that names why
+  ---
+  duration_ms: 0.966833
+  type: 'test'
+  ...
+# Subtest: low-stakes and read-only forms never ask
+ok 16 - low-stakes and read-only forms never ask
+  ---
+  duration_ms: 0.136333
+  type: 'test'
+  ...
+# Subtest: a confirmation that never answers times out and refuses
+ok 17 - a confirmation that never answers times out and refuses
+  ---
+  duration_ms: 41.923125
+  type: 'test'
+  ...
+# Subtest: a slow build isn't charged to the sheet's clock, and a build past its cap refuses without a sheet
+ok 18 - a slow build isn't charged to the sheet's clock, and a build past its cap refuses without a sheet
+  ---
+  duration_ms: 239.505834
+  type: 'test'
+  ...
+# Subtest: remote use: a Mac nobody is at refuses outright and never asks, so nothing goes to the phone
+ok 19 - remote use: a Mac nobody is at refuses outright and never asks, so nothing goes to the phone
+  ---
+  duration_ms: 0.426083
+  type: 'test'
+  ...
+# Subtest: the person sees one notice in the terminal before the sheet
+ok 20 - the person sees one notice in the terminal before the sheet
+  ---
+  duration_ms: 0.189
+  type: 'test'
+  ...
+# Subtest: the launcher: the terminal check first, then the confirmation, and only undefined dispatches
+ok 21 - the launcher: the terminal check first, then the confirmation, and only undefined dispatches
+  ---
+  duration_ms: 1.165334
+  type: 'test'
+  ...
+# Subtest: a failed, cancelled or timed-out confirmation leaves permissions.json as it was; a pass writes it
+ok 22 - a failed, cancelled or timed-out confirmation leaves permissions.json as it was; a pass writes it
+  ---
+  duration_ms: 18.870958
+  type: 'test'
+  ...
+# sleight: record doesn't write into sleight's settings folder; pick another output path.
+# sleight: record doesn't write into sleight's settings folder; pick another output path.
+# sleight: record doesn't write into sleight's settings folder; pick another output path.
+# sleight: record doesn't write into sleight's settings folder; pick another output path.
+# sleight: 0 steps written to /private/tmp/sleight-lane-gpb1/sleight-person-confirm-OBXXSQ/elsewhere/out.json
+# sleight: 0 steps written to /private/tmp/sleight-lane-gpb1/sleight-person-confirm-6DJ4LH/work/out.json
+# sleight: record doesn't write into sleight's settings folder; pick another output path.
+# sleight: record doesn't write through a link at the output path; pick another output path.
+# Subtest: the helper: its exit code is the answer once its first line matches the copy, a helper that can't run refuses, and a stuck one is stopped
+ok 23 - the helper: its exit code is the answer once its first line matches the copy, a helper that can't run refuses, and a stuck one is stopped
+  ---
+  duration_ms: 2004.950625
+  type: 'test'
+  ...
+# Subtest: record refuses an output in sleight's settings folder, through links, case, hard links and missing folders
+ok 24 - record refuses an output in sleight's settings folder, through links, case, hard links and missing folders
+  ---
+  duration_ms: 7.325625
+  type: 'test'
+  ...
+# Subtest: record's write holds the folder it checked: a parent swapped for a link afterwards still gets the file, never settings
+ok 25 - record's write holds the folder it checked: a parent swapped for a link afterwards still gets the file, never settings
+  ---
+  duration_ms: 1.808208
+  type: 'test'
+  ...
+# Subtest: the confirmation helper runs from a private copy in the guarded cache, and its report must match
+ok 26 - the confirmation helper runs from a private copy in the guarded cache, and its report must match
+  ---
+  duration_ms: 263.500333
+  type: 'test'
+  ...
+# Subtest: the host source: the CLI mode runs before any window code, and the menu's Revoke rows answer at once
+ok 27 - the host source: the CLI mode runs before any window code, and the menu's Revoke rows answer at once
+  ---
+  duration_ms: 1.438542
+  type: 'test'
+  ...
+# Subtest: Swift: the confirmation answers once per ask, times out, cancels, and builds reasons only from its table
+ok 28 - Swift: the confirmation answers once per ask, times out, cancels, and builds reasons only from its table
+  ---
+  duration_ms: 1452.501708
+  type: 'test'
+  ...
+# Subtest: Swift: the whole host compiles, and --confirm-person-check parses its arguments without showing anything
+ok 29 - Swift: the whole host compiles, and --confirm-person-check parses its arguments without showing anything
+  ---
+  duration_ms: 706.345083
+  type: 'test'
+  ...
+# swift-driver version: 1.168.6 
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4963.283041

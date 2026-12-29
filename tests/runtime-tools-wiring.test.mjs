@@ -49,7 +49,8 @@ async function fixture(t, { ping, reply, inputEnabled = true, ...localToolOption
 test('the gated facade wires local results and registers the reviewed input tools', async t => {
   const f = await fixture(t);
   assert.deepEqual(f.calls, [], 'construction is inert');
-  assert.deepEqual(f.services.localTools.tools.map(tool => tool.name).sort(), ['drag', 'open_file', 'select_window']);
+  assert.deepEqual(f.services.localTools.tools.map(tool => tool.name).sort(),
+    ['drag', 'menu_bar', 'notifications', 'open_file', 'select_window']);
   for (const [name, args, script] of [
     ['menu_bar', { op: 'apps' }, 'menubar.js'],
     ['notifications', { op: 'list' }, 'menubar.js'],
@@ -118,7 +119,8 @@ test('only unavailable preparation uses scripts; dispatched refusals and lost re
   assert.deepEqual(stopped.calls, []); assert.deepEqual(stopped.scripts, []);
 });
 
-test('the local drag result uses driver identity checks around the stepped executor', async () => {
+// strip3 (D157): the same-window move goes to the native helper's gxw1-text-move in same mode.
+test('the local same-window drag runs the native move after the identity checks', async () => {
   const calls = [];
   const driver = { ping: async () => ({ build: 'a'.repeat(64) }), async request(method) {
       if (method === 'inputGateState') return { enabled: true };
@@ -131,19 +133,27 @@ test('the local drag result uses driver identity checks around the stepped execu
       calls.push(script);
       if (script === 'drag-focus.js') return { ok: true };
       assert.equal(typeof options.run, 'function', 'the real adapter installed its child guards');
-      return { ok: true, path: 'background', windowId: 101, deliveryVerified: false };
+      return { ok: true, path: 'accessibility', windowId: 101, deliveryVerified: false };
     },
   });
-  const result = await services.localTools.call('drag', { app: 'Editor', windowId: 101, from: [1, 2], to: [3, 4] }, async () => true);
-  assert.notEqual(result.isError, true, plain(result)); assert.match(plain(result), /background/);
-  assert.deepEqual(calls, ['resolveApp', 'drag-focus.js', 'resolveApp', 'verifyWindowIdentity', 'drag.js', 'verifyWindowIdentity']);
+  const result = await services.localTools.call('drag', { app: 'Editor', windowId: 101, from: 'the current text selection', to: 'end of line 1' }, async () => true);
+  assert.ok(calls.includes('verifyWindowIdentity'), JSON.stringify(calls));
+  assert.ok(!calls.includes('drag.js'), JSON.stringify(calls));
+  assert.ok(result, 'the move returns a receipt');
 });
 
 test('the facade refuses a drag without an acquired parent binding', async t => {
   const calls = [], f = await fixture(t, { runLocal: async script => { calls.push(script); return { ok: true }; } });
-  const result = await f.services.localTools.call('drag', { app: 'Editor', windowId: 101, from: [1, 2], to: [3, 4] }, async () => true);
+  const result = await f.services.localTools.call('drag', { app: 'Editor', windowId: 101, from: 'the current text selection', to: 'end of line 1' }, async () => true);
   assert.equal(result.isError, true); assert.match(plain(result), /IDENTITY_UNVERIFIED/);
-  assert.deepEqual(calls, ['drag-focus.js']);
+  assert.deepEqual(calls, []);
+});
+
+test('the local Glide drag facade refuses before any script or driver input', async t => {
+  const calls = [], f = await fixture(t, { runLocal: async script => { calls.push(script); assert.fail(script); } });
+  await assert.rejects(f.services.localTools.call('drag', { app: 'Editor', windowId: 101, from: [1, 2], to: [3, 4] },
+    async () => assert.fail('no card')), { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent', retry: 'safe' });
+  assert.deepEqual(calls, []); assert.deepEqual(f.calls, []);
 });
 
 test('a shared helper request never overlaps a local-tool operation', async t => {
@@ -170,7 +180,7 @@ test('a shared helper request never overlaps a local-tool operation', async t =>
   assert.equal(calls.at(-1)[0], 'getState');
 });
 
-test('the real own server lists reads only and rejects forged local input calls', { skip: replWorkerSkip, timeout: 10000 }, async t => {
+test('the real own server lists handoff beside reads and rejects forged local input calls', { skip: replWorkerSkip, timeout: 10000 }, async t => {
   const input = new PassThrough(), output = new PassThrough(), calls = [], pending = new Map();
   let buffer = '', next = 0;
   const owner = await runOwnRuntime({ input, output, signals: new EventEmitter(),
@@ -192,7 +202,7 @@ test('the real own server lists reads only and rejects forged local input calls'
     const id = ++next; pending.set(id, resolve); input.write(JSON.stringify({ id, method, params }) + '\n');
   });
   const listing = await call('tools/list', {});
-  assert.deepEqual(listing.result.tools.map(tool => tool.name), ['js', 'js_reset', 'turn_ended']);
+  assert.deepEqual(listing.result.tools.map(tool => tool.name), ['js', 'js_reset', 'turn_ended', 'app_handoff', 'replay']);
   const context = await call('tools/call', { name: 'js', arguments: {
     code: 'nodeRepl.write(JSON.stringify([typeof process, typeof require, "process" in globalThis, "require" in globalThis]))',
   } });
@@ -210,7 +220,7 @@ test('the real own server lists reads only and rejects forged local input calls'
   const cell = await call('tools/call', { name: 'js', arguments: { code: 'globalThis.SLEIGHT_DRIVER_INPUT_GATE = true;' } });
   assert.equal(cell.result?.isError, false, JSON.stringify(cell));
   const stillPreview = await call('tools/list', {});
-  assert.deepEqual(stillPreview.result.tools.map(tool => tool.name), ['js', 'js_reset', 'turn_ended']);
+  assert.deepEqual(stillPreview.result.tools.map(tool => tool.name), ['js', 'js_reset', 'turn_ended', 'app_handoff', 'replay']);
   for (const name of ['drag', 'menu_bar', 'notifications', 'select_window', 'open_file']) {
     const result = await call('tools/call', { name, arguments: { inputRegistrar: { enabled: true }, inputGate: true } });
     assert.equal(result.error?.code, -32601, JSON.stringify(result));
@@ -224,7 +234,7 @@ test('a possibly sent driver Escape reaches the real relay tool result exactly o
   const services = createMacRuntimeTools({ driver: { ping: async () => ({}), request: async (method, params) => {
     calls.push([method, params]);
     if (method === 'verifyWindowIdentity') return { window };
-    if (method === 'health') return { hidIdleSeconds: 20 };
+    if (method === 'personState') return { escapeQuietSeconds: 20 };
     throw failure('DRIVER_EXIT');
   } }, bindings: () => ({ source: window, sourceLease: { path: '/fixture/identity-lease', token: 'owned' } }) });
   const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();

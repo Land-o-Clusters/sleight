@@ -312,7 +312,7 @@ test('usage explains timing exposure and secure-input readiness without activati
 test('invalid deadlines are refused before AppKit or the headless deadline starts', options, () => {
   for (const mode of ['--witness-events', '--selftest-deadline']) {
     for (const args of [['--max-seconds'], ['--max-seconds', '0'], ['--max-seconds', '-1'],
-      ['--max-seconds', '1801'], ['--max-seconds', 'nan'], ['--max-seconds', 'inf'],
+      ['--max-seconds', '3601'], ['--max-seconds', 'nan'], ['--max-seconds', 'inf'],
       ['--max-seconds', '1', '--extra'], ['--other', '1']]) {
       const result = boundedSpawn(binary, [mode, ...args]);
       assert.equal(result.status, 64, JSON.stringify([mode, ...args])); assert.equal(result.stdout, '');
@@ -369,13 +369,28 @@ test('native stdin validation rejects arbitrary apps, input verbs, extra keys an
   }
 });
 
-const processBinary = process.env.RT13_PROCESS_TEST_BIN;
-test('process witness selftest checks nine classifier cases without reading the process table', { skip: !processBinary }, () => {
+function processCompilerArgs(cache, output, fixture) {
+  return ['swiftc', '-module-cache-path', cache, ...(fixture ? ['-D', 'RT13_PROCESS_FIXTURES'] : []),
+    fileURLToPath(new URL('../bench/runtime-process-host.swift', import.meta.url)), '-o', output];
+}
+function processHost(fixture) {
+  if (process.platform !== 'darwin' || compileSkip === 'swiftc unavailable') return;
+  if (compileSkip && boundedSpawn('/usr/bin/xcode-select', ['-p']).status !== 0) return;
+  const bank = mkdtempSync(join(tmpdir(), 'process-host-'));
+  after(() => rmSync(bank, { recursive: true, force: true }));
+  const output = join(bank, 'runtime-process-host');
+  const result = boundedSpawn('/usr/bin/xcrun', processCompilerArgs(join(bank, 'modules'), output, fixture), { timeout: 120000 });
+  assert.equal(result.status, 0, result.stderr || String(result.error));
+  return output;
+}
+const processSkip = process.platform === 'darwin' ? 'swiftc unavailable' : 'macOS only';
+const processBinary = process.env.RT13_PROCESS_TEST_BIN || processHost(true);
+test('process witness selftest checks nine classifier cases without reading the process table', { skip: !processBinary && processSkip }, () => {
   const result = boundedSpawn(processBinary, ['--selftest'], { encoding: 'utf8', timeout: 5000 });
   assert.equal(result.status, 0); assert.equal(result.stderr, '');
   assert.deepEqual(JSON.parse(result.stdout), { checks: 9, windowsCreated: 0, inputGenerated: false });
 });
-test('process witness dumps both classifier rules and their observation sources without an inventory', { skip: !processBinary }, () => {
+test('process witness dumps both classifier rules and their observation sources without an inventory', { skip: !processBinary && processSkip }, () => {
   const result = boundedSpawn(processBinary, ['--dump-classifiers'], { encoding: 'utf8', timeout: 5000 });
   assert.equal(result.status, 0); assert.equal(result.stderr, '');
   const dump = JSON.parse(result.stdout);
@@ -388,7 +403,7 @@ test('process witness dumps both classifier rules and their observation sources 
   assert.equal(helper.pathSuffix, '/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService');
   assert.match(helper.observedAt, /R4-engine-cursor\.md/);
 });
-test('process witness stdin validation accepts only its fixed read-only inventory request', { skip: !processBinary }, () => {
+test('process witness stdin validation accepts only its fixed read-only inventory request', { skip: !processBinary && processSkip }, () => {
   for (const row of [{ op: 'inventory' }, { op: 'inventory', pid: 123 }, { op: 'kill' }, 'not json']) {
     const result = boundedSpawn(processBinary, ['--validate'], { input: JSON.stringify(row), encoding: 'utf8', timeout: 5000 });
     const valid = typeof row === 'object' && row.op === 'inventory' && !row.pid;
@@ -409,7 +424,7 @@ const fixtureCall = (mode, rows) => {
   assert.equal(result.stderr, '');
   return JSON.parse(result.stdout);
 };
-test('process dry run counts an unreadable peer and retains exact matches and a near-miss', { skip: !processBinary }, () => {
+test('process dry run counts an unreadable peer and retains exact matches and a near-miss', { skip: !processBinary && processSkip }, () => {
   const diagnostic = fixtureCall('--dry-run', [processRow(101, null), driver, helper, nearMiss]);
   assert.deepEqual(Object.keys(diagnostic).sort(), ['schema', 'classifiers', 'sightings', 'inventory', 'counts',
     'windowsCreated', 'inputGenerated', 'processesStarted'].sort());
@@ -427,7 +442,7 @@ test('process dry run counts an unreadable peer and retains exact matches and a 
   assert.equal(diagnostic.windowsCreated, 0); assert.equal(diagnostic.processesStarted, 0);
   assert.equal(diagnostic.inputGenerated, false);
 });
-test('process inventory counts near-miss paths without stopping or classifying them as exact matches', { skip: !processBinary }, async () => {
+test('process inventory counts near-miss paths without stopping or classifying them as exact matches', { skip: !processBinary && processSkip }, async () => {
   const rows = [
     nearMiss,
     processRow(105, '/cache/mac-driver/build/peer-host'),
@@ -449,7 +464,7 @@ test('process inventory counts near-miss paths without stopping or classifying t
     else assert.equal((await awaitEngineIdle(async () => value, { timeoutMs: 0 })).outcome, 'idle');
   }
 });
-test('process dry run returns complete zero counts for empty and unreadable-only tables', { skip: !processBinary }, () => {
+test('process dry run returns complete zero counts for empty and unreadable-only tables', { skip: !processBinary && processSkip }, () => {
   for (const rows of [[], [processRow(101, null), processRow(102, null)]]) {
     const value = fixtureCall('--dry-run', rows);
     assert.deepEqual(value.counts, { helpers: 0, drivers: 0, nearMisses: 0, unreadable: rows.length });
@@ -457,7 +472,7 @@ test('process dry run returns complete zero counts for empty and unreadable-only
     assert.deepEqual(value.sightings, []);
   }
 });
-test('an exact helper match takes precedence over a broad driver-cache candidate', { skip: !processBinary }, () => {
+test('an exact helper match takes precedence over a broad driver-cache candidate', { skip: !processBinary && processSkip }, () => {
   const nestedHelper = processRow(111, '/cache/mac-driver/build/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService');
   const value = fixtureCall('--dry-run', [nestedHelper]);
   assert.deepEqual(value.counts, { helpers: 1, drivers: 0, nearMisses: 0, unreadable: 0 });
@@ -466,8 +481,8 @@ test('an exact helper match takes precedence over a broad driver-cache candidate
   assert.equal(value.sightings[0].classified, 'helpers');
 });
 
-const productionProcessBinary = process.env.RT13_PROCESS_PRODUCTION_TEST_BIN;
-test('production process witness refuses synthetic tables before any process inventory', { skip: !productionProcessBinary }, () => {
+const productionProcessBinary = process.env.RT13_PROCESS_PRODUCTION_TEST_BIN || processHost(false);
+test('production process witness refuses synthetic tables before any process inventory', { skip: !productionProcessBinary && processSkip }, () => {
   for (const mode of ['--dry-run', '--serve']) {
     const result = boundedSpawn(productionProcessBinary, [mode, '--fixture-stdin'], {
       input: '[]\n{"op":"inventory"}\n', encoding: 'utf8', timeout: 5000,
@@ -486,4 +501,31 @@ test('OS2 witness metadata and menu callbacks replay without creating a menu or 
   const result = call('--serve-events', jsonLines(callbacks));
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trim().split('\n').map(JSON.parse), callbacks);
+});
+
+test('exact delivery receiver rejects equal-length corruption, normalization and wrong callbacks without windows', options, () => {
+  const base = { id: 'type-1', kind: 'type', token: 'e\u0301雪🙂 ', text: 'e\u0301雪🙂 ', callbackId: '', callbacks: [] };
+  const fixtures = [base, { ...base, text: 'x\u0301雪🙂 ' }, { ...base, text: 'é雪🙂 ' },
+    { ...base, text: base.text.trimEnd() }, { ...base, kind: 'click', callbackId: 'gcs3-click-1', callbacks: ['gcs3-click-1'] },
+    { ...base, kind: 'click', callbackId: 'gcs3-click-1', callbacks: ['gcs3-click-2'] },
+    { ...base, kind: 'click', callbackId: 'gcs3-click-1', callbacks: [] },
+    { ...base, kind: 'click', callbackId: 'gcs3-click-1', callbacks: ['gcs3-click-1', 'gcs3-click-1'] }];
+  const r = call('--replay-delivery', jsonLines(fixtures));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split('\n').map(JSON.parse).map(r => r.exact), [true, false, false, false, true, false, false, false]);
+});
+
+test('focus identity uses equality revisions and records a restored focus change without drawing', options, () => {
+  const result = call('--selftest-delivery-focus');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { tokens: ['1', '1', '2', '3', null, '3'], drawing: false });
+});
+
+test('ordinary Mac gate compiles separate process hosts with fixtures confined to the test one', () => {
+  for (const fixture of [true, false]) {
+    const args = processCompilerArgs('/cache', '/out', fixture);
+    assert.equal(args.includes('RT13_PROCESS_FIXTURES'), fixture);
+    assert.deepEqual(args.slice(-2), ['-o', '/out']);
+    assert.match(args.at(-3), /bench\/runtime-process-host\.swift$/);
+  }
 });

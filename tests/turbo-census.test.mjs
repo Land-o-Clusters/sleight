@@ -66,6 +66,7 @@ test('census keeps other paths separate and does not invent ratios or zero cover
 
 const inputUnknown = 'Input outcome is unconfirmed. Read state before retrying; use the engine browser path if needed.';
 const turnUnavailable = 'Turbo is unavailable for this turn. Use the engine browser path.';
+const currentUnavailable = 'Turbo is unavailable for this turn. Use the engine browser path instead of browser_* tools. With js: let app = await cua.getApp("<browser>")';
 const workerLoss = () => [use('open', 'browser_open'), result('open', inputUnknown),
   use('tabs', 'browser_tabs'), result('tabs', turnUnavailable, true)];
 
@@ -103,6 +104,7 @@ test('worker loss requires the exact first two matched turbo outcomes, never pag
   const { censusEvents, observations, renderCensus } = await load();
   for (const events of [
     workerLoss(),
+    [...workerLoss().slice(0, 2), use('tabs', 'browser_tabs'), result('tabs', currentUnavailable, true)],
     [use('search', 'ToolSearch'), result('search', 'tools'), ...workerLoss(), result('orphan', inputUnknown)],
   ]) assert.equal(censusEvents(events).firstCallWorkerLosses, 1);
   for (const events of [
@@ -112,6 +114,8 @@ test('worker loss requires the exact first two matched turbo outcomes, never pag
     [use('open', 'browser_read'), result('open', inputUnknown), ...workerLoss().slice(2)],
     [use('open', 'browser_open'), result('open', inputUnknown, true), ...workerLoss().slice(2)],
     [...workerLoss().slice(0, 2), use('tabs', 'browser_tabs'), result('tabs', turnUnavailable)],
+    [...workerLoss().slice(0, 2), use('tabs', 'browser_tabs'), result('tabs', currentUnavailable + ' extra', true)],
+    [...workerLoss().slice(0, 2), use('tabs', 'browser_tabs'), result('tabs', currentUnavailable)],
     [result('orphan', inputUnknown), ...workerLoss().slice(2)],
     workerLoss().slice(0, 2),
   ]) {

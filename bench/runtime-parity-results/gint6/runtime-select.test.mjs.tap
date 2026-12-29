@@ -1,0 +1,131 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: INT22C scheduled safety rejects coordinate evidence from a replaced helper generation
+ok 1 - INT22C scheduled safety rejects coordinate evidence from a replaced helper generation
+  ---
+  duration_ms: 13.770667
+  type: 'test'
+  ...
+# Subtest: runtime keeps the engine default when an engine is installed
+ok 2 - runtime keeps the engine default when an engine is installed
+  ---
+  duration_ms: 0.231125
+  type: 'test'
+  ...
+# Subtest: engine startup does not load the own runtime module graph
+ok 3 - engine startup does not load the own runtime module graph
+  ---
+  duration_ms: 120.085459
+  type: 'test'
+  ...
+# Subtest: ancestry follows actual executable paths with bounded parent-only metadata
+ok 4 - ancestry follows actual executable paths with bounded parent-only metadata
+  ---
+  duration_ms: 0.715667
+  type: 'test'
+  ...
+# Subtest: the launcher selects own before clipboard recovery or engine startup
+ok 5 - the launcher selects own before clipboard recovery or engine startup
+  ---
+  duration_ms: 0.385875
+  type: 'test'
+  ...
+# Subtest: close keeps its first rejected promise and still closes policy after the fake driver
+ok 6 - close keeps its first rejected promise and still closes policy after the fake driver
+  ---
+  duration_ms: 0.555084
+  type: 'test'
+  ...
+# Subtest: a fake driver must finish cleanup before the lease is released
+ok 7 - a fake driver must finish cleanup before the lease is released
+  ---
+  duration_ms: 0.344
+  type: 'test'
+  ...
+# Subtest: a js call dispatched during shutdown returns REPL_CLOSED without starting work
+ok 8 - a js call dispatched during shutdown returns REPL_CLOSED without starting work
+  ---
+  duration_ms: 2.400416
+  type: 'test'
+  ...
+# Subtest: an approved Electron turbo turn keeps its input on the worker while Glide is selected
+ok 9 - an approved Electron turbo turn keeps its input on the worker while Glide is selected
+  ---
+  duration_ms: 13.920041
+  type: 'test'
+  ...
+# Subtest: own runtime starts with zero saved grants when approval loading fails
+ok 10 - own runtime starts with zero saved grants when approval loading fails
+  ---
+  duration_ms: 1.497042
+  type: 'test'
+  ...
+# Subtest: a disabled cursor does not attach a runtime event consumer
+ok 11 - a disabled cursor does not attach a runtime event consumer
+  ---
+  duration_ms: 1.481167
+  type: 'test'
+  ...
+# Subtest: an enabled cursor attaches a runtime event consumer
+ok 12 - an enabled cursor attaches a runtime event consumer
+  ---
+  duration_ms: 1.43975
+  type: 'test'
+  ...
+# Subtest: an enabled hand attaches a runtime event consumer without a cursor
+ok 13 - an enabled hand attaches a runtime event consumer without a cursor
+  ---
+  duration_ms: 0.693583
+  type: 'test'
+  ...
+# Subtest: already ended or destroyed transports close without starting a worker or helper
+ok 14 - already ended or destroyed transports close without starting a worker or helper
+  ---
+  duration_ms: 3.684333
+  type: 'test'
+  ...
+# Subtest: a driver close that never settles hits the fixed 5 second deadline and keeps its rejection
+ok 15 - a driver close that never settles hits the fixed 5 second deadline and keeps its rejection
+  ---
+  duration_ms: 0.631125
+  type: 'test'
+  ...
+# Subtest: server close retains a rejected completion and runs later cleanup once
+ok 16 - server close retains a rejected completion and runs later cleanup once
+  ---
+  duration_ms: 0.984417
+  type: 'test'
+  ...
+# Subtest: a shell card close that never settles cannot hold runtime leases past 5 seconds
+ok 17 - a shell card close that never settles cannot hold runtime leases past 5 seconds
+  ---
+  duration_ms: 1.548916
+  type: 'test'
+  ...
+# Subtest: worker tests skip with REPL_NODE_UNSUPPORTED when --allow-net is unavailable
+ok 18 - worker tests skip with REPL_NODE_UNSUPPORTED when --allow-net is unavailable
+  ---
+  duration_ms: 155.959
+  type: 'test'
+  ...
+# Subtest: approval removal observes asynchronous revocation cleanup failures
+ok 19 - approval removal observes asynchronous revocation cleanup failures
+  ---
+  duration_ms: 2.964292
+  type: 'test'
+  ...
+# Subtest: Electron route regression test detects a disabled turbo frontend
+ok 20 - Electron route regression test detects a disabled turbo frontend
+  ---
+  duration_ms: 211.156625
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 711.320334

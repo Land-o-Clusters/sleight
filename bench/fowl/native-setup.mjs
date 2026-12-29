@@ -34,6 +34,14 @@ export function windowPrompt(browser, { browserCore = false, unknownApp = false 
     (browserCore ? 'browser_open opens the page in a new tab of that window and returns its title and tabs, which is the check. ' : '') +
     'Identify that window before acting, keep task pages in it, and never use any other browser window or profile, except a pop-up window of that same browser and profile, opened by a page in that window as a result of a step the task asked for (a sign-in window, say). Once that pop-up closes, the dedicated window is the browser\'s window again. Never act in a window that was already open, another profile, another browser, or another app. If the dedicated window cannot be identified, stop. User activity still ends the input lease.\n\n';
 }
+// A plain Chrome or Helium round: the only copy of the browser that runs, with one window. The task's page replaces the title
+// the window starts with, so both engines get the app's name to hold on to.
+export function plainWindowPrompt(browser, app) {
+  isolatedBrowser(browser);
+  return `Use only ${app}, browser PID ${browser.pid}. It was started for this task with an empty profile, no other copy of it is running, and it has one window. ` +
+    `cua.getApp(${JSON.stringify(app)}) gives you that window, also after a page has changed its title. ` +
+    'Keep task pages in it, and never use another app, except a pop-up window of that same browser, opened by a page in that window as a result of a step the task asked for (a sign-in window, say). User activity still ends the input lease.\n\n';
+}
 export function nativeBrowserSetup({ surface, repo, dir, realBrowser, dryRun = false,
   armHome = join(homedir(), 'Library/Caches/sleight-bench'), env = process.env }) {
   if (!NATIVE_SURFACES.includes(surface)) throw Error('Unknown native browser arm');

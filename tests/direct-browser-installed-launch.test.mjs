@@ -5,7 +5,13 @@ import { createV3Frontend } from '../plugins/sleight/lib/direct-browser/worker.m
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { PassThrough } from 'node:stream';
 
-test('relay startup waits for clipboard recovery before constructing runtime resources', async () => {
+test('relay startup waits for clipboard recovery before constructing runtime resources', async t => {
+  const previous = process.env.SLEIGHT_RUNTIME;
+  process.env.SLEIGHT_RUNTIME = 'engine';
+  t.after(() => {
+    if (previous === undefined) delete process.env.SLEIGHT_RUNTIME;
+    else process.env.SLEIGHT_RUNTIME = previous;
+  });
   const sentinel = Error('recovery remains unconfirmed'); let recovery = 0;
   await assert.rejects(run({ sweepClipboard: () => {}, recoverClipboard: async () => { recovery++; throw sentinel; },
     healthHelperFactory: () => assert.fail('runtime must wait for recovery') }), error => error === sentinel);

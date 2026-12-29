@@ -67,10 +67,11 @@ async function fixture(t, host, idleTurnEndMs = 30000) {
   const runtime = await runOwnRuntime({ input, output, signals: new EventEmitter(), driver,
     inputRegistrar: await prepareMacInputRegistrar(driver, 'b'.repeat(64)),
     lease: { acquire: () => 'fixture', grant: () => ({ token: 'fixture-token' }), renewGrant() {}, renew() {},
-      release() {
+      release(keys) {
+        if (Array.isArray(keys) && keys.length === 0) return;
         releases.push('release');
         if (failRelease) { failRelease = false; throw Error('fixture cleanup failed'); }
-      }, close() {} },
+      }, releaseChecked(keys) { this.release(keys); }, close() {} },
     policy: () => ({ allow: true }), ownHostPid: () => false, targetParents: () => [1], ancestry: () => [{ pid: 500, path: '/fixture/Host' }], allowForbidden: () => false,
     permissions: { app() {}, page() {}, sitesLimited: () => false }, ask: () => 'accept', grantAudit() {},
     approvalStorage: { load: () => ({}), live: () => ({ allows: () => false, list: () => [] }) },

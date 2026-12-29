@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { quietDevice } from './device-idle.mjs';
 
 // Shared fake AX/CG boundary for the engine and runtime local-drag suites.
 export function dragScriptFixture(options = {}, defaultAppId = 'com.apple.TextEdit') {
@@ -75,7 +76,8 @@ function harness({ background = false, backgroundAfter = 'beta gammaalpha\n', se
     NSProcessInfo: { processInfo: { systemUptime: 1 } },
     // The person at the Mac: busy for the first busyChecks idle checks, and typing
     // after activation ('focused') or during the drag ('dragging').
-    CGEventSourceSecondsSinceLastEventType: (_state, type) => {
+    CGEventSourceSecondsSinceLastEventType: (state, type) => {
+      if (state === 0) return 60; // the session read, which is not one of the checks counted here
       if (type === 10) {
         const typed = typesAt === 'focused' ? activations.length > 0 : typesAt === 'dragging' && events.some(e => e.type === 1);
         return typed ? 0 : 60;
@@ -107,7 +109,7 @@ function harness({ background = false, backgroundAfter = 'beta gammaalpha\n', se
   const list = items => ({ count: items.length, objectAtIndex: i => items[i] });
   let nativeWindows;
   const parents = new Map();
-  const native = Object.assign(value => value, $, {
+  const native = Object.assign(value => value, quietDevice, $, {
     AXUIElementCreateApplication: () => proc,
     AXUIElementSetMessagingTimeout: () => 0,
     CFEqual: (a, b) => a === b,
@@ -152,7 +154,7 @@ function harness({ background = false, backgroundAfter = 'beta gammaalpha\n', se
   });
   const traces = [];
   Object.defineProperty(native.NSProcessInfo.processInfo, 'systemUptime', { get: () => 1 + ++clock / 1000 });
-  const context = vm.createContext({ console: { log: line => traces.push(JSON.parse(line.replace(/^sleight-drag-phase /, ''))) }, SLEIGHT_ACCESSIBILITY_MOVE: ax !== null, $: native, Ref: () => [], ObjC: { import() {}, unwrap: v => v, deepUnwrap: v => v, castRefToObject: v => v, bindFunction() { if (!background) throw new Error('private API missing'); } }, delay: s => { delays.push(s); onDelay?.({ values, selected }); if (slowDelays) clock += 30000; },
+  const context = vm.createContext({ console: { log: line => traces.push(JSON.parse(line.replace(/^sleight-drag-phase /, ''))) }, $: native, Ref: () => [], ObjC: { import() {}, unwrap: v => v, deepUnwrap: v => v, castRefToObject: v => v, bindFunction() { if (!background) throw new Error('private API missing'); } }, delay: s => { delays.push(s); onDelay?.({ values, selected }); if (slowDelays) clock += 30000; },
     Date: { now: () => clock },
     Application: () => ({ processes: { whose: () => [proc] } }) });
   vm.runInContext(readFileSync(new URL('../../plugins/sleight/lib/drag.js', import.meta.url), 'utf8'), context);

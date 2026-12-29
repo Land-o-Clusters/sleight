@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { swiftModuleCache } from '../swift-cache.mjs';
+import { readConsentHostSource, writeConsentHostFixture } from '../consent-host-source.mjs';
 
 const { values } = parseArgs({ options: {
   mode: { type: 'string', default: 'requests' }, seconds: { type: 'string', default: '60' },
@@ -21,8 +22,8 @@ function run(file, args, timeout) {
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.error || result.status !== 0) throw Error(`${file}: ${result.error?.message ?? result.signal ?? result.status}`);
 }
-const product = readFileSync(values.source, 'utf8');
-let buildSource = values.source;
+const product = readConsentHostSource(values.source);
+let buildSource = writeConsentHostFixture(join(root, 'worker.swift'), values.source);
 if (values.mode === 'delivery') {
   // Instrument a private source copy for notification/census timestamps only. Idle cost uses the unmodified source.
   let diagnostic = product.replace('= { [weak self] _, _ in self?.invalidate() }', () => `= { [weak self] count, addresses in

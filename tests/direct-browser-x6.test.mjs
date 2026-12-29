@@ -425,16 +425,6 @@ test('browser_open traces its capture and total without changing its result when
   assert.deepEqual(await make(() => { throw Error('trace unavailable'); }).call(input), result);
 });
 
-test('the A/B control retains the old viewport settle and discarded read', async t => {
-  const old = process.env.SLEIGHT_LB12;
-  process.env.SLEIGHT_LB12 = '0';
-  t.after(() => { if (old === undefined) delete process.env.SLEIGHT_LB12; else process.env.SLEIGHT_LB12 = old; });
-  const f = fixture();
-  await f.run(f.tab, [{ do: 'viewport', width: 390, height: 844 }], {}, { observe: 'none' });
-  assert.equal(f.time(), 600);
-  assert.equal(f.snapshots.length, 1);
-});
-
 test('self-close recovery still refuses a blocked opener before reading it', async () => {
   const f = fixture(), opener = { page: { url: () => 'https://blocked.invalid/' }, state: {} };
   const d = createToolDispatcher({ browser: 'bfixture',

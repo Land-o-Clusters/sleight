@@ -15,7 +15,7 @@ for (const failures of [0, 1, 2]) {
         if (!event.down && ++releases <= failures) throw new Error('Shift-up failed');
       },
     });
-    const result = h.run({ dp7: true, dp2: true });
+    const result = h.run({ dp2: true });
     assert.equal(result.ok, failures < 2); assert.equal(result.path, 'accessibility');
     assert.deepEqual(posts, [[7, true], [7, false], ...(failures ? [[7, false]] : [])]);
     assert.equal(h.writes.length, 2); assert.equal(h.events.length, 0); assert.equal(h.activations.length, 0);
@@ -41,7 +41,7 @@ for (const [name, options, rolledBack] of [
     },
     CGEventPost: () => assert.fail('no foreground input'),
   });
-  const result = h.run({ dp7: true, dp2: true });
+  const result = h.run({ dp2: true });
   assert.equal(result.ok, false); assert.equal(result.path, 'accessibility');
   assert.equal(result.rolledBack, rolledBack); assert.equal(result.textChanged, !rolledBack);
   assert.equal(result.deliveryVerified, false);
@@ -76,7 +76,7 @@ test('DS1B held Shift preserves an in-flight cross-window read timeout', () => {
     CGEventSetFlags() {}, CGEventSetType() {},
     CGEventPostToPid: (_pid, event) => { if (!event.down) throw new Error('Shift-up failed'); },
   });
-  const result = h.run({ dp7: true, dp2: true });
+  const result = h.run({ dp2: true });
   assert.equal(result.ok, false); assert.equal(result.deliveryVerified, false);
   assert.match(result.error, /cannot verify.*11.*12/);
   assert.match(result.error, /AX.*-25204/);
@@ -94,16 +94,16 @@ test('cross-window AX move finds A selection while B has focus and inserts at B 
   assert.deepEqual(h.b.range, { location: 12, length: 5 }); assert.equal(h.b.AXSelectedText, 'alpha');
 });
 
-test('cross-window traces preserve DP2 ordering for AX and its posted fallback', () => {
+test('cross-window traces preserve DP2 ordering for AX and its refusal', () => {
   for (const dp2 of [true, false]) {
     for (const formatted of [false, true]) {
       const h = fixture({ dp2, formatted }), r = h.run({ trace: true });
-      assert.equal(r.ok, true, r.error);
-      assert.equal(r.path, formatted ? 'background' : 'accessibility');
+      assert.equal(r.ok, !formatted, r.error);
+      assert.equal(r.path, formatted ? 'none' : 'accessibility');
       const pre = ['raise:start', 'raise:end', 'settle:start', 'settle:end'];
       const ax = ['ax-move:start', ...(formatted ? [] : ['settle:start', 'settle:end']), 'ax-move:end'];
       assert.deepEqual(h.traces.map(e => `${e.phase}:${e.edge}`), [
-        ...(!dp2 ? pre : []), ...ax, ...(formatted ? [...(dp2 ? pre : []), 'posted-press:start', 'posted-press:end'] : []),
+        ...(!dp2 ? pre : []), ...ax,
       ]);
       assert.ok(h.traces.every(e => e.monoMs === 1000));
       const quiet = fixture({ dp2, formatted });
@@ -119,9 +119,10 @@ test('destination coordinates use B screenshot scale even when A and B differ in
 
 test('each endpoint number uses its own window read, including the same number in both', () => {
   const h = fixture(); h.a.AXTitle = 'source'; h.b.AXTitle = 'destination';
+  h.b.AXSize = { width: 300, height: 14 }; // Its middle is on the text's only row, after the last character.
   const r = h.run({ from: 4, to: 4, elementLines: { 4: 'text entry area source' }, elementWindow: { title: '11.txt', windowId: 11 },
     toElementLines: { 4: 'text entry area destination' }, toElementWindow: { title: '12.txt', windowId: 12 } });
-  assert.equal(r.ok, true, r.error); assert.equal(h.a.AXValue.trim(), 'beta');
+  assert.equal(r.ok, true, r.error); assert.equal(h.a.AXValue, 'beta\n'); assert.equal(h.b.AXValue, 'gamma delta alpha\n');
 });
 
 for (const [name, change, setup] of [
@@ -151,38 +152,6 @@ for (const [name, mutate] of [
 ]) test(`cross-window rechecks ${name} after raising A`, () => {
   const h = fixture({ onSettle: mutate }), r = h.run();
   assert.equal(r.ok, false); assert.equal(h.writes.length + h.events.length, 0);
-});
-
-test('posted drag uses global B endpoint with A event tags and verifies both values', () => {
-  const h = fixture({ ax: false }), r = h.run();
-  assert.equal(r.ok, true, r.error); assert.equal(r.path, 'background'); assert.equal(r.deliveryVerified, true);
-  assert.equal(h.events.at(-1).point.x, 842); assert.ok(h.events.every(e => e.windowId === 11));
-  assert.equal(h.activations.length, 0);
-});
-
-test('lost text names both windows and never retries in foreground', () => {
-  const h = fixture({ ax: false, lost: true }), r = h.run();
-  assert.equal(r.ok, false); assert.equal(r.lostText, true); assert.match(r.error, /11.*12/);
-  assert.equal(h.activations.length, 0); assert.equal(h.events.filter(e => e.type === 1).length, 1);
-});
-
-test('a destination readback timeout is unverified and cannot trigger a second drag', () => {
-  const h = fixture({ ax: false, readbackTimeout: true }), r = h.run();
-  assert.equal(r.ok, false); assert.equal(r.deliveryVerified, false); assert.equal(h.activations.length, 0);
-});
-
-test('foreground fallback checks endpoint against B and restores the pointer', () => {
-  const h = fixture({ ax: false, postedUnchanged: true }), r = h.run();
-  assert.equal(r.ok, true, r.error); assert.equal(r.path, 'foreground');
-  assert.equal(h.activations.length, 1); assert.ok(h.events.at(-1).point.x > 750);
-  assert.deepEqual(h.restored, [{ x: 1, y: 2 }]);
-});
-
-test('foreground refuses busy input and owner edits in either window', () => {
-  for (const options of [{ busy: true }, { typing: true }, { onActivate: h => { h.b.AXValue = 'owner edit\n'; } }]) {
-    const h = fixture({ ax: false, noPosting: true, ...options }), r = h.run();
-    assert.equal(r.ok, false); assert.equal(h.events.filter(e => e.type === 1).length, 0);
-  }
 });
 
 test('a failed source cut rolls back the verified destination insert before reporting', () => {
@@ -221,11 +190,6 @@ test('an AX readback timeout after writing reports cannot verify, never nothing 
   assert.doesNotMatch(r.error, /nothing was pressed/); assert.equal(h.events.length, 0); assert.equal(h.activations.length, 0);
 });
 
-test('a posted-drop readback timeout reports cannot verify', () => {
-  const h = fixture({ ax: false, readbackTimeout: true }), r = h.run();
-  assert.equal(r.ok, false); assert.match(r.error, /cannot verify the drop/); assert.match(r.error, /12/);
-});
-
 test('B coordinates never use the latest screenshot of another window', () => {
   const h = fixture(), r = h.run({ to: [190, 74], screenshot: [1000, 800], screenshots: { '11.txt': [600, 400] } });
   assert.equal(r.ok, false); assert.match(r.error, /end of line N/); assert.match(r.error, /element number/);
@@ -239,38 +203,9 @@ test('equal titles need a B screenshot keyed by window id', () => {
   assert.equal(r.ok, true, r.error); assert.equal(h.b.AXValue, 'gamma delta alpha\n');
 });
 
-test('ignored destination AX insert leaves source intact and permits the posted path', () => {
-  const h = fixture({ ignoreWrites: true }), r = h.run();
-  assert.equal(r.ok, true, r.error); assert.equal(r.path, 'background');
-  assert.equal(h.writes.filter(([id]) => id === 11).length, 0);
-});
-
-test('formatted source selection skips plain AX writes', () => {
-  const h = fixture({ formatted: true }), r = h.run();
-  assert.equal(r.ok, true, r.error); assert.equal(r.path, 'background'); assert.equal(h.writes.length, 0);
-});
-
-test('failure before background mouse-down permits guarded foreground fallback', () => {
-  const h = fixture({ ax: false, postFail: 5 }), r = h.run();
-  assert.equal(r.ok, true, r.error); assert.equal(r.path, 'foreground');
-  assert.equal(h.events.filter(e => e.type === 1).length, 1);
-});
-
-test('uncertain background release never repeats the drag in foreground', () => {
-  const h = fixture({ ax: false, postFail: 2 }), r = h.run();
-  assert.equal(r.ok, false); assert.equal(r.deliveryVerified, false); assert.equal(h.activations.length, 0);
-  assert.equal(h.events.filter(e => e.type === 1).length, 1);
-});
-
 test('destination coverage is labeled to and names tiling as recovery', () => {
   const h = fixture({ stacked: true }), r = h.run();
   assert.match(r.error, /to is covered/); assert.equal(h.writes.length + h.events.length, 0);
-});
-
-test('a preexisting copy in B cannot conceal lost text from A', () => {
-  const h = fixture({ ax: false }); h.b.AXValue = 'gamma delta alpha\n';
-  const r = h.run();
-  assert.equal(r.ok, false); assert.equal(r.lostText, true); assert.equal(h.activations.length, 0);
 });
 
 test('an owner edit between destination insertion and source deletion stops the move', () => {
@@ -279,15 +214,8 @@ test('an owner edit between destination insertion and source deletion stops the 
   assert.equal(h.b.AXValue, 'gamma delta\n'); assert.equal(h.events.length, 0);
 });
 
-test('covering another app at B permits AX but forbids background posting', () => {
-  const ax = fixture({ cover: true }); assert.equal(ax.run().path, 'accessibility');
-  const h = fixture({ ax: false, cover: true }), r = h.run();
-  assert.equal(r.ok, false); assert.equal(h.events.filter(e => e.type === 1).length, 0);
-});
-
-test('another app covering B after event construction stops background mouse-down', () => {
-  const h = fixture({ ax: false, lateCover: true }), r = h.run();
-  assert.equal(r.ok, false); assert.equal(h.events.filter(e => e.type === 1).length, 0);
+test('another app covering B permits the AX move', () => {
+  assert.equal(fixture({ cover: true }).run().path, 'accessibility');
 });
 
 test('a repeated selected string does not hide a changed source selection range', () => {
@@ -298,35 +226,14 @@ test('a repeated selected string does not hide a changed source selection range'
   assert.equal(h.b.AXValue, 'gamma delta\n');
 });
 
-test('ignored native AX insertion restores its own range change before posted fallback', () => {
-  const h = fixture({ ignoreWrites: true, rangeSideEffects: true }), r = h.run();
-  assert.equal(r.ok, true, r.error); assert.equal(r.path, 'background'); assert.equal(h.activations.length, 0);
+test('ignored native AX insertion restores its own range change before the refusal', () => {
+  const h = fixture({ ignoreWrites: true, rangeSideEffects: true }), before = { ...h.b.range }, r = h.run();
+  assert.equal(r.ok, false); assert.equal(r.path, 'none'); assert.deepEqual({ ...h.b.range }, before);
 });
 
-// The 2026-10-19 stop: the Accessibility move failed, the Dock's backdrop sent the drag to the foreground path, and
-// Notification Center's full-display window then refused the source point while its banner was elsewhere.
-test('system windows that let clicks through cover neither endpoint, so the posted path runs', () => {
-  const h = fixture({ ax: false, overlays: true, eventPid: () => 7 }), r = h.run();
-  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.path, 'background');
-  assert.equal(h.activations.length, 0); assert.equal(h.events.filter(e => e.foreground).length, 0);
-});
-
-test('without a hit-test answer the overlays still count as cover, as before', () => {
-  const h = fixture({ ax: false, overlays: true }), r = h.run();
-  assert.equal(r.ok, false); assert.equal(h.events.filter(e => e.type === 1).length, 0);
-  assert.match(r.error, /from is covered by Notification Center \(windowId 40/);
-});
-
-test('a banner over the point is a system overlay: wait and retry once, no tiling advice, nothing pressed', () => {
-  const h = fixture({ ax: false, noPosting: true, overlays: true, eventPid: x => (x < 750 ? 739 : 7) }), r = h.run();
-  assert.equal(r.ok, false); assert.equal(h.events.filter(e => e.type === 1).length, 0);
-  assert.match(r.error, /^from is covered by Notification Center \(windowId 40\), a system window such as a notification banner or a system prompt; nothing was pressed\. If it is a security, permission, password or sign-in prompt, don't interact with it: tell the user now\. Otherwise it usually goes away within seconds: wait about 5 s, read the window again and retry the drag once/);
-  assert.doesNotMatch(r.error, /tile the windows|nothing was pressed.*nothing was pressed/);
-});
-
-for (const options of [{ formatted: true }, { ignoreWrites: true }, { ax: false }, { noPosting: true, formatted: true }]) {
+for (const options of [{ formatted: true }, { ignoreWrites: true }, { ax: false }]) {
   test(`DP7 refuses cross-window posting with its AX reason: ${JSON.stringify(options)}`, () => {
-    const h = fixture({ ...options, dp7: true, dp2: true }), r = h.run();
+    const h = fixture({ ...options, dp2: true }), r = h.run();
     assert.equal(r.ok, false); assert.equal(r.path, 'none'); assert.equal(r.deliveryVerified, false);
     assert.match(r.fallbackReason, /accessibility move unavailable/); assert.match(r.error, /cross-window posting can copy/);
     assert.doesNotMatch(r.error + r.fallbackReason, /use the guarded posted or foreground drag/);
@@ -335,10 +242,10 @@ for (const options of [{ formatted: true }, { ignoreWrites: true }, { ax: false 
   });
 }
 
-// WD2's recording tried both forms and got the same formatting refusal. Neither may bypass DP7.
+// WD2's recording tried both forms and got the same formatting refusal. Neither may bypass it.
 test('recorded semantic and coordinate cross-window requests preserve a genuine formatting refusal', () => {
   for (const from of ['the current text selection', [185, 77]]) {
-    const h = fixture({ formatted: true, dp7: true, dp2: true });
+    const h = fixture({ formatted: true, dp2: true });
     h.a.AXValue = 'alpha move-8ea07288 omega\n'; h.a.AXSelectedText = 'move-8ea07288';
     h.a.range = { location: 6, length: 13 }; h.b.AXValue = 'destination\n\n';
     const r = h.run({ from, to: [60, 97], screenshotsByWindow: { 11: [600, 400], 12: [500, 400] } });
@@ -349,17 +256,17 @@ test('recorded semantic and coordinate cross-window requests preserve a genuine 
   }
 });
 test('DP2 cross-window AX move skips the raise and settle', () => {
-  const h = fixture({ dp7: true, dp2: true });
+  const h = fixture({ dp2: true });
   h.context.raiseWindow = () => assert.fail('AX move did not need a raise');
   h.context.delay = () => assert.fail('AX move did not need a settle delay');
   assert.equal(h.run().path, 'accessibility'); assert.equal(h.writes.length, 2);
 });
 
-test('DP7 and DP2 default on: a cross-window drop uses the empty final line without raising', () => {
+test('DP2 defaults on: a cross-window drop uses the empty final line without raising', () => {
   const h = fixture({ emptyFinal: true });
   h.context.raiseWindow = () => assert.fail('default AX path raised');
   h.context.delay = () => assert.fail('default AX path waited');
-  const r = h.run({ dp7: undefined, dp2: undefined, to: [20, 57], screenshotsByWindow: { 12: [500, 400] } });
+  const r = h.run({ dp2: undefined, to: [20, 57], screenshotsByWindow: { 12: [500, 400] } });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.path, 'accessibility');
   assert.equal(h.a.AXValue, 'beta\n'); assert.equal(h.b.AXValue, 'gamma delta\nalpha\n');
   assert.equal(h.events.length, 0);
@@ -368,7 +275,7 @@ test('DP7 and DP2 default on: a cross-window drop uses the empty final line with
 for (const failure of [{ failWrite: 2 }, { ignoreWriteNumbers: [2] }]) {
   test(`WD5 rolls back the inserted final newline when the source cut fails: ${JSON.stringify(failure)}`, () => {
     const h = fixture({ emptyFinal: true, ...failure });
-    const r = h.run({ dp7: true, dp2: true, to: [20, 57], screenshotsByWindow: { 12: [500, 400] } });
+    const r = h.run({ dp2: true, to: [20, 57], screenshotsByWindow: { 12: [500, 400] } });
     assert.equal(r.ok, false); assert.equal(r.rolledBack, true); assert.equal(r.deliveryVerified, false);
     assert.equal(h.a.AXValue, 'alpha beta\n'); assert.equal(h.b.AXValue, 'gamma delta\n');
     assert.deepEqual(h.writes[0], [12, 12, 0, 'alpha\n']);
@@ -397,7 +304,7 @@ test('DPd smoke endpoints move onto the second empty target row without a placeh
       };
     };
     h.context.raiseWindow = () => assert.fail('AX move raised a window');
-    const r = h.run({ dp7: undefined, dp2: undefined, to, screenshotsByWindow: { 12: [1440, 1120] }, trace: true });
+    const r = h.run({ dp2: undefined, to, screenshotsByWindow: { 12: [1440, 1120] }, trace: true });
     assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.path, 'accessibility');
     assert.equal(r.fallbackReason, null); assert.equal(r.deliveryVerified, true);
     assert.equal(h.a.AXValue, 'alpha omega\n'); assert.equal(h.b.AXValue, 'destination\n\nmove-a7933cf2\n');
@@ -422,7 +329,7 @@ test('DPg recorded blank-line destination moves to line 2 without a placeholder 
     };
   };
   h.context.raiseWindow = () => assert.fail('AX move raised a window');
-  const r = h.run({ dp7: true, dp2: true, to: 'end of line 2', trace: true });
+  const r = h.run({ dp2: true, to: 'end of line 2', trace: true });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.path, 'accessibility');
   assert.equal(r.fallbackReason, null); assert.equal(r.deliveryVerified, true);
   assert.equal(h.a.AXValue, 'alpha omega\n'); assert.equal(h.b.AXValue, 'destination\nmove-7a278a09\n');
@@ -453,7 +360,7 @@ for (const to of [[24, 104], [20, 100], 'end of line 2']) {
       };
     };
     h.context.raiseWindow = () => assert.fail('AX move raised a window');
-    const r = h.run({ app: 'TextEdit', dp7: undefined, dp2: undefined, to,
+    const r = h.run({ app: 'TextEdit', dp2: undefined, to,
       ...(Array.isArray(to) ? { screenshotsByWindow: { 323041: [1440, 1120] } } : {}), trace: true });
     assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.path, 'accessibility');
     assert.equal(r.toWindowId, 323041); assert.equal(r.fallbackReason, null); assert.equal(r.deliveryVerified, true);

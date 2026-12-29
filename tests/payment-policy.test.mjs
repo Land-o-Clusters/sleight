@@ -120,8 +120,8 @@ test('the policy still asks for a bare sign me up request with no credentials', 
 
 test('delivered skills defer to strict or unmatched policy, and [9] messages and job applications still ask', t => {
   for (const prompt of [undefined, 'lean']) {
-    const firstCallRules = launch.skillRules(undefined, { SLEIGHT_PROMPT: prompt, SLEIGHT_RS: '1' });
-    const original = launch.skillRules(undefined, { SLEIGHT_PROMPT: prompt, SLEIGHT_RS: '0' }).match(/Submit in that call[\s\S]*?Otherwise stop before the final click\./)[0];
+    const firstCallRules = launch.skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', SLEIGHT_PROMPT: prompt, SLEIGHT_RS: '1' });
+    const original = launch.skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', SLEIGHT_PROMPT: prompt, SLEIGHT_RS: '0' }).match(/Submit in that call[\s\S]*?Otherwise stop before the final click\./)[0];
     for (const [text, confirmPayments] of [[docs, 'always'], [docs.replace('Confirm financial transactions', 'Approve financial transactions'), 'requested'], ['Notice first.\n' + docs, 'never']]) {
       const out = reply(t, text, { confirmPayments, prompt, firstCallRules, rs: '1' });
       assert.ok(out.content.some(c => c.text?.includes(original)), `${prompt}: ${confirmPayments}`);

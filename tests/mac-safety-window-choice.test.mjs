@@ -10,7 +10,7 @@ const unverified = { ...base, windowId: '2', identityVerified: false, windowSubr
 const standard = { ...base, windowId: '3', title: 'Document', windowSubrole: 'AXStandardWindow' };
 const later = { ...standard, windowId: '4', title: 'Later' };
 
-async function acquire(factory, windows, { selected = windows[0], selector = 'Editor', verified = selected } = {}) {
+async function acquire(factory, windows, { selected = windows[0], selector = 'Editor', verified = selected, gone } = {}) {
   const calls = [], policyWindows = [], cards = [], leases = [];
   const safety = factory({
     driver: { async request(method, params) {
@@ -18,6 +18,7 @@ async function acquire(factory, windows, { selected = windows[0], selector = 'Ed
       if (method === 'resolveApp') return { app: { id: base.bundleId, name: base.app, pid: base.pid,
         processStart: base.processStart, path: '/Applications/Editor.app' }, windows };
       if (method === 'verifyWindowIdentity') {
+        if ([gone].flat().includes(params.windowId)) throw Object.assign(Error('missing'), { code: 'WINDOW_NOT_FOUND' });
         assert.equal(params.windowId, selected.windowId);
         return { window: verified };
       }
@@ -34,7 +35,7 @@ async function acquire(factory, windows, { selected = windows[0], selector = 'Ed
     const result = await safety.request('getApp', { selector });
     assert.equal(result.window.windowId, selected.windowId);
     assert.equal(cards.length, 1); assert.equal(leases.length, 1);
-    assert.deepEqual(calls.map(c => c.method), ['resolveApp', 'verifyWindowIdentity', 'verifyWindowIdentity', 'getAXState']);
+    assert.deepEqual(calls.map(c => c.method), ['resolveApp', ...[gone].flat().filter(Boolean).map(() => 'verifyWindowIdentity'), 'verifyWindowIdentity', 'getAXState']);
     return { result, policyWindows };
   } finally { safety.close(); }
 }
@@ -59,6 +60,20 @@ test('explicit window selector still binds to the selected window id', async () 
   await assert.rejects(acquire(createMacSafety, [dialog, standard], { selected: standard, selector: { windowId: dialog.windowId } }), { code: 'IDENTITY_CHANGED' });
 });
 
+test('D194: skip an unnamed CG helper only for app acquisition, never for a window selector', async () => {
+  const helper = { ...unverified, onScreen: false }, doc = { ...standard, identityVerified: false, onScreen: false };
+  const options = { gone: helper.windowId, selected: doc, verified: { ...doc, identityVerified: true } };
+  await acquire(createMacSafety, [helper, { ...doc, pid: 99, windowId: '5' }, doc], options);
+  await assert.rejects(acquire(createMacSafety, [helper, doc], { ...options, selector: { windowId: helper.windowId } }),
+    { code: 'WINDOW_NOT_FOUND' });
+});
+
+test('D194: continue past an unreachable titled row after the unnamed helper', async () => {
+  const rows = [unverified, standard, later].map(row => ({ ...row, identityVerified: false, onScreen: false }));
+  await acquire(createMacSafety, rows, { gone: ['2', '3'], selected: rows[2], verified: { ...rows[2], identityVerified: true } });
+  await assert.rejects(acquire(createMacSafety, rows, { gone: ['2', '3', '4'] }), { code: 'WINDOW_NOT_FOUND' });
+});
+
 test('broken selection variants fail the same behavioral assertions', async t => {
   const url = new URL('../plugins/sleight/lib/mac-safety.mjs', import.meta.url);
   const source = (await readFile(url, 'utf8')).replace(/from (['"])(\.\.?\/[^'"]+)\1/g,
@@ -71,7 +86,7 @@ test('broken selection variants fail the same behavioral assertions', async t =>
     ['no-fallback', preference, "resolved.windows.find(w => w?.identityVerified === true && w.windowSubrole === 'AXStandardWindow')", f => acquire(f, [dialog])],
   ]) await t.test(name, async () => {
     assert.ok(source.includes(from), name);
-    const mutant = await import('data:text/javascript;base64,' + Buffer.from(source.replace(from, to)).toString('base64'));
+    const mutant = await import('data:text/javascript;base64,' + Buffer.from(source.replaceAll(from, to)).toString('base64'));
     await assert.rejects(check(mutant.createMacSafety));
   });
 });

@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FlowRules } from '../plugins/sleight/lib/flow-rules.mjs';
@@ -16,6 +17,7 @@ import { getAppTargets } from '../plugins/sleight/lib/own-host.mjs';
 
 const head = 'await app.click("File"); await app.click("Save"); ';
 const ends = [['LF', '\n'], ['CR', '\r'], ['LS', '\u2028'], ['PS', '\u2029'], ['CRLF', '\r\n']];
+tableTest("code-line-terminators table 19", test => {
 for (const [name, end] of ends) {
   test(`${name}: a line comment never hides the next token or flow input`, () => {
     assert.deepEqual(tokens(`// c${end}await app.click(3)`).map(t => t.v), ['await', 'app', '.', 'click', '(', '3', ')']);
@@ -64,6 +66,7 @@ for (const [name, end] of ends) {
     }
   });
 }
+}, 29);
 
 import { unsupportedCodeLines, lineCommentEnd } from '../plugins/sleight/lib/code-line-terminators.mjs';
 import { createRelay, nativeGetStateCode, finalReturnCode, usesRequire } from '../plugins/sleight/lib/relay.mjs';
@@ -71,7 +74,7 @@ import { PassThrough } from 'node:stream';
 import { TurnJournal } from '../plugins/sleight/lib/turn-receipts.mjs';
 import { handTargets } from '../plugins/sleight/lib/hand/planner.mjs';
 import { createReadCompactor, filteredReadCode } from '../plugins/sleight/lib/compact-reads.mjs';
-import { finalExpression, autoPrintCode } from '../plugins/sleight/lib/no-output.mjs';
+import { finalExpression } from '../plugins/sleight/lib/no-output.mjs';
 import { runInNewContext } from 'node:vm';
 
 for (const [name, end] of ends) {
@@ -172,8 +175,6 @@ for (const [name, end] of ends) test(`${name}: string and template data do not i
     assert.equal(isBrowserRead('const x = ' + literal + '; await app.click(3)'), false);
     assert.ok(!sourceOf('const x = ' + literal)?.includes('app.click'));
     assert.equal(unchangedListClicks('nodeRepl.write(' + literal + ')', ['0 list Items', '\t3 row Item'], ['0 list Items', '\t3 row Item']).length, 0);
-    const output = 'nodeRepl.write(' + literal + ')';
-    assert.equal(autoPrintCode(output, true), output);
     assert.ok(!withoutPageCallbacks('tab.playwright.evaluate(() => ' + literal + ')').includes('app.click'));
   }
   const journal = new TurnJournal({ ownerNames: [] });

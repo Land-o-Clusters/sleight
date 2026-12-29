@@ -1,0 +1,30 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-21 shell guard composes with an active Glide turn before external execution (broken variant: shell)
+not ok 1 - rt1-21 shell guard composes with an active Glide turn before external execution (broken variant: shell)
+  ---
+  duration_ms: 251.140625
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-gpr5.test.mjs:3:30'
+  failureType: 'testCodeFailure'
+  error: 'The "string" argument must be of type string. Received type undefined (undefined)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-gpr5.test.mjs:234:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 531.09875

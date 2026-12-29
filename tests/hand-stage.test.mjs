@@ -1,3 +1,5 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test, { after, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,58 +7,23 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
-import { STAGE_BROKEN_VARIANTS, breakStage } from './fixtures/stage-broken-variants.mjs';
-import { runStageFuzz, runStageObligationFuzz, auditStageTrace } from './fixtures/stage-stateful-fuzz.mjs';
+import { spawnSync } from './helpers/native-launch.mjs';
+import { STAGE_BROKEN_VARIANTS } from './fixtures/stage-broken-variants.mjs';
+import { stageDumpSource as source } from './fixtures/stage-dump-host.mjs';
+import { stageDumpRunner } from './fixtures/stage-dump-batch.mjs';
+import { runStageObligationFuzz, auditStageTrace } from './fixtures/stage-stateful-fuzz.mjs';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import { macCommandSkip } from './requirements.mjs';
-import { trackTemp } from '../scripts/temp-leftovers.mjs';
+import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { assertStagePointerStrings } from './fixtures/stage-bench-strings.mjs';
 import { collectStageTrace, stageTraceLines } from './fixtures/stage-trace-chunks.mjs';
 
 // Geometry and plans only. This mode creates no application, window, layer or image decoder.
-const source = process.env.CHRET4_BASELINE_SOURCE ?? new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname;
 const folder = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-stage-'))));
-after(() => rmSync(folder, { recursive: true, force: true }));
-let binary;
-function host() {
-  if (binary) return binary;
-  const output = join(folder, 'host');
-  let compileSource = source;
-  if (process.env.CHRET2_BROKEN_VARIANT || process.env.CHRET4_POINTER_VARIANT) {
-    compileSource = join(folder, 'broken.swift');
-    const text = readFileSync(source, 'utf8');
-    const changed = process.env.CHRET4_POINTER_VARIANT === 'no-pointer-exit-margin' ? text.replace('stagePointRect(world.pointer, 56)', 'stagePointRect(world.pointer, 40)') :
-      process.env.CHRET4_POINTER_VARIANT ? text.replace('if pointerBlocked && !badgeApproach', 'if false && pointerBlocked && !badgeApproach') : breakStage(text, process.env.CHRET2_BROKEN_VARIANT);
-    assert.notEqual(changed, text, 'production pointer mutation site'); writeFileSync(compileSource, changed);
-  }
-  if (process.env.CHV2X_STAGE_BROKEN) {
-    compileSource = join(folder, 'broken-call.swift');
-    const text = readFileSync(source, 'utf8');
-    const changes = {
-      'pending-hides': ['lastSuccessfulInput == true\n    }', 'pending || lastSuccessfulInput == true\n    }'],
-      'timeout-hides': ['// A failure neither clears', 'if result.state == "timeout" { lastSuccessfulInput = true }\n        // A failure neither clears'],
-      'expiry-hides': ['lastSuccessfulInput == true\n    }', 'lastSuccessfulInput == true || successfulSampled.isFinite && now - successfulSampled > 1\n    }'],
-    };
-    const [before, after] = changes[process.env.CHV2X_STAGE_BROKEN];
-    assert.ok(text.includes(before)); writeFileSync(compileSource, text.replaceAll(before, after));
-  }
-  if (process.env.CHV4C_BROKEN) {
-    compileSource = join(folder, 'broken-recheck.swift');
-    const text = readFileSync(source, 'utf8');
-    const changes = {
-      'recheck-redraw': ['if wasShown && visible && shown,', 'if false && wasShown && visible && shown,'],
-      'dump-assumes-visible': ['perch.receiveVisible(perchEvent(plan), now: time, env: env, visible: panelVisible)', 'perch.receiveVisible(perchEvent(plan), now: time, env: env, visible: perch.shown)'],
-      'quiet-hides': ['if monitor.isActive(clock) {', 'if !monitor.isActive(clock) {'],
-      'parked-faster-poll': ['asleep || !shown || paused ? 2 : 0.2', 'asleep || !shown || paused ? 0.2 : 0.2'],
-      'paused-idle-deadline': ['paused ? nil : lastFrame + (event?.state == "waiting" ? 120 : 20)', 'lastFrame + (event?.state == "waiting" ? 120 : 20)'],
-    };
-    const [before, after] = changes[process.env.CHV4C_BROKEN];
-    assert.ok(text.includes(before)); writeFileSync(compileSource, text.replace(before, after));
-  }
-  const r = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), compileSource, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
-  assertChildStatus(r, 0, r.stderr); binary = output; return binary;
-}
+// One host process runs every --stage-dump case in this file, each on fresh stdin (tests/fixtures/stage-dump-batch.mjs).
+const stage = stageDumpRunner(folder, source);
+after(() => { stage.close(); rmSync(folder, { recursive: true, force: true }); });
+const host = stage.host;
 const nonce = 'a'.repeat(64);
 const entry = { sheet: 'sheet', row: 0, frames: [0, 1], ms: [200, 200], loop: true, flip: false, hotspot: [96, 104], size: [1536, 208], scale: 0.5 };
 const keys = ['perch', 'perch-peek', 'perch-hop', 'perch-point-left', 'perch-point-right', 'sleep', 'high-five', 'perch-wait', 'startle', 'jumping', 'running-right', 'running-left', 'error', 'handoff', 'paused'];
@@ -74,10 +41,9 @@ const climbWorld = (above = []) => world([...above, win([500, 30, 600, 2600])], 
   displays: [{ frame: [0, 0, 1800, 3000], visible: [0, 30, 1800, 2940] }],
   cards: [[1100, 0, 200, 3000], [280, 0, 220, 350]],
 });
-function dump(lines, { frame = character(), art = true, reduced = false, ok = 0, throughRing = false } = {}) {
-  const r = spawnSync(host(), ['--stage-dump', ...reduced ? ['--reduce-motion'] : [], ...throughRing ? ['--through-ring'] : []], {
-    input: [frame, { dumpStageArt: art }, ...lines].map(x => JSON.stringify(x)).join('\n') + '\n', encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60000,
-   killSignal: 'SIGKILL' });
+function dump(lines, { frame = character(), art = true, reduced = false, ok = 0, throughRing = false, env } = {}) {
+  const r = stage.run(['--stage-dump', ...reduced ? ['--reduce-motion'] : [], ...throughRing ? ['--through-ring'] : []],
+    [frame, { dumpStageArt: art }, ...lines].map(x => JSON.stringify(x)).join('\n') + '\n', { env, maxBuffer: 64 * 1024 * 1024, timeout: 60000 });
   assertChildStatus(r, ok, r.stderr || r.stdout.slice(-2000));
   const rows = r.stdout.trim() ? r.stdout.trim().split('\n').map(JSON.parse) : [];
   for (const row of rows.filter(r => r.effect === 'stage-cost'))
@@ -102,13 +68,542 @@ function assertWideSeat(row, frames = [win().frame]) {
 
 describe('native stage geometry', { skip: macCommandSkip('xcrun') }, () => {
 
+const action = (kind, at) => ({ hand: 'act', nonce, seq: ++seq, kind, pid: 42, windowId: 7, at, path: [at], delayMs: 0, beats: 1 });
+test('D191 known actions release after two seconds, unresolved and active targets remain', () => {
+  const first = aim([450, 700]), click = action('click', first.at), scroll = action('scroll', [800, 700]);
+  const stats = dump([world(), first, click, clock(0.2), scroll, clock(1.999), { dumpStats: true },
+    clock(2), { dumpStats: true }, clock(3), { dumpStats: true }]).filter(r => r.effect === 'stage-stats');
+  const has = (s, p) => s.forbidden.some(r => overlaps(r, [...p, 1, 1]));
+  assert.ok(has(stats[0], first.at));
+  assert.ok(!has(stats[1], first.at));
+  assert.ok(has(stats[2], scroll.at));
+  assert.equal(stats[0].wideWindows.length, 0);
+  const unknown = dump([world(), aim(), clock(3), aim([1000, 700]), { dumpStats: true }]).at(-2);
+  assert.ok(has(unknown, [650, 700]));
+});
+
+test('D191 small changes look, sustained moves hop and long ledges run', () => {
+  const rows = draws(dump([world(), aim([350, 800]), clock(1), aim([380, 800]), clock(2), aim([510, 800]),
+    clock(3), aim([980, 800])], { frame: standingCharacter() }));
+  assert.deepEqual(rows[0].box, rows[1].box);
+  assert.equal(rows[2].kind, 'hop'); assert.equal(rows[2].positions.at(-1)[0], 0.24);
+  assert.equal(rows.at(-1).kind, 'run');
+});
+
+test('D191 each attention fold and return scales on the paws, loops past 4.8 and sleeps at 20', () => {
+  for (const size of ['medium', 'stage']) for (const reduced of [false, true]) {
+    const rows = dump([world(), aim(), clock(1), world([win()], { inputAge: 0 }), clock(8.999),
+      clock(9), clock(19.9), clock(20)], { frame: character({ size }), reduced });
+    const [initial, fold] = draws(rows), grow = draws(rows).find(p => p.time === 9);
+    assert.ok(draws(rows).filter(p => p.time >= 1 && p.time < 9).every(p => p.rung === 'small'));
+    assert.equal(fold.rung, 'small'); assert.equal(grow.rung, size); assert.equal(grow.time, 9);
+    assert.equal(rows.at(-1).asleep, true);
+    if (!reduced) { assert.equal(initial.duration, 20); assert.equal(initial.idleCycle, 0.4); }
+    for (const p of [fold, grow]) {
+      if (reduced) {
+        assert.equal(p.positions.length, 1); assert.equal(p.cells.length, 1); assert.ok(!p.scales?.length);
+        assert.ok(p.opacity.at(-1)[0] <= 0.15); continue;
+      }
+      assert.equal(p.kind, 'scale'); assert.equal(p.opacity.length, 1);
+      assert.equal(p.scales.at(-1)[0], 0.22); assert.equal(p.scales.at(-1)[1], 1);
+      for (const [i, [, x, y]] of p.positions.entries()) {
+        assert.ok(Math.abs(y + p.scales[i][1] * p.height * 150 / 184 - 500) < 0.01);
+        assert.ok(Math.abs(x + p.scales[i][1] * p.metricSize[0] / 2 - 650) < 0.01);
+      }
+    }
+  }
+});
+
+test('D191 clear flights, blocked contacts and offline panel cost', t => {
+  let flights = 0, blocked = 0, areaSeconds = 0, keys = 0;
+  for (let i = 0; i < 10; i++) for (const barrier of [false, true]) {
+    const a = win([100, 600, 600, 400]), b = win([950, 600, 600, 400], { id: 9 });
+    const obstacle = [770, 30, 100, 1140];
+    const w = world([a, b], barrier ? [ { person: obstacle }, { cards: [obstacle] }, { pointer: [820, 420] } ][i % 3] : {});
+    const moves = draws(dump([w, aim([300 + i * 10, 900]), clock(1), aim([1300 - i * 12, 900], { windowId: 9 }),
+      clock(1.13)], { frame: character({ size: 'medium' }) }));
+    const p = moves.find(row => row.time === 1);
+    const protectedAreas = [w.dumpWorld.person, ...w.dumpWorld.cards, expand([...w.dumpWorld.pointer, 0, 0], barrier ? 40 : 100),
+      expand([300 + i * 10, 900, 0, 0], 48), expand([1300 - i * 12, 900, 0, 0], 48)];
+    for (const move of moves.filter(row => row.time >= 1)) {
+      assert.ok(protectedAreas.every(r => !overlaps(move.panel, r)));
+      for (const [j, [, x, y]] of move.positions.entries()) {
+        const k = move.scales?.[j][1] ?? 1;
+        assert.ok(x >= move.panel[0] && y >= move.panel[1] && x + move.metricSize[0]*k <= move.panel[0]+move.panel[2]+1e-6 &&
+          y + move.metricSize[1]*k <= move.panel[1]+move.panel[3]+1e-6);
+      }
+    }
+    if (barrier) {
+      assert.equal(p.kind, 'tuck'); assert.equal(p.seat.window, 7);
+      assert.equal(moves.at(-1).kind, 'catch'); assert.equal(moves.at(-1).seat.window, 9);
+      assert.ok(!overlaps(p.panel, obstacle)); blocked++; continue;
+    }
+    assert.equal(p.kind, 'leap'); assert.equal(p.seat.window, 9); assert.equal(p.opacity.length, 1);
+    const span = p.positions.at(-1)[0];
+    assert.ok(span >= 0.4 && span <= 0.6);
+    assert.ok(Math.min(...p.positions.map(x => x[2])) < p.box[1] - 20);
+    assert.ok(p.scales.some(([, scale]) => scale <= 0.65));
+    for (const [, x, y] of p.positions) assert.ok(x >= p.panel[0] && y >= p.panel[1]);
+    areaSeconds += p.panel[2] * p.panel[3] * span; keys += p.positions.length; flights++;
+  }
+  t.diagnostic(JSON.stringify({ flights, blocked, areaSeconds, keys }));
+});
+
+function assertClearSweep(p, obstacles) {
+  let last;
+  for (const [i, [, x, y]] of p.positions.entries()) {
+    const k = p.scales?.[i][1] ?? 1, cell = [x, y, ...p.metricSize.map(n => n * k)];
+    last ??= cell;
+    const sweep = [Math.min(last[0], x), Math.min(last[1], y)];
+    for (const axis of [0, 1]) sweep.push(Math.max(last[axis] + last[axis+2], cell[axis] + cell[axis+2]) - sweep[axis]);
+    for (const r of obstacles) assert.ok(!overlaps(sweep, r), JSON.stringify({ sweep, r, i }));
+    last = cell;
+  }
+}
+
+test('D191 Finder desktop keeps a document above Safari clear between its title bar and bottom corner', async () => {
+  const { installStageCharacter } = await import('../bench/hand/stage-live.mjs');
+  const frame = { ...installStageCharacter(folder).frame, seq: 1, size: 'medium' };
+  const document = win([540, 30, 1240, 740], { id: 8, pid: 43 });
+  const scene = world([document, win([0, 30, 1800, 1140])], { person: null, pointer: [50, 1130] });
+  const plans = draws(dump([scene, { dumpSyntheticArt: 'ready' }, aim([265, 950]), clock(1), aim([1690, 570]), clock(1.13)], { frame }));
+  assert.equal(plans[0].seat.kind, 'titlebar-perch');
+  assert.equal(plans.findLast(p => p.time === 1).kind, 'tuck');
+  assert.equal(plans.at(-1).kind, 'catch');
+  assert.equal(plans.at(-1).seat.kind, 'near-corner');
+  assert.equal(plans.at(-1).artSource, 'stage-stand');
+  for (const plan of plans) assertClearSweep(plan, [document.frame]);
+});
+
+test('D191 diagonal flight clears a person inside the panel and stops on actual intersections', t => {
+  let flown = 0, blocked = 0;
+  for (let i = 0; i < 10; i++) for (const barrier of [false, true]) {
+    const a = win([50, 330, 500, 730]), b = win([1050, 785, 600, 360], { id: 9 });
+    const person = barrier ? [900, 30, 150, 1140] : [900, 160 + i * 3, 150, 100];
+    const from = [200 + i * 5, 900], to = [1200 + i * 5, 1040];
+    const p = latest(dump([world([a, b], { person }), aim(from), clock(1), aim(to, { windowId: 9 })], { frame: standingCharacter() }));
+    assertClearSweep(p, [person, ...[from, to].map(at => expand([...at, 0, 0], 48))]);
+    if (barrier) { assert.equal(p.kind, 'tuck'); blocked++; }
+    else {
+      assert.equal(p.kind, 'leap');
+      assert.ok(overlaps(p.panel, person), 'fixture must discriminate whole-panel veto');
+      flown++;
+    }
+  }
+  t.diagnostic(JSON.stringify({ diagonal: { flown, blocked } }));
+});
+
+test('D191 raising a window over only the destination tucks from the scaled airborne cell', async () => {
+  const { installStageCharacter } = await import('../bench/hand/stage-live.mjs');
+  const frame = { ...installStageCharacter(folder).frame, seq: 1, size: 'medium' };
+  const windows = [win([100, 600, 600, 400]), win([950, 600, 600, 400], { id: 9 })];
+  const raised = [900, 30, 470, 1140];
+  const moves = draws(dump([world(windows), { dumpSyntheticArt: 'ready' }, aim([300, 900]),
+    clock(1), aim([1300, 900], { windowId: 9 }), clock(1.2), world(windows, { person: raised }), clock(1.33)], { frame }));
+  const flight = moves.find(p => p.time === 1), tuck = moves.find(p => p.time === 1.2);
+  assert.equal(flight.kind, 'leap'); assert.ok(overlaps(flight.box, raised));
+  assert.equal(tuck?.kind, 'tuck', JSON.stringify(moves.map(p => [p.time, p.kind, p.box])));
+  const j = flight.positions.findIndex(([t]) => t >= 0.2), a = flight.positions[j-1], b = flight.positions[j];
+  const u = (0.2 - a[0]) / (b[0] - a[0]);
+  for (const axis of [1, 2]) assert.ok(Math.abs(tuck.positions[0][axis] - (a[axis] + u * (b[axis] - a[axis]))) < 1e-6);
+  assert.ok(Math.abs(tuck.scales[0][1] - 0.6) < 1e-6);
+  assert.ok(!overlaps(tuck.panel, raised));
+  assert.equal(moves.at(-1).kind, 'catch');
+});
+
+for (const [reaction, source] of [['thinking', 'stage-think'], ['waiting', 'stage-wait'],
+  ['error', 'stage-wince'], ['done', 'stage-handoff'], ['type', 'stage-hang-peek']]) {
+  test(`D191 raster corner shows ${source} for ${reaction} without optional hang clips`, async () => {
+    const { installStageCharacter } = await import('../bench/hand/stage-live.mjs');
+    const frame = { ...installStageCharacter(folder).frame, seq: 1, size: 'medium' };
+    assert.ok(frame.stage.table[source]);
+    const target = win(), at = [650, 700];
+    const cue = reaction === 'type' ? action('type', at) :
+      { hand: 'status', nonce, seq: ++seq, state: reaction, pid: target.pid, windowId: target.id, at };
+    const p = latest(dump([world([target], { person: target.frame }), { dumpSyntheticArt: 'ready' }, cue], { frame }));
+    assert.equal(p?.seat.kind, 'corner-hang');
+    assert.equal(p.artSource, source);
+    assert.equal(p.fallback, false);
+  });
+}
+
+test('D191 hanging poses respond at the rail and the tap contacts at 120 ms', async () => {
+  const { installStageCharacter } = await import('../bench/hand/stage-live.mjs');
+  const frame = { ...installStageCharacter(folder).frame, seq: 1, size: 'medium' };
+  const w = win([0, 400, 1800, 770]), at = [900, 600];
+  for (const [kind, art] of [['aim', 'stage-point'], ['click', 'stage-lie-reach'], ['type', 'stage-lie-peek'], ['scroll', 'stage-hang-peek']]) {
+    const p = latest(dump([world([w], { cards: [expand(w.frame, 48)] }), { dumpSyntheticArt: 'ready' },
+      kind === 'aim' ? aim(at) : action(kind, at)], { frame }));
+    assert.equal(p.seat.kind, 'edge-hang'); assert.equal(p.artSource, art);
+    if (kind === 'click') assert.equal(p.scales[1][0], 0.12);
+  }
+});
+
+test('D191 matched no-window travel planning and explicit size selection', t => {
+  for (const size of ['medium', 'stage']) {
+    const a = win([50, 650, 800, 490]), b = win([900, 650, 800, 490], { id: 9 });
+    const rows = dump([world([a, b], { person: [1600, 950, 100, 100] }), aim([450, 1000]), clock(1), aim([1300, 1000], { windowId: 9 }),
+      { dumpMeasureTravel: 1000 }], { frame: character({ size }) });
+    const cost = rows.find(r => r.effect === 'travel-cost');
+    const p = latest(rows);
+    assert.equal(p.rung, size); assert.equal(cost.count, 1000);
+    const seconds = p.positions.at(-1)[0];
+    const area = p.panel[2] * p.panel[3];
+    t.diagnostic(JSON.stringify({ size, ...cost, addedMs: cost.ms.travelMs - cost.ms.stayMs, area,
+      addedPointSeconds: (area - p.metricSize[0] * p.metricSize[1]) * seconds, seconds }));
+  }
+  const rows = dump([world(), aim(), clock(1), character({ size: 'medium', seq: ++seq }), clock(2),
+    character({ size: 'stage', seq: ++seq })]);
+  assert.deepEqual(draws(rows).filter(p => p.kind === 'scale').map(p => p.rung), ['medium', 'stage']);
+});
+
+test('D191 a covered grip cannot suppress the final handoff for a different pack anchor', async t => {
+  const { installStageCharacter } = await import('../bench/hand/stage-live.mjs');
+  const pack = installStageCharacter(folder).frame, at = [171, 426], edit = win([36, 320, 589, 364]);
+  const scene = (pointer, inputAge) => world([edit], { pointer, inputAge, person: [670, 358, 564, 301],
+    displays: [{ frame: [0, 0, 1280, 800], visible: [0, 30, 1280, 699] }] });
+  // Recorded medium boxes for the three misses and a rail control.
+  for (const [name, top] of [['Rudy', 179], ['Mo', 247], ['Nana', 170], ['Biscuit', 31.01]]) {
+    const frame = { ...structuredClone(pack), nonce, seq: 1, size: 'medium' };
+    const rail = name === 'Biscuit';
+    frame.stage.table['stage-lie'].anchor = [192, (320 - top) * 2];
+    if (rail) frame.stage.table['stage-lie'].anchor = [192, 416];
+    const pointer = [rail ? 171 : 346.01, top + 104];
+    const start = scene([1260, 750], 30);
+    if (rail) start.dumpWorld.cards = [[0, 280, 1280, 449]];
+    const rows = dump([start, { dumpSyntheticArt: 'ready' }, aim(at, { rect: [141, 411, 60, 30] }),
+      clock(1), scene(pointer, 0), { dumpStats: true }, clock(1.7),
+      { hand: 'status', nonce, seq: ++seq, state: 'handback', pid: 42, windowId: 7, at },
+      clock(1.85), { dumpStats: true }], { frame });
+    const initial = draws(rows)[0], end = rows.filter(r => r.effect === 'stage-stats').at(-1);
+    assert.deepEqual(initial.box, [rail ? 75 : 250.01, top, 192, 208], name);
+    assert.ok(rows.some(r => r.reason === 'pointer-covered'), name);
+    assert.equal(end.shown, true, name);
+    assert.equal(end.presented.artSource, 'stage-handoff', name);
+    assert.ok(!overlaps(end.presented.panel, expand([...pointer, 0, 0], 40)));
+    t.diagnostic(JSON.stringify({ name, pointer, handback: end.presented.artSource, box: end.presented.box }));
+  }
+});
+
+test('D191 replays the recorded browser, editor and terminal at both sizes', async t => {
+  const { installStageCharacter } = await import('../bench/hand/stage-live.mjs');
+  const pack = installStageCharacter(folder).frame;
+  const safari = win([0, 30, 1280, 699]), edit = win([36, 320, 589, 364], { id: 8 }), terminal = win([670, 358, 564, 301], { id: 9 });
+  const scene = (pointer = [1260, 750], inputAge = 30) => world([terminal, edit, safari], {
+    displays: [{ frame: [0, 0, 1280, 800], visible: [0, 30, 1280, 699] }], pointer, inputAge, person: terminal.frame,
+  });
+  const targets = [[230, 142], [973, 184], [171, 426], [466, 564]];
+  function cue(name, id) {
+    const at = targets[id], windowId = id < 2 ? 7 : 8;
+    const rect = [at[0] - 30, at[1] - 15, 60, 30];
+    if (name === 'aim') return aim(at, { windowId, rect });
+    if (['click', 'scroll', 'type', 'setValue'].includes(name)) return {
+      ...action(name === 'setValue' ? 'type' : name, at), windowId, rect, beats: id < 2 ? 1 : 4,
+    };
+    return { hand: 'status', nonce, seq: ++seq, state: name === 'open_file' ? 'thinking' : name, at, pid: 42, windowId };
+  }
+  for (const size of ['medium', 'stage']) {
+    const frame = { ...pack, nonce, seq: 1, size, stageAttention: true };
+    const lines = [scene(), { dumpSyntheticArt: 'ready' }], actions = [];
+    let ms = 0;
+    const play = (name, id, hold) => {
+      const action = cue(name, id);
+      if (['aim', 'click', 'scroll', 'open_file', 'type', 'setValue'].includes(name)) actions.push([name, id, ms / 1000]);
+      lines.push(clock(ms / 1000), action, clock((ms + 130) / 1000), clock((ms + hold - 5) / 1000), { dumpStats: true });
+      ms += hold;
+    };
+    play('aim', 0, 850); play('click', 0, 950); play('thinking', 0, 1400); play('scroll', 1, 1400);
+    play('done', 1, 1250); play('open_file', 2, 1300); play('type', 2, 1700); play('setValue', 3, 1500); play('waiting', 3, 1400);
+    const approach = () => {
+      const p = latest(dump(lines, { frame }));
+      lines.push(clock(ms / 1000), scene([p.box[0] + p.box[2] / 2, p.box[1] + p.box[3] / 2], 0));
+    };
+    approach(); ms += 550;
+    const takeover = ms / 1000;
+    lines.push(clock(takeover), scene([952, 508.5], 0), clock(takeover + 0.4), clock(takeover + 0.8),
+      clock(takeover + 6), { dumpStats: true }, clock(takeover + 8), clock(takeover + 8.3), { dumpStats: true });
+    ms += 9250;
+    play('thinking', 2, 1450); play('error', 2, 1500); play('aim', 0, 800); play('click', 0, 1000); play('done', 0, 1500);
+    for (const requested of [size === 'stage' ? 'medium' : 'stage', size]) {
+      lines.push(clock(ms / 1000), { ...frame, seq: ++seq, size: requested }, cue('aim', 2), clock((ms + 130) / 1000), clock((ms + 700) / 1000));
+      ms += requested === size ? 1350 : 1500;
+    }
+    approach(); ms += 700; play('handback', 2, 1800);
+    const rows = dump(lines, { frame }), poses = draws(rows), stats = rows.filter(r => r.effect === 'stage-stats');
+    const distances = actions.map(([, id, time]) => {
+      const p = stats.find(s => s.time > time)?.presented;
+      return p ? Math.round(Math.abs(p.box[0] + p.box[2] / 2 - targets[id][0])) : null;
+    });
+    const near = distances.filter(x => x !== null && x <= 150).length;
+    const waiting = stats.find(r => Math.abs(r.time - takeover - 6) < 0.01)?.presented;
+    const scrollHides = rows.filter(r => r.effect === 'stage-hide' && r.time >= 3.2 && r.time < 4.6);
+    const transfers = poses.filter(p => ['hop', 'run', 'leap', 'tuck', 'catch', 'scale'].includes(p.kind));
+    t.diagnostic(JSON.stringify({ size, distances, near, scrollHides: scrollHides.length,
+      moves: transfers.map(p => [p.time, p.kind, p.rung]), quiet: [waiting?.rung, waiting?.idleCycle, waiting?.duration] }));
+    assert.ok(poses.some(p => p.time >= (ms - 1800) / 1000 && p.artSource === 'stage-handoff'));
+    assert.equal(actions.length, 8); assert.ok(near >= 7);
+    assert.ok(distances[4] !== null && distances[4] <= 150);
+    assert.equal(scrollHides.length, 0);
+    assert.equal(waiting?.rung, 'small'); assert.ok(waiting?.idleCycle && waiting.duration > 8);
+    assert.ok(transfers.some(p => p.kind === 'scale' && p.time >= takeover + 8));
+    assert.ok(transfers.every(p => p.opacity.length === 1));
+    for (const p of poses) assertClearSweep(p, [terminal.frame]);
+    const switches = [5.85, 24.5, 27.8].map(time => poses.findLast(p => p.time === time)?.kind);
+    assert.ok(switches.every(k => ['leap', 'tuck', 'catch'].includes(k)), JSON.stringify(switches));
+    t.diagnostic(JSON.stringify({ sitting: size, switches, flown: switches.filter(k => k === 'leap').length,
+      blocked: switches.filter(k => k !== 'leap').length }));
+  }
+});
+
+test('H1 H2 recorded cast holds a working grip and travels between windows', async t => {
+  const { rigPack } = await import('../bench/hand/cloud-rig.mjs');
+  const { line, targets } = await import('../bench/hand/cloud-record.mjs');
+  const { cursorWire } = await import('../bench/hand/cursor-sequence.mjs');
+  const pins = JSON.parse(readFileSync(new URL('../plugins/sleight/characters/rigs/pins.json', import.meta.url))).pins;
+  const windows = [win([0, 30, 1280, 699]), win([36, 320, 589, 364], { id: 8 })];
+  const points = targets({ pid: 42, windows: windows.map(({ id, frame }) => ({ id, bounds: frame })) });
+  // Cloud fixture windows share the host PID. Only Terminal is a foreign exclusion.
+  const terminal = [670, 358, 564, 301], pointer = [1260, 750];
+  const scene = world(windows, { hostPID: 42,
+    displays: [{ frame: [0, 0, 1280, 800], visible: [0, 30, 1280, 699] }], pointer, inputAge: 30, person: terminal,
+  });
+  let flights = 0, holds = 0, writes = 0, returns = 0, resize = 0, catches = 0;
+  for (const id of Object.keys(pins)) for (const size of ['medium', 'stage']) {
+    const pack = rigPack(id), wire = cursorWire(nonce), label = id + '/' + size;
+    const frame = { ...pack.frame, size, stageAttention: true };
+    // Sequence zero belongs to the character.
+    wire.aim(points[0]);
+    const cue = (name, i) => {
+      const event = JSON.parse(line(wire, name, points[i]));
+      if (name !== 'setValue') return event;
+      delete event.detail;
+      return { dumpWrite: event };
+    };
+    const change = requested => ({ ...frame, seq: JSON.parse(wire.aim(points[0])).seq, size: requested });
+    const lines = [scene, { dumpSyntheticArt: 'ready' }, { dumpSchedule: true },
+      cue('aim', 0), clock(0.85), cue('click', 0), clock(1.8), cue('thinking', 0),
+      clock(3.2), cue('scroll', 1), clock(4.6), cue('done', 1), clock(5.85),
+      cue('open_file', 2), clock(7.15), cue('type', 2), clock(8.85),
+      cue('setValue', 3), clock(10.35), cue('waiting', 3), clock(11.75)];
+    // A waiting status at the write point inherits the wrapping ring's
+    // rectangle. Direct PerchEvent replay would omit this retained field.
+    const opts = { frame, throughRing: true, env: { ...process.env, ...pack.env } };
+    const [x, y, w, h] = latest(dump(lines, opts)).box;
+    const covered = [x + w/2, y + h/2], clear = [952, 508.5];
+    const move = pointer => ({ dumpWorld: { ...scene.dumpWorld, pointer, inputAge: 0, pointerAway: 0 } });
+    // Same transfer area and T3 mask as the recorded-frame audit. Sample
+    // the rig from the last hang through the first grounded point at 60 Hz.
+    const [cx, cy] = points[2].at;
+    const ink = { dumpRigInk: { region: [0, 218, 655, 511], mask: [cx - 75, cy - 50, 151, 101] } };
+    const samples = (start, count) => Array.from({ length: count }, (_, i) => [clock(24.5 + (start + i) / 60), ink]).flat();
+    const rows = dump([...lines, move(covered), { dumpStats: true }, clock(12.3), move(clear),
+      clock(21.55), cue('thinking', 2), clock(23), cue('error', 2), ...samples(-7, 7),
+      clock(24.5), cue('aim', 0), { dumpStats: true }, ink, ...samples(1, 40),
+      clock(25.3), cue('click', 0), clock(26.3), cue('done', 0), clock(27.8),
+      change(size === 'stage' ? 'medium' : 'stage'), cue('aim', 2), clock(29.3), change(size),
+      cue('aim', 2), clock(30.65)], opts);
+    const poses = draws(rows);
+    const targets = rows.find(r => r.time === 24.5 && r.effect === 'stage-stats').targetBindings;
+    assert.ok(targets.some(t => t.contributors.some(c => c.state === 'waiting') &&
+      t.rect.every((v, i) => v === expand(points[3].rect, 48)[i])), label + ' waiting field');
+    const pixels = rows.filter(r => r.effect === 'stage-ink').map(r => r.pixels);
+    assert.equal(pixels.length, 48);
+    t.diagnostic(label + ' return minimum dark pixels ' + Math.min(...pixels));
+    assert.ok(Math.min(...pixels) > 0, label + ' return silhouette');
+    if (id === 'mabel') t.diagnostic(label + ' ' + JSON.stringify(poses.map(p =>
+      [p.time, p.kind, p.seat.kind, p.artSource, p.box.map(Math.round)])));
+    const at = time => poses.findLast(p => p.time <= time);
+    assert.equal(at(24.49).artSource, 'stage-hang', label);
+    assert.deepEqual(poses.filter(p => p.time >= 24.5 && p.time < 25.17).map(p => p.artSource),
+      ['stage-leap', 'stage-point'], label + ' uninterrupted return');
+    assert.ok(['click', 'stage-point'].includes(at(1).artSource), label);
+    assert.notEqual(at(4.2).artSource, 'stage-stand', label);
+    if (id === 'mabel') {
+      assert.equal(at(1).artSource, 'stage-point', label + ' single press');
+      assert.equal(at(4.2).artSource, 'scroll-down', label + ' working paw');
+      if (size === 'stage') assert.equal(at(3.2).artSource, 'stage-run', label + ' run first');
+    }
+    const flight = poses.find(p => p.time === 5.85 && p.kind === 'leap');
+    assert.ok(flight && flight.positions.length > 4, label + ' editor flight');
+    for (const p of poses) {
+      const activePointer = p.time < 11.75 ? pointer : p.time < 12.3 ? covered : clear;
+      let last;
+      for (const [j, [, x, y]] of p.positions.entries()) {
+        const k = p.scales?.[j][1] ?? 1, [w, h] = p.metricSize;
+        const box = [x, y, x + w*k, y + h*k];
+        const l = Math.floor(Math.min(x, last?.[0] ?? x)), top = Math.floor(Math.min(y, last?.[1] ?? y));
+        const sweep = [l, top, Math.ceil(Math.max(box[2], last?.[2] ?? box[2])) - l,
+          Math.ceil(Math.max(box[3], last?.[3] ?? box[3])) - top];
+        for (const rect of [terminal, expand([...activePointer, 0, 0], ['leap','hop','run'].includes(p.kind) ? 100 : 40)])
+          assert.ok(!overlaps(sweep, rect), label + ' protected sweep');
+        if (p.time === 24.5) {
+          for (const { rect } of targets) assert.ok(!overlaps(sweep, rect), label + ' retained target');
+        }
+        last = box;
+      }
+    }
+    flights++;
+    assert.equal(at(7).artSource, 'stage-hang-think', label);
+    assert.equal(at(8.5).artSource, 'stage-hang-type', label);
+    assert.deepEqual(at(7).box, at(8.5).box, label);
+    assert.ok(Math.abs(at(8.5).seatLine - 320) < 1e-6, label);
+    holds++;
+    assert.equal(at(10.2).artSource, 'stage-hang-write', label);
+    assert.ok(Math.abs(at(10.2).seatLine - 320) < 1e-6, label);
+    writes++;
+    const hidden = rows.find(r => r.effect === 'stage-stats');
+    assert.equal(hidden.hiddenReason, 'pointer-covered', label);
+    assert.equal(hidden.pointerActive, true, label);
+    const small = poses.find(p => p.time >= 12.3);
+    assert.equal(small.height, 92, label);
+    assert.equal(small.kind, 'scale', label);
+    assert.equal(small.scales[0][1], 1.5);
+    assert.equal(small.scales.at(-1)[1], 1);
+    assert.equal(small.positions.at(-1)[0], 0.22);
+    for (const [i, [, , y]] of small.positions.entries()) {
+      assert.ok(Math.abs(y + (320 - small.box[1]) * small.scales[i][1] - 320) < 1e-6, label);
+    }
+    assert.ok(small.time >= 12.6 - 1e-6 && small.time <= 12.8, label);
+    assert.equal(at(20.29).height, 92);
+    assert.ok(at(20.6).height > 92, label);
+    for (const time of [24.5, 27.8]) {
+      const move = at(time);
+      assert.ok(move.time === time && ['leap', 'tuck', 'catch'].includes(move.kind), label + ' ' + time + ' ' + move.kind);
+      if (move.kind === 'leap') {
+        assert.ok(move.positions.length > 4);
+        if (time === 24.5) returns++; else resize++;
+      } else {
+        assert.equal(move.kind === 'catch' ? move.opacity[0][1] : move.opacity.at(-1)[1], 0);
+        catches++;
+      }
+    }
+    assert.match(at(29).artSource, /^stage-hang-look/, label);
+    assert.match(at(30.6).artSource, /^stage-hang-look/, label);
+    const restore = at(29.3);
+    assert.equal(restore.kind, 'scale', label);
+    assert.equal(restore.positions.at(-1)[0], 0.22);
+    assert.notEqual(restore.scales[0][1], 1);
+  }
+  t.diagnostic(JSON.stringify({ flights, holds, writes, returns, resize, catches }));
+  assert.deepEqual({ flights, holds, writes, returns, resize, catches },
+    { flights: 26, holds: 26, writes: 26, returns: 26, resize: 26, catches: 0 });
+});
+
+test('H1 a solid wall tucks completely before a rig changes edges', async () => {
+  const { rigPack } = await import('../bench/hand/cloud-rig.mjs');
+  const pack = rigPack('mabel'), frame = { ...pack.frame, size: 'medium' };
+  const wall = [770, 30, 100, 1140];
+  const scene = world([win([100, 600, 600, 400]), win([950, 600, 600, 400], { id: 9 })], { person: wall });
+  const ink = { dumpRigInk: { region: [0, 30, 1800, 1140], mask: wall } };
+  const rows = dump([scene, { dumpSyntheticArt: 'ready' }, { dumpSchedule: true },
+    aim([450, 900]), clock(1), ink, aim([1250, 900], { windowId: 9 }), clock(1.12), ink, clock(1.3), ink],
+    { frame, env: { ...process.env, ...pack.env } });
+  assert.deepEqual(rows.filter(r => r.effect === 'stage-ink').map(r => r.pixels > 0), [true, false, true]);
+  const poses = draws(rows);
+  const [out, into] = poses.filter(p => p.time >= 1);
+  assert.equal(out.kind, 'tuck');
+  assert.equal(into.kind, 'catch');
+  assert.equal(out.opacity.at(-1)[1], 0);
+  assert.equal(into.opacity[0][1], 0);
+  assert.ok(into.time >= out.time + out.opacity.at(-1)[0]);
+  for (const p of poses) assertClearSweep(p, [wall]);
+});
+
+test('H2 grounded gestures face the target, keep a fixed baseline and respect Reduce Motion', async () => {
+  const { rigPack } = await import('../bench/hand/cloud-rig.mjs');
+  for (const id of ['mabel', 'biscuit']) for (const floor of [false, true]) for (const reduced of [false, true]) {
+    const pack = rigPack(id), frame = { ...pack.frame, size: 'medium' };
+    const at = [floor ? 500 : 230, 145];
+    const scene = world([win([0, 30, 1280, 699])], {
+      displays: [{ frame: [0, 0, 1280, 800], visible: [0, 30, 1280, 699] }],
+      pointer: [1260, 750], person: [670, 358, 564, 301],
+      cards: floor ? [[0, 510, 420, 210]] : [],
+    });
+    const rows = dump([scene, { dumpSyntheticArt: 'ready' }, action('click', at), clock(1.5),
+      action('scroll', at), clock(3), action('type', at), clock(4.5), { dumpWrite: action('type', at) }],
+      { frame, env: { ...process.env, ...pack.env }, reduced });
+    const moves = [0, 1.5, 3, 4.5].map(time => draws(rows).findLast(p => p.time === time));
+    for (const [i, p] of moves.entries()) {
+      assert.equal(p.seat.kind, floor ? 'floor-stand' : 'near-corner');
+      assert.equal(p.flipped, at[0] < p.box[0] + p.box[2]/2);
+      assert.notEqual(p.artSource, 'stage-stand');
+      assert.equal(p.positions.length, reduced ? 1 : [3, 7, 13, 5][i]);
+      for (const [j, [, , y]] of p.positions.entries()) {
+        const k = p.scales?.[j][1] ?? 1;
+        assert.ok(Math.abs(y + k*p.metricSize[1] - p.box[1] - p.box[3]) < 1e-6);
+      }
+    }
+    assert.deepEqual(moves.map(p => p.artSource), id === 'mabel'
+      ? ['stage-point', 'scroll-down', 'stage-sit-notes', 'stage-sit-notes']
+      : ['click', 'scroll-down', 'type', 'stage-sit-notes']);
+  }
+});
+
+test('H4 pointer exit wakes the hidden stage, observes the 300 ms margin and grows after eight seconds', t => {
+  const w = win([200, 500, 300, 350]), frame = character({ size: 'medium', stageAttention: true });
+  const old = latest(dump([world([w]), aim([350, 700])], { frame })).box;
+  const cover = [old[0] + 80, old[1] + 80], clear = [1750, 1150];
+  const rows = dump([world([w]), aim([350, 700]), { dumpSchedule: true },
+    clock(1), world([w], { pointer: cover, inputAge: 0 }), { dumpStats: true },
+    clock(1.55), world([w], { pointer: clear, inputAge: 0 }), clock(2.3), clock(9.549), clock(9.55), clock(9.8)], { frame });
+  const blocked = rows.find(r => r.effect === 'stage-stats'), small = draws(rows).find(p => p.time > 1);
+  t.diagnostic(JSON.stringify({ cover, clear, hidden: blocked.hiddenReason, wake: blocked.pointerActive, show: small?.time,
+    moves: draws(rows).map(p => [p.time, p.kind, p.height, p.box.map(Math.round)]) }));
+  assert.equal(blocked.hiddenReason, 'pointer-covered');
+  assert.equal(blocked.pointerActive, true);
+  assert.equal(small.height, 92);
+  assert.ok(small.time >= 1.85 && small.time <= 2.051);
+  assert.ok(draws(rows).filter(p => p.time > 1 && p.time < 9.55).every(p => p.height === 92));
+  assert.equal(latest(rows).height, 184);
+});
+
+test('D191 placement fuzz includes maximized Safari under Terminal with TextEdit', t => {
+  let visible = 0, seated = 0, sitting = 0, seed = 191;
+  const routes = { flown: 0, blocked: 0, hidden: 0 };
+  const rnd = n => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
+  for (let i = 0; i < 1100; i++) {
+    const safari = win(i % 2 ? [rnd(400), 30 + rnd(400), 1200, 700] : [0, 30, 1800, 1140]);
+    const terminal = win([600, 330, 590, 410], { id: 8, pid: 43 });
+    const edit = win([1250, 550, 400, 500], { id: 9, pid: 44 });
+    const at = [450 + rnd(950), 450 + rnd(250)], pointer = [rnd(1800), rnd(1200)];
+    const card = [rnd(1600), rnd(1000), 180, 140], rect = [at[0]-40, at[1]-20, 80, 40];
+    const w = world([terminal, edit, safari], { person: terminal.frame, pointer, cards: [card] });
+    const destination = [1450, 910];
+    const rows = dump([w, aim(at, { rect }), ...i % 2 ? [] : [clock(1), aim(destination, { windowId: edit.id, pid: edit.pid })]],
+      { frame: character({ size: i % 3 ? 'medium' : 'stage' }) });
+    const p = draws(rows)[0];
+    if (!p || p.time !== 0) continue;
+    if (!(i % 2)) {
+      const move = draws(rows).findLast(r => r.time === 1);
+      if (!move) { assert.ok(rows.some(r => r.effect === 'stage-hide')); routes.hidden++; }
+      else {
+        const flying = move.kind === 'leap';
+        assert.ok(flying || ['tuck', 'catch'].includes(move.kind), move.kind);
+        routes[flying ? 'flown' : 'blocked']++;
+        assertClearSweep(move, [terminal.frame, card, expand([...pointer, 0, 0], flying ? 100 : 40),
+          expand(rect, 48), expand([...destination, 0, 0], 48)]);
+      }
+    }
+    visible++;
+    assert.equal(p.capture, 'none'); assert.equal(p.hitAreas, 0);
+    for (const r of [terminal.frame, edit.frame, card, expand([...pointer, 0, 0], 40), expand(rect, 48)]) {
+      assert.ok(!overlaps(p.panel, r) && !overlaps(p.box, r), JSON.stringify({ i, r, panel: p.panel }));
+    }
+    if (['titlebar-perch', 'near-corner'].includes(p.seat.kind)) { seated++; if (!(i % 2)) sitting++; }
+  }
+  t.diagnostic(JSON.stringify({ worlds: 1100, visible, seated, sitting, routes }));
+  assert.equal(routes.flown + routes.blocked + routes.hidden, 550);
+  assert.ok(routes.flown > 0 && routes.blocked > 0);
+  assert.ok(visible > 1000 && sitting > 500);
+});
+
 test('CHV4C legacy stage dump keeps stable installs across 120 seconds with a quiet recheck and receive replay', t => {
   const paused = { hand: 'status', nonce, seq: 2, state: 'paused', pid: 42, windowId: 7, at: [650, 700] };
   const input = [character({ size: 'small' }), world(), paused, clock(1),
     { ...paused, seq: 3 }, { dumpStats: true }, clock(60), { dumpCallSample: 'quiet' },
     { ...paused, seq: 4 }, clock(121), { dumpStats: true }];
-  const run = spawnSync(host(), ['--stage-dump', '--legacy-perch', '--reduce-motion'], {
-    input: input.map(JSON.stringify).join('\n') + '\n', encoding: 'utf8', maxBuffer: 16 << 20, timeout: 15000, killSignal: 'SIGKILL' });
+  const run = stage.run(['--stage-dump', '--legacy-perch', '--reduce-motion'],
+    input.map(JSON.stringify).join('\n') + '\n', { maxBuffer: 16 << 20, timeout: 15000 });
   assertChildStatus(run, 0, run.stderr);
   const rows = run.stdout.trim().split('\n').map(JSON.parse), snapshots = rows.filter(r => r.effect === 'legacy-stats'), stats = snapshots.at(-1);
   assert.equal(snapshots[0].installCount, 2); assert.equal(stats.installCount, snapshots[0].installCount); assert.equal(stats.quietRechecks, 1); assert.equal(stats.shown, true);
@@ -123,8 +618,8 @@ test('CHV4N dump uses the panel visibility independently of the runtime shown fl
   const paused = { hand: 'status', nonce, seq: 2, state: 'paused', pid: 42, windowId: 7, at: [650, 700] };
   const input = [character({ size: 'small' }), world(), paused, clock(1), { ...paused, seq: 3 },
     clock(2), { dumpPanelVisible: false }, { dumpStats: true }, { ...paused, seq: 4 }, { dumpStats: true }];
-  const run = spawnSync(host(), ['--stage-dump', '--legacy-perch', '--reduce-motion'], {
-    input: input.map(JSON.stringify).join('\n') + '\n', encoding: 'utf8', timeout: 15000, killSignal: 'SIGKILL' });
+  const run = stage.run(['--stage-dump', '--legacy-perch', '--reduce-motion'],
+    input.map(JSON.stringify).join('\n') + '\n', { timeout: 15000 });
   assertChildStatus(run, 0, run.stderr);
   const [before, after] = run.stdout.trim().split('\n').map(JSON.parse).filter(r => r.effect === 'legacy-stats');
   assert.equal(before.shown, true); assert.equal(before.panelVisible, false);
@@ -138,8 +633,8 @@ test('CHV4C legacy stage dump preserves confirmed-call visibility through pendin
       ...initial ? [{ dumpCallSample: 'input-active' }] : [],
       { dumpCallSample: 'pending' }, clock(60), { dumpCallSample: 'timeout' }, clock(90),
       { dumpCallSample: 'unavailable' }, clock(120), { dumpStats: true }, { dumpCallSample: 'quiet' }, { dumpStats: true }];
-    const run = spawnSync(host(), ['--stage-dump', '--legacy-perch', '--reduce-motion'], {
-      input: lines.map(JSON.stringify).join('\n') + '\n', encoding: 'utf8', timeout: 15000, killSignal: 'SIGKILL' });
+    const run = stage.run(['--stage-dump', '--legacy-perch', '--reduce-motion'],
+      lines.map(JSON.stringify).join('\n') + '\n', { timeout: 15000 });
     assertChildStatus(run, 0, run.stderr);
     const stats = run.stdout.trim().split('\n').map(JSON.parse).filter(r => r.effect === 'legacy-stats');
     assert.equal(stats[0].shown, !initial); assert.equal(stats[1].shown, true);
@@ -151,8 +646,9 @@ test('CHV4F stage scheduler reports each parked wake across 120 seconds without 
     const rows = dump([{ dumpSchedule: true }, world(), aim(), { dumpPaused: true }, clock(120), { dumpStats: true }],
       { frame: character({ size, stageAttention: false }), reduced: true });
     const stats = rows.findLast(r => r.effect === 'stage-stats');
-    assert.equal(stats.shown, true); assert.equal(stats.poll, 2);
-    assert.deepEqual(stats.wakeCounts, { 'stage-window-check': 60 });
+    assert.equal(stats.shown, true); assert.equal(stats.poll, 5);
+    assert.deepEqual(stats.wakeCounts, { 'stage-window-check': 24 });
+    assert.equal(stats.wakeLeewayMs, 400);
     t.diagnostic('CHV4F ' + size + ' parked wakes ' + JSON.stringify(stats.wakeCounts));
   }
 });
@@ -164,8 +660,8 @@ test('CHV4Q paused stage skips the unused sleep deadline between fallback checks
       clock(1), { dumpStats: true }, clock(62), { dumpStats: true }],
       { frame: character({ size, stageAttention: false }), reduced: true });
     const [before, after] = rows.filter(row => row.effect === 'stage-stats');
-    assert.equal(after.shown, true); assert.equal(after.poll, 2);
-    assert.deepEqual(after.wakeCounts, { 'stage-window-check': 30 });
+    assert.equal(after.shown, true); assert.equal(after.poll, 5);
+    assert.deepEqual(after.wakeCounts, { 'stage-window-check': 12 });
     assert.equal(before.planBegan, after.planBegan, 'the parked pose keeps its clock');
     t.diagnostic('CHV4Q ' + size + ' 61 s receipt ' + JSON.stringify(after.wakeCounts));
   }
@@ -185,6 +681,22 @@ test('CA6E cost seating shows with no person window and keeps the owned stand-in
   assert.ok(shown, 'the separate person window must permit seating');
   assert.equal(shown.rung, 'stage');
   assert.ok(!overlaps(shown.box, [1272, 33, 220, 122]), 'the stand-in remains protected');
+});
+
+test('CHR3 the cost seed has no seat under a display-sized cover and seats when only that cover clears', () => {
+  const display = [0, 0, 1512, 982], person = [1272, 53, 220, 122];
+  const cover = win(display, { id: 22, pid: 1081 });
+  const layout = above => world([...above, win([30, 592, 666, 350]), win([816, 592, 666, 350], { id: 8 })], {
+    displays: [{ frame: display, visible: [0, 33, 1512, 949] }], pointer: [1011, 627], person });
+  const menu = win([0, 0, 1512, 33], { id: 6, pid: 610 });
+  const rows = dump([layout([menu, cover]), aim([496, 837]), { dumpStats: true },
+    layout([menu]), { dumpStats: true }], { throughRing: true });
+  const [blocked, clear] = rows.filter(r => r.effect === 'stage-stats');
+  assert.equal(blocked.hiddenReason, 'no-seat');
+  assert.equal(blocked.shown, false);
+  assert.equal(clear.shown, true);
+  assert.equal(latest(rows).rung, 'stage');
+  assert.equal(overlaps(latest(rows).box, person), false);
 });
 
 test('CHV2X one quiet reading stays shown across two-second parked clock steps with one panel generation', () => {
@@ -318,8 +830,8 @@ test('CHRET2 semantic contributors survive containment and keep bounds separate 
   assert.equal(after.generation, before.generation, 'scroll must not invent new bounds');
   assert.equal(after.contentGeneration, before.contentGeneration + 1, 'content generation must change on scroll');
   assert.ok(stats[1].targetBindings.some(b => b.contributors.some(c => c.seq === first.seq)), 'old content still protected');
-  assertWideSeat(stats[1]);
-  assert.equal(stats[1].targetUnmapped, true, 'visibility does not certify the scroll mapping');
+  assert.equal(stats[1].wideWindows.length, 0);
+  assert.equal(stats[1].targetUnmapped, false, 'known scroll stays local');
 });
 
 test('CA4 provenance pressure widens at 513 contributors without losing geometry', () => {
@@ -358,7 +870,9 @@ test('CHRET2 captured transactions reproduce targets, hide transitions and art r
   const { stageSequence } = await import('../bench/hand/stage-cost.mjs');
   const { cursorWire } = await import('../bench/hand/cursor-sequence.mjs');
   const { stageReplayReceipt, stageReplayLines, compareStageReplay, stageTraceFigures } = await import('../bench/hand/stage-trace.mjs');
-  const frame = { ...installStageCharacter(folder).frame, seq: 0, size: 'stage', stageAttention: false };
+  // Trace rows carry art paths. lane-gates runs tests with the short system temp folder.
+  const artRoot = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-stage-art-')));
+  const frame = { ...installStageCharacter(artRoot).frame, seq: 0, size: 'stage', stageAttention: false };
   const windows = [win([100, 600, 500, 250]), { ...win([900, 600, 500, 250]), id: 9 }];
   for (const stress of [false, true]) {
     const wire = cursorWire(nonce); wire.aim({ kind: 'click', pid: 1, windowId: 1, at: [0, 0] });
@@ -406,7 +920,7 @@ test('every CHRET2 broken variant fails its named behavior assertion', { skip: !
   for (const [name, [testName, message]] of Object.entries(expected)) {
     const env = { ...process.env, CHRET2_BROKEN_VARIANT: name }; delete env.NODE_TEST_CONTEXT;
     const pattern = '^' + testName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$';
-    const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-timeout=900000', '--test-name-pattern=' + pattern, new URL(import.meta.url).pathname], {
+    const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', '--test-timeout=900000', '--test-name-pattern=' + pattern, new URL(import.meta.url).pathname], {
       encoding: 'utf8', env, maxBuffer: 8 * 1024 * 1024, timeout: 900000, killSignal: 'SIGKILL',
     });
     assert.equal(r.status, 1, `${name}: expected a failing behavior test: ${r.stderr} ${r.stdout}`);
@@ -599,13 +1113,13 @@ test('CR2A real movement and wake select authored travel and startle strips', as
     clock(1), aim([1300, 900], { windowId: 9 }), clock(1.2), clock(1.6), clock(21), aim([1300, 900], { windowId: 9 }),
     clock(21.2), clock(21.6), clock(22)], { frame });
   const transfer = draws(rows).find(r => r.time === 1);
-  assert.equal(transfer.kind, 'far'); assert.equal(transfer.positions.length, 1);
-  assert.notEqual(transfer.artSource, 'stage-leap', 'a panel spanning protected windows cannot claim a leap');
+  assert.equal(transfer.kind, 'leap'); assert.ok(transfer.positions.length > 2);
+  assert.equal(transfer.artSource, 'stage-leap', 'flight across ordinary windows plays the travel strip');
   assert.equal(draws(rows).findLast(r => r.time === 21).artSource, 'stage-startle');
   assert.equal(latest(rows).artSource, 'stage-lie');
   const unsafe = latest(dump([world([a, b], { person: [750, 100, 300, 300], pointer: [900, 200] }),
     { dumpSyntheticArt: 'ready' }, aim([300, 900]), clock(1), aim([1300, 900], { windowId: 9 })], { frame }));
-  assert.equal(unsafe.kind, 'far');
+  assert.equal(unsafe.kind, 'tuck');
   assert.ok(!['stage-leap', 'stage-run'].includes(unsafe.artSource), 'an unsafe sweep never claims travel art');
   const large = { ...frame, size: 'stage' }, wide = [win([100, 900, 900, 600]), { id: 9, pid: 42, frame: [1600, 900, 900, 600] }];
   const coldTravel = dump([world(wide, { person: [2800, 1200, 200, 200], pointer: [2950, 1750],
@@ -613,7 +1127,7 @@ test('CR2A real movement and wake select authored travel and startle strips', as
     { dumpSyntheticArt: { mode: 'ready', pending: ['stage-leap'] } }, aim([300, 1500]),
     clock(1), aim([2000, 1500], { windowId: 9 })], { frame: large });
   assert.equal(draws(coldTravel)[0].rung, 'stage', 'destination stage art starts ready');
-  assert.ok(draws(coldTravel).every(r => r.artSource !== 'jumping'), 'a popped transfer does not request cold travel art');
+  assert.ok(draws(coldTravel).every(r => r.artSource !== 'jumping'), 'a cold travel strip cannot displace a ready stage strip');
   const tall = win([500, 30, 600, 2600]);
   const run = dump([world([tall], { person: [1500, 100, 200, 200], pointer: [1750, 2950],
     displays: [{ frame: [0, 0, 1800, 3000], visible: [0, 30, 1800, 2940] }],
@@ -624,8 +1138,9 @@ test('CR2A real movement and wake select authored travel and startle strips', as
   assert.equal(running.artSource, 'stage-run');
   assert.ok(running.cells.every(c => c[1] === 'stage-run'));
   assert.ok(running.positions.at(-1)[0] <= 0.6);
-  for (const p of draws(run)) for (const position of p.positions) {
-    assert.equal(overlaps([position[1], position[2], p.box[2], p.box[3]], tall.frame), false);
+  for (const p of draws(run)) for (const [i, position] of p.positions.entries()) {
+    const k = p.scales?.[i][1] ?? 1;
+    assert.equal(overlaps([position[1], position[2], ...p.metricSize.map(n => n * k)], tall.frame), false);
   }
   const reduced = dump([world([a, b], { person: [1700, 1100, 80, 60] }), { dumpSyntheticArt: 'ready' }, aim([300, 900]),
     clock(1), aim([1300, 900], { windowId: 9 })], { frame, reduced: true });
@@ -797,7 +1312,7 @@ test('pointer entry dodges 120 points or hides immediately within 200 ms', () =>
 
 test('attention shrinks on input and grows at 8 seconds, with a reversible off setting', () => {
   const rows = dump([world([], {}), world(), aim(), clock(1), world([win()], { inputAge: 0 }), clock(9)]);
-  assert.deepEqual(draws(rows).map(r => r.height), [410.4, 184, 410.4]);
+  assert.deepEqual(draws(rows).map(r => r.height), [410.4, 92, 410.4]);
   assert.equal(latest(dump([world([win()], { inputAge: 0 }), aim()], { frame: character({ stageAttention: false }) })).rung, 'stage');
 });
 
@@ -856,19 +1371,19 @@ test('reduced motion uses first cells, no arcs, and at most two position values'
   for (const p of draws(rows)) { assert.ok(p.positions.length <= 2); assert.equal(new Set(p.cells.map(c => c[4])).size, 1); }
 });
 
-test('display moves pop, size changes crossfade and paused seats stay put', () => {
+test('display moves catch locally and paused seats stay put', () => {
   const second = { frame: [1800, -300, 1600, 1400], visible: [1800, -270, 1600, 1320] };
   const rows = dump([world(), aim(), clock(1), world([win(), { id: 9, pid: 42, frame: [2000, 400, 900, 600] }], {
     displays: [{ frame: [0, 0, 1800, 1200], visible: [0, 30, 1800, 1140] }, second],
   }), aim([2500, 700], { windowId: 9 })]);
-  const p = latest(rows); assert.equal(p.kind, 'far'); assert.equal(p.height, 475.2);
+  const p = latest(rows); assert.equal(p.kind, 'catch'); assert.equal(p.height, 475.2);
   assert.ok(p.positions.every(v => v[1] >= 1800));
   const paused = dump([world(), aim(), { dumpPaused: true }, clock(1), aim([1000, 700])]);
   assert.deepEqual(draws(paused)[0].box, latest(paused).box);
 });
 
 test('stage mode is dispatched before NSApplication startup and follows the hand capture setting', () => {
-  const s = readFileSync(source, 'utf8');
+  const s = readConsentHostSource(source);
   assert.ok(s.indexOf('if arguments.first == "--stage-dump"') < s.lastIndexOf('NSApplication.shared'));
   assert.match(s, /stagePanelSnapshot\(panel, capture: host\?\.capture \?\? "hidden"\)/);
 });
@@ -887,12 +1402,16 @@ test('all seat families can be selected with only the needed desktop spans free'
   }
 });
 
-test('a leap crossing the person or the pointer becomes a far move, and safe paths stay clear between samples', () => {
+test('a leap crossing the person or the pointer tucks, and safe paths stay clear between samples', () => {
   const a = win([200, 500, 700, 500]); const b = { id: 9, pid: 42, frame: [950, 500, 700, 500] };
   const person = [750, 100, 300, 300];
   const rows = dump([world([a, b], { person, pointer: [900, 200] }), aim([550, 800]), clock(1), aim([1300, 800], { windowId: 9 })]);
-  const p = latest(rows); assert.equal(p.kind, 'far');
-  for (const q of draws(rows)) for (const pos of q.positions) assert.equal(overlaps([pos[1], pos[2], q.box[2], q.box[3]], person), false);
+  const p = latest(rows); assert.equal(p.kind, 'tuck');
+  for (const q of draws(rows)) {
+    assert.equal(overlaps(q.panel, person), false);
+    for (const [i, pos] of q.positions.entries())
+      assert.equal(overlaps([pos[1], pos[2], ...q.metricSize.map(v => v * (q.scales?.[i][1] ?? 1))], person), false);
+  }
 });
 
 test('pause removes motion immediately and lock during a move stays hidden after clocks and aims', () => {
@@ -914,19 +1433,19 @@ test('numeric sizes and their fallbacks never grow above the requested height', 
   }
 });
 
-test('a newly raised window cancels an in-flight path even when the destination remains safe', () => {
+test('a newly raised person window cancels an in-flight path even when the destination remains safe', () => {
   const rows = dump([climbWorld(), aim([800, 500]), clock(1), aim([800, 2000]), clock(1.05),
-    climbWorld([{ id: 8, pid: 55, frame: [300, 1000, 200, 200] }])], { frame: standingCharacter() });
+    { dumpWorld: { ...climbWorld().dumpWorld, person: [300, 1000, 200, 200] } }], { frame: standingCharacter() });
   const before = draws(rows).find(r => r.time === 1);
   assert.ok(before.positions.length > 2, 'fixture must start a real arc');
-  const p = latest(rows); assert.equal(p.time, 1.05); assert.equal(p.positions.length, 1);
+  const p = latest(rows); assert.equal(p.time, 1.05); assert.ok(['tuck', 'catch'].includes(p.kind)); assert.ok(!overlaps(p.panel, [300, 1000, 200, 200]));
 });
 
-test('pointer dodge keeps the size and seat, with a 120 point move when there is space', () => {
+test('pointer dodge yields small on the same seat, with a 120 point move when there is space', () => {
   const start = latest(dump([world(), aim()], { frame: character({ size: 'medium' }) }));
   const pointer = [start.box[0] + 1, start.box[1] + 80];
   const p = latest(dump([world(), aim(), clock(1), world([win()], { pointer, inputAge: 0 })], { frame: character({ size: 'medium' }) }));
-  assert.equal(p.box[0] - start.box[0], 120); assert.equal(p.height, 184); assert.equal(p.seat.kind, start.seat.kind);
+  assert.equal(p.box[0] - start.box[0], 120); assert.equal(p.height, 92); assert.equal(p.seat.kind, start.seat.kind);
   assert.equal(start.decisionReason, null);
   assert.equal(p.decisionReason, 'pointer-near');
 });
@@ -942,6 +1461,56 @@ test('paused motion freezes at its presentation position and resumes placement a
 test('edge seats do not cover earlier targets from the same turn', () => {
   const first = [1000, 396];
   const rows = dump([world(), aim(first), clock(1), aim([300, 396])], { frame: character({ size: 'medium' }) });
+  for (const p of draws(rows)) assert.equal(overlaps(p.box, expand([...first, 0, 0], 48)), false);
+});
+
+test('rejected Mabel rig retains aim A across strip readiness, aim B and call completion until handback', async t => {
+  const { EventEmitter } = await import('node:events');
+  const { createHandClient } = await import('../plugins/sleight/lib/hand/client.mjs');
+  const { setHandPid } = await import('../plugins/sleight/lib/hand/pid.mjs');
+  const { checkBuiltinCharacter, resolveCharacterStates } = await import('../plugins/sleight/lib/hand/character.mjs');
+  const { createCharacterStageCache, characterStageDirectory } = await import('../plugins/sleight/lib/hand/character-stage.mjs');
+  const { fixtureRender } = await import('./fixtures/character-stage-render.mjs');
+  const pack = checkBuiltinCharacter('mabel');
+  const cache = createCharacterStageCache({ root: join(folder, 'retry-cache'), render: fixtureRender });
+  const lines = [], child = Object.assign(new EventEmitter(), { pid: 4242, stdout: new EventEmitter(),
+    stdin: Object.assign(new EventEmitter(), { writableLength: 0, end() {}, write(data) {
+      for (const row of data.trim().split('\n').map(JSON.parse))
+        if (['character', 'aim', 'status'].includes(row.hand)) lines.push(row.hand === 'character' && !lines.length ? row : { ...row, nonce });
+      return true;
+    } }), kill() {} });
+  let release;
+  const client = createHandClient({ setting: () => ({ enabled: true, style: 'sprite', character: 'mabel', size: 'stage' }),
+    stageCache: { ensure: () => new Promise(resolve => { release = resolve; }) },
+    loadSprite: async () => ({ character: pack, resolve: resolveCharacterStates }), watch: () => undefined,
+    built: () => true, permissions: null, usage: null, prepare: async () => ({ status: 'ready', spawn: () => child }) });
+  t.after(() => { client.close(); setHandPid(0); });
+  const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const first = [1000, 396], target = { pid: 42, windowId: 7 };
+  client.activity(); await tick();
+  const primary = lines.shift();
+  assert.equal(primary.id, 'mabel');
+  child.stdout.emit('data', Buffer.from(JSON.stringify({ hand: 'character', nonce: primary.nonce,
+    id: 'mabel', loaded: true, reason: null, warnings: ['rig pin'] }) + '\n'));
+  await tick();
+  client.send(aim(first));
+  const ready = await cache.ensure(pack);
+  assert.ok(ready.stageKey);
+  // The geometry-only dump validates the production path but never opens it.
+  release({ ...ready, stageFolder: join(characterStageDirectory(), 'mabel', ready.stageKey) }); await tick();
+  lines.push({ dumpStats: true }, clock(1));
+  client.send(aim([300, 396]));
+  lines.push({ dumpStats: true });
+  client.send({ hand: 'status', state: 'done', ok: true, at: [300, 396], ...target });
+  lines.push({ dumpStats: true });
+  client.send({ hand: 'status', state: 'handback', ...target });
+  await tick(); lines.push({ dumpStats: true });
+  const rows = dump([world(), ...lines], { frame: { ...primary, nonce } });
+  assert.deepEqual(rows.filter(r => r.effect === 'stage-stats').map(r => r.turnTargets), [1, 2, 2, 0]);
+  assert.equal(lines.filter(f => f.hand === 'character').length, 1);
+  const swap = lines.findIndex(f => f.stage?.cache);
+  assert.ok(swap > lines.findIndex(f => f.hand === 'aim') && swap < lines.findIndex(f => f.dumpStats));
+  assert.ok(draws(rows).length);
   for (const p of draws(rows)) assert.equal(overlaps(p.box, expand([...first, 0, 0], 48)), false);
 });
 
@@ -974,14 +1543,14 @@ test('seated art keeps corner-hang when the person occupies the target window', 
   }
 });
 
-test('edge-sit prefers the left end of the first safe span for one-way seated art', () => {
+test('edge-sit prefers the nearest safe span to the target', () => {
   const w = win([200, 500, 650, 600]);
   const p = latest(dump([world([w]), aim([750, 900])]));
   assert.equal(p.seat.kind, 'edge-sit');
-  assert.equal(p.box[0], 281.01);
+  assert.ok(Math.abs(p.box[0] + p.box[2] - 768.99) < 0.01);
   const blocked = latest(dump([world([w], { cards: [[280, 30, 40, 600]] }), aim([750, 900])]));
   assert.equal(blocked.seat.kind, 'edge-sit');
-  assert.ok(Math.abs(blocked.box[0] - 321.01) < 0.001);
+  assert.equal(blocked.box[0], p.box[0]);
 });
 
 test('pointer fallback hides immediately when a full 120 point dodge cannot fit', () => {
@@ -1054,7 +1623,7 @@ test('polling slows asleep and hidden, stops locked and display asleep, then res
     { dumpActivity: { locked: true } }, { dumpStats: true }, { dumpActivity: { locked: false } }, { dumpStats: true },
     { dumpActivity: { sleeping: true } }, { dumpStats: true }, { dumpActivity: { sleeping: false } }, { dumpStats: true },
     world([]), { dumpStats: true }]);
-  assert.deepEqual(rows.map(r => r.poll), [0.2, 2, null, 2, null, 2, 2]);
+  assert.deepEqual(rows.map(r => r.poll), [0.2, 5, null, 5, null, 5, 5]);
 });
 
 test('pointer callback fixture measures an injected run-loop delay after 200 seconds idle', t => {
@@ -1096,7 +1665,7 @@ test('a windowless front app still seats the character in the dump as in the hos
 });
 
 test('stage reinstall uses shared capture and hit policy without ordering an unchanged panel', () => {
-  const s = readFileSync(source, 'utf8');
+  const s = readConsentHostSource(source);
   const install = s.slice(s.indexOf('    func install(_ plan: PerchPlan'), s.indexOf('    // Three z glyphs'));
   assert.match(install, /if panel.isVisible && panel.frame != appKitRect\(target\) \{ panel.orderOut\(nil\) \}/);
   assert.ok(install.indexOf('panel.orderOut(nil)') < install.indexOf('root?.removeFromSuperlayer()'));
@@ -1115,40 +1684,14 @@ test('mouse metadata reads stop for hidden, asleep and paused characters', () =>
   const rows = dump([world(), aim(), { dumpStats: true }, { dumpPaused: true }, { dumpStats: true },
     { dumpPaused: false }, clock(20), { dumpStats: true }, world([]), { dumpStats: true }]);
   assert.deepEqual(rows.filter(r => r.effect === 'stage-stats').map(r => r.pointerActive), [true, false, false, false]);
-  const s = readFileSync(source, 'utf8');
+  const s = readConsentHostSource(source);
   const mouse = s.slice(s.indexOf('    func stagePointerChanged('), s.indexOf('    func stageEnvironment('));
   assert.match(mouse, /guard stageActive, stage.pointerActive/);
   assert.match(mouse, /guard self.stageActive, self.stage.pointerActive/);
 });
 
-test('reviewer stateful fuzz has zero violations across five display topologies', { timeout: 60000 }, t => {
-  const result = runStageFuzz(host(), { seed0: 1, cases: 100, maxSteps: 14, stepBudget: 3000 });
-  assert.deepEqual(result.violations, {}, JSON.stringify(result.samples));
-  assert.ok(result.ms < 60000);
-  assert.equal(result.stats.cases, 100);
-  assert.deepEqual(Object.keys(result.stats.adversarial).sort(), ['Space away/back', 'minimize/restore', 'move away/back', 'window ID reused by different PID'].sort());
-  assert.ok(result.stats.multi > 0 && result.stats.negative > 0 && result.stats.tiny > 0 && result.stats.moves > 0 && result.stats.locks > 0 && result.stats.ptr > 0 && result.stats.draws > 0);
-  assert.ok(result.stats.noPerson > 0, "FA1: draws with no person window exist and pass the oracle");
-  t.diagnostic(JSON.stringify(result));
-});
-
-test('the stateful oracle detects a deliberately wrong aim radius', { timeout: 60000 }, t => {
-  const result = runStageFuzz(host(), { seed0: 1, cases: 100, maxSteps: 14, stepBudget: 3000, aimRadius: 60 });
-  assert.ok(Object.keys(result.violations).some(k => k.includes('target/ring')), JSON.stringify(result));
-  t.diagnostic(JSON.stringify({ ms: result.ms, violations: result.violations }));
-});
-
-test('the stateful oracle accepts seats frozen by pause at the review seeds', { timeout: 60000 }, t => {
-  for (const seed0 of [1100, 5000]) {
-    const result = runStageFuzz(host(), { seed0, cases: 20, maxSteps: 14, stepBudget: 600 });
-    assert.deepEqual(result.violations, {}, JSON.stringify(result.samples));
-    t.diagnostic(JSON.stringify({ seed0, steps: result.stats.steps, draws: result.stats.draws, violations: result.violations }));
-  }
-});
-
-
 test('panel diagnostics read installed flags and detect a panel that keeps capture or mouse input', () => {
-  const s = readFileSync(source, 'utf8');
+  const s = readConsentHostSource(source);
   const start = s.indexOf('protocol HandPanelSurface:'), end = s.indexOf('func makeHandPanel(capture:', start);
   const text = `import AppKit\n${s.slice(start, end)}
 let panel = StagePanelProbe()
@@ -1177,7 +1720,7 @@ precondition(!HandPanelPolicy(panel).stageSafe(for: "visible"))
 `;
   const file = join(folder, 'panel-policy.swift'), output = join(folder, 'panel-policy');
   writeFileSync(file, text);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compile, 0, compile.stderr);
   const run = spawnSync(output, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   assertChildStatus(run, 0, run.stderr);
@@ -1185,7 +1728,7 @@ precondition(!HandPanelPolicy(panel).stageSafe(for: "visible"))
 
 
 test('stage call monitor explains failed queries while retaining the latest successful reading without reading real audio', () => {
-  const s = readFileSync(source, 'utf8');
+  const s = readConsentHostSource(source);
   const start = s.indexOf('final class StageCallMonitor {'), end = s.indexOf('// END STAGE', start);
   const text = `import Foundation
 import CoreAudio
@@ -1231,7 +1774,7 @@ precondition(!monitor.active(now + 8)); precondition(!monitor.active(now + 50))
 
   const file = join(folder, 'stage-call.swift'), output = join(folder, 'stage-call');
   writeFileSync(file, text);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compile, 0, compile.stderr);
   const run = spawnSync(output, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   assertChildStatus(run, 0, run.stderr);

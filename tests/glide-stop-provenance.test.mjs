@@ -6,7 +6,7 @@ test('INT22D Stop provenance names the measured CLI version and the unmeasured d
   let source = readFileSync(new URL('../docs/known-problems.md', import.meta.url), 'utf8');
   const prefix = "- Stop's mod attribution reads `claudecode/toolUseId` `toolu_plugin_` ids, measured under `claude -p` on Claude Code 2.1.309 (2026-11-01).";
   const expected = prefix + ' Glide Stop lasts the session in the Claude desktop app and on hosts without the mod.' +
-    " In Claude Code with attributed mod prompts, the person's next typed composer or bridge message clears Stop. `/sleight <text>` does not." +
+    ' In Claude Code, `/sleight resume` or your second message after a Stop clears it once the stopped call has let go of its keys and buttons. `/sleight <text>` does not.' +
     ' The desktop app is unmeasured.';
   if (process.env.INT22D_MUTANT === 'h') source = source.replace('Claude Code 2.1.309 (2026-11-01)', 'Claude Code');
   const audit = text => {

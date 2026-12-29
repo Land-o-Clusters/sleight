@@ -1,0 +1,261 @@
+{
+  "coreFiles": [
+    "plugins/sleight/lib/action-labels.mjs",
+    "plugins/sleight/lib/action-outcomes.mjs",
+    "plugins/sleight/lib/clipboard-policy.mjs",
+    "plugins/sleight/lib/consent-wall.mjs",
+    "plugins/sleight/lib/direct-browser/export-data.mjs",
+    "plugins/sleight/lib/direct-browser/handoff.mjs",
+    "plugins/sleight/lib/direct-browser/page.mjs",
+    "plugins/sleight/lib/direct-browser/points.mjs",
+    "plugins/sleight/lib/direct-browser/protected-proof.mjs",
+    "plugins/sleight/lib/direct-browser/rules.mjs",
+    "plugins/sleight/lib/direct-browser/snapshot.mjs",
+    "plugins/sleight/lib/direct-browser/target-info.mjs",
+    "plugins/sleight/lib/direct-browser/v3-context.mjs",
+    "plugins/sleight/lib/document-scope.mjs",
+    "plugins/sleight/lib/driver-client.mjs",
+    "plugins/sleight/lib/driver-safety.mjs",
+    "plugins/sleight/lib/hand/runtime-hand.mjs",
+    "plugins/sleight/lib/launch.mjs",
+    "plugins/sleight/lib/mac-driver/client.mjs",
+    "plugins/sleight/lib/mac-driver/diff.mjs",
+    "plugins/sleight/lib/mac-driver/input-ticket.mjs",
+    "plugins/sleight/lib/mac-driver/preserve.mjs",
+    "plugins/sleight/lib/mac-driver/reader.mjs",
+    "plugins/sleight/lib/mac-driver/stop.mjs",
+    "plugins/sleight/lib/mac-driver/surfaces.mjs",
+    "plugins/sleight/lib/mac-safety.mjs",
+    "plugins/sleight/lib/menu-continuation.mjs",
+    "plugins/sleight/lib/native-arguments.mjs",
+    "plugins/sleight/lib/payment-gate.mjs",
+    "plugins/sleight/lib/preapproved.mjs",
+    "plugins/sleight/lib/read-failure.mjs",
+    "plugins/sleight/lib/relay.mjs",
+    "plugins/sleight/lib/repl/client.mjs",
+    "plugins/sleight/lib/runtime-router.mjs",
+    "plugins/sleight/lib/runtime-select.mjs",
+    "plugins/sleight/lib/secure-field.mjs",
+    "plugins/sleight/lib/skill-rules.mjs",
+    "plugins/sleight/lib/turn-receipts.mjs",
+    "plugins/sleight/lib/unsaved-review.mjs",
+    "plugins/sleight/lib/watch-read.mjs",
+    "plugins/sleight/lib/windows-driver/client.mjs",
+    "plugins/sleight/lib/write-effect.mjs"
+  ],
+  "javascript": {
+    "plugins/sleight/lib/action-labels.mjs": {
+      "clipboard pattern": 1
+    },
+    "plugins/sleight/lib/allow-add.mjs": {
+      "approval writer": 3
+    },
+    "plugins/sleight/lib/legacy-engine/start.mjs": {
+      "approval writer": 3
+    },
+    "plugins/sleight/lib/thread-approvals.mjs": {
+      "approval writer": 3
+    },
+    "plugins/sleight/lib/action-outcomes.mjs": {
+      "secure pattern": 4
+    },
+    "plugins/sleight/lib/browser-turbo-plan.mjs": {
+      "clipboard pattern": 1
+    },
+    "plugins/sleight/lib/browser-worker.mjs": {
+      "restricted import: mac-safety.mjs": 1
+    },
+    "plugins/sleight/lib/clipboard-policy.mjs": {
+      "clipboard pattern": 1
+    },
+    "plugins/sleight/lib/direct-browser/export-data.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/direct-browser/handoff.mjs": {
+      "secure pattern": 2
+    },
+    "plugins/sleight/lib/direct-browser/page.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/direct-browser/points.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/direct-browser/rules.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/direct-browser/snapshot.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/direct-browser/target-info.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/direct-browser/v3-context.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/document-scope.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/driver-client.mjs": {
+      "restricted import: mac-driver/client.mjs": 1
+    },
+    "plugins/sleight/lib/driver-safety.mjs": {
+      "restricted import: mac-safety.mjs": 1
+    },
+    "plugins/sleight/lib/glide-host.mjs": {
+      "restricted import: mac-driver/client.mjs": 1
+    },
+    "plugins/sleight/lib/hand/runtime-hand.mjs": {
+      "Stop lift": 1
+    },
+    "plugins/sleight/lib/launch.mjs": {
+      "approval writer": 3
+    },
+    "plugins/sleight/lib/mac-driver/client.mjs": {
+      "restricted import: driver-client.mjs": 1
+    },
+    "plugins/sleight/lib/mac-driver/diff.mjs": {
+      "secure pattern": 4
+    },
+    "plugins/sleight/lib/mac-driver/reader.mjs": {
+      "restricted import: driver-client.mjs": 1
+    },
+    "plugins/sleight/lib/mac-safety.mjs": {
+      "restricted import: mac-driver/diff.mjs": 1,
+      "input ticket issuer": 4
+    },
+    "plugins/sleight/lib/mod-attribution.mjs": {
+      "mod attribution pattern": 1
+    },
+    "plugins/sleight/lib/native-arguments.mjs": {
+      "secure pattern": 3
+    },
+    "plugins/sleight/lib/payment-gate.mjs": {
+      "payment last-four pattern": 1,
+      "secure pattern": 4
+    },
+    "plugins/sleight/lib/payment-rule.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/preapproved.mjs": {
+      "approval writer": 7
+    },
+    "plugins/sleight/lib/relay.mjs": {
+      "clipboard pattern": 1,
+      "lift call": 1,
+      "restricted import: mac-driver/stop.mjs": 1
+    },
+    "plugins/sleight/lib/runtime-router.mjs": {
+      "Stop lift": 1
+    },
+    "plugins/sleight/lib/runtime-select.mjs": {
+      "approval writer": 8,
+      "restricted import: mac-driver/diff.mjs": 1,
+      "restricted import: mac-driver/stop.mjs": 1,
+      "restricted import: mac-safety.mjs": 1
+    },
+    "plugins/sleight/lib/secure-field.mjs": {
+      "secure pattern": 4
+    },
+    "plugins/sleight/lib/skill-rules.mjs": {
+      "clipboard pattern": 1
+    },
+    "plugins/sleight/lib/turn-receipts.mjs": {
+      "clipboard pattern": 1
+    },
+    "plugins/sleight/lib/unsaved-review.mjs": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/watch-read.mjs": {
+      "secure pattern": 2
+    },
+    "plugins/sleight/lib/windows-driver/client.mjs": {
+      "restricted import: driver-client.mjs": 2
+    },
+    "plugins/sleight/lib/write-effect.mjs": {
+      "secure pattern": 3
+    }
+  },
+  "swift": {
+    "plugins/sleight/lib/mac-driver/native/DriverAddressRecord.swift": {
+      "secure pattern": 2
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverAXComparison.swift": {
+      "secure pattern": 2
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverBrowserKeys.swift": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverClosedSelectKeys.swift": {
+      "read-map subscript": 1,
+      "secure pattern": 2
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverCompoundBackground.swift": {
+      "secure pattern": 8
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverCrossWindow.swift": {
+      "secure pattern": 3
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverDocument.swift": {
+      "secure pattern": 2
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverGate.swift": {
+      "AXUIElementPerformAction": 1,
+      "AXUIElementSetAttributeValue": 2,
+      "HID tap post": 1,
+      "postToPid": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverInputRegistrar.swift": {
+      "native admission": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverKeyboard.swift": {
+      "clipboard pattern": 2,
+      "native admission": 5,
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverMenuCache.swift": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverPauseFacts.swift": {
+      "read-map subscript": 3
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverPointer.swift": {
+      "native admission": 3,
+      "read-map subscript": 5,
+      "secure pattern": 7
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverProtocol.swift": {
+      "input ticket issue": 1,
+      "native admission": 1,
+      "read-map subscript": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverRenderer.swift": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverSemantic.swift": {
+      "native admission": 10,
+      "read-map subscript": 3,
+      "secure pattern": 4
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverSettle.swift": {
+      "read-map subscript": 1,
+      "secure pattern": 4
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverSheet.swift": {
+      "secure pattern": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverStrictText.swift": {
+      "native admission": 1
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverTextRecovery.swift": {
+      "secure pattern": 2
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverTools.swift": {
+      "secure pattern": 4
+    },
+    "plugins/sleight/lib/mac-driver/native/DriverTree.swift": {
+      "native admission": 2,
+      "read-map subscript": 13,
+      "secure pattern": 8
+    }
+  }
+}

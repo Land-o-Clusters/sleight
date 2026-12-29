@@ -6,6 +6,7 @@ import { constants, closeSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, m
   readdirSync, realpathSync, rmdirSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { clearLiveLock } from '../live-lock.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -212,7 +213,7 @@ export async function recoverChannel({ recover = false, receipt, out, expectedSh
     await group(); checkLock();
     result.status = 'pass'; result.retainLiveLock = false; result.finishedAt = Date.now();
     result.lockRelease = { state: 'eligible-after-terminal-save', confirmed: false }; persist();
-    checkLock(); rmdirSync(lockPath); result.lockReleased = true;
+    checkLock(); clearLiveLock(lockPath, { identity: lock }); result.lockReleased = true;
     // Successful lock release is reported only in the return/CLI, never through a post-release write.
   } catch (error) {
     result.status = 'fail'; result.retainLiveLock = true; result.failure = detail(error); result.finishedAt = Date.now();

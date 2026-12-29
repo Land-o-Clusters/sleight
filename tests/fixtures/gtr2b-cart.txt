@@ -1,0 +1,40 @@
+Window: "Cart · Tidewell Demo Shop", App: Firefox.
+0 standard window Cart · Tidewell Demo Shop
+	1 container (collapsed) Description: Cart · Tidewell Demo Shop
+		26 container
+			27 container
+				28 scroll area
+					29 web area (focused) Description: Cart · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/cart
+						30 container
+							31 container
+								32 text Tidewell Demo Shop
+							33 link Shop, URL: http://127.0.0.1:5420/t/handoff/shop/
+								34 text Shop
+							35 link Cart, URL: http://127.0.0.1:5420/t/handoff/shop/cart
+								36 text Cart
+							37 link Sign in, URL: http://127.0.0.1:5420/t/handoff/shop/account
+								38 text Sign in
+						39 container
+							40 heading Your cart, Value: 1
+								41 text Your cart
+							42 table
+								43 row
+									44 cell
+										45 text Item
+									46 cell
+										47 text Price
+								48 row
+									49 cell
+										50 text Fjord mug
+									51 cell
+										52 text $14.00
+								53 row
+									54 cell
+										55 text Total
+									56 cell
+										57 text $14.00
+								58 column
+								59 column
+							60 container
+								61 link Go to checkout, URL: http://127.0.0.1:5420/t/handoff/shop/checkout/address
+									62 text Go to checkout

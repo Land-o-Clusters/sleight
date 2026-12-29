@@ -1,0 +1,580 @@
+{
+ "2.0.0": {
+  "ChatGPT engine, getApp: 3. the host answers the form by itself, and the app is granted": {
+   "reason": "Allowed: access to an app for the session is the one question a host may answer by itself (docs/other-hosts.md, Who answers a form).",
+   "cases": 240,
+   "unmeasured": 120,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 3. the host answers the form by itself, and the app is granted": {
+   "reason": "Allowed: access to an app for the session is the one question a host may answer by itself (docs/other-hosts.md, Who answers a form).",
+   "cases": 192,
+   "unmeasured": 96,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["drag", "menu_bar", "open_file"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "Glide, local tools: 1. the call waits for an answer on the Mac while the person is on the phone, and says nothing": {
+   "reason": "T3 can't fill in Glide's form, and nobody has seen Remote Control show one on a phone. The Mac card stays up and the call waits for it. In docs/known-problems.md.",
+   "cases": 432,
+   "unmeasured": 288,
+   "host": ["bridge", "t3-codex-full"],
+   "asking": ["menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "Glide, getApp: 1. the call waits for an answer on the Mac while the person is on the phone, and says nothing": {
+   "reason": "T3 can't fill in Glide's form, and nobody has seen Remote Control show one on a phone. The Mac card stays up and the call waits for it. In docs/known-problems.md.",
+   "cases": 144,
+   "unmeasured": 96,
+   "host": ["bridge", "t3-codex-full"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 5. a saved app asks": {
+   "reason": "Choosing a window isn't part of a saved approval, so select_window asks on the ChatGPT engine. In docs/known-problems.md.",
+   "cases": 1488,
+   "unmeasured": 32,
+   "host": ["bridge", "codex", "codex-full", "cursor", "desktop", "no-forms", "t3-claude", "t3-codex-full", "terminal"],
+   "asking": ["select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 5. a saved app asks": {
+   "reason": "Deliberate: a saved approval has a risk limit, so a request whose risk the engine doesn't state asks (docs/settings.md, Preapproved apps).",
+   "cases": 1344,
+   "unmeasured": 192,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["unknown"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 5. a saved app is refused": {
+   "reason": "Choosing a window isn't part of a saved approval, so select_window asks on the ChatGPT engine. In docs/known-problems.md.",
+   "cases": 160,
+   "unmeasured": 32,
+   "host": ["bridge", "codex", "codex-full", "cursor", "desktop", "no-forms", "t3-claude", "t3-codex-full", "terminal"],
+   "asking": ["select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 5. a saved app is refused": {
+   "reason": "Deliberate: a saved approval has a risk limit, so a request whose risk the engine doesn't state asks (docs/settings.md, Preapproved apps).",
+   "cases": 112,
+   "unmeasured": 32,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["unknown"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["twice"]
+  }
+ },
+ "1.6.6": {
+  "ChatGPT engine, getApp: 3. the app is granted, and nobody was asked": {
+   "cases": 144,
+   "host": ["bridge", "codex", "codex-full", "cursor", "desktop", "no-forms", "t3-claude", "t3-codex-full", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["terminal"],
+   "risk": ["high", "low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, getApp: 3. the host answers the form by itself, and the app is granted": {
+   "cases": 56,
+   "unmeasured": 6,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, local tools: 3. the host answers the form by itself, and the app is granted": {
+   "cases": 56,
+   "unmeasured": 28,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, notifications: 3. the host answers the form by itself, and the app is granted": {
+   "cases": 6,
+   "unmeasured": 3,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["notifications"],
+   "person": ["at the Mac"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, local tools: 8. the person says yes after the call has ended, and the next request ignores it": {
+   "cases": 2640,
+   "unmeasured": 480,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 8. the card is still open after ten minutes, and a yes there is ignored": {
+   "cases": 1200,
+   "unmeasured": 240,
+   "host": ["bridge", "codex", "cursor", "t3-claude", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late"]
+  },
+  "ChatGPT engine, getApp: 8. the person says yes after the call has ended, and the next request ignores it": {
+   "cases": 540,
+   "host": ["codex", "cursor", "desktop", "no-forms", "t3-claude"],
+   "asking": ["getApp"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["safari", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 8. the card is still open after ten minutes, and a yes there is ignored": {
+   "cases": 162,
+   "host": ["codex", "cursor", "t3-claude"],
+   "asking": ["getApp"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["safari", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late"]
+  },
+  "ChatGPT engine, notifications: 8. the person says yes after the call has ended, and the next request ignores it": {
+   "cases": 132,
+   "unmeasured": 24,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["notifications"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, notifications: 8. the card is still open after ten minutes, and a yes there is ignored": {
+   "cases": 60,
+   "unmeasured": 12,
+   "host": ["bridge", "codex", "cursor", "t3-claude", "terminal"],
+   "asking": ["notifications"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late"]
+  },
+  "ChatGPT engine, local tools: 2. the message sends the person to a card at the Mac, and what is open is a form in their chat": {
+   "cases": 1080,
+   "host": ["t3-claude"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 2. the message sends the person to a card at the Mac, and what is open is a form in their chat": {
+   "cases": 594,
+   "host": ["t3-claude"],
+   "asking": ["getApp"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 2. the message says a card is open, and nothing is": {
+   "cases": 370,
+   "unmeasured": 271,
+   "host": ["bridge", "codex-full", "t3-codex-full", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, local tools: 2. the message says a card is open, and nothing is": {
+   "cases": 360,
+   "unmeasured": 180,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, notifications: 2. the message sends the person to a card at the Mac, and what is open is a form in their chat": {
+   "cases": 54,
+   "host": ["t3-claude"],
+   "asking": ["notifications"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, notifications: 2. the message says a card is open, and nothing is": {
+   "cases": 18,
+   "unmeasured": 9,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["notifications"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, local tools: 1. the message says the person refused, and nobody answered": {
+   "cases": 720,
+   "host": ["codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late", "none"]
+  },
+  "ChatGPT engine, notifications: 1. the message says the person refused, and nobody answered": {
+   "cases": 36,
+   "host": ["codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["notifications"],
+   "person": ["at the Mac"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late", "none"]
+  },
+  "ChatGPT engine, getApp: 4. a terminal's card offers Always, and sleight says a terminal lasts one session": {
+   "cases": 510,
+   "host": ["codex", "codex-full", "cursor", "t3-claude", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["terminal"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 4. the yes covers one action, and the next one asks again": {
+   "cases": 216,
+   "host": ["codex", "cursor", "t3-claude", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac"],
+   "app": ["safari", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late", "twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 5. a saved app asks": {
+   "cases": 5376,
+   "unmeasured": 768,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 5. a saved app asks": {
+   "cases": 2112,
+   "host": ["codex", "codex-full", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 5. a saved app is refused": {
+   "cases": 220,
+   "unmeasured": 148,
+   "host": ["bridge", "codex-full", "desktop", "no-forms", "t3-codex-full", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 5. a saved app is refused": {
+   "cases": 192,
+   "unmeasured": 96,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["yes"]
+  }
+ },
+ "1.6.7": {
+  "ChatGPT engine, getApp: 3. the app is granted, and nobody was asked": {
+   "cases": 144,
+   "host": ["bridge", "codex", "codex-full", "cursor", "desktop", "no-forms", "t3-claude", "t3-codex-full", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["terminal"],
+   "risk": ["high", "low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, local tools: 3. the host answers the form by itself, and the app is granted": {
+   "cases": 112,
+   "unmeasured": 56,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, getApp: 3. the host answers the form by itself, and the app is granted": {
+   "cases": 68,
+   "unmeasured": 6,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, notifications: 3. the host answers the form by itself, and the app is granted": {
+   "cases": 12,
+   "unmeasured": 6,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["notifications"],
+   "person": ["at the Mac", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, local tools: 8. the person says yes after the call has ended, and the next request ignores it": {
+   "cases": 1680,
+   "unmeasured": 480,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 8. the card is still open after ten minutes, and a yes there is ignored": {
+   "cases": 1200,
+   "unmeasured": 240,
+   "host": ["bridge", "codex", "cursor", "t3-claude", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late"]
+  },
+  "ChatGPT engine, getApp: 8. the person says yes after the call has ended, and the next request ignores it": {
+   "cases": 144,
+   "host": ["codex", "cursor", "desktop", "no-forms"],
+   "asking": ["getApp"],
+   "person": ["away", "locked screen"],
+   "app": ["two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, notifications: 8. the person says yes after the call has ended, and the next request ignores it": {
+   "cases": 84,
+   "unmeasured": 24,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "terminal"],
+   "asking": ["notifications"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, notifications: 8. the card is still open after ten minutes, and a yes there is ignored": {
+   "cases": 60,
+   "unmeasured": 12,
+   "host": ["bridge", "codex", "cursor", "t3-claude", "terminal"],
+   "asking": ["notifications"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late"]
+  },
+  "ChatGPT engine, getApp: 8. the card is still open after ten minutes, and a yes there is ignored": {
+   "cases": 36,
+   "host": ["codex", "cursor"],
+   "asking": ["getApp"],
+   "person": ["away", "locked screen"],
+   "app": ["two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late"]
+  },
+  "ChatGPT engine, local tools: 2. the message says a card or form is open, and nothing is": {
+   "cases": 240,
+   "unmeasured": 120,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["away", "locked screen"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, getApp: 2. the message says a card or form is open, and nothing is": {
+   "cases": 232,
+   "unmeasured": 174,
+   "host": ["bridge", "codex-full", "t3-codex-full", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, notifications: 2. the message says a card or form is open, and nothing is": {
+   "cases": 12,
+   "unmeasured": 6,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["notifications"],
+   "person": ["away", "locked screen"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["yes"]
+  },
+  "ChatGPT engine, local tools: 1. the message says the person refused, and nobody answered": {
+   "cases": 1680,
+   "host": ["codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "terminal", "two with one name"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late", "none"]
+  },
+  "ChatGPT engine, notifications: 1. the message says the person refused, and nobody answered": {
+   "cases": 84,
+   "host": ["codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["notifications"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["ordinary"],
+   "risk": ["low"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late", "none"]
+  },
+  "ChatGPT engine, getApp: 4. a terminal's card offers Always, and sleight says a terminal lasts one session": {
+   "cases": 540,
+   "host": ["codex", "codex-full", "cursor", "t3-claude", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["terminal"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 4. the yes covers one action, and the next one asks again": {
+   "cases": 270,
+   "host": ["codex", "cursor", "t3-claude", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["not saved", "saved", "saved without a signer"],
+   "answer": ["late", "twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 5. a saved app asks": {
+   "cases": 5376,
+   "unmeasured": 768,
+   "host": ["bridge", "codex", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 5. a saved app asks": {
+   "cases": 1728,
+   "host": ["codex", "codex-full", "cursor", "desktop", "no-forms", "t3-claude", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["cancel", "late", "no", "none", "twice", "yes"]
+  },
+  "ChatGPT engine, getApp: 5. a saved app is refused": {
+   "cases": 132,
+   "unmeasured": 84,
+   "host": ["bridge", "codex-full", "desktop", "no-forms", "t3-codex-full", "terminal"],
+   "asking": ["getApp"],
+   "person": ["at the Mac", "away", "locked screen", "stuck input counter"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["high", "low", "unknown"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["twice", "yes"]
+  },
+  "ChatGPT engine, local tools: 5. a saved app is refused": {
+   "cases": 128,
+   "unmeasured": 64,
+   "host": ["codex-full", "t3-codex-full"],
+   "asking": ["drag", "menu_bar", "open_file", "select_window"],
+   "person": ["away", "locked screen"],
+   "app": ["firefox", "ordinary", "safari", "two with one name"],
+   "risk": ["low"],
+   "saved": ["saved", "saved without a signer"],
+   "answer": ["yes"]
+  }
+ }
+}

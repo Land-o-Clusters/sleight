@@ -66,9 +66,9 @@ test('posted surface restrictions apply to pointer input while text keeps its pr
   const require = source.slice(source.indexOf('    static void RequirePosted('), source.indexOf('    // A miss'));
   assert.match(require, /if \(!RequiresPostedSurface\(action\)\) return;/);
   assert.ok(require.indexOf('if (!RequiresPostedSurface(action)) return;') < require.indexOf('GetCurrentPropertyValueEx(IsOffscreen'));
-  assert.match(source, /DriverInput\.Type\(node\.Host, FocusHandle\(node\), plan\.Text\)/);
-  assert.match(source, /DriverClipboard\.Paste\(node\.Host, FocusHandle\(node\), plan\.Text\)/);
-  assert.match(source, /DriverInput\.Keys\(node\.Host, FocusHandle\(node\), plan\.Chord/);
+  assert.match(source, /DriverInput\.Type\(node\.Host, focus, plan\.Text\)/);
+  assert.match(source, /DriverClipboard\.Paste\(node\.Host, focus, plan\.Text\)/);
+  assert.match(source, /DriverInput\.Keys\(node\.Host, focus, plan\.Chord/);
   assert.match(source, /DriverInput\.SetValue\(node\.Host, TargetHandle\(node\), plan\.Text\)/);
 });
 
@@ -124,10 +124,10 @@ test('native action entry uses a single pattern attempt followed by guarded mess
   assert.match(source, /IntPtr foregroundBefore = GetForegroundWindow\(\)/);
   assert.match(source, /IntPtr foregroundAfter = GetForegroundWindow\(\)/);
   assert.match(source, /"foregroundChanged", foregroundBefore != foregroundAfter/);
-  assert.match(source, /"foregroundExecutable", DriverInventory.ExecutableName\(foregroundAfter\)/);
+  assert.match(source, /"foregroundExecutable", null/);
   const run = source.slice(source.indexOf('    object RunAction('));
   assert.ok(run.indexOf('foregroundBefore =') < run.indexOf('Apply(secondary,'));
-  assert.ok(run.indexOf('foregroundAfter =') > run.indexOf('settle.Wait('));
+  assert.ok(run.indexOf('foregroundAfter =') > run.indexOf('clipboardWatch.Finish('));
   assert.ok(run.indexOf('foregroundAfter =') > run.indexOf('Json.Object(Read('));
 });
 

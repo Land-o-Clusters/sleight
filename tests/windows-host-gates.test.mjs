@@ -27,7 +27,7 @@ for (const mode of ['--gate-selftest', '--consent-selftest']) {
     const result = await run(mode); assertChildStatus(result, 0, result.stderr);
     const reply = JSON.parse(result.stdout); assert.equal(reply.ok, true); assert.ok(Object.keys(reply.cases).length >= 10);
     assert.ok(Object.values(reply.cases).every(Boolean));
-    const required = mode === '--gate-selftest' ? ['browser-inherited', 'strict-refuses-browser', 'browser-foreign-owner',
+    const required = mode === '--gate-selftest' ? ['parent-delete', 'browser-inherited', 'strict-refuses-browser', 'browser-foreign-owner',
       'browser-broad-0x2', 'browser-broad-0x4', 'browser-broad-0x10', 'browser-broad-0x100', 'browser-broad-WD', 'browser-broad-WO',
       'handle-browser-inherited', 'handle-browser-strict-refused', 'handle-browser-other-name', 'handle-browser-writer', 'accepted-connection', 'accepted-foreign-pid',
       'accepted-wrong-tuple', 'tcp-table-grow-once', 'tcp-table-growth-bounded'] :

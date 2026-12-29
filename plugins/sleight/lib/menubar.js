@@ -53,11 +53,15 @@ function ownHost(proc, name) {
   return direct === OWN_HOST_LINE || pid === OWN_HOST_LINE ? OWN_HOST_LINE : direct || pid;
 }
 
+// Set when the saved list allowed this call under a bundle ID, though Claude used the app's name. Another app can have that name.
+let expectedAppId;
 function statusItems(app) {
   const proc = se.processes.byName(app);
   if (!attempt(() => proc.exists(), false)) throw new Error(`${app} isn't running`);
   const own = ownHost(proc, attempt(() => proc.name(), app));
   if (own) throw new Error(own);
+  if (expectedAppId && attempt(() => proc.bundleIdentifier(), undefined) !== expectedAppId)
+    throw new Error(`The running ${app} isn't the saved app ${expectedAppId}, so nothing was done.`);
   const bars = proc.menuBars();
   if (bars.length < 2) throw new Error(`${app} has no status item in the menu bar. Its own menus (File, Edit, Format…) are in its tree: use js.`);
   return { proc, items: bars[1].menuBarItems() };
@@ -107,12 +111,30 @@ function readWindow(win) {
   return out;
 }
 
+// Standalone JXA helpers share this read (checked by presence-clocks). Quartz HID answers unless it is stuck: over 5 s
+// older than both HIDIdleTime and the session. sleight's typing restarts HIDIdleTime but not the session, and other
+// software's posts do the opposite (live, 2026-12-22), so a stuck Mac takes the older of the two.
+function deviceIdleSeconds(type = 0xFFFFFFFF) {
+  const age = (state, of = 0xFFFFFFFF) => $.CGEventSourceSecondsSinceLastEventType(state, of);
+  const hid = age(1), session = age(0), own = type === 0xFFFFFFFF ? hid : age(1, type);
+  const seen = type === 0xFFFFFFFF ? session : age(0, type);
+  let device; // left unread, the answer is 0: input now
+  try {
+    ObjC.import('IOKit');
+    const service = $.IOServiceGetMatchingService(0, $.IOServiceMatching('IOHIDSystem'));
+    if (service) try { device = (ObjC.unwrap($.IORegistryEntryCreateCFProperty(service, $('HIDIdleTime'), null, 0)) ?? NaN) / 1e9; }
+    finally { $.IOObjectRelease(service); }
+  } catch (_) {}
+  if (![hid, session, device, own, seen].every(n => Number.isFinite(n) && n >= 0)) return 0;
+  return hid > session + 5 && hid > device + 5 ? Math.max(device, seen) : own;
+}
+
 // A real click at the status item's center, then the pointer goes back where
 // it was. SwiftUI's window-style menu bar items ignore the accessibility press.
 function realClick(item) {
   // Wait, as drag and hover do, until the person at the Mac has paused for 2 s (up to
   // 10 s), so the click can't land in the middle of their own click or drag.
-  for (let waited = 0; $.CGEventSourceSecondsSinceLastEventType(1, 0xFFFFFFFF) < 2; waited += 0.5) {
+  for (let waited = 0; deviceIdleSeconds() < 2; waited += 0.5) {
     if (waited >= 10) throw new Error('the person at the Mac kept typing or using the mouse for 10 s, and this icon needs a real click; nothing was clicked. Tell the user, and retry when they have paused');
     delay(0.5);
   }
@@ -269,6 +291,7 @@ function run(argv) {
     const permitted = request.caller === 'menu_bar' ? ['apps', 'open', 'choose', 'press', 'close']
       : request.caller === 'notifications' ? ['notifications', 'notify-press'] : [];
     if (!permitted.includes(request.op)) throw new Error('Invalid menu helper caller or op');
+    expectedAppId = request.expectedAppId;
     let result;
     switch (request.op) {
       case 'apps': {

@@ -35,7 +35,8 @@ internal static class LifecycleChecks
                 Check(r == root && retained && e == first + 1); advances++;
             });
             Check(advances == 1 && revokes == 1 && epoch.Sample(root) == first + 1);
-            epoch.Record(0x8004, parent, -4, 0, 41, (r,h) => false, r => revokes++, (r,e,retained) => { throw new Exception(); });
+            epoch.Track(root, 41, new HashSet<IntPtr> { parent });
+            epoch.Record(0x800f, parent, 0, 0, 41, (r,h) => false, r => revokes++, (r,e,retained) => { throw new Exception(); });
             Check(revokes == 2 && epoch.Sample(root) == first + 2);
             string saved = Environment.GetEnvironmentVariable("SLEIGHT_DRIVER_COUNTERS");
             try {

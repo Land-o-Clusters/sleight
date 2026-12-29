@@ -1,18 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { callLocalTool } from './fixtures/local-tools.mjs';
+import { callLocalTool, localToolDefinitions } from './fixtures/local-tools.mjs';
 import { createDragViaDriver } from '../plugins/sleight/lib/drag-via-driver.mjs';
 
 const source = { windowId: '11', pid: 7, processStart: '7:100', bundleId: 'org.sleight.Editor',
   app: 'Editor', title: '11.txt', identityVerified: true };
 const args = { app: source.bundleId, windowId: 11, from: [20, 40], to: [120, 40] };
 
+test('drag describes the plain text move before use', () => {
+  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }])
+    assert.match(localToolDefinitions(env).find(tool => tool.name === 'drag').description, /plain text/i);
+});
+
+for (const extra of [{}, { toWindowId: 12 }]) test('Glide reports plain text for a move to ' + (extra.toWindowId ?? 11), async () => {
+  const move = { ...args, from: 'the current text selection', to: 'end of line 1', ...extra };
+  const run = async () => ({ ok: true, path: 'accessibility', textChanged: true });
+  const call = (params, glide) => callLocalTool('drag', params, async () => true, run, undefined, undefined, { glide });
+  const reply = await call(move, true);
+  assert.ok(!reply.isError);
+  assert.match(reply.content[0].text, /plain text/i);
+  assert.doesNotMatch((await call(args, true)).content[0].text, /plain text/i);
+  assert.doesNotMatch((await call(move, false)).content[0].text, /plain text/i);
+});
+
 function harness({ result = { ok: true, path: 'background', windowId: 11, deliveryVerified: false },
   verify, execute } = {}) {
   const calls = [];
   const run = createDragViaDriver({
     current: () => {},
-    driver: {
+    driver: { witnessState: async () => 'input source unknown',
       resolveApp: async () => ({ app: { id: source.bundleId, pid: 7, processStart: source.processStart, running: true } }),
       verifyWindowIdentity: async () => { calls.push('verify'); if (verify) return verify(); return { window: source }; },
     },

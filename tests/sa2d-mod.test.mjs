@@ -48,6 +48,9 @@ function loadMod(mod = source, snap = snapshotSource, globals = { atob }) {
     return reply(tool, args);
   } }, ui: { status: text => statuses.push(text), toast: text => toasts.push(text), log() {}, open() {},
     resolve: () => Object.fromEntries(['Box', 'Text', 'Button', 'Input', 'Raster', 'Svg'].map(x => [x, x])) },
+    // The host always supplies $.plugin and refuses any spelling but $.plugin.name and $.plugin.root, so the fake has
+    // it too. The root stays unset here; the character-command test sets one.
+    plugin: { name: 'sleight' },
     clock: { after(_ms, fn) { timers.push(fn); } }, prompt: { submit: async () => {} }, fs: { read: async () => JSON.stringify({ sleightReplay: 1, steps: [{ tool: 'js', args: { code: 'await app.click(1)' } }] }) } };
   async function emit(name, e, next = async e => e) {
     const hook = hooks.find(h => h.name === name && Object.entries(h.filter).every(([k, v]) => e[k] === v));
@@ -72,6 +75,15 @@ const tests = [];
 function check(name, fn) { tests.push([name, fn]); test(`SA2D ${name}`, { skip }, () => fn(loadMod())); }
 
 // Plain integration cases keep honest controls out of the mutation-only case bank.
+test('/sleight shows a copyable character command without running it', { skip }, async () => {
+  const h = loadMod();
+  h.$.plugin = { root: "/fixture/Robin's Mac/sleight" };
+  const pane = JSON.stringify(await h.render());
+  assert.ok(pane.includes("'/fixture/Robin'\\\\''s Mac/sleight/bin/sleight-mcp' menu"));
+  assert.match(pane, /Characters.*terminal.*Cursor.*Ghost Hand/);
+  assert.deepEqual(h.calls, []);
+});
+
 for (const [index, app] of ['Safari', 'Calculator', 'TextEdit', 'Numbers', 'Excel', 'Firefox'].entries())
   test(`INT27G stop notice selects ${app}`, { skip }, () => {
     const reply = `sleight stopped before click(${index + 1}): the element changed.\nWindow: "fixture", App: ${app}.\n0 standard window fixture`;
@@ -237,7 +249,7 @@ check('G7 stop receipt toast strips controls', async h => {
 if (source.includes('function plainText')) test('SA2D broken variants are rejected', { skip }, async t => {
   const variants = [
     ['G5 first delimiter', headerFallback, "  const header = text?.match(/^Window: .*?App: ([^.]+)\\./m)?.[1]\n", 'G5 last separator'],
-    ['G6 token without schema', 'const shot = frameFrom(text, frameToken, app)', "const shot = JSON.parse(text.split('\\n').find(l => l.startsWith(FRAME_MARKER + frameToken + ' ')).slice((FRAME_MARKER + frameToken + ' ').length))", 'G6 schema mime quote'],
+    ['G6 token without schema', 'const shot = frameFrom(text, frameToken, app, result.content)', "const shot = JSON.parse(text.split('\\n').find(l => l.startsWith(FRAME_MARKER + frameToken + ' ')).slice((FRAME_MARKER + frameToken + ' ').length))", 'G6 schema mime quote'],
     ['G6 last marker line', "const lines = text.split('\\n').filter(line => line.startsWith(prefix))", "const lines = text.split('\\n').filter(line => line.startsWith(FRAME_MARKER)).slice(-1)", 'G6 last line'],
     ['G7 keep C1', "[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Co}\\p{Cn}]", "[\\x00-\\x1f\\x7f\\p{Cf}\\p{Zl}\\p{Zp}\\p{Co}\\p{Cn}]", 'G7 pane title ' + JSON.stringify('\u0085')],
     ['G7 raw warnings', "plainText(text.slice('sleight-warning: '.length), 400)", "text.slice('sleight-warning: '.length)", 'G7 relay warning'],
@@ -261,9 +273,9 @@ if (source.includes('function plainText')) test('SA2D broken variants are reject
       snap = app.includes('\\') || app.includes('"')
         ? snapshotSource.replace('JSON.stringify(app)', `'"' + app + '"'`) : app.includes('$') ? broken.replace('() => JSON.stringify(app)', 'JSON.stringify(app)') : broken;
     } else if (name.startsWith('G6 schema') || name.includes('forged before')) {
-      mod = mod.replace('const shot = frameFrom(text, frameToken, app)', "const shot = JSON.parse(text.split('\\n').find(l => l.startsWith(FRAME_MARKER + frameToken + ' ')).slice((FRAME_MARKER + frameToken + ' ').length))");
+      mod = mod.replace('const shot = frameFrom(text, frameToken, app, result.content)', "const shot = JSON.parse(text.split('\\n').find(l => l.startsWith(FRAME_MARKER + frameToken + ' ')).slice((FRAME_MARKER + frameToken + ' ').length))");
     } else if (name.includes('last line')) {
-      mod = mod.replace('const shot = frameFrom(text, frameToken, app)', "const shot = JSON.parse(text.split('\\n').filter(l => l.startsWith(FRAME_MARKER)).at(-1).replace(/^SLEIGHT_FRAME [^ ]* /, ''))");
+      mod = mod.replace('const shot = frameFrom(text, frameToken, app, result.content)', "const shot = JSON.parse(text.split('\\n').filter(l => l.startsWith(FRAME_MARKER)).at(-1).replace(/^SLEIGHT_FRAME [^ ]* /, ''))");
     } else if (name.includes('two token')) mod = mod.replace('lines.length !== 1', 'lines.length < 1');
     else if (name.includes('marker without')) {
       mod = mod.replace("const prefix = FRAME_MARKER + token + ' '", 'const prefix = FRAME_MARKER');
@@ -333,14 +345,14 @@ for (const command of ['stop', 'stats', 'record x.json', 'replay x.json']) {
   }, s => {
     const at = s.indexOf("on('command.run'");
     const before = s.slice(0, at), commandSource = s.slice(at);
-    const target = command === 'stop' ? 'plainText(`${receipt} If Claude keeps working, press Esc to end its turn.`, 400)'
+    const target = command === 'stop' ? 'plainText(String(receipt), 400)'
       : command === 'stats' ? 'plainText(turnStatsText(await read($, stats)), 4096)' : 'plainText(result.text, 400)';
     let from = commandSource;
     if (command.startsWith('replay')) {
       const index = from.indexOf("if (args === 'replay'");
       return before + from.slice(0, index) + from.slice(index).replace(target, 'result.text');
     }
-    return before + from.replace(target, command === 'stop' ? '`${receipt} If Claude keeps working, press Esc to end its turn.`'
+    return before + from.replace(target, command === 'stop' ? 'receipt'
       : command === 'stats' ? 'turnStatsText(await read($, stats))' : 'result.text');
   });
 }
@@ -423,4 +435,19 @@ newCheck('G7 slash replay engine stop text', async h => {
 }, s => {
   const at = s.indexOf("if (args === 'replay'");
   return s.slice(0, at) + s.slice(at).replace('plainText(result.text, 400)', 'result.text');
+});
+
+// Glide uses an MCP image block rather than embedding base64 in marker text.
+test('GPB1 image blocks require the frame token, dimensions and one bounded image', { skip }, () => {
+  const h = loadMod(), data = Buffer.alloc(12000).toString('base64');
+  const markerFrame = { app: 'Real', width: 20, height: 10, columns: 2, rows: 1, imageBlock: true };
+  const image = { type: 'image', mimeType: 'image/png', data };
+  const text = line(token, markerFrame);
+  assert.equal(h.frameFrom(text, token, 'Real', [image]).image.base64, data);
+  for (const blocks of [[], [image, image], [{ ...image, mimeType: 'text/html' }],
+    [{ ...image, data: '?' }], [{ ...image, data: 'AAAA'.repeat(4001) }]])
+    assert.equal(h.frameFrom(text, token, 'Real', blocks), undefined);
+  assert.equal(h.frameFrom(text, 'b'.repeat(32), 'Real', [image]), undefined);
+  assert.equal(h.frameFrom(line(token, { ...markerFrame, width: 0 }), token, 'Real', [image]), undefined);
+  assert.equal(h.frameFrom(line(token, { ...markerFrame, image: { mime: 'image/png', base64: 'YWJj' } }), token, 'Real', [image]), undefined);
 });

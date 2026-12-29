@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { formatMacDriverError } from '../plugins/sleight/lib/mac-driver/errors.mjs';
 import { MAC_JS_DESCRIPTION } from '../plugins/sleight/lib/runtime-api.mjs';
-import { MAC_REPL_DOCS } from '../plugins/sleight/lib/repl/docs.mjs';
 
 test('GLS4-4 keyboard focus refusal states a fixed recovery without raising or focusing', () => {
   const result = formatMacDriverError({ code: 'KEY_FOCUS_UNAVAILABLE', message: 'KEY_FOCUS_UNAVAILABLE step=frontmost', delivery: 'not-sent', retry: 'safe' });
@@ -13,11 +12,12 @@ test('GLS4-4 keyboard focus refusal states a fixed recovery without raising or f
   const other = formatMacDriverError({ code: 'KEY_FOCUS_UNAVAILABLE', message: 'step=belief-read', delivery: 'not-sent' });
   assert.match(other, /Read the window again/);
 });
-test('GLS4-5 menu title refusal and both references name the callable number route', () => {
+test('GLS4-5 menu title refusal and tool description name the callable number route', () => {
   const advice = "click the item's number; the menu need not be open";
   const result = formatMacDriverError({ code: 'ACTION_UNSUPPORTED', menuRefusal: 'menu-compound', delivery: 'not-sent', retry: 'safe' });
   assert.ok(result.includes(advice), result);
-  assert.ok(MAC_JS_DESCRIPTION.includes(advice)); assert.ok(MAC_REPL_DOCS.includes(advice));
+  // grt1 (669f21a6e) shortened the tool description's menu line; it still names the closed-menu number route.
+  assert.ok(MAC_JS_DESCRIPTION.includes('Menus: click an item number even when closed.'), MAC_JS_DESCRIPTION);
   assert.doesNotMatch(result, /menu compound|menu\(/);
   assert.doesNotMatch(result, /next=none/);
 });

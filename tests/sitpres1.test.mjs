@@ -1,3 +1,5 @@
+import { offlineHoldArg } from './helpers/offline-hold.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -329,7 +331,7 @@ while let line = readLine() {
   ];
   function check(source) {
     writeFileSync(join(bank, 'policy.swift'), source);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'policy.swift'), '-o', join(bank, 'policy')],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'policy.swift'), '-o', join(bank, 'policy')],
       { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assert.equal(built.status, 0, built.stderr);
     const r = spawnSync(join(bank, 'policy'), [], { encoding: 'utf8', input: cases.map(c => JSON.stringify(c.input)).join('\n') + '\n', timeout: 10000, killSignal: 'SIGKILL' });
@@ -381,7 +383,8 @@ test('a real foreground-group SIGINT preserves the guard until cleanup, and dete
   const processURL = new URL('../bench/sitting-process.mjs', import.meta.url);
   const processSource = readFileSync(processURL, 'utf8');
   const guardPath = join(bank, 'guard');
-  writeFileSync(guardPath, `#!${process.execPath}\nconst rl = require('node:readline').createInterface({ input: process.stdin });
+  writeFileSync(guardPath, `#!${process.execPath}\nimport { createInterface } from 'node:readline';
+const rl = createInterface({ input: process.stdin });
 let armed = false;
 const emit = v => console.log(JSON.stringify(v));
 const timer = setInterval(() => { if (armed) emit({ record: 'guard' }); }, 20);
@@ -398,7 +401,10 @@ rl.on('close', () => { clearInterval(timer); process.exit(0); });\n`, { mode: 0o
     const moduleURI = broken ? 'data:text/javascript;base64,' + Buffer.from(processSource.replace("detached: ownerPresentHandsOff, onRecord:", 'detached: false, onRecord:')).toString('base64') : processURL.href;
     const script = `
 import { createOwnerAwayBackend, runOwnerAway } from ${JSON.stringify(runtimeURL.href)};
-import { startGuard } from ${JSON.stringify(moduleURI)};
+import { startGuard as baseGuard, jsonChild } from ${JSON.stringify(moduleURI)};
+const faults = [];
+const startGuard = (tool, options) => baseGuard(tool, { ...options, childFactory: (command, args, hooks) =>
+  jsonChild(command, args, { ...hooks, onFault: error => { faults.push(error.helper ?? {error:error.message}); hooks.onFault(error); } }) });
 const backend = await createOwnerAwayBackend({ tools: ${JSON.stringify(bank)}, ownerPresentHandsOff: true }, {
  platform: 'darwin', env: { CLAUDE_CONFIG_DIR: 'fixture' }, temporaryRoot: ${JSON.stringify(bank)},
  promptHandsOff: async () => true, confirmHandsOff: async () => true, metadata: async () => ({}), printSource() {}, benchmarkDecision() {}, openFixture() {},
@@ -409,16 +415,16 @@ const report = await runOwnerAway({ ownerPresentHandsOff: true, backend: { ...ba
  await new Promise(resolve => setTimeout(resolve, 100));
  await backend.check();
 } } });
-console.log(JSON.stringify(report));
+console.log(JSON.stringify({ ...report, helperFaults: faults }));
 `;
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    const r = spawnSync(process.execPath, [offlineHoldArg, '--input-type=module', '-e', script], {
       encoding: 'utf8', detached: true, timeout: 30000, killSignal: 'SIGKILL',
     });
     assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout.trim().split('\n').at(-1));
   };
   try {
     const report = run(false);
-    assert.equal(report.stop, 'OWNER_STOPPED'); assert.equal(report.cleanupConfirmed, true); assert.equal(report.cleanup.lockReleased, true);
+    assert.equal(report.stop, 'OWNER_STOPPED', JSON.stringify(report)); assert.equal(report.cleanupConfirmed, true); assert.equal(report.cleanup.lockReleased, true);
     const broken = run(true);
     assert.equal(broken.stop, 'OWNER_STOPPED'); assert.equal(broken.cleanupConfirmed, false);
   } finally { rmSync(bank, { recursive: true, force: true }); }

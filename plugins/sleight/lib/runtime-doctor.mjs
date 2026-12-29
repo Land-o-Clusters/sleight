@@ -1,16 +1,19 @@
 // Runtime diagnosis uses only the helper's public TCC preflights and bounded Node probes.
 // It never requests grants, captures a screen, or queries TCC's private database.
 import { createHash } from 'node:crypto';
-import { lstatSync, statSync, readdirSync, readFileSync, realpathSync, openSync, closeSync, fstatSync, readSync, constants } from 'node:fs';
+import { existsSync, lstatSync, statSync, readdirSync, readFileSync, realpathSync, openSync, closeSync, fstatSync, readSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { macDriverSource } from './mac-driver/build.mjs';
-import { defaultHelperCache, helperBuildKey, helperBuildRecipes, helperCompileFailure, handHostRecipe, ordinary } from './direct-browser/host-cache.mjs';
-import { selectRuntime } from './runtime-choice.mjs';
+import { defaultHelperCache, helperBuildKey, helperDirectory, helperBuildRecipes, helperCompileFailure, handHostRecipe, ordinary } from './direct-browser/host-cache.mjs';
+import { runtimePlan, runtimeSelectionReason, runtimeGroupLines } from './runtime-choice.mjs';
+import { startupPlan } from './setup.mjs';
 import { createReplNodeSelector, selectReplNode, supportsReplNode, nodeSelectionRefusals } from './repl/node.mjs';
 import { waitForMacInputRegistrar } from './mac-driver/input-registrar.mjs';
 import { compilerDiagnosticLine } from './direct-browser/compiler-diagnostics.mjs';
+import { withLauncher } from './launcher-command.mjs';
+import { DRIVER_API_VERSION } from './mac-driver/protocol.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const peerSource = fileURLToPath(new URL('./direct-browser/native/peer-host.c', import.meta.url));
@@ -31,6 +34,41 @@ export function runtimeCompilerState({ io = fs } = {}) {
   return 'not found (install Xcode command-line tools)';
 }
 
+// Read the existing lock without taking, reclaiming or rewriting it. A lock is
+// evidence of a pending build, not proof that its owner is still alive.
+export function runtimeBuildLock({ cacheRoot = join(defaultHelperCache(), 'mac-driver'), io = fs,
+  uid = process.getuid?.(), now = Date.now } = {}) {
+  const lock = join(cacheRoot, 'build.lock');
+  try {
+    const directory = io.lstatSync(lock);
+    if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== uid ||
+        (directory.mode & 0o7777) !== 0o700 || io.realpathSync(lock) !== lock) return 'build lock unreadable or unsafe (unchanged)';
+    const path = join(lock, 'owner.json');
+    let fd;
+    try {
+      fd = io.openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      const stat = io.fstatSync(fd);
+      if (!stat.isFile() || stat.uid !== uid || (stat.mode & 0o7777) !== 0o600 || stat.nlink !== 1 ||
+          stat.size < 1 || stat.size > 1024) throw Error('LOCK_UNSAFE');
+      const bytes = Buffer.alloc(1025), size = io.readSync(fd, bytes, 0, bytes.length, 0);
+      if (size !== stat.size || size > 1024) throw Error('LOCK_UNSAFE');
+      const owner = JSON.parse(bytes.subarray(0, size).toString('utf8'));
+      if (!Number.isSafeInteger(owner.pid) || owner.pid < 1 || !Number.isFinite(owner.started) ||
+          !Number.isFinite(owner.created) || owner.created < 0 || owner.created > now() ||
+          !Number.isFinite(new Date(owner.created).getTime())) throw Error('LOCK_UNSAFE');
+      const age = now() - owner.created;
+      return `${age > 600000 ? 'build lock remains' : 'helper build in progress'} since ${new Date(owner.created).toISOString()}` +
+        ` (build.lock present; owner liveness unverified${age > 600000 ? '; may be stale' : ''})`;
+    } finally { if (fd !== undefined) io.closeSync(fd); }
+  } catch (error) {
+    // A builder may be between mkdir and its owner write. Preserve that fact.
+    if (absent(error)) {
+      try { io.lstatSync(lock); } catch (missing) { if (absent(missing)) return; }
+    }
+    return 'build lock present (owner unreadable; unchanged)';
+  }
+}
+
 export function runtimeBuildState({ source = macDriverSource, peer = () => ordinary(peerSource),
   cacheRoot = join(defaultHelperCache(), 'mac-driver'), read = ordinary } = {}) {
   let assembled, hashes, build;
@@ -40,23 +78,25 @@ export function runtimeBuildState({ source = macDriverSource, peer = () => ordin
     if (!build) throw Error('DRIVER_SOURCE_MISSING');
     hashes = { 'peer-host.c': digest(peer()), 'glide-engine.swift': digest(assembled) };
   } catch { return { status: 'source unreadable', build: null }; }
-  const directory = join(cacheRoot, helperBuildKey(hashes));
+  const lock = runtimeBuildLock({ cacheRoot });
+  const lockState = lock ? { buildLock: lock } : {};
   try {
+    const directory = helperDirectory(cacheRoot, helperBuildKey(hashes));
     const record = JSON.parse(read(join(directory, 'build.json'), 0o600));
     if (record.protocol !== 1 || record.arch !== process.arch || JSON.stringify(record.sources) !== JSON.stringify(hashes) ||
         JSON.stringify(record.recipes) !== JSON.stringify(helperBuildRecipes(hashes)) ||
         !['peer-host', 'glide-engine'].every(name => digest(read(join(directory, name), 0o700)) === record.binaries?.[name])) {
       throw Error('HOST_PACKAGE_MISMATCH');
     }
-    return { status: 'compiled (matching source and binary hashes; not executed)', build };
+    return { status: 'compiled (matching source and binary hashes; not executed)', build, ...lockState };
   } catch (error) {
     const failure = helperCompileFailure({ cacheRoot, key: helperBuildKey(hashes) });
     if (failure?.retryAfterMs > 0) {
       const diagnostic = typeof failure.diagnostic === 'string' ? compilerDiagnosticLine(failure.diagnostic) : undefined;
       return { status: `compile failed (HOST_COMPILE_FAILED; automatic retry in ${Math.ceil(failure.retryAfterMs / 1000)} s; clear ${helperBuildKey(hashes)}.startup-failed.json in the helper cache to retry now)` +
-        (diagnostic ? `; ${diagnostic}` : ''), build, failure };
+        (diagnostic ? `; ${diagnostic}` : ''), build, failure, ...lockState };
     }
-    return { status: absent(error) ? 'not compiled for this source' : 'cached build invalid or unreadable', build };
+    return { status: absent(error) ? 'not compiled for this source' : 'cached build invalid or unreadable', build, ...lockState };
   }
 }
 
@@ -158,7 +198,10 @@ export async function runtimeGrantState({ driverOptions = {}, timeoutMs = 30000 
     })]);
     if (typeof result.accessibility !== 'boolean' || typeof result.screenRecording !== 'boolean')
       throw Error('DRIVER_PROTOCOL');
-    return { accessibility: result.accessibility, screenRecording: result.screenRecording };
+    const hostApp = typeof result.hostApp === 'string' ? result.hostApp.trim() : '';
+    return { accessibility: result.accessibility, screenRecording: result.screenRecording,
+      ...hostApp && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(hostApp) ? { hostApp } : {},
+      .../^[a-f0-9]{64}$/.test(result.build ?? '') ? { build: result.build } : {} };
   } catch (error) {
     return { unavailable: ['REPL_TIMEOUT', 'DRIVER_PREPARING'].includes(error?.code) ? 'DRIVER_PREPARE_TIMEOUT'
       : error?.causeCode ?? (/^[A-Z_]+$/.test(error?.code ?? '') ? error.code : 'DRIVER_UNAVAILABLE') };
@@ -169,21 +212,35 @@ export async function runtimeGrantState({ driverOptions = {}, timeoutMs = 30000 
 }
 
 export async function runtimeDoctor(options = {}) {
-  let selected;
-  try { selected = selectRuntime(options.env ?? process.env); } catch {}
-  const grants = selected === 'own' && (options.platform ?? process.platform) === 'darwin'
-    ? await (options.grantState ?? runtimeGrantState)() : undefined;
-  return runtimeDoctorSection({ ...options, grants });
+  let plan;
+  try { plan = options.plan ?? await startupPlan(options); } catch {}
+  if (plan?.primary !== 'own' || (options.platform ?? process.platform) !== 'darwin')
+    return runtimeDoctorSection({ ...options, plan });
+  const state = (options.buildState ?? runtimeBuildState)();
+  // The cache can disappear between inspection and the driver's own validation.
+  // Use the builder's cache-only path even for a matching pair.
+  const prepare = async (args, sources) => (await import('./direct-browser/host.mjs'))
+    .prepareNativeHelpers({ ...args, cacheOnly: true }, sources);
+  const grants = state.status.startsWith('compiled')
+    ? await (options.grantState ?? runtimeGrantState)({ driverOptions: { hostOptions: { prepare } } }) : undefined;
+  return runtimeDoctorSection({ ...options, plan, grants, buildState: () => state });
 }
 
 export function runtimeDoctorSection({ env = process.env, platform = process.platform, grants,
+  exists = existsSync, table, plan,
   node = process, buildState = runtimeBuildState, compilerState = runtimeCompilerState, lastProbe = runtimeLastProbe,
   rendererRecords = runtimeRendererRecords, consentRecipe = handHostRecipe,
   selectNode = node === process ? selectReplNode : createReplNodeSelector({ node, platform, env }) } = {}) {
-  let selected;
-  try { selected = selectRuntime(env); }
-  catch { return { selected: 'invalid', ok: false, lines: ['runtime (opt-in preview)', 'PROBLEM   SLEIGHT_RUNTIME must be engine or own.'] }; }
-  const lines = ['runtime (opt-in preview)', `selected  ${selected === 'own' ? 'own (SLEIGHT_RUNTIME=own)' : 'engine (preview off)'}`];
+  try { plan ??= runtimePlan(env, exists, table); }
+  catch { return { selected: 'invalid', ok: false, lines: ['runtime', 'PROBLEM   SLEIGHT_RUNTIME must be engine or own.'] }; }
+  const selected = plan.primary;
+  const lines = ['runtime', `selected  ${selected}${env.SLEIGHT_RUNTIME !== undefined ? ` (SLEIGHT_RUNTIME=${selected})` : ''}`, runtimeSelectionReason(env, exists, table, plan),
+    ...runtimeGroupLines(env, exists, table, plan)];
+  if (selected === 'own') lines.push(`Glide driver protocol ${DRIVER_API_VERSION}`,
+    'build source: bundled Swift sources, compiled locally at first use until signing is available',
+    exists(env.SLEIGHT_CHATGPT_APP || '/Applications/ChatGPT.app')
+      ? 'ChatGPT engine present (optional for Glide)'
+      : 'ChatGPT engine absent (fine for Glide; ChatGPT.app is optional)');
   if (platform !== 'darwin') return { selected, ok: false, lines: [...lines, 'helper    unavailable on this platform'] };
   // Engine diagnosis keeps its current no-probe path. Own diagnosis uses the
   // same cached Node selection as the worker, without launching the worker.
@@ -195,12 +252,41 @@ export function runtimeDoctorSection({ env = process.env, platform = process.pla
     : 'worker    unavailable (no qualifying Node; REPL_NODE_UNSUPPORTED; install Node 25 or later from nodejs.org or Homebrew)') +
     (nodeSelectionRefusals(selectNode) ? `; refused: ${nodeSelectionRefusals(selectNode)}` : ''));
   const state = buildState(), compiler = compilerState();
+  const helperMismatch = selected === 'own' && grants?.build && state.build && grants.build !== state.build;
+  const missingGrants = [];
+  if (selected === 'own') {
+    if (grants && !grants.unavailable) {
+      if (grants.accessibility !== true) missingGrants.push('Accessibility');
+      if (grants.screenRecording !== true) missingGrants.push('Screen Recording');
+    }
+    lines.push(`Glide helper build ${grants?.build ?? 'unavailable (helper not probed)'}`);
+    if (helperMismatch) lines.push('PROBLEM   Glide helper build differs from the bundled source. Run setup again.');
+  }
+  const cards = consentRecipe();
   lines.push(`source    ${state.build ?? 'unavailable'}`, `helper    ${state.status}`, `compiler  ${compiler}`,
-    `consent   ${consentRecipe()} recipe for next host launch (running host unchanged)`,
+    `consent   ${cards} recipe for next host launch (running host unchanged)`,
     `grants    ${grants?.unavailable ? 'unavailable (' + grants.unavailable + ')' : grants
-      ? 'Accessibility: ' + (grants.accessibility ? 'granted' : 'not granted') + '; Screen Recording: ' +
-        (grants.screenRecording ? 'granted' : 'not granted') + ' (helper preflight; grants of the app running this command)'
-      : 'not checked (preview helper not launched)'}`,
+      ? 'Accessibility: ' + (grants.accessibility === true ? 'granted' : 'not granted') + '; Screen Recording: ' +
+        (grants.screenRecording === true ? 'granted' : 'not granted') + ' (helper preflight)'
+      : 'not checked (helper not launched)'}`,
     `probe     ${lastProbe({ build: state.build })}`, `renderer  ${rendererRecords()}`);
-  return { selected, ok: !grants?.unavailable && !state.failure && nodeSupported && Boolean(state.build) && (state.status.startsWith('compiled') || compiler.startsWith('found')), lines };
+  const compiled = state.status.startsWith('compiled');
+  const cardsUnavailable = selected === 'own' && cards === 'not built' && !compiler.startsWith('found');
+  const runtimeReady = !cardsUnavailable && !helperMismatch && !state.failure && nodeSupported && Boolean(state.build) &&
+    (compiled || selected === 'engine' && compiler.startsWith('found'));
+  if (selected === 'own') {
+    const app = grants?.hostApp ?? 'this terminal';
+    lines.push(`${grants && !grants.unavailable ? `This grant check covers only ${app}. ` : ''}${withLauncher('Run sleight-mcp --doctor from inside your host to check its grants.')}`);
+    if (!nodeSupported) lines.push('PROBLEM   Glide runtime requirements failed. Install Node 25 or later from nodejs.org or Homebrew.');
+    if (!state.build) lines.push('PROBLEM   Glide source is unreadable. Reinstall sleight.');
+    else if (compiled && cardsUnavailable)
+      lines.push(withLauncher('PROBLEM   Glide needs Apple’s tools to build the cards helper for Stop and approvals. Run xcode-select --install, then sleight-mcp setup.'));
+    else if (!compiled && !compiler.startsWith('found'))
+      lines.push(withLauncher('PROBLEM   Glide needs Xcode command-line tools. Run xcode-select --install, then sleight-mcp setup.'));
+    else if (!compiled || grants?.unavailable)
+      lines.push(withLauncher(`PROBLEM   ${compiled ? 'Glide grants could not be checked' : 'Glide is not prepared'}. Run sleight-mcp setup.`));
+    if (missingGrants.length) lines.push(`PROBLEM   Missing host grants: ${missingGrants.join(' and ')}. Enable them for ${app} in System Settings > Privacy & Security, then restart the app. That stops its running threads.`);
+  }
+  if (state.buildLock) lines.push(`build     ${state.buildLock}`);
+  return { selected, ok: runtimeReady && !grants?.unavailable && !missingGrants.length, lines };
 }

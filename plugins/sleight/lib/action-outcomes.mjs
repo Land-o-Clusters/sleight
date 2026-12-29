@@ -28,7 +28,7 @@ function ownerNames() {
 
 // Runs inside the engine: the guard injects its source, so it uses nothing from outside itself. recs are the
 // actions one read settles (several when none read in between); the last with a target names the control.
-export function actionOutcome(recs, before, after) {
+export function actionOutcome(recs, before, after, secureProbe) {
   const ROLES = ['standard window', 'floating window', 'system dialog', 'dialog', 'sheet', 'popover', 'menu bar item', 'menu bar',
     'menu button', 'menu item', 'menu', 'pop up button', 'radio button', 'check box', 'checkbox', 'toggle button', 'switch',
     'disclosure triangle', 'secure text field', 'search text field', 'search field', 'text entry area', 'text area', 'text field',
@@ -37,7 +37,7 @@ export function actionOutcome(recs, before, after) {
     'column header', 'static text', 'text', 'heading', 'image', 'group', 'toolbar', 'list', 'table', 'outline', 'web area', 'window']
     .sort((a, b) => b.length - a.length);
   const FIELDS = 'Description|Value|ID|Help|Secondary Actions|URL|Placeholder|Details|Selected text';
-  const FIELD = Object.fromEntries(['Description', 'Value', 'ID'].map(key => [key, new RegExp('(?:^|, )' + key + ': ?([\\s\\S]*?)(?=, (?:' + FIELDS + '): |$)')]));
+  const FIELD = Object.fromEntries(['Description', 'Value', 'ID', 'Placeholder', 'Help'].map(key => [key, new RegExp('(?:^|, )' + key + ': ?([\\s\\S]*?)(?=, (?:' + FIELDS + '): |$)')]));
   const TITLE_END = new RegExp('(?:^|, )(?:' + FIELDS + '):');
   const cap = (text, n = 40) => text.length > n ? text.slice(0, n - 1) + '…' : text;
   // Names show only when they are generic control words. Tab, link, menu item and window names can be titles, page text or
@@ -58,17 +58,22 @@ export function actionOutcome(recs, before, after) {
     if (flagged) rest = rest.slice(flagged[0].length);
     const field = key => FIELD[key].exec(rest)?.[1];
     const flags = flagged ? flagged[1].split(/,\s*/) : [];
-    const id = field('ID'), name = (field('Description') || rest.split(TITLE_END)[0].trim() || id || '').trim();
+    const id = field('ID'), title = rest.split(TITLE_END)[0].trim(), name = (field('Description') || title || id || '').trim();
     const value = field('Value');
+    // Neon 6b: a text field's label can sit only in its title (under a Description), its Placeholder or its Help.
+    const entry = /field|text|combo box/.test(role);
+    const labels = [name, id ?? '', entry ? title : '', entry ? field('Placeholder') ?? '' : '', entry ? field('Help') ?? '' : ''].join(' ');
     // The platform's secure role or subrole first, then bullets for a value, then names.
-    const secure = /secure/i.test(role) || flags.includes('secure') || flags.includes('protected') || /\bAXSecureTextField\b/.test(body) || /^[•●*]+$/.test(value ?? '') ||
-      /password|passcode|passphrase|\bpin\b|recovery (?:key|code|phrase)|secret key|security code|verification code|one-time|\botp\b|\bcv[cv]2?\b|api key|access token|protected|passwort|kennwort|mot de passe|contrase[ñn]a|senha|wachtwoord|l[öo]senord|adgangskode|salasana|has[łl]o|пароль|密码|パスワード|비밀번호|jelsz[óo]/i.test(name + ' ' + (id ?? ''));
+    const secure = /secure/i.test(role) || flags.includes('secure') || flags.includes('protected') || /\bAXSecureTextField\b/.test(body) || /^[•●*·∙]+$/.test(value ?? '') ||
+      /password|passcode|passphrase|\bpin\b|recovery (?:key|code|phrase)|secret key|security code|verification code|one-time|\botp\b|\bcv[cv]2?\b|api key|access token|protected|passwort|kennwort|mot de passe|contrase[ñn]a|senha|wachtwoord|l[öo]senord|adgangskode|salasana|has[łl]o|пароль|密码|パスワード|비밀번호|jelsz[óo]/i.test(labels);
     // Only these plain field kinds may expose typed length. A single-line field's label may be absent or
     // held elsewhere in the tree, so its name cannot prove that a length is safe to keep.
-    const sensitive = /\bcard|carte|tarjeta|karte|cart[aã]o|\bcarta\b|kaart|\bkort|karta|カード|卡|account|konto|compte|cuenta|\bconta\b|rekening|\bconto\b|\bssn\b|social security|s[ée]curit[ée] sociale|seguridad social|sozialversicherung|national insurance|\bnino\b|\bsin\b|\bbsn\b|\bnir\b|\bnif\b|\bnie\b|\bdni\b|\bcpf\b|codice fiscale|personnummer|pesel|\biban\b|\bbic\b|\bswift\b|routing|sort code|\bblz\b|bankleitzahl|\baba\b|\brib\b|\bnip\b|geheimzahl|\bcid\b|\bcc-|verification|pr[üu]fnummer|cryptogramme|\btax|\btin\b|\bein\b|\bvat\b|steuer|impuesto|fiscal|imposto|passport|reisepass|passeport|pasaporte|passaporto|paspoort|passaporte|expir|\bexp\b|ablauf|vencimiento|scadenza|birth|geburt|\bdob\b|secret|token|\bkey\b|code|national id|\bid no|number|nummer|num[ée]ro|n[úu]mero/i.test(body);
+    const sensitive = /\bcard|carte|tarjeta|karte|cart[aã]o|\bcarta\b|kaart|\bkort|karta|カード|卡|account|konto|compte|cuenta|\bconta\b|rekening|\bconto\b|\bssn\b|social security|s[ée]curit[ée] sociale|seguridad social|sozialversicherung|national insurance|\bnino\b|\bsin\b|\bbsn\b|\bnir\b|\bnif\b|\bnie\b|\bdni\b|\bcpf\b|codice fiscale|personnummer|pesel|\biban\b|\bbic\b|\bswift\b|routing|sort code|\bblz\b|bankleitzahl|\baba\b|\brib\b|\bnip\b|geheimzahl|\bcid\b|\bcc-|verification|pr[üu]fnummer|cryptogramme|\btax|\btin\b|\bein\b|\bvat\b|steuer|impuesto|fiscal|imposto|passport|reisepass|passeport|pasaporte|passaporto|paspoort|passaporte|expir|\bexp\b|\bmm ?\/ ?(?:yy|aa|jj)\b|ablauf|vencimiento|scadenza|birth|geburt|\bdob\b|secret|token|\bkey\b|code|national id|\bid no|number|nummer|num[ée]ro|n[úu]mero/i.test(body);
     const plain = !secure && !sensitive && ['text area', 'text entry area'].includes(role);
-    return { role, flags, name, id, value, secure, plain };
+    return { role, flags, name, id, value, secure, sensitive, plain };
   };
+  // fieldClass below asks these tests about a single tree line, so there is one copy of each rule.
+  if (typeof secureProbe === 'string') { const d = describe(secureProbe); return { secure: d?.secure === true, sensitive: d?.sensitive === true }; }
   const view = text => {
     if (typeof text !== 'string') return;
     if ([...text.matchAll(/^Window: /gm)].length !== 1) return;
@@ -174,6 +179,13 @@ export function actionOutcome(recs, before, after) {
 
 // Shared by the engine guard and the offline character analyzer. The guard injects this function's source
 // beside actionOutcome, so private target lines and typed values never leave the engine.
+// The secure-field test (role, subrole, secure and protected flags, bullet values, password and code names) and the
+// sensitive-field test (card, account, SSN, expiry and other numbers) for one tree line body, such as
+// `secure text field <redacted>`. The parent refuses an intent verb's input on a secure row, and a verb never prints
+// the value of a secure or sensitive one (GCK1 D5).
+export const fieldClass = body => typeof body === 'string' ? actionOutcome(undefined, undefined, undefined, body)
+  : { secure: false, sensitive: false };
+
 export function outcomeRecord({ want, body, focus, ...rec }) {
   const { p, ...t } = body === undefined ? {} : actionOutcome([{ body }]).targets[0] ?? {};
   if (t.s || p || !/^(?:text area|text entry area)$/.test(t.r)) delete rec.c;
@@ -438,12 +450,17 @@ export class ActionLog {
     let paused = 0, reach = start;
     for (const [a, b] of pauses) { if (b > reach) { paused += b - Math.max(a, reach); reach = b; } }
     const ms = Number.isFinite(end - start - paused) ? Math.max(0, Math.round(end - start - paused)) : undefined;
-    const text = (msg.result?.content ?? []).filter(item => item?.type === 'text' && typeof item.text === 'string').map(item => item.text).join('\n');
+    const texts = (msg.result?.content ?? []).filter(item => item?.type === 'text' && typeof item.text === 'string').map(item => item.text);
+    const text = texts.join('\n');
     const tool = TOOLS.has(call.name) ? call.name : 'other';
     const error = !!msg.error || !!msg.result?.isError, base = { call: typeof msg.id === 'string' ? this.scrub(msg.id) : msg.id, tool };
     // A category means sleight or the user refused it; anything else is an error from the engine or the app.
     const refused = row => {
-      const reason = refusalReason(msg.error?.message ?? text);
+      // A native JS refusal can carry a full recovery observation. Its app
+      // content is evidence to the model, not a classification of the stop.
+      const nativeRead = call.name === 'js' && msg.result?._meta?.['codex/toolSurface']?.kind === 'computer';
+      const prose = nativeRead ? texts.filter(item => !/^Window: [^\n]+\n(?:URL: [^\n]+\n)?0 \S|^\t+document element \d+\b/.test(item)).join('\n') : text;
+      const reason = refusalReason(msg.error?.message ?? prose);
       return { ...row, result: reason ? 'refused' : 'failed', reason: reason ?? 'error' };
     };
     const rows = [];

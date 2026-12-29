@@ -59,10 +59,11 @@ internal sealed partial class DriverUia
     {
         EffectBoundary(() => {
             DriverInput.EnsureBudget();
-            // State checks can call a provider too. Check identity after them.
+            // Provider callbacks can run while obtaining the pattern.
             if (Masked(node)) throw new DriverFault("PASSWORD_TARGET");
             Live(node, window);
-            DriverIdentity.Verify(window, DriverInventory.Observe(window.Handle));
+            DriverInventory.RequireProcess(window);
+            CheckReceiver(window, node.Host, ReceiverHandle(node), DriverInput.Check);
         }, () => DriverPerson.Require(window), DriverInput.MarkInput);
     }
     internal static void EffectBoundary(Action observe, Action person, Action mark)
@@ -144,30 +145,31 @@ internal sealed partial class DriverUia
     }
     void Live(DriverNode node, WindowRecord window)
     {
-        if (node == null || node.Element == null || node.RuntimeId == null || node.RuntimeId.Length == 0 ||
-            !node.RuntimeId.SequenceEqual(node.Element.GetRuntimeId())) throw new DriverFault("STALE_ELEMENT");
-        if (!OwnedProcess(node.Element.GetCurrentPropertyValueEx(ProcessId, true), window.Pid)) throw new DriverFault("IDENTITY_CHANGED");
-        if (!node.Enabled || !DriverUia.Enabled(node.Element.GetCurrentPropertyValueEx(IsEnabled, true))) throw new DriverFault("ELEMENT_DISABLED");
-        var host = DriverInventory.Observe(node.Host.Handle);
-        if (host == null) throw new DriverFault("IDENTITY_CHANGED");
-        host.RequireReadable();
-        if (!node.Host.SameIdentity(host) || host.Pid != window.Pid || host.ProcessStart != window.ProcessStart ||
-            host.Handle != window.Handle && !DriverInventory.PopupFor(host, window)) throw new DriverFault("IDENTITY_CHANGED");
-        // Prove the live element still descends from its observed HWND, including windowless providers.
-        IUIAutomationElement current = node.Element; bool owned = false;
+        if (node == null || node.Element == null) throw new DriverFault("ELEMENT_NOT_FOUND");
+        if (node.Host.Pid != window.Pid || node.Host.ProcessStart != window.ProcessStart ||
+            !OwnedProcess(node.Element.GetCurrentPropertyValueEx(ProcessId, true), window.Pid)) throw new DriverFault("IDENTITY_CHANGED");
+        DriverInput.Check(node.Host, node.Host.InputRoot);
+    }
+    // Patterns act on the live provider. Follow only windowless receivers
+    // to their nearest current HWND, never the read's stored parent chain.
+    IntPtr ReceiverHandle(DriverNode node)
+    {
+        IUIAutomationElement current = node.Element;
         try {
-            for (int depth = 0; current != null && depth <= DepthBudget + 1; depth++) {
-                if (!OwnedProcess(current.GetCurrentPropertyValueEx(ProcessId, true), window.Pid)) throw new DriverFault("IDENTITY_CHANGED");
+            for (int depth = 0; current != null && depth <= DepthBudget; depth++) {
                 object value = current.GetCurrentPropertyValueEx(NativeWindowHandle, true);
-                if (value is int && (int)value != 0) {
-                    DriverInput.Check(host, new IntPtr((long)(uint)(int)value)); return;
-                }
-                var parent = walker.GetParentElement(current);
-                if (owned) Release(current);
-                current = parent; owned = true;
+                if (value is int && (int)value != 0) return new IntPtr((long)(uint)(int)value);
+                IUIAutomationElement parent = walker.GetParentElement(current);
+                if (depth != 0) Release(current);
+                current = parent;
             }
-            throw new DriverFault("STALE_ELEMENT");
-        } finally { if (owned) Release(current); }
+            throw new DriverFault("IDENTITY_CHANGED");
+        } finally { if (current != node.Element) Release(current); }
+    }
+    internal static void CheckReceiver(WindowRecord window, WindowRecord host, IntPtr receiver, Action<WindowRecord, IntPtr> check)
+    {
+        if (host != window) check(window, window.InputRoot);
+        check(host, receiver);
     }
     IntPtr TargetHandle(DriverNode node)
     {
@@ -281,10 +283,6 @@ internal sealed partial class DriverUia
                 var p = (IValue)value;
                 if (p.ReadOnly()) throw new DriverFault("ELEMENT_READ_ONLY");
                 if (plan.Method == "typeText" && p.CurrentValue() != "") return null;
-                if (plan.Method == "typeText") {
-                    object focus = node.Element.GetCurrentPropertyValueEx(HasKeyboardFocus, true);
-                    if (!(focus is bool) || !(bool)focus) throw new DriverFault("NO_BACKGROUND_FOCUS", "focused UIA element changed");
-                }
                 Effect(() => EffectBoundary(node, window), () => p.SetValue(plan.Text));
                 if (plan.Method == "typeText") DriverInput.RecordTyped(plan.Text.Length);
                 return "Value";
@@ -333,11 +331,10 @@ internal sealed partial class DriverUia
                 throw new DriverFault("PASSWORD_TARGET");
             // A windowless WPF editor shares its container's HWND. Its own UIA
             // focus is authoritative; the container need not claim UIA focus.
-            if (!(node.Element.GetCurrentPropertyValueEx(HasKeyboardFocus, true) is bool) ||
-                !(bool)node.Element.GetCurrentPropertyValueEx(HasKeyboardFocus, true)) throw new DriverFault("NO_BACKGROUND_FOCUS");
+            object focused = node.Element.GetCurrentPropertyValueEx(HasKeyboardFocus, true);
+            if (!(focused is bool) || !(bool)focused) throw new DriverFault("NO_BACKGROUND_FOCUS");
         } finally { Release(element); }
         DriverInput.Check(node.Host, focus);
-        if (DriverInput.Focus(node.Host) != focus) throw new DriverFault("NO_BACKGROUND_FOCUS");
         return focus;
     }
     internal static string ProviderCode(int hresult)
@@ -398,6 +395,10 @@ internal sealed partial class DriverUia
     {
         if (DriverClipboardRule.TargetRefused(node, labelBlocked, resolve)) throw DriverClipboardRule.Refusal();
     }
+    internal static void RequireCurrentLabel(DriverNode node, string currentName)
+    {
+        if (!node.Password && Clean(currentName) != Clean(node.Name)) throw new DriverFault("STALE_ELEMENT");
+    }
     void RefuseClipboardTarget(DriverNode node, DriverActionPlan plan)
     {
         if (node == null) return;
@@ -407,50 +408,59 @@ internal sealed partial class DriverUia
             // UIA providers can rename or rebind a retained element. A changed
             // name invalidates the parent's shared-label verdict before input.
             string currentName = node.Element.GetCurrentPropertyValueEx(Name, true) as string;
-            if (!node.Password && Clean(currentName) != Clean(node.Name)) throw new DriverFault("STALE_ELEMENT");
+            RequireCurrentLabel(node, currentName);
             node.Accelerator = node.Element.GetCurrentPropertyValueEx(AcceleratorKey, true) as string;
         }
         bool blocked = plan.ClipboardBlocked != null && plan.ClipboardBlocked.Any(id => latest.ContainsKey(id) && latest[id] == node);
         RefuseClipboardTarget(node, blocked, chord => DriverInput.ResolveKeys(node.Host, TargetHandle(node), chord));
     }
+    // At admission no input is held or sent. Wait for the existing quiet
+    // interval, interruptible by Stop/Escape. Never replay an effect.
+    internal static void WaitForQuiet(Action sample, Action<int> pause)
+    {
+        for (;;) {
+            try { sample(); return; }
+            catch (DriverFault fault) {
+                if (fault.Code != "PERSON_TOOK_OVER" || fault.Disposition == null ||
+                    (string)fault.Disposition["reason"] != "person-active") throw;
+            }
+            pause(25);
+        }
+    }
     object RunAction(DriverActionPlan plan, long deadline)
     {
+        menuReadUntil = 0;
         IntPtr foregroundBefore = GetForegroundWindow();
         if (latestWindow == null || plan.ReadId != readId || plan.WindowId != WindowRecord.Id(latestWindow.Handle) || plan.ProcessStart != latestWindow.ProcessStart)
             throw new DriverFault("STALE_READ");
-        var window = DriverInventory.Observe(latestWindow.Handle);
-        if (window == null) throw new DriverFault("IDENTITY_CHANGED");
-        window.RequireReadable();
-        if (!latestWindow.SameIdentity(window)) throw new DriverFault("IDENTITY_CHANGED");
+        var window = latestWindow;
+        DriverInventory.RequireProcess(window);
         if (Driver.Now() + 2900 + (plan.Method == "drag" ? plan.Duration + 500 : 0) >= deadline) throw DriverSession.BudgetFault();
         if (DriverClipboardRule.UseSharedLabelPolicy && plan.ClipboardBlocked == null) throw DriverClipboardRule.Refusal("clipboard-labels-unavailable");
+        // Focus and shared-label decisions must describe the post-wait UI.
+        WaitForQuiet(() => DriverPerson.Require(window), DriverInput.Pause);
         DriverNode node = null, destination = null;
+        IntPtr focus = IntPtr.Zero;
         if (plan.Target != null) {
             node = ResolveTarget(plan.Target, window); Live(node, window);
-            if (plan.Target is object[] && !Contains(node.Element.GetCurrentPropertyValueEx(BoundingRectangle, true), DriverInput.PhysicalPoint(window, (object[])plan.Target)))
-                throw new DriverFault("STALE_ELEMENT");
         }
         if (plan.Destination != null) {
             destination = ResolveTarget(plan.Destination, window); Live(destination, window);
-            if (plan.Destination is object[] && !Contains(destination.Element.GetCurrentPropertyValueEx(BoundingRectangle, true), DriverInput.PhysicalPoint(window, (object[])plan.Destination)))
-                throw new DriverFault("STALE_ELEMENT");
         }
         if (plan.Method == "typeText" || plan.Method == "paste" || plan.Method == "pressKey") {
             // WinUI can report focus on several sibling input bridges. Keep
             // only the node whose proved native focus route actually matches.
             node = FocusedTarget(latest.Values, candidate => {
-                try { FocusHandle(candidate); return true; }
+                try { focus = FocusHandle(candidate); return true; }
                 catch (DriverFault error) { if (error.Code == "NO_BACKGROUND_FOCUS") return false; throw; }
             });
             Live(node, window);
-            if (!(node.Element.GetCurrentPropertyValueEx(HasKeyboardFocus, true) is bool) ||
-                !(bool)node.Element.GetCurrentPropertyValueEx(HasKeyboardFocus, true)) throw new DriverFault("NO_BACKGROUND_FOCUS");
         }
         if (node == null) throw new DriverFault("ELEMENT_NOT_FOUND");
         // Sign-in policy and a secure credential channel belong to WDR5. No plaintext password writes here.
         if (Masked(node) || destination != null && Masked(destination)) throw new DriverFault("PASSWORD_TARGET");
         if (plan.Method == "pressKey") {
-            plan.ResolvedKey = DriverInput.ResolveKeys(node.Host, FocusHandle(node), plan.Chord);
+            plan.ResolvedKey = DriverInput.ResolveKeys(node.Host, focus, plan.Chord);
             DriverClipboardRule.RefuseKey(plan.ResolvedKey);
         }
         // PumpText posts Return for either line break. Check before the first character.
@@ -477,21 +487,18 @@ internal sealed partial class DriverUia
                 }
             }
         }
-        string before = node.Value, route = null;
+        string route = null;
         string[] limits = new string[0];
-        object timing;
-        using (var settle = new DriverSettle(automation, latest.Values.Where(n => n.Depth == 0).Select(n => n.Element).ToArray(), window.Pid)) {
-            ++readId; // Invalidate the caller's map even if an action fails after a partial effect.
+        {
             DriverInput.EnsureBudget();
             clipboardAdmission = clipboardWatch.Admit();
-            DriverPerson.Require(window);
-            settle.Begin();
             if (plan.Method == "performSecondaryAction") {
                 var names = new[] { "Invoke", "Toggle", "Select", "Expand", "Collapse", "ScrollIntoView", "DoDefaultAction" };
                 var ids = new[] { 10000, 10015, 10010, 10005, 10005, 10017, 10018 };
                 object secondary = Pattern(node, ids[Array.IndexOf(names, plan.Secondary)]);
                 if (secondary == null) throw new DriverFault("BACKGROUND_UNAVAILABLE", plan.Method + ": requested UIA pattern is absent");
                 try { Apply(secondary, plan.Secondary, node, window); } finally { Release(secondary); }
+                if (node.Type == 50011 && plan.Secondary == "Expand") menuReadUntil = Driver.Now() + 750;
                 route = plan.Secondary;
             } else if (plan.Method == "selectText") {
                 object text = Pattern(node, 10014);
@@ -521,10 +528,10 @@ internal sealed partial class DriverUia
                             throw new DriverFault("BACKGROUND_UNAVAILABLE", "Value pattern absent and target has no native edit HWND");
                         DriverInput.SetValue(node.Host, TargetHandle(node), plan.Text); return "WM_SETTEXT";
                     case "pressKey":
-                        limits = DriverInput.Keys(node.Host, FocusHandle(node), plan.Chord, plan.StuckEscape, plan.ResolvedKey);
+                        limits = DriverInput.Keys(node.Host, focus, plan.Chord, plan.StuckEscape, plan.ResolvedKey);
                         return plan.StuckEscape ? "posted-stuck-escape" : "posted-key";
-                    case "typeText": return DriverInput.Type(node.Host, FocusHandle(node), plan.Text);
-                    case "paste": return DriverClipboard.Paste(node.Host, FocusHandle(node), plan.Text);
+                    case "typeText": return DriverInput.Type(node.Host, focus, plan.Text);
+                    case "paste": return DriverClipboard.Paste(node.Host, focus, plan.Text);
                     case "scroll":
                         int delta = (plan.Direction == "down" || plan.Direction == "left" ? -120 : 120) * plan.Amount;
                         DriverInput.Post(node.Host, TargetHandle(node), plan.Direction == "left" || plan.Direction == "right" ? 0x20eu : 0x20au,
@@ -542,51 +549,32 @@ internal sealed partial class DriverUia
                     return null;
                 }));
             }
-            try { timing = settle.Wait(deadline, () => Snapshot(window, deadline)); }
-            catch (COMException e) { throw new DriverFault("ACTION_UNCONFIRMED", ProviderCode(e.ErrorCode)); }
-            catch (DriverFault e) { if (DriverSession.IsSafety(e)) throw; throw new DriverFault("ACTION_UNCONFIRMED", e.Code == "ACTION_BUDGET" ? e.Message : e.Code); }
         }
-        Dictionary<string, object> result;
-        try { DriverSession.Require(); DriverOperationCounters.Mark(DriverOperationCounters.Kind.FinalRead); result = Json.Object(Read(window, DriverInventory.Windows(), deadline)); }
-        catch (COMException e) { throw new DriverFault("ACTION_UNCONFIRMED", ProviderCode(e.ErrorCode)); }
-        catch (DriverFault e) { if (DriverSession.IsSafety(e)) throw; throw new DriverFault("ACTION_UNCONFIRMED", e.Code == "ACTION_BUDGET" ? e.Message : e.Code); }
+        // A post or pattern call is not a delivery receipt. Keep the parent's
+        // map until an explicit observation. Internal menu recovery returns a tree.
+        DriverSession.Require();
+        var result = plan.StuckEscape ? Json.Object(Read(window, null, deadline))
+            : Json.Map("window", window.JsonValue());
         uint baseline = clipboardAdmission.Value;
         clipboardAdmission = null;
         bool clipboardChanged = clipboardWatch.Finish(baseline);
         result.Add("clipboardChanged", clipboardChanged);
         result.Add("delivery", DriverInput.InputAttempted ? "sent-unverified" : "not-sent");
         result.Add("retry", DriverInput.InputAttempted ? "read-first" : "safe");
-        result.Add("action", plan.Method); result.Add("route", route); result.Add("settle", timing);
+        result.Add("action", plan.Method); result.Add("route", route);
         if (plan.Method == "scroll") limits = new[] { "scroll does not search ancestors; target the scrollable control itself" };
         IntPtr foregroundAfter = GetForegroundWindow();
-        var settleResult = Json.Object(timing);
-        if (settleResult.ContainsKey("limits")) limits = limits.Concat((string[])settleResult["limits"]).Distinct().ToArray();
         result.Add("limits", limits);
         result.Add("foregroundChanged", foregroundBefore != foregroundAfter);
-        result.Add("foregroundExecutable", DriverInventory.ExecutableName(foregroundAfter));
+        result.Add("foregroundExecutable", null);
         if (plan.Method == "typeText" || plan.Method == "paste") result.Add("typed", DriverInput.Typed);
-        // A tree change is evidence for the model to inspect, never proof of input delivery.
         result.Add("confirmation", "unconfirmed");
-        if (plan.Method == "typeText") result.Add("valueChanged", before != null && latest.Values.Any(n => !n.Password && n.Value != null &&
-            n.Host.Handle == node.Host.Handle && n.RuntimeId != null && n.RuntimeId.SequenceEqual(node.RuntimeId) && n.Value != before));
         return result;
     }
     static bool AcceleratorMatches(string text, DriverChord chord)
     {
         if (String.IsNullOrEmpty(text)) return false;
         try { return DriverChord.ParseAccelerator(text).Canonical == chord.Canonical; } catch (DriverFault) { return false; }
-    }
-    string Snapshot(WindowRecord window, long deadline)
-    {
-        var session = new DriverSession.ReadProbe();
-        var nodes = new List<DriverNode>(); int calls = 0;
-        try {
-            bool partial = Fetch(window, nodes, () => { session.Require(); return nodes.Count < LineBudget && calls++ < FetchCallBudget && Driver.Now() < deadline - 2750; });
-            if (partial) { session.Finish(); return null; }
-            bool truncated; string value = Serialize(window.Title, window.App, nodes, new Dictionary<int, DriverNode>(), out truncated);
-            session.Finish();
-            return truncated ? null : value;
-        } finally { foreach (var node in nodes) Release(node.Element); }
     }
 }
 }

@@ -14,36 +14,33 @@ const claimTasks = readFileSync(new URL('../bench/claim-tasks.txt', import.meta.
 const row = (task, seconds, passed = true, extra = {}) => ({ arm: 'sleight', task, seconds, passed, models: ['claude-haiku-5-5'],
   sleightCommit: 'abc12345', sleightDirty: false, engineVersion: '26.1013.40934', ...extra });
 // rows for one flag: every task of its arms, `rounds` runs a side, seconds from on(task, i) and off(task, i).
-const flagRows = (flag, { rounds = 5, off = () => 20, on = () => 20, offPass = () => true, onPass = () => true } = {}) =>
-  ARMS.filter(arm => arm.flags.includes(flag)).flatMap(arm => arm.tasks.flatMap(task => Array.from({ length: rounds }, (_, i) => [
+const flagRows = (flag, { rounds = 5, off = () => 20, on = () => 20, offPass = () => true, onPass = () => true, arms = ARMS } = {}) =>
+  arms.filter(arm => arm.flags.includes(flag)).flatMap(arm => arm.tasks.flatMap(task => Array.from({ length: rounds }, (_, i) => [
     { arm: arm.id, side: 'off', round: i + 1, task, seconds: off(task, i), passed: offPass(task, i), commit: 'abc12345', dirty: false },
     { arm: arm.id, side: flag, round: i + 1, task, seconds: on(task, i), passed: onPass(task, i), commit: 'abc12345', dirty: false }]).flat()));
 const jitter = (base, i) => base + [0, 2, -2, 1, -1][i % 5];
 
 test('the plan alternates which side runs first, runs every native arm before Office, and sets one flag a side', () => {
   const lines = plan({ rounds: 2 });
-  assert.equal(lines.length, 2 * (2 * 3 + 3));
+  assert.equal(lines.length, 2 * (2 * 2 + 2));
   const firstOffice = lines.findIndex(l => l.arm === 'office');
   assert.ok(lines.slice(firstOffice).every(l => l.arm === 'office'), 'Office comes last');
   const sides = (round, arm) => lines.filter(l => l.round === round && l.arm === arm).map(l => l.side);
   assert.deepEqual(sides(1, 'open-shot'), ['off', 'open-shot']);
   assert.deepEqual(sides(2, 'open-shot'), ['open-shot', 'off']);
-  assert.deepEqual(sides(1, 'office'), ['off', 'compact-toolbars', 'skill-screenshot']);
-  assert.deepEqual(sides(2, 'office'), ['skill-screenshot', 'compact-toolbars', 'off']);
+  assert.deepEqual(sides(1, 'office'), ['off', 'skill-screenshot']);
+  assert.deepEqual(sides(2, 'office'), ['skill-screenshot', 'off']);
   const env = (arm, side) => lines.find(l => l.round === 1 && l.arm === arm && l.side === side).env;
   assert.equal(env('open-shot', 'off'), 'SLEIGHT_OPEN_SHOT=0');
   assert.equal(env('open-shot', 'open-shot'), 'SLEIGHT_OPEN_SHOT=1');
-  assert.equal(env('office', 'off'), 'SLEIGHT_COMPACT_TOOLBARS=0 SLEIGHT_SCREENSHOT_READS=0');
-  assert.equal(env('office', 'compact-toolbars'), 'SLEIGHT_COMPACT_TOOLBARS=1 SLEIGHT_SCREENSHOT_READS=0');
-  assert.equal(env('office', 'skill-screenshot'), 'SLEIGHT_COMPACT_TOOLBARS=0 SLEIGHT_SCREENSHOT_READS=1');
-  assert.equal(env('toolbars-text', 'off'), 'SLEIGHT_COMPACT_TOOLBARS=0');
-  assert.equal(env('toolbars-text', 'compact-toolbars'), 'SLEIGHT_COMPACT_TOOLBARS=1');
+  assert.equal(env('office', 'off'), 'SLEIGHT_SCREENSHOT_READS=0');
+  assert.equal(env('office', 'skill-screenshot'), 'SLEIGHT_SCREENSHOT_READS=1');
   assert.equal(lines.find(l => l.arm === 'preview-read').runs, 2);
 });
 
 test('the plan takes a start round and an arm subset for top-ups, and refuses an unknown arm', () => {
   const lines = plan({ rounds: 2, start: 6, arms: ['office'] });
-  assert.deepEqual(lines.map(l => `${l.round} ${l.side}`), ['6 skill-screenshot', '6 compact-toolbars', '6 off', '7 off', '7 compact-toolbars', '7 skill-screenshot']);
+  assert.deepEqual(lines.map(l => `${l.round} ${l.side}`), ['6 skill-screenshot', '6 off', '7 off', '7 skill-screenshot']);
   assert.throws(() => plan({ arms: ['nope'] }), /unknown arm: nope/);
 });
 
@@ -90,8 +87,9 @@ test('expected time divides the mean attempt by the pass rate, and a clear win b
 });
 
 test('the shared Office "off" rows count for both flags, and other flags\' rows stay out', () => {
-  const rows = [...flagRows('skill-screenshot', { on: () => 10 }), ...flagRows('compact-toolbars', { on: () => 30 }).filter(r => r.side !== 'off' || r.arm !== 'office')];
-  const toolbars = scoreFlag('compact-toolbars', rows), skill = scoreFlag('skill-screenshot', rows);
+  const arms = LEGACY_ARMS, legacy = true;
+  const rows = [...flagRows('skill-screenshot', { arms, on: () => 10 }), ...flagRows('compact-toolbars', { arms, on: () => 30 }).filter(r => r.side !== 'off' || r.arm !== 'office')];
+  const toolbars = scoreFlag('compact-toolbars', rows, { legacy }), skill = scoreFlag('skill-screenshot', rows, { legacy });
   assert.equal(toolbars.tasks.find(t => t.task === 'word-memo').off.runs, 5);
   assert.equal(toolbars.tasks.find(t => t.task === 'word-memo').on.expected, 30);
   assert.equal(skill.tasks.find(t => t.task === 'word-memo').on.expected, 10);
@@ -139,7 +137,7 @@ test('short runs, mixed commits or a dirty tree give no verdict', () => {
 test('the score command reads a manifest and prints each flag with its verdict', t => {
   const dir = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-flag-ab-')));
   const lines = ['round\tarm\tside\texit\tstops\tresults\tlog\tcommit'];
-  for (let r = 1; r <= 3; r++) for (const side of ['off', 'compact-toolbars', 'skill-screenshot']) {
+  for (let r = 1; r <= 3; r++) for (const side of ['off', 'skill-screenshot']) {
     const file = join(dir, `${r}-${side}.json`), s = side === 'skill-screenshot' ? 50 : 90;
     writeFileSync(file, JSON.stringify({ results: [row('word-memo', s + r), row('word-brief', s + 2 * r)] }));
     lines.push([r, 'office', side, 0, 0, file, join(dir, 'x.log'), 'abc12345'].join('\t'));
@@ -148,9 +146,9 @@ test('the score command reads a manifest and prints each flag with its verdict',
   const script = fileURLToPath(new URL('../bench/flag-ab.mjs', import.meta.url));
   const out = spawnSync(process.execPath, [script, 'score', '--manifest', join(dir, 'manifest.tsv')], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' });
   assertChildStatus(out, 0, out.stderr);
-  assert.match(out.stdout, /9 invocations/);
+  assert.match(out.stdout, /6 invocations/);
   assert.match(out.stdout, /skill-screenshot \(SLEIGHT_SCREENSHOT_READS=1\), commit abc12345[\s\S]*verdict: default on\./);
-  assert.match(out.stdout, /compact-toolbars[\s\S]*verdict: no verdict\. short of 3 runs a side: textedit-replace-all \(off 0, on 0\)/);
+  assert.match(out.stdout, /open-shot[\s\S]*verdict: no verdict\. short of 3 runs a side: textedit-edit \(off 0, on 0\)/);
   const json = JSON.parse(spawnSync(process.execPath, [script, 'score', '--manifest', join(dir, 'manifest.tsv'), '--json'], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' }).stdout);
   assert.equal(json.scores.find(s => s.flag === 'skill-screenshot').total.on, 106);
 });

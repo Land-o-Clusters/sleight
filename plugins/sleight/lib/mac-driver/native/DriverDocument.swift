@@ -5,10 +5,81 @@ import ApplicationServices
 // additional structure to DriverElement.label, DriverReadMap.text or CC8.
 let driverDocumentLimit = 4000
 let driverDocumentTextRoles: Set<String> = ["AXStaticText", "AXHeading", "AXParagraph", "AXCell"]
-let driverDocumentRoles: Set<String> = ["AXTextArea", "AXWebArea", "AXLayoutArea", "AXDocument", "AXHTMLContent"]
+let driverDocumentRoles: Set<String> = ["AXTextArea", "AXLayoutArea", "AXDocument"]
+
+func driverWebDocumentRole(_ role: String) -> Bool {
+    role == "AXWebArea" || role == "AXHTMLContent"
+}
+
+// A page's own address, for a person's site limits: AXURL and nothing else, "" if it doesn't say. AXDocument prints under the same
+// label, and a page writes titles. Safari's start page is no web area but a list of Safari's own, outside every page.
+func driverPageAddress(_ role: String, _ attributes: DriverObject) -> String? {
+    if role == "AXList", attributes[kAXIdentifierAttribute] as? String == "StartPageCollectionView" { return "favorites://" }
+    guard driverWebDocumentRole(role) else { return nil }
+    let url = attributes[kAXURLAttribute]
+    return String(((url as? URL)?.absoluteString ?? url as? String ?? "").prefix(2048))
+}
+
+extension DriverCore {
+    // The outermost pages of a window without a read: down to the first web area on each way, never into a page.
+    func pages(_ bound: DriverBoundWindow, request: DriverRequest) -> [String]? {
+        var pages: [String]?, nodes = [bound.root], next = 0
+        let previous = request.walkDeadline, end = ProcessInfo.processInfo.systemUptime + min(1, request.remaining)
+        request.walkDeadline = min(previous ?? end, end); defer { request.walkDeadline = previous }
+        while next < nodes.count {
+            guard next < 3000, ProcessInfo.processInfo.systemUptime < end else { return [""] }
+            let node = nodes[next]; next += 1
+            // A part that can't be read may hold a page, so it counts as one that doesn't say.
+            guard let facts = try? node.attributes([kAXRoleAttribute, kAXIdentifierAttribute, kAXChildrenAttribute], request: request, strict: true),
+                  let children = try? node.children(request, limit: 3000, cached: facts[kAXChildrenAttribute] ?? [AXUIElement]()).0 else {
+                pages = (pages ?? []) + [""]; continue
+            }
+            let role = facts[kAXRoleAttribute] as? String ?? "", address = driverWebDocumentRole(role) ? try? node.attributes([kAXURLAttribute], request: request) : facts
+            if let page = driverPageAddress(role, address ?? [:]) { pages = (pages ?? []) + [page] } else { nodes += children }
+        }
+        return pages
+    }
+}
 
 func driverDocumentRoot(_ role: String, _ subrole: String) -> Bool {
-    driverDocumentRoles.contains(role) || subrole == "AXDocument"
+    !driverWebDocumentRole(role) && (driverDocumentRoles.contains(role) || subrole == "AXDocument")
+}
+
+// These slots ride in the normal nonsecure value batch. The metadata never
+// supplies a selector, a value or evidence for an input decision.
+func driverWebDocumentAttributes(_ role: String) -> [String] {
+    switch role {
+    case "AXHeading": return ["AXHeadingLevel"]
+    case "AXTable": return ["AXRowCount", "AXColumnCount", "AXRows", "AXColumns"]
+    default: return []
+    }
+}
+
+func driverWebDocumentShape(_ role: String, _ attrs: DriverObject, number: Int) -> String? {
+    if role == "AXHeading", let level = driverInteger(attrs["AXHeadingLevel"]), (1...6).contains(level) {
+        return "element \(number) heading H\(level)"
+    }
+    if role == "AXTable" {
+        let rows = driverInteger(attrs["AXRowCount"]) ?? (attrs["AXRows"] as? [Any])?.count ?? 0
+        let cols = driverInteger(attrs["AXColumnCount"]) ?? (attrs["AXColumns"] as? [Any])?.count ?? 0
+        if rows > 0 && cols > 0 { return "element \(number) table \(rows)x\(cols)" }
+    }
+    return nil
+}
+
+let driverWebSelectionRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXLayoutArea", "AXDocument"]
+
+extension DriverNode {
+    func webSelection(number: Int, valueLength: Int, request: DriverRequest) throws -> [String] {
+        let attrs = try attributes(["AXNumberOfCharacters", "AXSelectedTextRange"], request: request)
+        let length = max(valueLength, driverInteger(attrs["AXNumberOfCharacters"]) ?? 0)
+        guard let range = documentRange(attrs["AXSelectedTextRange"]), range.location <= length else { return [] }
+        var lines = ["element \(number) cursor offset \(range.location)"]
+        if range.length > 0 {
+            lines.append("element \(number) selection offset \(range.location) length \(min(range.length, length - range.location))")
+        }
+        return lines
+    }
 }
 
 func driverDocumentPrefix(_ text: String, _ units: Int) -> String {
@@ -112,7 +183,7 @@ extension DriverNode {
         guard let parameter = AXValueCreate(.cfRange, &selected) else { return nil }
         var result: CFTypeRef?
         let status = AXUIElementCopyParameterizedAttributeValue(ax, kAXAttributedStringForRangeParameterizedAttribute as CFString, parameter, &result)
-        if status == .invalidUIElement { throw DriverFault("STALE_ELEMENT") }
+        if status == .invalidUIElement { throw DriverFault("STALE_ELEMENT", site: .documentStaleElement) }
         guard status == .success, let value = result, CFGetTypeID(value) == CFAttributedStringGetTypeID() else { return nil }
         let attributed = value as! NSAttributedString
         // A provider must honor the requested range. Oversized replies are not
@@ -220,7 +291,7 @@ struct DriverDocumentRead {
             if role == "AXSecureTextField" || attrs[kAXSubroleAttribute] as? String == "AXSecureTextField" {
                 return Self(text: "<redacted>", readable: false, protected: true, omitted: 0)
             }
-            let isDocument = driverDocumentRoot(role, attrs[kAXSubroleAttribute] as? String ?? "")
+            let isDocument = driverDocumentRoot(role, attrs[kAXSubroleAttribute] as? String ?? "") || driverWebDocumentRole(role)
             nodes.append((node, role, isDocument))
             let (children, more) = try node.children(request, limit: 3000 - nodes.count)
             if more { return Self(text: "text: structure unavailable", readable: false, protected: true, omitted: 0) }
@@ -312,10 +383,68 @@ struct DriverDocumentRead {
 }
 
 extension DriverCore {
+    func readColdLaunchTree(_ params: DriverObject, request: DriverRequest, known: DriverBoundWindow? = nil,
+                            initial: DriverObject? = nil, beforeRetry: () throws -> Void = {}) throws -> DriverObject {
+        var result = try initial ?? readTree(params, request: request, known: known)
+        // fullerLaunchRead is opt-in and launch-only. The parent sends its flag
+        // on the acquisition's getAXState, never on an ordinary running read.
+        // Keep the first read when a full 2.5 + 5.5 s retry cannot fit, leaving
+        // 150 ms for the reply. A budget miss must not restart the helper.
+        if request.operation == "getAXState", driverBoolean(params["launchReread"]) == true,
+           request.remaining > 8.15, result["truncated"] as? Bool == false,
+           let id = params["windowId"] as? String, let map = maps[id],
+           !map.elements.isEmpty, map.elements.count < 20,
+           let window = result["window"] as? DriverObject {
+            do {
+                try request.pause(2.5)
+                let retry = DriverRequest(copying: request, method: "getAXState", params: params,
+                    reserving: max(0, request.remaining - 5.5))
+                try retry.check()
+                try session.checkBeforeDesktop(allowLocked: retry.allowLocked)
+                try beforeRetry()
+                let current = try inventory.recheck(window)
+                guard ["windowId", "processStart", "bundleId"].allSatisfy({
+                    current[$0] as? String == window[$0] as? String
+                }), driverInteger(current["pid"]) == driverInteger(window["pid"]) else {
+                    throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=native-identity", site: .documentIdentityChanged)
+                }
+                let rebound = try boundWindow(params, request: retry, known: current)
+                guard rebound.root.same(map.root) else { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=window-root", site: .documentIdentityChanged2) }
+                // Renderer population can change title or geometry. Keep the
+                // original observation and map, never adopt that drift here.
+                if current["title"] as? String == window["title"] as? String,
+                   driverRect(current["bounds"]) == driverRect(window["bounds"]) {
+                    let later = try readTree(params, request: retry, known: rebound)
+                    let laterWindow = later["window"] as? DriverObject ?? [:]
+                    if later["truncated"] as? Bool == false,
+                       laterWindow["title"] as? String == window["title"] as? String,
+                       driverRect(laterWindow["bounds"]) == driverRect(window["bounds"]),
+                       let laterMap = maps[id], laterMap.elements.count > map.elements.count {
+                        result = later
+                    } else { maps[id] = map }
+                }
+            } catch let fault as DriverFault where fault.unhealthy ||
+                ["IDENTITY_CHANGED", "IDENTITY_UNVERIFIED", "WINDOW_NOT_FOUND", "NO_WINDOWS_AVAILABLE", "STALE_ELEMENT",
+                 "USER_STOPPED", "SCREEN_LOCKED"].contains(fault.code) {
+                maps.removeValue(forKey: id)
+                throw fault
+            } catch {
+                // A failed optional read must not discard the usable first
+                // observation. Preserve the caller deadline and identity stops.
+                guard request.remaining > 0.15 else {
+                    maps.removeValue(forKey: id)
+                    throw error
+                }
+                maps[id] = map
+                result["launchRereadUnavailable"] = true
+            }
+        }
+        return result
+    }
     // A read can succeed without a Screen Recording grant. A failed optional
     // capture reports only its closed code; provider messages never carry text.
     func readDocumentTree(_ params: DriverObject, request: DriverRequest, known: DriverBoundWindow? = nil, backend: DriverCaptureBackend? = nil) throws -> DriverObject {
-        var result = try readTree(params, request: request, known: known)
+        var result = try readColdLaunchTree(params, request: request, known: known)
         guard let document = result["document"] as? DriverObject, document["needsPixels"] as? Bool == true,
               document["protected"] as? Bool != true, result["truncated"] as? Bool == false else { return result }
         if inventory.fixture != nil && backend == nil { return result }

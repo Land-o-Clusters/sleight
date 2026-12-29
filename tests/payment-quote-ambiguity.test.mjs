@@ -1,8 +1,11 @@
+import { unescapeTreeValue } from '../plugins/sleight/lib/repl/tree-value.mjs';
+import { treeRowFieldsCode } from '../plugins/sleight/lib/tree-fields.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { moneyFigures, moneyConflicts } from '../plugins/sleight/lib/payment-figures.mjs';
-import { enginePayment, namedAmount, paymentAction, createPaymentMessages } from '../plugins/sleight/lib/payment-gate.mjs';
+import { basePayment, enginePayment, namedAmount, paymentAction, createPaymentMessages } from '../plugins/sleight/lib/payment-gate.mjs';
 import { paymentWords, refundableName } from '../plugins/sleight/lib/direct-browser/rules.mjs';
 import { rules, fixture, terms } from './direct-browser-rules-fixture.mjs';
 
@@ -23,9 +26,30 @@ const tree = (total, extra = []) => ['1 standard window Checkout', '\t2 HTML con
   '\t\t3 text field Card number', '\t\t4 text Total ' + total, ...extra.map((text, i) => '\t\t' + (10 + i) + ' text ' + text),
   '\t\t6 button Place order'].join('\n');
 const payment = (setting, quote) => ({ setting, message: namedAmount('Pay ' + quote + ' with the card') });
-const serialized = runInNewContext([moneyFigures, moneyConflicts, paymentAction, paymentWords, refundableName, enginePayment]
-  .map(fn => 'const ' + fn.name + ' = (' + fn.toString() + ');').join('\n') + '\nenginePayment');
+const serialized = runInNewContext([unescapeTreeValue, moneyFigures, moneyConflicts, paymentAction, paymentWords, refundableName, basePayment, enginePayment]
+  .map(fn => 'const ' + fn.name + ' = (' + fn.toString() + ');').join('\n') +
+  `\nconst treeRowFields = ${treeRowFieldsCode()};\nenginePayment`);
 const decision = result => result?.allowed ?? result?.why;
+
+for (const [name, engine] of [['node', enginePayment], ['serialized', serialized]]) {
+  test(`PGLIDE1C ${name} unknown legacy sites cannot share a $268.00 confirm`, () => {
+    // The checkout and native confirm rows come from race-1017's
+    // firefox-checkout-sol.txt. Only the host is changed on the second page.
+    const recorded = readFileSync(new URL('./fixtures/payment-gate/firefox-checkout-sol.txt', import.meta.url), 'utf8');
+    const before = recorded.split('\n').filter(line => !/^\t*(?:89|9[0-7]) /.test(line)).join('\n');
+    const messages = createPaymentMessages({ now: () => 1000 });
+    messages.set('Pay $268.00 with the test card');
+    const first = engine('click', [88], before, { ...messages.guard('requested'), treeFormat: undefined, now: 1000 });
+    assert.equal(first?.allowed, 'message');
+    assert.equal(first.site, '');
+    messages.paid(first);
+    const second = engine('click', [97], recorded.replaceAll('127.0.0.1:5413', 'evil.example'),
+      { ...messages.guard('requested'), treeFormat: undefined, now: 2000 });
+    assert.equal(second?.site, '');
+    assert.equal(second?.why, 'second');
+    assert.equal(second?.allowed, undefined);
+  });
+}
 
 for (const row of rows) {
   const label = row.quote + ' against ' + row.total;
@@ -68,14 +92,17 @@ for (const [name, engine] of [['node', enginePayment], ['serialized', serialized
   });
   test('PQ1 ' + name + ' one card answer permits the ambiguous action once', () => {
     const messages = createPaymentMessages();
+    // This known-site control uses the trusted formatter contract. The real
+    // DriverTree/client pairing and legacy refusal live in pglide1-safety.
+    const guard = () => ({ ...messages.guard('never'), treeFormat: 'driver-escaped-url-v1' });
     messages.set('Pay $1 304 with the card');
-    const first = engine('click', [6], tree('$1 304.00'), messages.guard('never'));
+    const first = engine('click', [6], tree('$1 304.00'), guard());
     assert.equal(first?.why, 'none');
     messages.allowed(first);
-    const second = engine('click', [6], tree('$1 304.00'), messages.guard('never'));
+    const second = engine('click', [6], tree('$1 304.00'), guard());
     assert.equal(second?.allowed, 'card');
     messages.paid(second);
-    assert.equal(engine('click', [6], tree('$1 304.00'), messages.guard('never'))?.why, 'second');
+    assert.equal(engine('click', [6], tree('$1 304.00'), guard())?.why, 'second');
   });
 }
 

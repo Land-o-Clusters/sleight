@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { readConsentHostSource } from './consent-host-source.mjs';
+import { cachedSwiftc } from './swift-cache.mjs';
 // Architect-run qualification. Importing this module does not compile, open UI or touch the shared lock.
 import { spawn, spawnSync } from 'node:child_process';
 import { helperCompileArgs } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
@@ -10,9 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { createHash, randomUUID } from 'node:crypto';
 
-const hostURL = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
 const icon = fileURLToPath(new URL('../plugins/sleight/assets/icon.png', import.meta.url));
-export function shellCardSource(source = readFileSync(hostURL, 'utf8')) {
+export function shellCardSource(source = readConsentHostSource()) {
   const entry = '// No arguments: the consent host.';
   const refusal = 'func refuseConsentInput(_ button: NSButton? = nil, tooSoon: Bool = false) {';
   const answer = '        output.write(bytes + Data([10]))';
@@ -22,7 +23,7 @@ export function shellCardSource(source = readFileSync(hostURL, 'utf8')) {
     readFileSync(new URL('./shell-card-fixture.swift', import.meta.url), 'utf8');
 }
 
-export function compileShellCard(directory, { write = writeFileSync, compile = spawnSync } = {}) {
+export function compileShellCard(directory, { write = writeFileSync, compile = cachedSwiftc } = {}) {
   const source = join(directory, 'main.swift'), host = join(directory, 'shell-card'), poster = join(directory, 'shell-poster');
   write(source, shellCardSource(), { flag: 'wx', mode: 0o600 });
   for (const [file, binary] of [[source, host], [fileURLToPath(new URL('./shell-card-poster.swift', import.meta.url)), poster]]) {

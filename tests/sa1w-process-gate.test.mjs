@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { CHARACTER_ROWS, characterDecision } from '../plugins/sleight/lib/hand/character-decisions.mjs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -143,7 +144,7 @@ function traceDirectory(t, file, mutate = false) {
     .replace('export function approvalLogging', 'function approvalLogging');
   const { default: ignored, ...filesystem } = fs;
   const messages = [];
-  const bindings = { ...filesystem, join, homedir: () => bank, createGrantAudit: () => undefined,
+  const bindings = { ...filesystem, CHARACTER_ROWS, characterDecision, join, homedir: () => bank, createGrantAudit: () => undefined,
     process: { pid: process.pid, getuid: () => process.getuid(), stderr: { write: line => messages.push(line) } } };
   const logging = Function(...Object.keys(bindings), body + '\nreturn approvalLogging;')(...Object.values(bindings));
   const writer = logging({ size: 0 }, { SLEIGHT_TRACE: trace }).trace;

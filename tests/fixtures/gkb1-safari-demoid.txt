@@ -1,0 +1,40 @@
+Window: "sleight benchmark — Sleight Gate 51cb54a6-b849-4617-8bfb-b6c946ffd61c", App: Safari.
+0 standard window sleight benchmark — Sleight Gate 51cb54a6-b849-4617-8bfb-b6c946ffd61c, ID: SafariWindow?IsSecure=false&UUID=E97EFBD1-10E2-4B86-B08A-ABB53DC46C3A, Secondary Actions: raise
+	1 split group
+		2 splitter (disabled, collapsed, settable, float) Value: -1
+		3 tab group
+			4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=49461
+				5 container
+					6 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible
+						7 web area (collapsed) Description: Sleight Gate 51cb54a6-b849-4617-8bfb-b6c946ffd61c, URL: data:text/html,%3Ctitle%3ESleight%20Gate%2051cb54a6-b849-4617-8bfb-b6c946ffd61c%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2051cb54a6-b849-4617-8bfb-b6c946ffd61c%3C%2Fh1%3E, Secondary Actions: show menu, AXScrollToVisible
+							8 heading (collapsed) Sleight Gate 51cb54a6-b849-4617-8bfb-b6c946ffd61c, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+								9 text (collapsed) Sleight Gate 51cb54a6-b849-4617-8bfb-b6c946ffd61c, Secondary Actions: show menu, AXScrollToVisible
+	10 toolbar Secondary Actions: show menu
+		11 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		12 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: show menu, Move next, Remove from toolbar
+		13 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			14 container ID: BackForwardSegmentedControl
+				15 button Description: Go back, Help: Show the previous page, ID: BackButton, Secondary Actions: show menu
+				16 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton, Secondary Actions: show menu
+		17 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			18 button Page Menu, Description: Page Menu, ID: AssistantButton
+			19 button Add page to Reading List, Description: Add page to Reading List, ID: OneStepBookmarkingButton, Secondary Actions: show menu
+			20 text field (settable) Description: smart search field, Value: data:text/html,%3Ctitle%3ESleight%20Gate%2051cb54a6-b849-4617-8bfb-b6c946ffd61c%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%2051cb54a6-b849-4617-8bfb-b6c946ffd61c%3C%2Fh1%3E, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: show menu, confirm, show default items, show alternate items
+			21 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton
+		22 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		23 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		24 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	25 close button
+	26 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	27 minimize button
+28 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel
+	29 Apple
+	30 Safari, ID: _NS:1295
+	31 File, ID: _NS:1309
+	32 Edit, ID: _NS:1312
+	33 View, ID: SafariViewMenu
+	34 History, ID: _NS:1315
+	35 Bookmarks, ID: SafariBookmarksMenu
+	36 Window, ID: SafariWindowMenu
+	37 Help, ID: SafariHelpMenu
+sleight: no element in this read reports focus.

@@ -149,8 +149,9 @@ export async function quitLaunched({ snapshot, act, launched = [], dryRun = fals
 
 // Compile and invoke only inside the runner's live lock, never on import or a planning dry run.
 export async function beginWindowControl({ home = homedir(), cacheDir = join(home, 'Library', 'Caches', 'sleight-bench', 'window-control'),
-  run = runOwned, signal, includeFloating = false } = {}) {
+  run = runOwned, signal, includeFloating = false, geometryOnly = false } = {}) {
   const source = fileURLToPath(new URL('./pass-hygiene.swift', import.meta.url));
+  const windows = fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/native/DriverAppWindow.swift', import.meta.url));
   const checked = async (command, args, options) => {
     const result = await run(command, args, options);
     if (result.groupClean !== true) throw Object.assign(new Error('Pass hygiene process group cleanup unconfirmed'), { uncollected: true });
@@ -160,7 +161,7 @@ export async function beginWindowControl({ home = homedir(), cacheDir = join(hom
     return result.stdout;
   };
   const version = await checked('/usr/bin/xcrun', ['swiftc', '--version'], { timeoutMs: 10000, signal });
-  const hash = createHash('sha256').update(readFileSync(source)).update('\0').update(version).digest('hex').slice(0, 16);
+  const hash = createHash('sha256').update(readFileSync(source)).update('\0').update(readFileSync(windows)).update('\0').update(version).digest('hex').slice(0, 16);
   mkdirSync(cacheDir, { recursive: true });
   const binary = join(cacheDir, `pass-hygiene-${hash}`);
   if (!existsSync(binary)) {
@@ -168,14 +169,14 @@ export async function beginWindowControl({ home = homedir(), cacheDir = join(hom
     const modules = swiftModuleCache(home);
     let uncollected = false;
     try {
-      await checked('/usr/bin/xcrun', ['swiftc', '-module-cache-path', modules, source, '-o', output], { timeoutMs: 180000, signal });
+      await checked('/usr/bin/xcrun', ['swiftc', '-module-cache-path', modules, '-parse-as-library', source, windows, '-o', output], { timeoutMs: 180000, signal });
       renameSync(output, binary);
     } catch (error) { uncollected = error.uncollected === true; throw error; }
     finally { if (!uncollected) rmSync(bank, { recursive: true, force: true }); }
   }
   const call = async request => JSON.parse(await checked(binary, [JSON.stringify(request)], { timeoutMs: 10000 }));
   const snapshot = async () => {
-    const value = await call({ action: 'snapshot', ...(includeFloating && { includeFloating: true }) });
+    const value = await call({ action: 'snapshot', ...(includeFloating && { includeFloating: true }), ...(geometryOnly && { geometryOnly: true }) });
     if (!value || !Array.isArray(value.apps) || !Array.isArray(value.windows) || !value.apps.every(valid) ||
       !value.windows.every(window => valid(window) && Number.isSafeInteger(window.id) && window.id > 0 &&
         value.apps.some(app => processKey(app) === processKey(window)))) {
@@ -183,7 +184,7 @@ export async function beginWindowControl({ home = homedir(), cacheDir = join(hom
     }
     return value;
   };
-  return { snapshot, act: call };
+  return geometryOnly ? { snapshot } : { snapshot, act: call };
 }
 
 export async function beginPassHygiene(options = {}) {

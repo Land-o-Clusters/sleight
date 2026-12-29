@@ -5,6 +5,7 @@ import { STRICT_TEXT_CONTROL_REFUSAL } from '../plugins/sleight/lib/mac-driver/p
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { packageSkip } from './requirements.mjs';
+import { plantRecoveryRead } from './helpers/mutation-sites.mjs';
 import { MAC_DRIVER_ERRORS, MAC_DRIVER_LOCAL_ERRORS, MAC_DRIVER_SENTENCES, MAC_DRIVER_NEXT, MAC_DRIVER_PARAM_NOTICE, GLIDE_INTERRUPT_NOTICE, normalizeMacDriverError, formatMacDriverError }
   from '../plugins/sleight/lib/mac-driver/errors.mjs';
 
@@ -16,6 +17,33 @@ const typescriptSkip = packageSkip('typescript');
 const ts = typescriptSkip ? undefined : (await import('typescript')).default;
 const root = new URL('../plugins/sleight/lib/mac-driver/', import.meta.url);
 const source = readFileSync(new URL('errors.mjs', root), 'utf8');
+test('GPT1B formats receiver facts and recovery from fixed codes only', () => {
+  const facts = { role: 'AXMenuItem', subrole: 'AXUnknown', sameWindow: 'yes', attachedPopup: 'yes', oldPartial: 'no' };
+  const error = { code: 'TARGET_CHANGED', step: 'text-receiver', message: 'TARGET_CHANGED step=text-receiver private-value',
+    delivery: 'unknown', retry: 'read-first', personTookOver: false, textReceiver: facts };
+  const line = formatMacDriverError(error, { method: 'typeText', action: true });
+  assert.match(line, /receiverRole=AXMenuItem; receiverSubrole=AXUnknown; sameWindow=yes; attachedPopup=yes; oldPartial=no;/);
+  assert.match(line, /Use app\.fill\(<field>, "<full text>"\)/);
+  assert.doesNotMatch(line, /private-value/);
+  for (const key of Object.keys(facts)) {
+    const malformed = formatMacDriverError({ ...error, textReceiver: { ...facts, [key]: 'AXPrivateValue' } });
+    assert.doesNotMatch(malformed, /AXPrivateValue|receiverRole=/);
+  }
+  assert.doesNotMatch(formatMacDriverError({ ...error, textReceiver: { ...facts, value: 'private-value' } }), /private-value|receiverRole=/);
+  const retry = formatMacDriverError({ ...error, message: 'TARGET_CHANGED step=text-retype', delivery: 'not-sent' });
+  assert.match(retry, /step=text-retype; delivery=not-sent;.*app\.fill\(<field>, "<full text>"\)/);
+  assert.doesNotMatch(retry, /receiverRole=/);
+});
+test('GLR1B invalid bound press retains its fixed sub-step without provider text', () => {
+  const failure = { code: 'INVALID_PARAMS', message: 'INVALID_PARAMS step=bound-press', delivery: 'not-sent', retry: 'safe' };
+  const line = formatMacDriverError(failure, { method: 'click', action: true });
+  assert.match(line, /step=bound-press;/);
+  assert.match(line, /delivery=not-sent; retry=safe;/);
+  for (const message of ['INVALID_PARAMS step=private-value', 'PRIVATE step=bound-press', 'INVALID_PARAMS step=bound-press PRIVATE']) {
+    const refused = formatMacDriverError({ ...failure, message }, { method: 'click', action: true });
+    assert.doesNotMatch(refused, /step=|PRIVATE|private-value/);
+  }
+});
 test('UC2B wait receipts use bounded numbers and fixed wording on success and failure', () => {
   assert.equal(personWaitNotice(3020), 'sleight waited 3020 ms for the person to pause');
   for (const value of [undefined, 0, -1, 0.5, Infinity, 30001, 'private']) assert.equal(personWaitNotice(value), undefined);
@@ -42,7 +70,7 @@ test('the closed helper table and sentence keys match exactly', () => {
   }
 });
 
-test('the eleven client-local codes match all literal fault arguments, including conditional exit codes',
+test('the twelve client-local codes match all literal fault arguments, including conditional exit codes',
   { skip: typescriptSkip }, () => {
   // Audit the callers, not the compatibility shim's vocabulary constructors.
   const client = readFileSync(new URL('../driver-client.mjs', root), 'utf8');
@@ -61,9 +89,11 @@ test('the eleven client-local codes match all literal fault arguments, including
   const hand = readFileSync(new URL('../hand/client.mjs', root), 'utf8');
   assert.match(hand, /code: 'HAND_HOST_UNAVAILABLE', delivery: 'not-sent', retry: 'safe'/);
   found.add('HAND_HOST_UNAVAILABLE');
+  assert.match(hand, /code: 'HAND_HOST_STARTING', delivery: 'not-sent', retry: 'safe'/);
+  found.add('HAND_HOST_STARTING');
   const literals = [...found];
   assert.ok(literals.includes('DRIVER_EXIT'), 'clean EOF and child exit still emit DRIVER_EXIT');
-  assert.equal(Object.keys(MAC_DRIVER_LOCAL_ERRORS).length, 11);
+  assert.equal(Object.keys(MAC_DRIVER_LOCAL_ERRORS).length, 12);
   assert.deepEqual(literals.filter(code => !Object.hasOwn(DRIVER_CODES, code)).sort(),
     Object.keys(MAC_DRIVER_LOCAL_ERRORS).sort());
   for (const code of literals) assert.ok(Object.hasOwn(MAC_DRIVER_ERRORS, code), code);
@@ -82,12 +112,12 @@ test('normalization never loosens the helper table or clears required retirement
   }
 });
 
-test('takeover, secure fields and invalid requests cannot invite another automated attempt', () => {
-  for (const [code, next] of [['PERSON_TOOK_OVER', 'stop-tell-user'], ['SECURE_FIELD', 'none'], ['INVALID_PARAMS', 'none']]) {
+test('driver errors preserve secure-field and invalid-request refusals without a read instruction', () => {
+  for (const [code, next] of [['PERSON_TOOK_OVER', 'read-again'], ['SECURE_FIELD', 'none'], ['INVALID_PARAMS', 'none']]) {
     for (const unhealthy of [false, true]) {
       const failure = { code, unhealthy, next: 'retry-safe', delivery: 'not-sent', retry: 'safe' };
-      assert.equal(normalizeMacDriverError(failure).next, next);
-      assert.ok(!formatMacDriverError(failure).includes('before repeating any input'));
+      assert.equal(normalizeMacDriverError(failure).next, unhealthy && code === 'PERSON_TOOK_OVER' ? 'restart-helper' : next);
+      assert.doesNotMatch(formatMacDriverError(failure), /before repeating any input/);
     }
   }
   assert.match(MAC_DRIVER_SENTENCES.SECURE_FIELD, /Stop automation.*The user must type/);
@@ -103,7 +133,7 @@ test('GLS3 INVALID_PARAMS names a trusted request and field, with safe read reco
   }
   const input = formatMacDriverError({ code: 'INVALID_PARAMS', field: 'args', delivery: 'not-sent', retry: 'safe' },
     { method: 'click', action: true });
-  assert.match(input, /INVALID_PARAMS on click, field args/); assert.match(input, /next=none/);
+  assert.match(input, /INVALID_PARAMS on click, field args/); assert.match(input, /next=retry-safe/);
   for (const field of ['PRIVATE VALUE', 'menuRequests\nPRIVATE', '__proto__', 5]) {
     const line = formatMacDriverError({ code: 'INVALID_PARAMS', field, message: 'PRIVATE VALUE' }, { method: 'getAXState' });
     assert.match(line, /field params/); assert.doesNotMatch(line, /PRIVATE|__proto__/);
@@ -153,7 +183,8 @@ for (const [code, mapping] of Object.entries(MAC_DRIVER_ERRORS)) test(`${code} r
   assert.equal(result.next, expectedNext);
   const line = formatMacDriverError(failure);
   assert.ok(line.startsWith(`sleight: ${code}: ${mapping.message}`));
-  assert.ok(line.includes(`next=${expectedNext}: ${MAC_DRIVER_NEXT[expectedNext]}`));
+  const directive = ['WINDOW_NOT_FOUND','IDENTITY_CHANGED','IDENTITY_UNVERIFIED'].includes(code) ? MAC_DRIVER_NEXT.identity : MAC_DRIVER_NEXT[expectedNext];
+  assert.ok(line.includes(`next=${expectedNext}: ${directive}`));
   assert.equal(line.split(/[\r\n\u2028\u2029]/).length, 1);
   assert.ok(!line.includes('untrusted'));
   assert.ok(Object.isFrozen(result));
@@ -175,6 +206,14 @@ test('a protocol envelope and a client Error render identically', () => {
   assert.equal(formatMacDriverError({ ok: false, error }), formatMacDriverError(Object.assign(new Error(error.message), error)));
 });
 
+test('internal driver errors expose only known structured input steps', () => {
+  const error = { code: 'DRIVER_INTERNAL', delivery: 'not-sent', step: 'semantic-action-purpose', message: 'provider detail' };
+  assert.match(formatMacDriverError(error, { action: true }), /step=semantic-action-purpose; delivery=not-sent; retry=safe;/);
+  assert.doesNotMatch(formatMacDriverError(error), /provider detail/);
+  assert.doesNotMatch(formatMacDriverError({ ...error, step: 'https://example.com/private' }), /step=|private/);
+  assert.doesNotMatch(formatMacDriverError({ ...error, step: undefined, message: 'step=semantic-action-purpose' }), /step=/);
+});
+
 test('every error retains all four valid delivery dispositions on action calls', () => {
   for (const code of Object.keys(MAC_DRIVER_ERRORS)) {
     for (const delivery of ['not-sent', 'sent-unverified', 'sent-verified', 'unknown']) {
@@ -182,7 +221,7 @@ test('every error retains all four valid delivery dispositions on action calls',
       const failure = { code, delivery, retry, personTookOver: false };
       const normalized = normalizeMacDriverError(failure, { action: true });
       assert.equal(normalized.delivery, delivery);
-      const expectedRetry = ['CLIPBOARD_CHANGED', 'TARGET_CHANGED', 'READ_FIRST_REQUIRED'].includes(code) ? 'read-first' : retry;
+      const expectedRetry = ['CLIPBOARD_CHANGED', 'TARGET_CHANGED', 'READ_FIRST_REQUIRED', 'PERSON_TOOK_OVER'].includes(code) ? 'read-first' : retry;
       assert.equal(normalized.retry, expectedRetry);
       assert.equal(normalized.personTookOver, false);
       const line = formatMacDriverError(failure, { action: true });
@@ -191,7 +230,7 @@ test('every error retains all four valid delivery dispositions on action calls',
       if (normalized.next === 'none') assert.doesNotMatch(line, /retry=safe/);
       if (retry === 'read-first') {
         assert.notEqual(normalized.next, 'retry-safe');
-        assert.equal(line.includes('before repeating any input'), ['read-again', 'restart-helper'].includes(normalized.next));
+        assert.doesNotMatch(line, /before repeating any input/);
       }
     }
   }
@@ -246,6 +285,9 @@ function assertNoProviderTextReads(text, file = 'errors.mjs') {
   // Transport grammars are separate from model recovery. These exact expressions
   // validate the build fingerprint and split stderr, without reading an error.
   const transportExpressions = new Set([
+    `readLineageUUID = /^[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/`,
+    `/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value.result.openStepToken)`,
+    `/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(params.openStep.token)`,
     String.raw`/^[a-f0-9]{64}$/.test(hello.build ?? '')`,
     String.raw`String(chunk).split(/(?<=\n)/)`,
     String.raw`piece.replace(/\n$/, '')`,
@@ -258,7 +300,7 @@ function assertNoProviderTextReads(text, file = 'errors.mjs') {
   const faultCopies = new Set([
     'fault(error.code, error.message, error.unhealthy)',
     'fault(value.error.code, value.error.message, value.error.unhealthy)',
-    "fault(changed ? 'CLIPBOARD_CHANGED' : busy ? 'DRIVER_BUSY' : value.error.code,\n        changed ? MAC_DRIVER_SENTENCES.CLIPBOARD_CHANGED : busy ? undefined : value.error.message, value.error.unhealthy)",
+    "fault(changed ? 'CLIPBOARD_CHANGED' : busy ? 'DRIVER_BUSY' : value.error.code,\n        changed ? MAC_DRIVER_SENTENCES.CLIPBOARD_CHANGED : busy ? undefined : mac && value.error.code === 'PERSON_TOOK_OVER' && value.error.personTookOver === false ? MAC_INPUT_SOURCE_UNKNOWN_NOTICE : value.error.message, value.error.unhealthy)",
   ]);
   const messageKey = node => (ts.isIdentifier(node) || ts.isStringLiteral(node)) && node.text === 'message';
   function messageCopy(node) {
@@ -320,9 +362,8 @@ test('recovery uses typed codes with zero regex constructors, literals or provid
 });
 
 test('every recovery file audit detects planted wire message reads and recovery regexes', { skip: typescriptSkip }, () => {
-  for (const [file, seam] of [['driver-client.mjs', 'function response(g, bytes) {'],
-    ['mac-driver/client.mjs', 'export function macClientFault(code, ...args) {'],
-    ['mac-driver/errors.mjs', 'export function normalizeMacDriverError(failure, { action = false, method } = {}) {']]) {
+  for (const [file, name] of [['driver-client.mjs', 'response'],
+    ['mac-driver/client.mjs', 'macClientFault'], ['mac-driver/errors.mjs', 'normalizeMacDriverError']]) {
     const text = readFileSync(new URL('../' + file, root), 'utf8');
     const auditFile = file === 'mac-driver/errors.mjs' ? 'errors.mjs' : file;
     // A clean control makes each plant prove its own added violation.
@@ -334,9 +375,10 @@ test('every recovery file audit detects planted wire message reads and recovery 
       '({ message } = envelope)', 'const { error: { message } } = value',
       'value.error.message === "DRIVER_BUSY"', 'fault(value.error.code, value.error.message === "DRIVER_BUSY", value.error.unhealthy)',
       'new RegExp("message")', '/message/']) {
-      const planted = text.replace(seam, seam + ' ' + expression + ';');
-      assert.notEqual(planted, text);
-      assert.throws(() => assertNoProviderTextReads(planted, auditFile), assert.AssertionError, file + ': ' + expression);
+      const planted = plantRecoveryRead(text, name, expression);
+      const violation = expression.includes('RegExp') || expression.startsWith('/') ? 'recovery regexes' : 'provider message reads';
+      assert.throws(() => assertNoProviderTextReads(planted, auditFile),
+        { name: 'AssertionError', message: new RegExp(violation) }, file + ': ' + expression);
     }
   }
 });
@@ -356,7 +398,7 @@ test('conditional Mac error notices have a pinned hash and measured size', () =>
   const baseline = JSON.parse(readFileSync(new URL('fixtures/prompt-default.json', import.meta.url), 'utf8'));
   const notices = JSON.stringify({ errors: MAC_DRIVER_ERRORS, next: MAC_DRIVER_NEXT, interrupt: GLIDE_INTERRUPT_NOTICE, stop: stopNoticeInventory(), params: MAC_DRIVER_PARAM_NOTICE });
   assert.equal(createHash('sha256').update(notices).digest('hex'), baseline.macDriverErrorNotices);
-  assert.ok(Buffer.byteLength(notices) <= 9000);
+  assert.ok(Buffer.byteLength(notices) <= 9000, String(Buffer.byteLength(notices)));
 });
 
 test('typed Interrupt uses the release boundary while unknown hosts require a new session', () => {
@@ -403,8 +445,9 @@ test('only the typed ancestry refusal changes recovery, even when provider text 
   }
 });
 
-test('UC2D2 target-changed recovery names only a fresh capture or numbered read', () => {
+test('a target error reports the failure without demanding a new read', () => {
   const message = formatMacDriverError({code:'TARGET_CHANGED',delivery:'not-sent',retry:'read-first'});
-  assert.match(message,/Capture the window again or use an element number from a new read/);
+  assert.match(message, /The input target changed\./);
+  assert.doesNotMatch(message, /Capture the window again|new read/);
   assert.doesNotMatch(message,/focused/);
 });

@@ -1,0 +1,58 @@
+Window: "sleight benchmark — Sign in to continue · Checkout", App: Safari.
+0 standard window sleight benchmark — Sign in to continue · Checkout, ID: SafariWindow?IsSecure=false&UUID=BB9DB7D2-DBA2-4A02-B32C-DFD559636CF8, Secondary Actions: raise
+	1 split group
+		2 splitter (disabled, collapsed, settable, float) Value: -1
+		3 tab group
+			4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=67806
+				5 container
+					6 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible
+						7 web area (collapsed) Description: Sign in to continue · Checkout, URL: http://127.0.0.1:5420/t/handoff/shop/checkout/signin, Secondary Actions: show menu, AXScrollToVisible
+							8 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+								9 text (collapsed) Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible
+								10 link (collapsed) Shop, URL: http://127.0.0.1:5420/t/handoff/shop/, Secondary Actions: show menu, AXScrollToVisible
+									11 text (collapsed) Shop, Secondary Actions: show menu, AXScrollToVisible
+								12 link (collapsed) Cart, URL: http://127.0.0.1:5420/t/handoff/shop/cart, Secondary Actions: show menu, AXScrollToVisible
+									13 text (collapsed) Cart, Secondary Actions: show menu, AXScrollToVisible
+								14 link (collapsed) Sign in, URL: http://127.0.0.1:5420/t/handoff/shop/account, Secondary Actions: show menu, AXScrollToVisible
+									15 text (collapsed) Sign in, Secondary Actions: show menu, AXScrollToVisible
+							16 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+								17 heading (collapsed) Sign in to continue, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+									18 text (collapsed) Sign in to continue, Secondary Actions: show menu, AXScrollToVisible
+								19 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									20 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+										21 text (collapsed) Email , Secondary Actions: show menu, AXScrollToVisible
+										22 text field (collapsed, settable) Email, Secondary Actions: show menu, AXScrollToVisible
+									23 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+										24 text (collapsed) Password , Secondary Actions: show menu, AXScrollToVisible
+										25 secure text field <redacted>
+									26 button (collapsed) Sign in, Secondary Actions: show menu, AXScrollToVisible
+								27 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									28 button (collapsed) Continue as guest, Secondary Actions: show menu, AXScrollToVisible
+	29 toolbar Secondary Actions: show menu
+		30 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		31 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: show menu, Move next, Remove from toolbar
+		32 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			33 container ID: BackForwardSegmentedControl
+				34 button Description: Go back, Help: Show the previous page, ID: BackButton, Secondary Actions: show menu
+				35 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton, Secondary Actions: show menu
+		36 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			37 button Page Menu, Description: Page Menu, ID: AssistantButton
+			38 button Add page to Reading List, Description: Add page to Reading List, ID: OneStepBookmarkingButton, Secondary Actions: show menu
+			39 text field (settable) Description: smart search field, Value: 127.0.0.1:5420/t/handoff/shop/checkout/signin, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: show menu, confirm, show default items, show alternate items
+			40 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton
+		41 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		42 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		43 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	44 close button
+	45 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	46 minimize button
+47 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel
+	48 Apple
+	49 Safari, ID: _NS:1295
+	50 File, ID: _NS:1309
+	51 Edit, ID: _NS:1312
+	52 View, ID: SafariViewMenu
+	53 History, ID: _NS:1315
+	54 Bookmarks, ID: SafariBookmarksMenu
+	55 Window, ID: SafariWindowMenu
+	56 Help, ID: SafariHelpMenu

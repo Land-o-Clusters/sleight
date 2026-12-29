@@ -1,0 +1,715 @@
+Window: "418 I'm a teapot - HTTP | MDN", App: Firefox.
+0 standard window 418 I'm a teapot - HTTP | MDN, Secondary Actions: raise
+	1 container (collapsed) Description: 418 I'm a teapot - HTTP | MDN
+		2 toolbar Description: Browser tabs
+			3 tab group
+				4 tab (selected, checked, boolean) 418 I'm a teapot - HTTP | MDN, Value: 1
+					5 text 418 I'm a teapot - HTTP | MDN
+					6 button Close tab
+				7 button Description: Open a new tab (⌘T)
+			8 splitter
+			9 button Description: Search and manage tabs
+		10 toolbar Description: Navigation
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			12 button Description: Back
+			13 button (disabled) Description: Forward
+			14 button (disabled) Description: Reload
+			15 splitter
+			16 container
+				17 button Description: View site information, Help: Verified by: Let's Encrypt
+				18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+					19 text developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+				20 button Description: Enter Reader View
+				21 button Bookmark this page (⌘D)
+			22 splitter
+			23 button Description: Account
+			24 button Description: Extensions
+			25 button Description: Firefox, Help: Open application menu
+		26 toolbar
+		27 container
+			28 container
+				29 scroll area
+					30 web area (focused) Description: 418 I'm a teapot - HTTP | MDN, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+						31 list
+							32 container
+								33 link Skip to main content, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#content
+									34 text Skip to main content
+							35 container
+								36 link Skip to search, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#mdn-search
+									37 text Skip to search
+						38 container
+							39 container
+						40 container
+							41 container
+								42 link MDN, URL: https://developer.mozilla.org/en-US/
+									43 image Description: MDN
+								44 container
+									45 container
+										46 button (collapsed) HTML
+											47 container
+												48 text HTML
+										49 button (collapsed) CSS
+											50 container
+												51 text CSS
+										52 button (collapsed) JavaScript
+											53 container
+												54 text JavaScript
+										55 button (collapsed) Web APIs
+											56 container
+												57 text Web APIs
+										58 button (collapsed) All
+											59 container
+												60 text All
+										61 button (collapsed) Learn
+											62 container
+												63 text Learn
+										64 button (collapsed) Tools
+											65 container
+												66 text Tools
+										67 button (collapsed) About
+											68 container
+												69 text About
+										70 container
+											71 link Blog, URL: https://developer.mozilla.org/en-US/blog/
+												72 text Blog
+									73 container
+										74 button Search the site
+											75 image
+									76 container
+										77 container
+											78 link Log in, URL: https://developer.mozilla.org/users/fxa/login/authenticate/?next=%2Fen-US%2Fdocs%2FWeb%2FHTTP%2FReference%2FStatus%2F418
+												79 container
+													80 text Log in
+							81 list
+								82 container
+									83 link Web, URL: https://developer.mozilla.org/en-US/docs/Web
+										84 text Web
+								85 container
+									86 link HTTP, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP
+										87 text HTTP
+								88 container
+									89 link Reference, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference
+										90 text Reference
+								91 container
+									92 link HTTP response status codes, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status
+										93 text HTTP response status codes
+								94 container
+									95 link 418 I'm a teapot, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+										96 text 418 I'm a teapot
+							97 container
+							98 button (collapsed) Description: Switch color theme
+								99 container
+									100 text Theme
+							101 button (collapsed) English (US)
+								102 container
+									103 text English (US)
+						104 container
+							105 container
+								106 container
+								107 heading 418 I'm a teapot, Value: 1
+									108 text 418 I'm a teapot
+								109 container
+									110 container
+										111 text The HTTP 
+										112 container
+											113 container
+												114 text 418 I'm a teapot
+										115 text  status response code indicates that the server refuses to brew coffee because it is, permanently, a teapot. A combined coffee/tea pot that is temporarily out of coffee should instead return 
+										116 link 503, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/503
+											117 container
+												118 text 503
+										119 text . This error is a reference to Hyper Text Coffee Pot Control Protocol defined in April Fools' jokes in 1998 and 2014.
+									120 container
+										121 text While originally defined in 
+										122 link RFC 2324 (external), Help: External link (opens in new tab), URL: https://www.rfc-editor.org/info/rfc2324/
+											123 text RFC 2324
+											124 text  (external)
+										125 text  as an April Fools' joke, this status code was formally reserved in 
+										126 link RFC 9110 (external), Help: External link (opens in new tab), URL: https://www.rfc-editor.org/info/rfc9110/
+											127 text RFC 9110
+											128 text  (external)
+										129 text  due to its wide deployment as a joke, so it cannot be assigned any non-joke semantics for the foreseeable future.
+									130 container
+										131 text Some websites use this response for requests they do not wish to handle, such as automated queries.
+							132 container
+								133 container
+									134 heading In this article, Value: 2
+										135 text In this article
+									136 list
+										137 container
+											138 link Status, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#status
+												139 text Status
+										140 container
+											141 link Specifications, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#specifications
+												142 text Specifications
+										143 container
+											144 link See also, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#see_also
+												145 text See also
+								146 container
+									147 container
+										148 container
+											149 link Google Cloud Save Up to 91% on Cloud Compute With Spot VMs Automatic sustained-use discounts. One free VM per month. No negotiation needed. Start Free, URL: https://developer.mozilla.org/pong/click?code=aHR0cHM6Ly9zcnYuYnV5c2VsbGFkcy5jb20vYWRzL2NsaWNrL3gvR1RORDQyNzdDQTdJNUtRSUNXN0xZS1FVRjZTSUVLN0xDS0JEVlozSkNBQUlFS1FJRlRZRDZLSktDNllJNTVRTkNWN0RQNTNVQ1dTRDY1M0xDNjdERTJRTUhFWUk1NVFVQ0tCSVZLM0VDVE5DWUJaNTJL.uYyfqlMv%2ByQyzKoZi%2F04nz%2FsVWC5z9H0lVUGKeGIfH8%3D&version=2
+												150 image Description: Google Cloud, Value: https://developer.mozilla.org/pong/click?code=aHR0cHM6Ly9zcnYuYnV5c2VsbGFkcy5jb20vYWRzL2NsaWNrL3gvR1RORDQyNzdDQTdJNUtRSUNXN0xZS1FVRjZTSUVLN0xDS0JEVlozSkNBQUlFS1FJRlRZRDZLSktDNllJNTVRTkNWN0RQNTNVQ1dTRDY1M0xDNjdERTJRTUhFWUk1NVFVQ0tCSVZLM0VDVE5DWUJaNTJL.uYyfqlMv%2ByQyzKoZi%2F04nz%2FsVWC5z9H0lVUGKeGIfH8%3D&version=2
+												151 container
+													152 text Save Up to 91% on Cloud Compute With Spot VMs
+												153 container
+													154 text Automatic sustained-use discounts. One free VM per month. No negotiation needed.
+												155 container
+													156 text Start Free
+											157 container
+												158 link AD, URL: https://developer.mozilla.org/en-US/advertising
+													159 text AD
+										160 container
+											161 link Don't want to see ads?, URL: https://developer.mozilla.org/en-US/plus?ref=nope
+												162 text Don't want to see ads?
+							163 container Status
+								164 heading Status, Value: 2
+									165 link Status, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#status
+										166 text Status
+								167 container
+									168 container
+										169 container
+											170 text HTTP
+										171 container
+											172 container
+												173 button Copy
+													174 container
+														175 text Copy
+										176 container
+											177 text 418 I'm a teapot 
+							178 container Specifications
+								179 heading Specifications, Value: 2
+									180 link Specifications, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#specifications
+										181 text Specifications
+								182 table
+									183 row
+										184 cell
+											185 text Specification 
+									186 row
+										187 cell
+											188 link RFC 2324 # section-2.3.2 (external), URL: https://www.rfc-editor.org/info/rfc2324/#section-2.3.2
+												189 text RFC 2324
+												190 text # section-2.3.2
+												191 text  (external)
+									192 row
+										193 cell
+											194 link HTTP Semantics # name-418-unused (external), URL: https://www.rfc-editor.org/info/rfc9110/#name-418-unused
+												195 text HTTP Semantics
+												196 text # name-418-unused
+												197 text  (external)
+									198 column
+							199 container See also
+								200 heading See also, Value: 2
+									201 link See also, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418#see_also
+										202 text See also
+								203 list
+									204 container
+										205 container Description: • 
+										206 link HTTP response status codes, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status
+											207 text HTTP response status codes
+									208 container
+										209 container Description: • 
+										210 link Wikipedia: Hyper Text Coffee Pot Control Protocol (external), Help: External link (opens in new tab), URL: https://en.wikipedia.org/wiki/Hyper_Text_Coffee_Pot_Control_Protocol
+											211 text Wikipedia: Hyper Text Coffee Pot Control Protocol
+											212 text  (external)
+							213 container Help improve MDN
+								214 image
+								215 heading Help improve MDN, Value: 2
+									216 text Help improve MDN 
+								217 container
+									218 container
+										219 text Was this page helpful to you?
+									220 container
+										221 button Yes
+											222 container
+												223 text Yes
+									224 container
+										225 button No
+											226 container
+												227 text No
+								228 link Learn how to contribute, URL: https://developer.mozilla.org/en-US/docs/MDN/Community/Getting_started
+									229 text Learn how to contribute
+								230 container
+									231 text This page was last modified on 
+									232 container
+										233 text Jun 22, 2026
+									234 text  by 
+									235 link MDN contributors, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418/contributors.txt
+										236 text MDN contributors
+									237 text . 
+								238 container
+									239 link View this page on GitHub (external), Help: Folder: en-us/web/http/reference/status/418 (Opens in a new tab), URL: https://github.com/mdn/content/blob/main/files/en-us/web/http/reference/status/418/index.md?plain=1
+										240 text View this page on GitHub
+										241 text  (external)
+									242 text  • 
+									243 link Report a problem with this content (external), Help: This will take you to GitHub to file a new issue., URL: https://github.com/mdn/content/issues/new?template=page-report.yml&mdn-url=https%3A%2F%2Fdeveloper.mozilla.org%2Fen-US%2Fdocs%2FWeb%2FHTTP%2FReference%2FStatus%2F418&metadata=%3C%21--+Do+not+make+changes+below+this+line+--%3E%0A%3Cdetails%3E%0A%3Csummary%3EPage+report+details%3C%2Fsummary%3E%0A%0A*+Folder%3A+%60en-us%2Fweb%2Fhttp%2Freference%2Fstatus%2F418%60%0A*+MDN+URL%3A+https%3A%2F%2Fdeveloper.mozilla.org%2Fen-US%2Fdocs%2FWeb%2FHTTP%2FReference%2FStatus%2F418%0A*+GitHub+URL%3A+https%3A%2F%2Fgithub.com%2Fmdn%2Fcontent%2Fblob%2Fmain%2Ffiles%2Fen-us%2Fweb%2Fhttp%2Freference%2Fstatus%2F418%2Findex.md%0A*+Last+commit%3A+https%3A%2F%2Fgithub.com%2Fmdn%2Fcontent%2Fcommit%2F87ca9db1ebe56eb20c1f20b91fca43955d8f0e26%0A*+Document+last+modified%3A+2026-06-22T01%3A37%3A46.000Z%0A%0A%3C%2Fdetails%3E
+										244 text Report a problem with this content
+										245 text  (external)
+						246 container
+							247 container
+								248 container
+									249 container
+										250 container
+											251 text Filter sidebar
+									252 text field (settable) Filter sidebar, Placeholder: Filter
+								253 list
+									254 container
+										255 link HTTP, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP
+											256 text HTTP
+									257 container
+										258 link Guides, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides
+											259 text Guides
+									260 container
+										261 link Overview of HTTP, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview
+											262 text Overview of HTTP
+									263 container
+										264 link Evolution of HTTP, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Evolution_of_HTTP
+											265 text Evolution of HTTP
+									266 container
+										267 link A typical HTTP session, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Session
+											268 text A typical HTTP session
+									269 container
+										270 link HTTP messages, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Messages
+											271 text HTTP messages
+									272 container
+										273 link Media types, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types
+											274 text Media types
+										275 list
+											276 container
+												277 link Common types, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types
+													278 text Common types
+									279 container
+										280 link Compression in HTTP, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Compression
+											281 text Compression in HTTP
+									282 container
+										283 link HTTP caching, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching
+											284 text HTTP caching
+									285 container
+										286 link HTTP authentication, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Authentication
+											287 text HTTP authentication
+									288 container
+										289 link Using HTTP cookies, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies
+											290 text Using HTTP cookies
+									291 container
+										292 link Redirections in HTTP, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Redirections
+											293 text Redirections in HTTP
+									294 container
+										295 link Conditional requests, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Conditional_requests
+											296 text Conditional requests
+									297 container
+										298 link Range requests, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests
+											299 text Range requests
+									300 container
+										301 link Client hints, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Client_hints
+											302 text Client hints
+									303 container
+										304 link User-Agent reduction, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/User-agent_reduction
+											305 text User-Agent reduction
+									306 container
+										307 link Compression Dictionary Transport, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Compression_dictionary_transport
+											308 text Compression Dictionary Transport
+									309 container
+										310 link Network Error Logging Experimental, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Network_Error_Logging
+											311 text Network Error Logging
+											312 image Description: Experimental, Help: Experimental. Expect behavior to change in the future.
+									313 container
+										314 link Content negotiation, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Content_negotiation
+											315 text Content negotiation
+										316 list
+											317 container
+												318 link Default Accept values, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Content_negotiation/List_of_default_Accept_values
+													319 text Default Accept values
+									320 container
+										321 link Browser detection using the UA string, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Browser_detection_using_the_user_agent
+											322 text Browser detection using the UA string
+									323 container
+										324 link Connection management in HTTP/1.x, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Connection_management_in_HTTP_1.x
+											325 text Connection management in HTTP/1.x
+									326 container
+										327 link Protocol upgrade mechanism, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Protocol_upgrade_mechanism
+											328 text Protocol upgrade mechanism
+									329 container
+										330 link Proxy servers and tunneling, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Proxy_servers_and_tunneling
+											331 text Proxy servers and tunneling
+										332 list
+											333 container
+												334 link Proxy Auto-Configuration (PAC) file, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Proxy_servers_and_tunneling/Proxy_Auto-Configuration_PAC_file
+													335 text Proxy Auto-Configuration (PAC) file
+									336 container
+										337 container
+											338 button (collapsed) Security and privacy
+												339 container
+													340 text Security and privacy
+											341 container
+									342 container
+										343 link Reference, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference
+											344 text Reference
+									345 container
+										346 container
+											347 button (collapsed) HTTP headers
+												348 link HTTP headers, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers
+													349 text HTTP headers
+											350 container
+									351 container
+										352 container
+											353 button (collapsed) HTTP request methods
+												354 link HTTP request methods, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods
+													355 text HTTP request methods
+											356 container
+									357 container
+										358 container
+											359 button (expanded) HTTP response status codes
+												360 link HTTP response status codes, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status
+													361 text HTTP response status codes
+											362 container
+												363 list
+													364 container
+														365 link 100 Continue, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/100
+															366 container
+																367 text 100 Continue
+													368 container
+														369 link 101 Switching Protocols, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/101
+															370 container
+																371 text 101 Switching Protocols
+													372 container
+														373 link 103 Early Hints, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/103
+															374 container
+																375 text 103 Early Hints
+													376 container
+														377 link 200 OK, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/200
+															378 container
+																379 text 200 OK
+													380 container
+														381 link 201 Created, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/201
+															382 container
+																383 text 201 Created
+													384 container
+														385 link 202 Accepted, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202
+															386 container
+																387 text 202 Accepted
+													388 container
+														389 link 203 Non-Authoritative Information, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/203
+															390 container
+																391 text 203 Non-Authoritative Information
+													392 container
+														393 link 204 No Content, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/204
+															394 container
+																395 text 204 No Content
+													396 container
+														397 link 205 Reset Content, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/205
+															398 container
+																399 text 205 Reset Content
+													400 container
+														401 link 206 Partial Content, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206
+															402 container
+																403 text 206 Partial Content
+													404 container
+														405 link 207 Multi-Status, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/207
+															406 container
+																407 text 207 Multi-Status
+													408 container
+														409 link 208 Already Reported, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/208
+															410 container
+																411 text 208 Already Reported
+													412 container
+														413 link 226 IM Used, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/226
+															414 container
+																415 text 226 IM Used
+													416 container
+														417 link 300 Multiple Choices, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/300
+															418 container
+																419 text 300 Multiple Choices
+													420 container
+														421 link 301 Moved Permanently, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/301
+															422 container
+																423 text 301 Moved Permanently
+													424 container
+														425 link 302 Found, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/302
+															426 container
+																427 text 302 Found
+													428 container
+														429 link 303 See Other, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/303
+															430 container
+																431 text 303 See Other
+													432 container
+														433 link 304 Not Modified, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/304
+															434 container
+																435 text 304 Not Modified
+													436 container
+														437 link 307 Temporary Redirect, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307
+															438 container
+																439 text 307 Temporary Redirect
+													440 container
+														441 link 308 Permanent Redirect, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/308
+															442 container
+																443 text 308 Permanent Redirect
+													444 container
+														445 link 400 Bad Request, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/400
+															446 container
+																447 text 400 Bad Request
+													448 container
+														449 link 401 Unauthorized, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/401
+															450 container
+																451 text 401 Unauthorized
+													452 container
+														453 link 402 Payment Required, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/402
+															454 container
+																455 text 402 Payment Required
+													456 container
+														457 link 403 Forbidden, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/403
+															458 container
+																459 text 403 Forbidden
+													460 container
+														461 link 404 Not Found, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/404
+															462 container
+																463 text 404 Not Found
+													464 container
+														465 link 405 Method Not Allowed, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/405
+															466 container
+																467 text 405 Method Not Allowed
+													468 container
+														469 link 406 Not Acceptable, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/406
+															470 container
+																471 text 406 Not Acceptable
+													472 container
+														473 link 407 Proxy Authentication Required, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/407
+															474 container
+																475 text 407 Proxy Authentication Required
+													476 container
+														477 link 408 Request Timeout, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/408
+															478 container
+																479 text 408 Request Timeout
+													480 container
+														481 link 409 Conflict, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/409
+															482 container
+																483 text 409 Conflict
+													484 container
+														485 link 410 Gone, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/410
+															486 container
+																487 text 410 Gone
+													488 container
+														489 link 411 Length Required, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/411
+															490 container
+																491 text 411 Length Required
+													492 container
+														493 link 412 Precondition Failed, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/412
+															494 container
+																495 text 412 Precondition Failed
+													496 container
+														497 link 413 Content Too Large, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/413
+															498 container
+																499 text 413 Content Too Large
+													500 container
+														501 link 414 URI Too Long, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/414
+															502 container
+																503 text 414 URI Too Long
+													504 container
+														505 link 415 Unsupported Media Type, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/415
+															506 container
+																507 text 415 Unsupported Media Type
+													508 container
+														509 link 416 Range Not Satisfiable, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/416
+															510 container
+																511 text 416 Range Not Satisfiable
+													512 container
+														513 link 417 Expectation Failed, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/417
+															514 container
+																515 text 417 Expectation Failed
+													516 container
+														517 container
+															518 link 418 I'm a teapot, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+																519 container
+																	520 text 418 I'm a teapot
+													521 container
+														522 link 421 Misdirected Request, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/421
+															523 container
+																524 text 421 Misdirected Request
+													525 container
+														526 link 422 Unprocessable Content, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/422
+															527 container
+																528 text 422 Unprocessable Content
+													529 container
+														530 link 423 Locked, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/423
+															531 container
+																532 text 423 Locked
+													533 container
+														534 link 424 Failed Dependency, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/424
+															535 container
+																536 text 424 Failed Dependency
+													537 container
+														538 link 425 Too Early, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425
+															539 container
+																540 text 425 Too Early
+													541 container
+														542 link 426 Upgrade Required, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/426
+															543 container
+																544 text 426 Upgrade Required
+													545 container
+														546 link 428 Precondition Required, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/428
+															547 container
+																548 text 428 Precondition Required
+													549 container
+														550 link 429 Too Many Requests, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429
+															551 container
+																552 text 429 Too Many Requests
+													553 container
+														554 link 431 Request Header Fields Too Large, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/431
+															555 container
+																556 text 431 Request Header Fields Too Large
+													557 container
+														558 link 451 Unavailable For Legal Reasons, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/451
+															559 container
+																560 text 451 Unavailable For Legal Reasons
+													561 container
+														562 link 500 Internal Server Error, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/500
+															563 container
+																564 text 500 Internal Server Error
+													565 container
+														566 link 501 Not Implemented, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/501
+															567 container
+																568 text 501 Not Implemented
+													569 container
+														570 link 502 Bad Gateway, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/502
+															571 container
+																572 text 502 Bad Gateway
+													573 container
+														574 link 503 Service Unavailable, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/503
+															575 container
+																576 text 503 Service Unavailable
+													577 container
+														578 link 504 Gateway Timeout, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/504
+															579 container
+																580 text 504 Gateway Timeout
+													581 container
+														582 link 505 HTTP Version Not Supported, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/505
+															583 container
+																584 text 505 HTTP Version Not Supported
+													585 container
+														586 link 506 Variant Also Negotiates, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/506
+															587 container
+																588 text 506 Variant Also Negotiates
+													589 container
+														590 link 507 Insufficient Storage, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/507
+															591 container
+																592 text 507 Insufficient Storage
+													593 container
+														594 link 508 Loop Detected, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/508
+															595 container
+																596 text 508 Loop Detected
+													597 container
+														598 link 510 Not Extended, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/510
+															599 container
+																600 text 510 Not Extended
+													601 container
+														602 link 511 Network Authentication Required, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/511
+															603 container
+																604 text 511 Network Authentication Required
+									605 container
+										606 container
+											607 button (collapsed) CSP directives
+												608 link CSP directives, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#directives
+													609 text CSP directives
+											610 container
+									611 container
+										612 container
+											613 button (collapsed) Permissions-Policy directives Experimental
+												614 link Permissions-Policy directives Experimental, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Permissions-Policy#directives
+													615 text Permissions-Policy directives
+													616 image Description: Experimental, Help: Experimental. Expect behavior to change in the future.
+											617 container
+									618 container
+										619 link HTTP resources and specifications, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Resources_and_specifications
+											620 text HTTP resources and specifications
+						621 container
+							622 container
+								623 link Descope, URL: https://developer.mozilla.org/pong/click?code=aHR0cHM6Ly9zcnYuYnV5c2VsbGFkcy5jb20vYWRzL2NsaWNrL3gvR1RORDQyNzdDQTdJNUtKV0NFQkxZS1FVRjZTSUVLSkVDQUJJVlozSkNBQUlFS1FJRlRCSUVLN0tDVkJESzIzV0NLQUQ1SzdXQ1dBRFA1M0pDVEJJRTJRS0M2U0lMMjdJQ1dCRFRLM0VISk5DTFNJWg%3D%3D.uche20DowyQ4MgLrXHgqX10E%2F0c2K0QPdKqC4yNNAF0%3D&version=2
+									624 image Description: Descope, Value: https://developer.mozilla.org/pong/click?code=aHR0cHM6Ly9zcnYuYnV5c2VsbGFkcy5jb20vYWRzL2NsaWNrL3gvR1RORDQyNzdDQTdJNUtKV0NFQkxZS1FVRjZTSUVLSkVDQUJJVlozSkNBQUlFS1FJRlRCSUVLN0tDVkJESzIzV0NLQUQ1SzdXQ1dBRFA1M0pDVEJJRTJRS0M2U0lMMjdJQ1dCRFRLM0VISk5DTFNJWg%3D%3D.uche20DowyQ4MgLrXHgqX10E%2F0c2K0QPdKqC4yNNAF0%3D&version=2
+								625 container
+									626 link AD, URL: https://developer.mozilla.org/en-US/advertising
+										627 text AD
+							628 container
+								629 link Description: MDN logo, URL: https://developer.mozilla.org/
+									630 image Description: MDN
+								631 container
+									632 text Your blueprint for a better internet. 
+								633 list
+									634 container
+										635 link Description: MDN on GitHub, URL: https://github.com/mdn/
+									636 container
+										637 link Description: MDN on Bluesky, URL: https://bsky.app/profile/developer.mozilla.org
+									638 container
+										639 link Description: MDN on X, URL: https://x.com/mozdevnet
+									640 container
+										641 link Description: MDN on Mastodon, URL: https://mastodon.social/@mdn
+									642 container
+										643 link Description: MDN blog RSS feed, URL: https://developer.mozilla.org/en-US/blog/rss.xml
+								644 list
+									645 container MDN
+										646 text MDN
+									647 container About Blog Mozilla careers (external) Advertise with us MDN Plus Product help (external)
+										648 list
+											649 container
+												650 link About, URL: https://developer.mozilla.org/en-US/about
+													651 text About 
+											652 container
+												653 link Blog, URL: https://developer.mozilla.org/en-US/blog/
+													654 text Blog 
+											655 container
+												656 link Mozilla careers (external), URL: https://www.mozilla.org/en-US/careers/listings/
+													657 text Mozilla careers 
+													658 text  (external)
+											659 container
+												660 link Advertise with us, URL: https://developer.mozilla.org/en-US/advertising
+													661 text Advertise with us 
+											662 container
+												663 link MDN Plus, URL: https://developer.mozilla.org/en-US/plus
+													664 text MDN Plus 
+											665 container
+												666 link Product help (external), URL: https://support.mozilla.org/products/mdn-plus
+													667 text Product help 
+													668 text  (external)
+								669 list
+									670 container Contribute
+										671 text Contribute
+									672 container MDN Community Community resources Writing guidelines MDN Discord (external) MDN on GitHub (external)
+										673 list
+											674 container
+												675 link MDN Community, URL: https://developer.mozilla.org/en-US/community
+													676 text MDN Community 
+											677 container
+												678 link Community resources, URL: https://developer.mozilla.org/en-US/docs/MDN/Community
+													679 text Community resources 
+											680 container
+												681 link Writing guidelines, URL: https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines
+													682 text Writing guidelines 
+											683 container
+												684 link MDN Discord (external), URL: https://developer.mozilla.org/discord
+													685 text MDN Discord 
+													686 text  (external)
+											687 container
+												688 link MDN on GitHub (external), URL: https://github.com/mdn
+													689 text MDN on GitHub 
+													690 text  (external)
+								691 list
+									692 container Developers
+										693 text Developers
+									694 container Web technologies Learn web development Guides Tutorials Glossary Hacks blog (external)
+										695 list
+											696 container
+												697 link Web technologies, URL: https://developer.mozilla.org/en-US/docs/Web
+													698 text Web technologies 
+											699 container
+												700 link Learn web development, URL: https://developer.mozilla.org/en-US/docs/Learn_web_development
+													701 text Learn web development 
+											702 container
+												703 link Guides, URL: https://developer.mozilla.org/en-US/docs/MDN/Guides
+													704 text Guides 
+											705 container
+												706 link Tutorials, URL: https://developer.mozilla.org/en-US/docs/MDN/Tutorials
+													707 text Tutorials 
+											708 container
+												709 link Glossary, URL: https://developer.mozilla.org/en-US/docs/Glossary
+													710 text Glossary 
+											711 container
+												712 link Hacks blog (external), URL: https://hacks.mozilla.org/
+sleight: 41 tree lines omitted to keep the result and engine docs within the size limit. Use a filtered read for missing information.

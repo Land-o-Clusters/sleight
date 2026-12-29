@@ -72,7 +72,7 @@ export async function relayTrial(combined, { mode = 'default', fault, advance = 
         await new Promise(resolve => {
           pendingApproval = resolve;
           serverOut.write(JSON.stringify({ jsonrpc: '2.0', id: 'fixture-approval', method: 'elicitation/create',
-            params: { message: 'Allow fixture?', _meta: { connector_id: 'computer-use', persist: ['session'],
+            params: { message: `Allow Computer Use to use "${appName}"?`, _meta: { connector_id: 'computer-use', persist: ['session'],
               tool_params: { app: appId }, riskLevel: 'low' } } }) + '\n');
         });
         output.push('[sleight:windows]' + JSON.stringify([{ id: appId, windows: [{ title }, { title }] }]));

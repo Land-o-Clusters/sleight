@@ -77,7 +77,7 @@ for (const kind of ['json', 'shape', 'mode', 'symlink', 'owner', 'unreadable', '
     assert.equal(session.preapproved.size, 0); assert.equal(session.preapproved.allows('com.apple.finder', 'low'), false);
     assert.equal(preapprovedDoctorLine(f.io), 'PROBLEM   ' + PREAPPROVED_PROBLEM_NOTICE);
     const lines = [], none = () => [];
-    await doctor({ ...offlineDoctor, preapprovedIO: f.io, env: { CODEX_HOME: join(f.home, 'missing') }, log: text => lines.push(text),
+    await doctor({ ...offlineDoctor, preapprovedIO: f.io, env: { SLEIGHT_RUNTIME: 'engine', CODEX_HOME: join(f.home, 'missing') }, log: text => lines.push(text),
       runtime: () => ({ selected: 'engine', ok: true, lines: [] }), documentation() {}, turbo: none,
       codex: none, cursor: none, grok: none, grokbot: none });
     assert.equal(lines.filter(line => line.includes(PREAPPROVED_PROBLEM_NOTICE)).length, 1);

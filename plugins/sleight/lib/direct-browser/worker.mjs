@@ -8,7 +8,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { readInstalledConfig, readInstalledConfigFile, acceptedInstalledPackage, installedConfigPath } from './installed-config.mjs';
-import { browserTools, validateToolCall, createToolDispatcher } from './tools.mjs';
+import { browserTools, validateToolCall, createToolDispatcher, FieldRequirement } from './tools.mjs';
 import { validImages } from './screenshot.mjs';
 import { MOTION_SIDE } from './motion.mjs';
 import { HANDOFF_WAIT_MS } from './handoff.mjs';
@@ -16,6 +16,8 @@ import { createV3TurnBinding, createV3Context, recordingPermission } from './v3-
 import { browserApplicationName } from './browsers.mjs';
 import { readHandConfig } from '../hand/settings.mjs';
 import { createPermissionCheck, stampUse } from '../permissions.mjs';
+import { createAppAccess } from '../app-access.mjs';
+import { sessionPreapproved } from '../preapproved.mjs';
 import { validHostLabel } from '../host-label.mjs';
 import { isMainModule } from '../main-module.mjs';
 import { recoverNativeClipboard } from '../clipboard.mjs';
@@ -27,6 +29,13 @@ const bridges = new WeakSet(), frontends = new WeakSet();
 export const isV3Bridge = value => !!value && bridges.has(value);
 export const isV3Frontend = value => !!value && frontends.has(value);
 const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+// What the relay allowed, without the apps a person has removed since. The relay hears of a removal in another chat only at its
+// next call, and a step that is under way asks here, on the live list and by the relay's own rule.
+function liveApps(apps, saved = sessionPreapproved().preapproved) {
+  const access = createAppAccess({ saved });
+  for (const app of apps) access.yes(app, { risk: 'low' });
+  return () => access.allowed().filter(app => apps.includes(app));
+}
 // The relay's engine app approvals this session, by bundle id. They decide nothing alone: an app also needs the
 // operator's opt-in file and its own debugger grant before turbo touches it.
 const bundleId = value => typeof value === 'string' && value.length <= 255 && /^[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+$/.test(value);
@@ -119,7 +128,7 @@ const exact = (value, keys) => value && typeof value === 'object' && !Array.isAr
   Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 const unproved = () => ({ revoked: true, cleanup: [{ resource: 'v3-worker', status: 'retained', code: 'CLEANUP_UNPROVED' }] });
 export const failure = (unknown = false) => ({ text: unknown ? 'Input outcome is unconfirmed. Read state before retrying' + (process.env.SLEIGHT_MT === '0' ? '; use the engine browser path if needed.' : '.')
-  : 'Turbo is unavailable for this turn. Use the engine browser path.', isError: !unknown });
+  : 'Turbo is unavailable for this turn. Use the engine browser path instead of browser_* tools. With js: let app = await cua.getApp("<browser>")', isError: !unknown });
 // The model sees which application turbo selected, so a task naming it needs no engine search.
 // The name comes only from the operator-owned config's executable path and a fixed list, never a page.
 export const applicationName = browserApplicationName;
@@ -168,7 +177,7 @@ export function handoffRpcWaitMs(waitMs, ownedTabs) {
 }
 
 export const TURBO_STARTUP_TIMEOUT_MS = 120000;
-export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_MS, timeoutMs = 31000, signal } = {}, dependencies = {}) {
+export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_MS, timeoutMs = 31000, signal, runtime } = {}, dependencies = {}) {
   signal?.throwIfAborted();
   const config = (dependencies.readConfig ?? readInstalledConfig)();
   if (!config) return null;
@@ -176,6 +185,7 @@ export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_
   if (!accepted.current()) throw Error('HOST_PACKAGE_MISMATCH');
   if (![startupTimeoutMs, timeoutMs].every(n => Number.isInteger(n) && n > 0 && n <= 300000)) throw Error('TRUSTED_ROUTE_REQUIRED');
   const env = { ...process.env };
+  if (runtime === 'engine') env.SLEIGHT_RUNTIME = runtime;
   for (const key of Object.keys(env)) if (/^(?:NODE_|DYLD_|LD_)/.test(key)) delete env[key];
   const trace = phaseTrace(dependencies, process.pid);
   trace('worker-spawn-start');
@@ -209,7 +219,7 @@ export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_
   trace('worker-spawned');
   let hello, active = false, lost = false, generation = 0, sequence = 0, ending, callTimeoutMs = timeoutMs;
   let paused = false, pauseSync = Promise.resolve();
-  let handoffCall;
+  let handoffCall, onLoss, turnApps = [];
   // Keep release ids across turn changes: an old cleanup may finish after the
   // next user's card starts, but must never release that new card's fence.
   const handoffCalls = new Set();
@@ -235,6 +245,7 @@ export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_
       try { if (child.connected) child.disconnect(); } catch {}
     }, { graceful });
     trace.close();
+    onLoss?.();
   }
   child.on('message', frame => {
     if (lost) return;
@@ -339,7 +350,12 @@ export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_
     return ending;
   }
   const bridge = Object.freeze({ browser: hello.browser, application: applicationName(config.executable),
+    onLoss(listener) { onLoss = listener; if (lost) listener(); },
     handoffPending: () => handoffCall !== undefined,
+    /** The opted-in apps this turn's tools act in. None means the browser. */
+    turnApps: () => active ? turnApps : [],
+    /** The apps the relay allows now. The worker hears it ahead of the next call, and a call in flight stops at its next step. */
+    setApps(apps) { if (active) rpc('apps', { apps }).then(done => { if (done !== true) lose(); }, () => lose()); },
     setPaused(value) {
       if (typeof value !== 'boolean' || paused === value) return;
       paused = value;
@@ -372,6 +388,7 @@ export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_
       if (epoch !== generation || lost || !current()) return false;
       handoffCall = undefined;
       active = result?.available === true;
+      turnApps = approvedApps(result?.apps) ? result.apps : [];
       // An app turn's first calls prepare it and may wait on the user's clicks; the worker names that deadline, within 10 minutes.
       // It lasts until the first call returns, when preparation is over.
       if (active && validWait(result.waitMs) && result.waitMs > timeoutMs) callTimeoutMs = result.waitMs;
@@ -381,7 +398,10 @@ export async function createV3Bridge({ startupTimeoutMs = TURBO_STARTUP_TIMEOUT_
       if (paused) return { text: PAUSED_NOTE, isError: true };
       let request;
       try { const { say, ...tool } = input; request = validateToolCall(tool, hello.browser);
-        const line = narrationLine(say, request.arguments); if (line) request.say = line; } catch { return { text: 'Invalid turbo arguments. Use the documented five tool schemas.', isError: true }; }
+        const line = narrationLine(say, request.arguments); if (line) request.say = line;
+      } catch (error) {
+        return { text: error instanceof FieldRequirement ? error.message : 'Invalid turbo arguments. Use the documented five tool schemas.', isError: true };
+      }
       if (!active || lost || !current()) return failure();
       const epoch = generation;
       const turn = traceTurn, call = ++traceCall;
@@ -433,7 +453,7 @@ export function createDeferredV3Bridge(start, dependencies = {}) {
   const envelope = { version: 1, session: 'v3' + randomBytes(16).toString('hex'), nonce: randomBytes(32).toString('hex') };
   const turns = new Set();
   let pending, bridge, closed = false, paused = false, active = false, generation = 0, closing, request, unavailable;
-  let bindings = Promise.resolve(), preparation;
+  let bindings = Promise.resolve(), preparation, catalogChanged;
   const current = () => { try { return accepted.current() === true; } catch { return false; } };
   const idle = () => ({ revoked: true, cleanup: [] });
   function ensure() {
@@ -447,6 +467,12 @@ export function createDeferredV3Bridge(start, dependencies = {}) {
         await value.close(); throw Error('HOST_PACKAGE_MISMATCH');
       }
       bridge = value;
+      value.onLoss(() => {
+        if (closed || bridge !== value) return;
+        active = false;
+        unavailable = Object.freeze({ code: 'V3_WORKER_UNAVAILABLE', stage: 'worker-disconnect', reason: 'V3_WORKER_UNAVAILABLE' });
+        catalogChanged?.();
+      });
       bridge.setPaused?.(paused);
       return bridge;
     }).catch(error => {
@@ -456,6 +482,7 @@ export function createDeferredV3Bridge(start, dependencies = {}) {
   }
   function endTurn() {
     active = false; request = undefined; generation++;
+    catalogChanged?.();
     // Stop cancels preparation and joins child collection before reporting cleanup.
     if (bridge) return bridge.endTurn();
     if (!pending || unavailable) return Promise.resolve(idle());
@@ -476,14 +503,19 @@ export function createDeferredV3Bridge(start, dependencies = {}) {
       const bound = await ready.bind({ ...turn.frame, ...ready.bootstrapEnvelope() }, turn.apps, turn.host);
       if (closed || turn.epoch !== generation || !current()) { await ready.endTurn(); return; }
       active = bound === true;
-    }).catch(() => { active = false; }).finally(() => { turn.finished = true; });
+    }).catch(() => { active = false; }).finally(() => { turn.finished = true; catalogChanged?.(); });
     return bindings;
   }
   const deferred = Object.freeze({ browser, application, deferred: true,
     unavailable: () => unavailable,
+    // A valid binding can prepare lazily. An installed package alone cannot handle even one call.
+    availableForTurn: () => !!request && !closed && !unavailable && (!request.finished || active) && current(),
+    onCatalogChange(listener) { catalogChanged = listener; },
     bootstrapEnvelope: () => ({ ...envelope }),
     tools: () => browserTools(browser),
     handoffPending: () => bridge?.handoffPending?.() === true,
+    turnApps: () => active ? bridge.turnApps() : [],
+    setApps(apps) { if (request) request.apps = [...apps]; bridge?.setApps?.(apps); },
     setPaused(value) {
       if (typeof value !== 'boolean') return;
       paused = value; bridge?.setPaused?.(value);
@@ -499,6 +531,7 @@ export function createDeferredV3Bridge(start, dependencies = {}) {
       request = { frame: { ...frame }, apps: [...apps], host, epoch: ++generation, started: false };
       // Later turns bind an already prepared worker normally, with no extra tool retry.
       if (bridge && !unavailable) { await bindRequest(request); return active; }
+      catalogChanged?.();
       return !unavailable;
     },
     call(input, options) {
@@ -515,6 +548,7 @@ export function createDeferredV3Bridge(start, dependencies = {}) {
     close() {
       if (closing) return closing;
       closed = true; active = false; request = undefined; generation++;
+      catalogChanged?.();
       // Abort first, then collect the compiler and worker before releasing the bank.
       preparation?.abort();
       return closing = bridge ? bridge.close() : pending ? pending.then(value => value?.close() ?? idle(), idle) : Promise.resolve(idle());
@@ -619,7 +653,7 @@ export function createAppTurnRuntime({ surface, binding, browser, ui, sites, onS
 
 // Only an inherited fork channel reaches this entry. MCP calls carry tool JSON,
 // while begin frames carry the relay hook's authenticated user message separately.
-export function serveV3Worker({ channel, browser, begin, current = () => true, close = async () => ({ revoked: true, cleanup: [] }) }) {
+export function serveV3Worker({ channel, browser, begin, approvals = () => {}, current = () => true, close = async () => ({ revoked: true, cleanup: [] }) }) {
   const pause = createSessionPause();
   const session = 'v3' + randomBytes(16).toString('hex'), nonce = randomBytes(32).toString('hex');
   let runtime, generation = 0, work = Promise.resolve(), queued = 0, ended = false;
@@ -640,6 +674,10 @@ export function serveV3Worker({ channel, browser, begin, current = () => true, c
     if (frame.method === 'pause') {
       if (!exact(frame.params, ['paused']) || typeof frame.params.paused !== 'boolean') return respond(false);
       pause.set(frame.params.paused); respond(true); return;
+    }
+    if (frame.method === 'apps') {
+      if (!exact(frame.params, ['apps']) || !approvedApps(frame.params.apps)) return respond(false);
+      approvals(frame.params.apps); respond(true); return;
     }
     if (frame.method === 'end' || frame.method === 'close') {
       if (!exact(frame.params, [])) return respond(unproved());
@@ -665,7 +703,7 @@ export function serveV3Worker({ channel, browser, begin, current = () => true, c
         const binding = createV3TurnBinding(message, () => !ended && epoch === generation && current());
         const prepared = await begin(message, binding, { apps, ...(secret ? { appSecret: secret } : {}), ...(host ? { host } : {}) });
         if (ended || epoch !== generation || !current()) { await prepared?.end(); return { available: false }; }
-        runtime = prepared; return { available: !!runtime, ...(runtime && validWait(runtime.waitMs) ? { waitMs: runtime.waitMs } : {}) };
+        runtime = prepared; return { available: !!runtime, ...(runtime && validWait(runtime.waitMs) ? { waitMs: runtime.waitMs } : {}), ...(runtime?.apps?.length ? { apps: runtime.apps } : {}) };
       });
       work.then(respond, () => respond({ available: false })); return;
     }
@@ -714,8 +752,8 @@ export async function startInstalledV3Worker({ channel }, dependencies = {}) {
   const closed = new Promise(resolve => { resolveClosed = resolve; });
   const resources = new Set();
   // Opted-in Electron apps (EPV3-7): this session's id at the resident hosts, the debugger consent, one admin
-  // client per app host, qualification receipts and the latest begin frame's engine approvals.
-  let appSession, appConsent, appConnected = false, turnApps = Object.freeze([]), hostSecret;
+  // client per app host, qualification receipts and the apps the relay allows now.
+  let appSession, appConsent, appConnected = false, turnApps = () => [], hostSecret;
   let traceTurn = 0;
   let browserName; // the menu bar's browser line, from the operator-owned config's executable only
   let hostName; // the menu bar's host line, from the MCP client's own clientInfo (the relay's label), never guessed
@@ -901,11 +939,12 @@ export async function startInstalledV3Worker({ channel }, dependencies = {}) {
     }
     subscribe();
     protocol = serveV3Worker({ channel, browser: selected.selectedBrowser, current,
+      approvals: apps => { turnApps = liveApps(apps, dependencies.savedApps?.()); },
       async begin(message, binding, { apps = [], appSecret: secret, host } = {}) {
         const turnNo = ++traceTurn;
         if (!current() || resources.size) throw Error('CLEANUP_UNPROVED');
         if (validHostLabel(host) && host !== hostName) { hostName = host; try { status(); } catch {} }
-        turnApps = Object.freeze([...apps]);
+        turnApps = liveApps(apps, dependencies.savedApps?.());
         hostSecret ??= secret;
         const selections = await appSelections(apps);
         if (!current() || resources.size) throw Error('CLEANUP_UNPROVED');
@@ -918,7 +957,7 @@ export async function startInstalledV3Worker({ channel }, dependencies = {}) {
           const playwright = (dependencies.loadPlaywright ?? loadPlaywrightCore)({ turbo: true }).inprocess.playwright;
           const app = dependencies.app ?? {};
           appSession = message.session;
-          appConsent ??= await (dependencies.createConsent ?? runtimeModule.createWorkerConsent)({ ui, approvedApps: () => turnApps, dependencies: app,
+          appConsent ??= await (dependencies.createConsent ?? runtimeModule.createWorkerConsent)({ ui, approvedApps: () => turnApps(), dependencies: app,
             onAlwaysUsed: bundleId => dependencies.used?.('electron:' + bundleId) });
           resource.apps = []; resource.consentTurn = { session: message.session, turn: message.turn };
           for (const { bundleId } of selections) {
@@ -995,6 +1034,7 @@ export async function startInstalledV3Worker({ channel }, dependencies = {}) {
           return checks.every(Boolean);
         }
         return Object.freeze({
+          apps: selections.map(app => app.bundleId),
           async call(request, options) {
             if (!current() || turnEnded) return failure();
             try {

@@ -91,6 +91,8 @@ test('the sleight arm gets SLEIGHT_TRACE and no other host variable', () => {
 test('rounds.sh passes SLEIGHT_TRACE through its real-browser env -i branch', () => {
   const script = readFileSync(new URL('../bench/fowl/rounds.sh', import.meta.url), 'utf8');
   const branch = script.slice(script.indexOf('if [ -n "$REAL" ]; then'), script.indexOf('fi\n', script.indexOf('if [ -n "$REAL" ]; then')));
-  assert.match(branch, /env -i[\s\S]*\$\{SLEIGHT_TRACE:\+SLEIGHT_TRACE="\$SLEIGHT_TRACE"\}[\s\S]*node tools\/rounds\.mjs/);
+  // clean_run passes each switch in forwarded-flags.txt through env -i (tests/gfw1-forwarded-flags.test.mjs runs it).
+  assert.match(branch, /clean_run [\s\S]*node tools\/rounds\.mjs/);
+  assert.match(readFileSync(new URL('../bench/fowl/forwarded-flags.txt', import.meta.url), 'utf8'), /^SLEIGHT_TRACE\s+nonempty$/m);
   assert.ok(!/SLEIGHT_PROMPT|ANTHROPIC_API_KEY|CLAUDE_/.test(branch));
 });

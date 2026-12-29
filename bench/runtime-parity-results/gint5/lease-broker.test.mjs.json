@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+  "dirty": false,
+  "testFile": "tests/lease-broker.test.mjs",
+  "testSha256": "c693b9042e1c8100aa1c7de9ce546dd6ee3dcee45b3db034319db388d04c09db",
+  "exitCode": 0,
+  "output": "lease-broker.test.mjs.tap",
+  "outputSha256": "39c8184979af761363ca35f5eb01253e86f1796333848c8b2ec9bf2142fa7fd1",
+  "rawOutputSha256": "39c8184979af761363ca35f5eb01253e86f1796333848c8b2ec9bf2142fa7fd1",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

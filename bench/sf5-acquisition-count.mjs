@@ -175,7 +175,7 @@ export function replayBanks(paths) {
         const env = server?.env;
         const promptRoute = !env ? 'unknown' : env.SLEIGHT_SKILL === 'none' ? 'none' : env.SLEIGHT_PROMPT === 'lean' ? 'lean' : 'default';
         bankRuns.push({ bank, group: step.kind, side: step.side, step: step.id, task, passed: record.outcome.ok,
-          promptRoute, leanCalls: env ? env.SLEIGHT_LEAN_CALLS === '1' : null,
+          promptRoute,
           transcript: display(transcript), ...countTranscript(read(transcript, true)) });
       }
     }

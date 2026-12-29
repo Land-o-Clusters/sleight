@@ -19,6 +19,24 @@ import { trackTemp, removeTemp } from '../scripts/temp-leftovers.mjs';
 import { launcherChains, classifiedChain } from './fixtures/mac-policy-ancestry.mjs';
 import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 
+test('D194: catching a desktop switch cannot hide it or send another request in the call', { skip: replWorkerSkip }, async t => {
+  const h = await fixture(t);
+  assert.equal((await h.call('let app = await cua.getApp("TextEdit");')).isError, false);
+  let posts = 0;
+  const request = h.runtime.runtime.safety.request;
+  h.runtime.runtime.safety.request = async (method, params, context) => {
+    if (method !== 'pressKey') return request(method, params, context);
+    context.beforeRequest();
+    posts++;
+    throw Object.assign(Error('ACTION_UNSUPPORTED'), { code: 'ACTION_UNSUPPORTED', reason: 'desktop-changed',
+      delivery: 'sent-unverified', retry: 'read-first' });
+  };
+  const result = await h.call('try { await app.pressKey("f"); } catch {} try { await app.getAXState(); await app.pressKey("x"); } catch {}');
+  assert.equal(result.isError, true);
+  assert.match(text(result), /desktop changed.*next=stop-tell-user/i);
+  assert.equal(posts, 1);
+  assert.equal(h.requests.filter(r => r.method === 'getAXState').length, 1);
+});
 const text = result => result?.content?.filter(item => item.type === 'text').map(item => item.text).join('\n') ?? '';
 // A refused call cannot present a panel or emit a preparation notification.
 // Observe its completion too, so a missing worker never strands the test.
@@ -44,7 +62,11 @@ async function fixture(t, options = {}) {
       if (options.request) { const answer = await options.request(method, params); if (answer !== undefined) return answer; }
       const app = { id: window.bundleId, name: window.app, path: appPath, pid: window.pid,
         processStart: window.processStart, running: true, useCount: 0 };
-      if (method === 'resolveApp') return { app, windows: options.noWindows ? [] : [structuredClone(window)] };
+      if (method === 'resolveApp') {
+        if (params.inspectGrant) app.identity = { bundleId: app.id, path: app.path, executablePath: app.path + '/Contents/MacOS/TextEdit',
+          codeIdentifier: app.id, teamIdentifier: app.id.startsWith('com.openai.') ? '2DC432GLL2' : '', signingAuthority: app.id.startsWith('com.openai.') ? 'developer-id' : 'apple', cdHash: 'a'.repeat(40) };
+        return { app, windows: options.noWindows ? [] : [structuredClone(window)] };
+      }
       if (method === 'getState') return { apps: [app], windows: [structuredClone(window)], errors: [] };
       if (method === 'verifyWindowIdentity') return { window: structuredClone(window) };
       if (method === 'rendererRestore') return { restored: true, token: params.args[0].lease.token };
@@ -64,7 +86,10 @@ async function fixture(t, options = {}) {
       const message = JSON.parse(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
       if (message.method === 'elicitation/create') {
         elicitations.push(message);
-        input.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { action: options.elicitationAnswer ?? 'accept' } }) + '\n');
+        const answer = typeof options.elicitationAnswer === 'function' ? options.elicitationAnswer(message) : options.elicitationAnswer ?? 'accept';
+        // undefined leaves the card unanswered; an object is the whole result.
+        if (answer !== undefined) input.write(JSON.stringify({ jsonrpc: '2.0', id: message.id,
+          result: typeof answer === 'string' ? { action: answer } : answer }) + '\n');
       }
       if (message.method?.startsWith('notifications/')) { notifications.push(message); options.notification?.(message); }
       if (pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
@@ -219,7 +244,7 @@ test('revoking Always allow drops cached own approvals and already acquired hand
   for (const answer of ['saved', 'always']) {
     let revoked = false;
     const h = await fixture(t, {
-      preapproved: answer === 'saved' ? [{ app: initial.bundleId, riskLevel: 'high' }] : [],
+      preapproved: answer === 'saved' ? [{ app: initial.bundleId, riskLevel: 'high', launchTeam: 'apple' }] : [],
       ask: () => revoked ? 'decline' : 'always',
       // Exercises the Always storage path with a prompt that can verify a person's click (none ships in 1.6.0).
       allowsAlways: true,
@@ -237,24 +262,14 @@ test('revoking Always allow drops cached own approvals and already acquired hand
   }
 });
 
-test('SA2U Glide keeps terminals, OpenAI apps and ancestry hosts refused under the override', { skip: replWorkerSkip }, async t => {
-  for (const window of [{ bundleId: 'com.apple.Terminal', app: 'Terminal' },
-    { bundleId: 'com.openai.codex', app: 'ChatGPT' }, { pid: 500 }]) {
-    const h = await fixture(t, { window, allowForbidden: () => true });
-    assert.equal((await h.call('await cua.getApp("target");')).isError, true);
-    assert.equal(h.cards.length, 0);
-    assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 0);
-  }
-});
-
 test('own facade forwards capture format and scale through parent admission', { skip: replWorkerSkip }, async t => {
   const h = await fixture(t);
   assert.equal((await h.call('let app = await cua.getApp("TextEdit");')).isError, false);
   for (const method of ['getScreenshot', 'getAXStateAndScreenshot']) {
     const token = [...h.lease.owned.values()][0];
     assert.equal(typeof token, 'string');
-    const renderer = method === 'getAXStateAndScreenshot' ? { menuRequests: [], args: [{ renderer: true,
-      lease: { pid: initial.pid, processStart: initial.processStart, bundleId: initial.bundleId, token } }] } : {};
+    const renderer = { ...(method === 'getAXStateAndScreenshot' ? { menuRequests: [] } : {}), args: [{ renderer: true,
+      lease: { pid: initial.pid, processStart: initial.processStart, bundleId: initial.bundleId, token } }] };
     for (const format of ['png', 'jpeg']) for (const scale of ['pixel', 'point']) {
       assert.equal((await h.call(`await app.${method}({ format: "${format}", scale: "${scale}" });`)).isError, false);
       assert.deepEqual(h.requests.findLast(row => row.method === method).params,
@@ -416,8 +431,9 @@ test('non-shell own and engine route document questions through the same host se
   for (const [setting, capabilities, route] of [
     [undefined, {}, 'dialog'], [undefined, { elicitation: { form: {} } }, 'client'],
     ['dialog', { elicitation: { form: {} } }, 'dialog'], ['client', { elicitation: { form: {} } }, 'client'],
-  ]) for (const answer of ['accept', 'decline']) await t.test(`${setting ?? 'default'} ${route} ${answer}`, async t => {
-    const env = { SLEIGHT_APPROVAL_SCOPE: 'document', SLEIGHT_APPROVAL_PROMPT: setting, CLAUDE_CODE_ENTRYPOINT: undefined };
+  ]) for (const answer of ['accept', 'decline']) await t.test(`${setting ?? 'default'} ${route} ${answer}`, { skip: replWorkerSkip }, async t => {
+    const env = { SLEIGHT_APPROVAL_SCOPE: 'document', SLEIGHT_APPROVAL_PROMPT: setting,
+      CLAUDE_CODE_ENTRYPOINT: undefined, CLAUDE_AGENT_SDK_VERSION: undefined };
     const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
     t.after(() => {
       for (const [key, value] of Object.entries(previous)) {
@@ -430,7 +446,8 @@ test('non-shell own and engine route document questions through the same host se
     const engineAsked = [];
     const engine = engineCards(t, { scope: 'document', env, capabilities, documentAnswer: answer,
       ask: async (...args) => { engineAsked.push(args); return args[0].startsWith('Allow Claude to use') ? answer : 'accept'; } });
-    const own = await fixture(t, { capabilities, elicitationAnswer: answer,
+    // With SLEIGHT_APPROVAL_PROMPT=client the Glide app card is an elicitation too.
+    const own = await fixture(t, { capabilities, elicitationAnswer: message => message.params.message.startsWith('Allow Computer Use to use') ? 'accept' : answer,
       ask: message => message.startsWith('Allow Claude to use') ? answer : 'accept' });
     assert.equal((await engine.card()).action, 'accept');
     assert.equal((await own.call('await cua.getApp("TextEdit");')).isError, false);
@@ -449,7 +466,7 @@ test('non-shell own and engine route document questions through the same host se
 });
 
 test('own never persists an Always answer when the scope excludes it', { skip: replWorkerSkip }, async t => {
-  for (const scope of ['once', 'document']) await t.test(scope, async t => {
+  for (const scope of ['once', 'document']) await t.test(scope, { skip: replWorkerSkip }, async t => {
     const old = process.env.SLEIGHT_APPROVAL_SCOPE;
     t.after(() => { if (old === undefined) delete process.env.SLEIGHT_APPROVAL_SCOPE; else process.env.SLEIGHT_APPROVAL_SCOPE = old; });
     process.env.SLEIGHT_APPROVAL_SCOPE = scope;
@@ -460,7 +477,7 @@ test('own never persists an Always answer when the scope excludes it', { skip: r
   });
 });
 
-test('once own and engine ask on each action using the same acquired app', { skip: replWorkerSkip }, async t => {
+test('Glide asks once for a held app even with the engine once setting', { skip: replWorkerSkip }, async t => {
   const old = process.env.SLEIGHT_APPROVAL_SCOPE;
   t.after(() => { if (old === undefined) delete process.env.SLEIGHT_APPROVAL_SCOPE; else process.env.SLEIGHT_APPROVAL_SCOPE = old; });
   process.env.SLEIGHT_APPROVAL_SCOPE = 'once';
@@ -473,8 +490,8 @@ test('once own and engine ask on each action using the same acquired app', { ski
     const result = await own.call(code);
     assert.equal(result.isError, false, text(result));
   }
-  assert.equal(own.cards.length, 4); assert.equal(cards.length, 4);
-  assert.deepEqual(own.cards.map(card => approvalCardText(...card)), cards.map(card => approvalCardText(...card)));
+  assert.equal(own.cards.length, 1); assert.equal(cards.length, 4);
+  assert.deepEqual(approvalCardText(...own.cards[0]), approvalCardText(...cards[0]));
   assert.equal(own.writes.length, 0);
 });
 
@@ -536,14 +553,15 @@ test('shell cancellation retires a pending card and never reads the app', { skip
   const call = own.call('await cua.getApp("TextEdit");');
   await beforeCallCompletes(panel.ready, call); own.cancel();
   const result = await call;
-  assert.equal(result.isError, true); assert.match(text(result), /consent panel unavailable/);
+  assert.equal(result.isError, true); assert.match(text(result), /USER_STOPPED: stopped while in flight/);
+  assert.equal(panel.closed.length, 1);
   assert.equal(panel.shown.length, 1); assert.equal(own.cards.length, 0);
   assert.equal(own.requests.some(row => row.method === 'getAXState'), false);
 });
 
 test('shell preparation uses the 175 second budget and rejects a 20 second budget', { skip: replWorkerSkip }, async t => {
   for (const [budget, elapsed, approved] of [[175000, 21000, true], [20000, 21000, false], [175000, 175000, false]]) {
-    await t.test(`budget=${budget} elapsed=${elapsed}`, async t => {
+    await t.test(`budget=${budget} elapsed=${elapsed}`, { skip: replWorkerSkip }, async t => {
       let finish, started = 0, opened = 0, requesting;
       let now = Date.now(), nextTimer = 0;
       const timers = new Map();
@@ -602,7 +620,7 @@ function fakePanel(t, choice, options = {}) {
 }
 
 test('shell own and engine use the consent panel, never the dialog adapter', { skip: replWorkerSkip }, async t => {
-  for (const choice of ['once', 'cancel', 'always']) await t.test(choice, async t => {
+  for (const choice of ['once', 'cancel', 'always']) await t.test(choice, { skip: replWorkerSkip }, async t => {
     const enginePanel = fakePanel(t, choice), ownPanel = fakePanel(t, choice);
     const engine = engineCards(t, { panel: enginePanel.card });
     let built = 0;
@@ -627,8 +645,9 @@ test('closing own cancels its pending shell panel before any content read', asyn
   const panel = fakePanel(t);
   const own = await fixture(t, { turboUnavailable: shellRelayOptions(undefined, null).turboUnavailable,
     paymentCardFactory: () => panel.card });
+  // Close ends the safety epoch, which withdraws the card before the panel answers (GLF6).
   const pending = assert.rejects(own.runtime.runtime.safety.request('getApp', { selector: 'TextEdit' }),
-    { code: 'SLEIGHT_PROMPT_UNAVAILABLE' });
+    { code: 'REPL_CELL_ENDED' });
   await beforeCallCompletes(panel.ready, pending);
   await own.runtime.close(); await pending;
   assert.equal(panel.closed.length, 1); assert.equal(own.cards.length, 0);
@@ -656,9 +675,17 @@ test('unavailable shell consent never falls back to a dialog or grants access', 
   assert.equal(own.requests.some(row => row.method === 'getAXState'), false);
 });
 
-test('ordinary own startup creates no consent card', { skip: replWorkerSkip }, async t => {
-  const own = await fixture(t, { paymentCardFactory: () => assert.fail('unused consent card') });
+test('ordinary own startup prepares the shared helper once without showing a payment card', { skip: replWorkerSkip }, async t => {
+  let cards = 0, builds = 0;
+  const own = await fixture(t, { paymentCardFactory: () => {
+    cards++;
+    return { prepare: () => { builds++; },
+      ask: () => assert.fail('ordinary startup must not show a payment card'), close() {} };
+  } });
+  assert.equal(cards, 1);
+  assert.equal(builds, 1);
   const result = await own.call('await cua.getApp("TextEdit");');
+  assert.equal(builds, 1);
   assert.equal(result.isError, false, text(result)); assert.equal(own.cards.length, 1);
 });
 
@@ -690,7 +717,8 @@ test('decline is remembered for the session before the first content read', { sk
     assert.doesNotMatch(text(result), /Window: "Draft"/);
   }
   assert.equal(h.cards.length, 1);
-  assert.deepEqual(h.requests.map(row => row.method), ['resolveApp', 'resolveApp']);
+  assert.deepEqual(h.requests.map(row => row.method), ['resolveApp', 'resolveApp', 'resolveApp']);
+  assert.deepEqual(h.requests.filter(row => row.method === 'resolveApp').map(row => row.params.inspectGrant === true), [false, true, false]);
 });
 
 test('Allow and Always allow persist across reset and turn end, only the card writes Always allow', { skip: replWorkerSkip }, async t => {
@@ -703,16 +731,13 @@ test('Allow and Always allow persist across reset and turn end, only the card wr
     await h.request('tools/call', { name: 'js_reset', arguments: {} });
     assert.equal((await h.call('let app = await cua.getApp("TextEdit");')).isError, false);
     assert.equal(h.cards.length, 1); assert.equal(h.writes.length, answer === 'always' ? 1 : 0);
-    if (answer === 'always') assert.deepEqual(h.writes, [['com.apple.TextEdit', 'high']]);
+    if (answer === 'always') assert.deepEqual(h.writes, [['com.apple.TextEdit', 'high', { launchTeam: 'apple' }]]);
   }
 });
 
-test('terminals, OpenAI apps and the ancestry host refuse before any card or content', { skip: replWorkerSkip }, async t => {
+test('terminals refuse before any card or content', { skip: replWorkerSkip }, async t => {
   for (const window of [
     { bundleId: 'com.apple.Terminal', app: 'Terminal' },
-    { bundleId: 'com.openai.codex', app: 'ChatGPT' },
-    { bundleId: 'com.openai.future', app: 'Other AI' },
-    { pid: 500 },
   ]) {
     const h = await fixture(t, { window });
     const result = await h.call('await cua.getApp("target");');
@@ -721,15 +746,14 @@ test('terminals, OpenAI apps and the ancestry host refuse before any card or con
   }
 });
 
-test('SA2U Glide ignores forbidden override and never lifts sleight cards', { skip: replWorkerSkip }, async t => {
-  for (const window of [{ bundleId: 'com.apple.Terminal', app: 'Terminal' },
-    { bundleId: 'com.openai.chat', app: 'ChatGPT' }]) {
-    const h = await fixture(t, { window, allowForbidden: () => true });
-    const result = await h.call('await cua.getApp("target");');
-    assert.equal(result.isError, true); assert.match(text(result), /terminal or agent host/);
-    assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 0);
-    assert.equal(h.cards.length, 0);
+test('terminal opt-in still asks once and never lifts sleight cards', { skip: replWorkerSkip }, async t => {
+  const terminal = await fixture(t, { window: { bundleId: 'com.apple.Terminal', app: 'Terminal' }, allowForbidden: () => true });
+  for (let i = 0; i < 2; i++) {
+    const result = await terminal.call('await cua.getApp("target");');
+    assert.ok(!result.isError, text(result));
   }
+  assert.equal(terminal.cards.length, 1);
+  assert.match(JSON.stringify(terminal.cards[0]), /run commands/);
   const own = await fixture(t, { window: { bundleId: 'com.example.Consent', app: 'consent-host' }, allowForbidden: () => true });
   assert.match(text(await own.call('await cua.getApp("target");')), /only you can answer/);
   assert.equal(own.cards.length, 0);
@@ -755,51 +779,29 @@ test('owned approval helper PIDs refuse even when app metadata uses an alias', {
   assert.equal(h.cards.length, 0); assert.deepEqual(h.requests.map(row => row.method), ['resolveApp']);
 });
 
-test('leases bind window number and process start, block another session and expire', { skip: replWorkerSkip }, async t => {
-  const h = await fixture(t);
-  const other = new InputLease({ directory: join(h.dir, 'leases'), holder: 'other session' });
-  t.after(() => other.close());
-  other.acquire(macLeaseTarget(h.window()), 'window');
-  const refused = await h.call('await cua.getApp("TextEdit");');
-  assert.equal(refused.isError, true); assert.match(text(refused), /Input lease/);
-  assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 0);
-  other.release();
-  assert.equal((await h.call('let app = await cua.getApp("TextEdit");')).isError, false);
-  h.lease.release();
-  const lost = await h.call('await app.getAXState();');
-  assert.equal(lost.isError, true); assert.match(text(lost), /Input lease/);
-  assert.notDeepEqual(macLeaseTarget(initial), macLeaseTarget({ ...initial, processStart: 'replacement' }));
-  let now = 100000;
-  const expired = await fixture(t, { leaseOptions: { now: () => now } });
-  await expired.call('let app = await cua.getApp("TextEdit");'); now += 30001;
-  assert.match(text(await expired.call('await app.getAXState();')), /ownership lost or expired/);
-  assert.equal(expired.requests.filter(row => row.method === 'getAXState').length, 1);
-});
-
-test('window, PID, process start, bundle or unverified replacement cannot reach a read', { skip: replWorkerSkip }, async t => {
-  for (const patch of [{ windowId: '102' }, { pid: 121 }, { processStart: 'restarted' },
-    { bundleId: 'com.example.Other' }, { identityVerified: false }]) {
+test('a changed PID, start or bundle cannot return content', { skip: replWorkerSkip }, async t => {
+  for (const patch of [{ pid: 121 }, { processStart: 'restarted' }, { bundleId: 'com.example.Other' }]) {
     const h = await fixture(t);
     assert.equal((await h.call('let app = await cua.getApp("TextEdit");')).isError, false);
     h.patch(patch);
     const result = await h.call('await app.getAXState();');
     assert.equal(result.isError, true, JSON.stringify(patch));
     assert.match(text(result), /IDENTITY_CHANGED|IDENTITY_UNVERIFIED/);
-    assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 1);
+    assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 2);
   }
 });
 
-test('title changes with stable identity and bounds pass, title plus bounds change refuses', { skip: replWorkerSkip }, async t => {
+test('title and bounds can both change within an approved process', { skip: replWorkerSkip }, async t => {
   const h = await fixture(t);
   await h.call('let app = await cua.getApp("TextEdit");');
   h.patch({ title: 'Saved.txt' });
   const saved = await h.call('await app.getAXState();');
   assert.equal(saved.isError, false, text(saved)); assert.match(text(saved), /Window: "Saved.txt"/);
   h.patch({ title: 'Other', bounds: { ...initial.bounds, x: 40 } });
-  assert.equal((await h.call('await app.getAXState();')).isError, true);
+  assert.equal((await h.call('await app.getAXState();')).isError, false);
 });
 
-test('app blocks and site limits apply before content, including session-approved apps', { skip: replWorkerSkip }, async t => {
+test('explicit read policy applies before exposing content', { skip: replWorkerSkip }, async t => {
   let blocked = false;
   const h = await fixture(t, { permissions: { app: () => blocked ? 'User blocked this app.' : undefined,
     page() {}, sitesLimited: () => false } });
@@ -808,7 +810,7 @@ test('app blocks and site limits apply before content, including session-approve
   assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 1);
   const limited = await fixture(t, { permissions: { app() {}, sitesLimited: () => true, page: () => 'Site identity is unproven.' } });
   assert.match(text(await limited.call('await cua.getApp("target");')), /Site identity is unproven/);
-  assert.equal(limited.requests.filter(row => row.method === 'getAXState').length, 0);
+  assert.equal(limited.requests.filter(row => row.method === 'getAXState').length, 1);
 });
 
 test('inventory exposes no unapproved windows, title or paths', { skip: replWorkerSkip }, async t => {
@@ -823,7 +825,7 @@ test('GL3 saved bundle grants admit Glide at every ceiling and write an audit li
   for (const riskLevel of ['low', 'medium', 'high']) {
     const directory = root(t), audit = createGrantAudit(directory);
     const grants = [];
-    const h = await fixture(t, { preapproved: [{ app: initial.bundleId, riskLevel, source: 'always-allow' }],
+    const h = await fixture(t, { preapproved: [{ app: initial.bundleId, riskLevel, source: 'always-allow', launchTeam: 'apple' }],
       policy: () => ({ allow: true }), grantAudit: grant => { audit(grant); grants.push(grant); } });
     assert.equal((await h.call('await cua.getApp("TextEdit");')).isError, false);
     assert.equal(h.cards.length, 0);
@@ -838,7 +840,7 @@ test('GL3 saved bundle grants admit Glide at every ceiling and write an audit li
 });
 
 test('saved app grants require a successful audit', { skip: replWorkerSkip }, async t => {
-  const auditFailed = await fixture(t, { preapproved: [{ app: initial.bundleId, riskLevel: 'high' }],
+  const auditFailed = await fixture(t, { preapproved: [{ app: initial.bundleId, riskLevel: 'high', launchTeam: 'apple' }],
     grantAudit: () => { throw Error('audit unavailable'); }, ask: () => 'decline' });
   assert.equal((await auditFailed.call('await cua.getApp("TextEdit");')).isError, true);
   assert.equal(auditFailed.cards.length, 1); assert.equal(auditFailed.requests.filter(row => row.method === 'getAXState').length, 0);
@@ -885,7 +887,7 @@ test('GL3 a saved grant never overrides a forbidden category', { skip: replWorke
 test('GL3 a warning verdict still asks with a saved grant', { skip: replWorkerSkip }, async t => {
   for (const riskLevel of ['low', 'medium', 'high']) {
     const grants = [];
-    const h = await fixture(t, { preapproved: [{ app: initial.bundleId, riskLevel }], ask: () => 'decline',
+    const h = await fixture(t, { preapproved: [{ app: initial.bundleId, riskLevel, launchTeam: 'apple' }], ask: () => 'decline',
       policy: () => ({ allow: true, warning: 'Fixture policy warning.' }),
       grantAudit: grant => grants.push(grant) });
     assert.equal((await h.call('await cua.getApp("TextEdit");')).isError, true);
@@ -907,7 +909,7 @@ test('GL3 Always allow from a Glide card still writes high', { skip: replWorkerS
   assert.equal((await h.call('await cua.getApp("TextEdit");')).isError, false);
   assert.equal(h.cards.length, 1);
   assert.equal(h.cards[0][2].always, true);
-  assert.deepEqual(h.writes, [[initial.bundleId, 'high']]);
+  assert.deepEqual(h.writes, [[initial.bundleId, 'high', { launchTeam: 'apple' }]]);
 });
 
 test('the preview never launches apps or exposes local input tools', { skip: replWorkerSkip }, async t => {
@@ -917,7 +919,8 @@ test('the preview never launches apps or exposes local input tools', { skip: rep
   assert.equal(h.cards.length, 0);
   assert.deepEqual(h.requests.map(row => row.method), ['resolveApp']);
   const tools = (await h.request('tools/list')).result.tools;
-  for (const name of ['open_file', 'select_window', 'drag', 'hover', 'menu_bar', 'notifications', 'app_handoff'])
+  assert.equal(tools.some(tool => tool.name === 'app_handoff'), true);
+  for (const name of ['open_file', 'select_window', 'drag', 'hover', 'menu_bar', 'notifications'])
     assert.equal(tools.some(tool => tool.name === name), false, name);
 });
 
@@ -932,8 +935,12 @@ for (const [name, window, note] of [
     'await app.getScreenshot();', 'await app.getAXStateAndScreenshot();']) {
     const result = await h.call(code);
     assert.equal(result.isError, false, text(result));
-    assert.equal(text(result).split('\n').filter(line => line.startsWith(`sleight: ${note};`)).length, 1, text(result));
-    assert.match(text(result), /ask the user.*this Space before input/);
+    assert.equal(text(result).split('\n').filter(line => line.startsWith(`sleight: ${note}`)).length, 1, text(result));
+    if (window.hidden || window.minimized) assert.match(text(result), /ask the user.*this Space before input/);
+    else {
+      assert.doesNotMatch(text(result), /bring it to this Space/);
+      assert.match(text(result), window.fullScreen ? /Read only/ : /Keys need focus/);
+    }
   }
   assert.equal(h.cards.length, 1);
 });
@@ -944,8 +951,10 @@ test('own relay explains another Space when AX cannot prove that window identity
   } });
   const result = await h.call('await cua.getApp("TextEdit");');
   assert.equal(result.isError, true); assert.match(text(result), /IDENTITY_UNVERIFIED/);
-  assert.match(text(result), /on another Space or off screen; ask the user to bring it to this Space before input/);
-  assert.deepEqual(h.requests.map(row => row.method), ['resolveApp', 'verifyWindowIdentity']);
+  assert.match(text(result), /AXWindows.*AXFocusedWindow.*AXMainWindow/);
+  assert.doesNotMatch(text(result), /bring it to this Space|select_window/);
+  assert.deepEqual(h.requests.map(row => row.method), ['resolveApp', 'resolveApp', 'verifyWindowIdentity']);
+  assert.equal(h.requests[1].params.inspectGrant, true);
 });
 
 test('helper input registrars stay absent from this preview', () => {
@@ -1014,4 +1023,26 @@ test('F1: the own runtime never writes Always allow from a panel that cannot ver
   assert.equal(h.cards[0][2].always, false);
   assert.equal(result.isError, true, 'an always answer to a card that offered no Always is not an accept');
   assert.equal(h.writes.length, 0);
+});
+
+for (const [app, bundleId] of [['ChatGPT', 'com.openai.chat'], ['Codex', 'com.openai.codex'], ['Atlas', 'com.openai.atlas']]) {
+  test(`GTO2 relay admits ${app} through the normal app approval`, { skip: replWorkerSkip }, async t => {
+    const h = await fixture(t, { window: { app, bundleId } });
+    const result = await h.call(`await cua.getApp(${JSON.stringify(app)});`);
+    assert.equal(result.isError, false, text(result));
+    assert.equal(h.cards.length, 1);
+    assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 1);
+  });
+}
+
+for (const allowsAlways of [false, true]) test(`GTO2B OpenAI Always requires a person: click capability ${allowsAlways}`, { skip: replWorkerSkip }, async t => {
+  const h = await fixture(t, { window: { app: 'ChatGPT', bundleId: 'com.openai.chat', secureInput: false, focusedSecureField: false, focusedTextInput: true },
+    policy: await loadMacAppPolicy({ executable: () => appPath + '/Contents/MacOS/ChatGPT' }),
+    ancestry: () => [{ pid: 500, path: '/fixture/Host' }],
+    ask: () => 'always', allowsAlways });
+  const result = await h.call('await cua.getApp("ChatGPT");');
+  assert.equal(h.cards.length, 1, text(result));
+  assert.equal(h.cards[0][2].always, allowsAlways);
+  assert.equal(result.isError, !allowsAlways, text(result));
+  assert.deepEqual(h.writes, allowsAlways ? [['com.openai.chat', 'high', { launchTeam: '2DC432GLL2' }]] : []);
 });

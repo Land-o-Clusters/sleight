@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
@@ -8,21 +9,31 @@ import { spawnSync } from 'node:child_process';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 test('keyboard transport stays private-source and PID-only', async () => {
-  const source = await readFile(new URL('../plugins/sleight/lib/mac-driver/native/DriverKeyboard.swift', import.meta.url), 'utf8');
-  assert.match(source, /CGEventSource\(stateID: \.privateState\)/);
-  assert.equal((source.match(/\.postToPid\(/g) ?? []).length, 1);
-  // The Stop registry's post records a release beside a PID-only transport.
-  // It is separate from the global CGEvent.post API this scan refuses.
-  const transport = source.replaceAll('registry.post("keyboard",', 'registry.postInput("keyboard",');
-  assert.doesNotMatch(transport, /\bCGEventPost(?:ToPid)?\s*\(|\.post\s*\(|\bCGS\w*|\bSkyLight\b/);
-  assert.doesNotMatch(source, /\.activate\s*\(|AXUIElementSetAttributeValue|AXUIElementPostKeyboardEvent/);
-  assert.equal((source.match(/AXUIElementPerformAction\(/g) ?? []).length, 1);
-  assert.match(source, /AXUIElementPerformAction\(element, kAXPressAction as CFString\)/);
-  const focus = await readFile(new URL('../plugins/sleight/lib/mac-driver/native/DriverFocusBelief.swift', import.meta.url), 'utf8');
-  assert.equal((focus.match(/\.postToPid\(/g) ?? []).length, 1);
-  assert.doesNotMatch(focus, /\bCGEventPost(?:ToPid)?\s*\(|\.post\s*\(|\bCGS\w*|\bSkyLight\b|AXUIElementSetAttributeValue|AXUIElementPostKeyboardEvent/);
-  assert.equal((focus.match(/\.activate\(/g) ?? []).length, 1);
-  assert.match(focus, /start\(app\) == previous\.processStart/);
+  const native = new URL('../plugins/sleight/lib/mac-driver/native/', import.meta.url);
+  const [keyboard, focus, gate] = await Promise.all(['DriverKeyboard.swift', 'DriverFocusBelief.swift', 'DriverGate.swift']
+    .map(file => readFile(new URL(file, native), 'utf8')));
+  assert.match(keyboard, /self\.makeEvent = \{ spec in[\s\S]{0,800}?return \{ _ in\s*guard !DriverKeyboardGateEdge\.isDown\(spec\)/);
+  assert.deepEqual(keyboard.match(/\bDriverGate\.post\([^\n]+/g),
+    ['DriverGate.post(intent, ticket, belief: belief, stroke: stroke)',
+      // The two posts here that are no keys: a Finder rename selects the named row (30c63f4bf) and the whole name in the editor
+      // (da168c028). Each takes the gate ticket right after its admission. They stand here because the plan of the row fill does.
+      'DriverGate.post(.ax(row, .setSelected(on)), request.requireGateTicket())',
+      'DriverGate.post(.ax(field, .setSelectedRange(range)), request.requireGateTicket())']);
+  assert.match(keyboard, /try DriverGate\.unhold\(stroke\)/);
+  assert.deepEqual(focus.match(/\bDriverGate\.post\([^\n]+/g), [
+    'DriverGate.post(.restoreFront(record), gateTicket())',
+    'DriverGate.post(.activation(witnessStarted: nil), gateTicket())',
+  ]);
+  assert.match(focus, /try DriverGate\.unhold\(cleanup\.hold\)/);
+  for (const source of [keyboard, focus]) {
+    const transport = source.replace(/\bDriverGate\.post\(/g, 'gatedPost(')
+      .replace(/registry\.runLegacyDispatch\("(?:keyboard|named-focus|belief)",/g, 'fixtureDispatch(');
+    assert.doesNotMatch(transport, /\bCGEventPost(?:ToPid)?\s*\(|\.(?:post(?:ToPid|HID)?|runLegacyDispatch|activate)\s*\(|\b(?:CGS\w*|SkyLight|DriverInputSink|AXUIElementSetAttributeValue|AXUIElementPostKeyboardEvent|AXUIElementPerformAction)\b/);
+  }
+  assert.match(gate, /CGEventSource\(stateID: \.privateState\) else \{ throw keyPlanChanged\(ticket\) \}\s*pair = try buildKeyboardPair\(spec, source: source\)/);
+  assert.match(gate, /CGEventSource\(stateID: \.privateState\) else \{ throw DriverInputTicket\.missing\("keyboard-plan-source"\) \}[\s\S]*?let pair = try buildKeyboardPair\(spec, source: source\)/);
+  assert.match(gate, /static func invokeEvent\(_ event: CGEvent, pid: pid_t\) \{[^}]+DriverOwnPosts\.shared\.stamp\(event, target: pid\)\s*event\.postToPid\(pid\)/);
+  assert.match(gate, /func prepareFrontActivation\([\s\S]*?driverStart\(previous\.pid\) == previous\.start[^\n]*\n\s*return \{ app\.activate\(options: \[\]\) \}/);
 });
 
 // This is RT5B's prerequisite gate, not a delivery or focus-isolation test.
@@ -34,7 +45,7 @@ test('public activation and deactivation survive the CGEvent round trip without 
   t.after(() => rm(root, { recursive: true, force: true }));
   const binary = join(root, 'readback');
   const source = fileURLToPath(new URL('./fixtures/mac-driver-focus-belief.swift', import.meta.url));
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-module-cache-path',
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-module-cache-path',
     join(root, 'modules'), source, '-o', binary], {
     killSignal: 'SIGKILL', encoding: 'utf8', timeout: 240000, maxBuffer: 65536,
   });

@@ -4,6 +4,8 @@ import { readFile, mkdtemp, writeFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
+import { lineReplay } from './fixtures/line-replay.mjs';
+import { runDriver, signalReady } from './fixtures/ready-driver.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 
@@ -29,7 +31,7 @@ function child(command, args, input = '', options = {}) {
 // removed, so this executable never starts the product loop. The product's
 // NSPasteboard.general read and DriverFocusProviders.system stay in the compile
 // and abort through fatalError traps. A call crashes this test.
-const boardCall = 'return try NSPasteboard.general.changeCount';
+const boardCall = 'return NSPasteboard.general.changeCount';
 const boardTrap = 'fatalError("real board forbidden")';
 const focusAnchor = '    static var system: DriverFocusProviders {\n';
 const focusTrap = 'fatalError("real focus provider forbidden")';
@@ -65,6 +67,8 @@ if CommandLine.arguments.contains("--prove-focus-trap") {
     FileHandle.standardError.write(Data([10]))
     exit(0)
 }
+// All mutable state, including observer callbacks, is scoped to one case.
+func lockScenario(_ operations: [[String: Any]]?) throws {
 var clock = 0.0, dictionaryCalls = 0, idleCalls = 0
 var dictionary: [String: Any]? = ["kCGSSessionOnConsoleKey": true, "kCGSessionLoginDoneKey": true, "CGSSessionScreenIsLocked": false]
 var notify: ((Bool) -> Void)?, notifyWhileSampling: Bool?
@@ -79,7 +83,7 @@ func makeSession() -> DriverSession {
             clock += dictionaryDelay
             if let locked = notifyWhileSampling { notifyWhileSampling = nil; notify?(locked) }
             return dictionary
-        }, hidIdle: { idleCalls += 1; return 10 },
+        },
         acquireSleep: { acquired += 1; return 1 }, releaseSleep: { _ in released += 1; return 0 }),
         lockEvents: DriverLockEvents(observe: { callback in notify = callback; return { cancelled += 1; notify = nil } }),
         now: { clock }, sleep: { duration in
@@ -88,7 +92,7 @@ func makeSession() -> DriverSession {
             if let locked = notifyWhileSleeping { notifyWhileSleeping = nil; notify?(locked) }
         })
 }
-if CommandLine.arguments.contains("--runtime") {
+if operations == nil {
     let core = DriverCore(fixture: [:])
     core.session = makeSession()
     let runtime = DriverRuntime(core: core, nonce: String(repeating: "a", count: 64))
@@ -118,11 +122,13 @@ if CommandLine.arguments.contains("--runtime") {
     runtime.register(method: "health") { _, core in
         var value = core.session.sample().health; value["workAfterCheckpoint"] = workAfterCheckpoint; return value
     }
+    ${signalReady}
     runtime.serve()
 } else {
     var session: DriverSession? = makeSession()
-    while let line = readLine() {
-        let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
+    precondition(clock == 0 && dictionaryCalls == 0 && cancelled == 0 && session!.cachedLockFlag == false)
+    var rows = [[String: Any]]()
+    for input in operations! {
         if let value = input["at"] as? Double { clock = value }
         if let raw = input["dictionary"] { dictionary = raw as? [String: Any] }
         notifyWhileSampling = input["notifyWhileSampling"] as? Bool
@@ -161,8 +167,18 @@ if CommandLine.arguments.contains("--runtime") {
         output["acquired"] = acquired; output["released"] = released; output["cancelled"] = cancelled
         output["workAfterCheckpoint"] = workAfterCheckpoint
         output["sleeps"] = sleeps; output["elapsed"] = clock - started
-        let bytes = try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys])
-        FileHandle.standardOutput.write(bytes); FileHandle.standardOutput.write(Data([10]))
+        rows.append(output)
+    }
+    session = nil
+    precondition(cancelled == 1 && notify == nil)
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys]) + Data([10]))
+}
+}
+if CommandLine.arguments.contains("--runtime") {
+    try lockScenario(nil)
+} else {
+    while let line = readLine() {
+        try lockScenario(JSONSerialization.jsonObject(with: Data(line.utf8)) as! [[String: Any]])
     }
 }
 `;
@@ -198,10 +214,12 @@ test('lock state and request endings use fake notifications and samples', { skip
   assertProviderTrap(boardProbe, 'real board forbidden');
   const focusProbe = await child(binary, ['--prove-focus-trap']);
   assertProviderTrap(focusProbe, 'real focus provider forbidden');
+  const replay = lineReplay(binary, [], { timeout: 10000, quiet: true });
+  t.after(() => replay.close());
   const run = async operations => {
-    const result = await child(binary, [], operations.map(op => JSON.stringify(op) + '\n').join(''));
-    assert.equal(result.code, 0, result.stderr); assert.equal(result.stderr, '');
-    return result.stdout.trim().split('\n').map(line => JSON.parse(line));
+    const rows = await replay.run(operations);
+    assert.equal(rows.length, operations.length);
+    return rows;
   };
   await t.test('notifications flip the cached flag without sampling providers', async () => {
     const out = await run([{ op: 'lock' }, { op: 'cached' }, { op: 'unlock' }, { op: 'cached' }, { op: 'drop' }]);
@@ -348,19 +366,24 @@ test('lock state and request endings use fake notifications and samples', { skip
     const out = await run([{ op: 'mid', unlock: true }, { op: 'check' }]);
     assert.equal(out[0].error.code, 'SCREEN_LOCKED'); assert.equal(out[1].error, undefined);
   });
+  await replay.close();
   const runtime = async (method, args) => {
     const request = { protocol: 'sleight.driver/1', platform: 'darwin', nonce, id: 1, method,
-      params: method === 'getAXState' ? {} : { windowId: '7', processStart: '1.2', readId: 1, args }, deadline: Date.now() + 5000 };
+      params: method === 'getAXState' ? {} : { windowId: '7', processStart: '1.2', readId: 1, args } };
     const health = { ...request, id: 2, method: 'health', params: {} };
-    const result = await child(binary, ['--runtime'], JSON.stringify(request) + '\n' + JSON.stringify(health) + '\n');
-    assert.equal(result.code, 0, result.stderr); assert.equal(result.stderr, '');
-    const [reply, metrics] = result.stdout.trim().split('\n').map(line => JSON.parse(line));
+    const result = await runDriver(line => t.diagnostic(line), binary, ['--runtime'], [request, health], { budget: 5000, timeout: 10000 });
+    assert.equal(result.status, 0, result.detail + result.stderr); assert.equal(result.stderr, '');
+    const [reply, metrics] = result.rows;
     assert.equal(metrics.ok, true);
     return { ...reply, metrics: metrics.result };
   };
   await t.test('runtime discards a read result if lock arrives during its handler', async () => {
     const out = await runtime('getAXState');
     assert.equal(out.ok, false); assert.equal(out.error.code, 'SCREEN_LOCKED'); assert.equal(out.result, undefined);
+    const expired = await runDriver(line => t.diagnostic(line), binary, ['--runtime'], [{ protocol: 'sleight.driver/1', platform: 'darwin',
+      nonce, id: 1, method: 'getAXState', params: {}, deadline: Date.now() - 1 }], { budget: 5000, timeout: 10000 });
+    assert.equal(expired.status, 70, expired.detail);
+    assert.equal(expired.rows[0].error.code, 'DEADLINE_EXCEEDED');
   });
   await t.test('runtime preserves usual disposition before and after input admission', async () => {
     for (const args of [[], ['admit'], ['checkpoint'], ['checkpoint-copy'], ['fault'], ['dictionary'], ['dictionary-copy']]) {
@@ -393,7 +416,6 @@ enum RecordingFocus {
     static var provider: DriverFocusProviders {
         FileHandle.standardError.write(Data("focus reached focus API\\n".utf8))
         return DriverFocusProviders(
-            secureInput: { false },
             heldModifiers: { 0 },
             snapshot: { (_: Double) throws -> DriverFocusSnapshot in throw DriverFault("KEY_FOCUS_UNAVAILABLE") },
             belief: { _, _ in false },

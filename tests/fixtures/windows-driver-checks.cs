@@ -220,8 +220,76 @@ internal static class DriverChecks
         }
         return rows;
     }
+    // The fixture uses a null request for its in-memory label cache. Never
+    // populate that cache for the omitted container or its hidden child.
+    sealed class CachedElement : IUIAutomationElement
+    {
+        internal int? Type;
+        internal string Label;
+        internal int Reads;
+        internal int LabelFetches;
+        public IUIAutomationElement BuildUpdatedCache(IUIAutomationCacheRequest request)
+        {
+            if (request != null || !Type.HasValue) throw new Exception("unexpected label request");
+            LabelFetches++;
+            return this;
+        }
+        public object GetCachedPropertyValueEx(int property, bool ignoreDefault)
+        {
+            Reads++;
+            if (property == DriverUia.ProcessId) return 41;
+            if (property == DriverUia.ControlType && ignoreDefault) return Type;
+            if (!Type.HasValue) throw new Exception("untyped property read");
+            if (property == DriverUia.Name) return Label;
+            return null;
+        }
+        public int[] GetRuntimeId() { throw new NotSupportedException(); }
+        public object GetCurrentPropertyValue(int property) { throw new NotSupportedException(); }
+        public object GetCurrentPropertyValueEx(int property, bool ignoreDefault) { throw new NotSupportedException(); }
+        public object GetCurrentPattern(int pattern) { throw new NotSupportedException(); }
+        public IUIAutomationElementArray GetCachedChildren() { throw new NotSupportedException(); }
+        public void Slot00() {} public void Slot02() {} public void Slot03() {} public void Slot04() {}
+        public void Slot05() {} public void Slot09() {} public void Slot11() {}
+        public void Slot12() {} public void Slot14() {} public void Slot15() {}
+    }
+    static void ProviderTree(bool withOmission)
+    {
+        var window = new WindowRecord { Pid = 41 };
+        var root = new CachedElement { Type = 50032 };
+        var untyped = new CachedElement();
+        var hidden = new CachedElement { Type = 50004, Label = "Hidden" };
+        var sibling = new CachedElement { Type = 50007, Label = "Visible" };
+        var nodes = new List<DriverNode>();
+        int descended = 0;
+        bool partial = DriverUia.WalkElements(window, nodes, root, null, n => {
+            if (n == root) return withOmission ? untyped : sibling;
+            if (n == untyped) { descended++; return hidden; }
+            return null;
+        }, n => n == untyped ? sibling : null, () => true);
+        Check((untyped.Reads > 0) == withOmission);
+        Check(descended == 0 && hidden.Reads == 0 && hidden.LabelFetches == 0 && untyped.LabelFetches == 0);
+        Check(nodes.Count == 2 && nodes[1].Element == sibling && nodes[1].Parent == nodes[0]);
+        Check(partial == withOmission);
+        bool truncated;
+        var map = new Dictionary<int, DriverNode>();
+        string text = DriverUia.Serialize("Fixture", "Explorer", nodes, map, out truncated);
+        Check(!truncated && map.Count == 2 && text.Contains("list item Visible") && !text.Contains("Hidden") &&
+            root.LabelFetches == 1 && sibling.LabelFetches == 1);
+        var reply = DriverUia.ReadResult(window, text, new int[0], 1, truncated, partial, 0);
+        Check((bool)reply["partialTree"] == withOmission && (bool)reply["truncated"] == withOmission);
+    }
     static void Providers()
     {
+        // An untyped Explorer child cannot supply an actionable row. Skip it before
+        // reading any fields, but continue to the following sibling. Fail on a bad root.
+        Func<int, bool, object> missing = (property, ignore) => {
+            if (property != DriverUia.ControlType || !ignore) throw new Exception("untyped property read");
+            return new object();
+        };
+        try { DriverUia.Node(missing, 0); Check(false); }
+        catch (DriverFault error) { Check(error.Code == "UIA_UNAVAILABLE"); }
+        ProviderTree(false);
+        ProviderTree(true);
         var sensitive = new HashSet<int> { 50003, 50004, 50025, 50030, 50033, -1, 50041 };
         var types = Enumerable.Range(50000, 41).Concat(new[] { -1, 50041 });
         foreach (int type in types) foreach (object flag in new object[] { new object(), null, false, true }) {
@@ -247,6 +315,10 @@ internal static class DriverChecks
     }
     static void IdentityAndInventory()
     {
+        Check(DriverUia.Clean("👩\u200d💻 می\u200cروم\ufeff\U000e0001", true) == "👩\u200d💻 می\u200cروم\ufeff\U000e0001");
+        Check(DriverUia.Clean("a\n\r\t\\b", true) == "a\\n\\r\\t\\\\b");
+        Check(DriverUia.Clean("a\u0000b\u2028c\u2029d", true) == "a b c d");
+        Check(DriverUia.Clean("\ufdd0\uffff", true) == "\ufdd0\uffff");
         var before = new WindowRecord { Handle = new IntPtr(101), Pid = 2, ProcessStart = "3", Image = "app.exe", Title = "old" };
         var after = new WindowRecord { Handle = new IntPtr(101), Pid = 2, ProcessStart = "3", Image = "app.exe", Title = "new" };
         Check(before.SameIdentity(after)); Check(!before.SameIdentity(null));

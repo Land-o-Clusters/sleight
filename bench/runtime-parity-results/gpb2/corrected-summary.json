@@ -1,0 +1,12 @@
+{
+  "exitCode": 0,
+  "files": 110,
+  "tests": 4238,
+  "pass": 4234,
+  "fail": 0,
+  "cancelled": 0,
+  "skipped": 4,
+  "todo": 0,
+  "rawTapSha256": "f2a1dce32f87f46d6e828ec5f367a9ed3dc08d12b757394bd2939ee249c02ee6",
+  "tapKeptLocally": "/private/tmp/gpb2-final.tap"
+}

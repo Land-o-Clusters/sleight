@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probeClient } from './double-keys-client.mjs';
 import { acquireLiveLock } from './live-lock.mjs';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { createAppHealthHelper } from '../plugins/sleight/lib/read-failure.mjs';
 import { reliabilityEvidence } from './reliability-evidence.mjs';
 import { startFootprint } from './footprint.mjs';

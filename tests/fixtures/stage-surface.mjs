@@ -20,6 +20,12 @@ export function stageSurfaceFixture({ panel = true, surface = 'changing', bounda
   return { ...stageSurfaceObservation(snapshot, { windows, observedAtMs: 100 },
     { surface, requiresPanel: panel, startedAtMs: 99, completedAtMs: 101 }), boundary };
 }
+export function stageProbeFixture() {
+  const snapshot = stageSurfaceFixture({ panel: false, surface: 'quiet' });
+  const helper = async ([operation]) => operation === 'preflight' ? { screenRecording: true } :
+    { windows: snapshot.windows, windowServerPid: snapshot.windowServerPid, observedAtMs: Date.now() };
+  return { snapshot, helper };
+}
 export function stageSurfaceChecksFixture(surface, panel = true) {
   return (panel ? ['active-start', 'active-end', 'parked-start', 'parked-end'] : ['active-start', 'active-end'])
     .map(boundary => stageSurfaceFixture({ surface, panel, boundary }));

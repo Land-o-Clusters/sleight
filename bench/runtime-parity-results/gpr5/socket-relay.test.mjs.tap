@@ -1,0 +1,280 @@
+TAP version 13
+# sleight: com.apple.calculator (high, engine) pre-approved by the user's list at ~/Library/Application Support/sleight/preapproved.json
+# Subtest: shell matches the engine display name to its bundle ID before preapproval or session memory
+ok 1 - shell matches the engine display name to its bundle ID before preapproval or session memory
+  ---
+  duration_ms: 19.087292
+  type: 'test'
+  ...
+# Subtest: a resolved app Allow covers later app requests in the same shell session
+ok 2 - a resolved app Allow covers later app requests in the same shell session
+  ---
+  duration_ms: 8.266417
+  type: 'test'
+  ...
+# Subtest: shell resolution fails closed for missing
+ok 3 - shell resolution fails closed for missing
+  ---
+  duration_ms: 9.986834
+  type: 'test'
+  ...
+# Subtest: shell resolution fails closed for wrong
+ok 4 - shell resolution fails closed for wrong
+  ---
+  duration_ms: 7.051291
+  type: 'test'
+  ...
+# Subtest: shell resolution fails closed for throws
+ok 5 - shell resolution fails closed for throws
+  ---
+  duration_ms: 9.14225
+  type: 'test'
+  ...
+# Subtest: shell resolution fails closed for risk
+ok 6 - shell resolution fails closed for risk
+  ---
+  duration_ms: 8.660208
+  type: 'test'
+  ...
+# Subtest: shell resolution fails closed for audit
+ok 7 - shell resolution fails closed for audit
+  ---
+  duration_ms: 6.144084
+  type: 'test'
+  ...
+# Subtest: a late app resolution cannot answer after disposal
+ok 8 - a late app resolution cannot answer after disposal
+  ---
+  duration_ms: 9.973417
+  type: 'test'
+  ...
+# Subtest: retries of one engine request join one pending accept decision
+ok 9 - retries of one engine request join one pending accept decision
+  ---
+  duration_ms: 14.216541
+  type: 'test'
+  ...
+# Subtest: retries of one engine request join one pending decline decision
+ok 10 - retries of one engine request join one pending decline decision
+  ---
+  duration_ms: 11.171667
+  type: 'test'
+  ...
+# Subtest: retries of one engine request join one pending cancel decision
+ok 11 - retries of one engine request join one pending cancel decision
+  ---
+  duration_ms: 14.049708
+  type: 'test'
+  ...
+# Subtest: identical terms need separate decisions for ["independent-A","independent-B"]: Pay $364?
+ok 12 - identical terms need separate decisions for ["independent-A","independent-B"]: Pay $364?
+  ---
+  duration_ms: 11.050917
+  type: 'test'
+  ...
+# Subtest: identical terms need separate decisions for [7,"7"]: Pay $364?
+ok 13 - identical terms need separate decisions for [7,"7"]: Pay $364?
+  ---
+  duration_ms: 10.010125
+  type: 'test'
+  ...
+# Subtest: identical terms need separate decisions for ["independent-A","independent-B"]: Confirm this action?
+ok 14 - identical terms need separate decisions for ["independent-A","independent-B"]: Confirm this action?
+  ---
+  duration_ms: 9.347916
+  type: 'test'
+  ...
+# Subtest: identical terms need separate decisions for [7,"7"]: Confirm this action?
+ok 15 - identical terms need separate decisions for [7,"7"]: Confirm this action?
+  ---
+  duration_ms: 8.343916
+  type: 'test'
+  ...
+# Subtest: concurrent verified app requests share session memory after one Allow
+ok 16 - concurrent verified app requests share session memory after one Allow
+  ---
+  duration_ms: 9.801209
+  type: 'test'
+  ...
+# Subtest: same request ID with changed terms cannot reuse a waiting decision
+ok 17 - same request ID with changed terms cannot reuse a waiting decision
+  ---
+  duration_ms: 9.366917
+  type: 'test'
+  ...
+# Subtest: one unavailable card does not fail a distinct request with identical terms
+ok 18 - one unavailable card does not fail a distinct request with identical terms
+  ---
+  duration_ms: 12.537083
+  type: 'test'
+  ...
+# Subtest: engine loss invalidates the active and queued decisions before a late Allow
+ok 19 - engine loss invalidates the active and queued decisions before a late Allow
+  ---
+  duration_ms: 12.292834
+  type: 'test'
+  ...
+# Subtest: different pending engine confirmations keep separate decisions
+ok 20 - different pending engine confirmations keep separate decisions
+  ---
+  duration_ms: 11.444459
+  type: 'test'
+  ...
+# Subtest: the production shell prompt accepts only the native consent channel answer
+ok 21 - the production shell prompt accepts only the native consent channel answer
+  ---
+  duration_ms: 5.419083
+  type: 'test'
+  ...
+# Subtest: only a verified session app approval selects the host-answerable card kind
+ok 22 - only a verified session app approval selects the host-answerable card kind
+  ---
+  duration_ms: 0.339958
+  type: 'test'
+  ...
+# Subtest: a Grok Bot engine confirmation uses sleight's panel every time: Pay $268?
+ok 23 - a Grok Bot engine confirmation uses sleight's panel every time: Pay $268?
+  ---
+  duration_ms: 10.678042
+  type: 'test'
+  ...
+# Subtest: a Grok Bot engine confirmation uses sleight's panel every time: Book this trip?
+ok 24 - a Grok Bot engine confirmation uses sleight's panel every time: Book this trip?
+  ---
+  duration_ms: 6.63275
+  type: 'test'
+  ...
+# Subtest: a Grok Bot engine confirmation uses sleight's panel every time: Submit this form?
+ok 25 - a Grok Bot engine confirmation uses sleight's panel every time: Submit this form?
+  ---
+  duration_ms: 8.80975
+  type: 'test'
+  ...
+# Subtest: a Grok Bot engine confirmation uses sleight's panel every time: Save these settings?
+ok 26 - a Grok Bot engine confirmation uses sleight's panel every time: Save these settings?
+  ---
+  duration_ms: 8.244709
+  type: 'test'
+  ...
+# Subtest: unknown connector cards also reach the panel without a host form
+ok 27 - unknown connector cards also reach the panel without a host form
+  ---
+  duration_ms: 9.216791
+  type: 'test'
+  ...
+# Subtest: an app pre-approval never answers a shell action confirmation
+ok 28 - an app pre-approval never answers a shell action confirmation
+  ---
+  duration_ms: 12.596791
+  type: 'test'
+  ...
+# sleight: Firefox (high, engine) pre-approved by the user's list at ~/Library/Application Support/sleight/preapproved.json
+# Subtest: session app grant cannot answer payment or action cards with persist session
+ok 29 - session app grant cannot answer payment or action cards with persist session
+  ---
+  duration_ms: 14.7945
+  type: 'test'
+  ...
+# sleight: Firefox (high, engine) pre-approved by the user's list at ~/Library/Application Support/sleight/preapproved.json
+# Subtest: preapproved app grant cannot answer payment or action cards with persist session
+ok 30 - preapproved app grant cannot answer payment or action cards with persist session
+  ---
+  duration_ms: 15.074875
+  type: 'test'
+  ...
+# sleight: Firefox (high, engine) pre-approved by the user's list at ~/Library/Application Support/sleight/preapproved.json
+# Subtest: session grant cannot answer a plain app card naming a different app
+ok 31 - session grant cannot answer a plain app card naming a different app
+  ---
+  duration_ms: 9.961625
+  type: 'test'
+  ...
+# Subtest: preapproved grant cannot answer a plain app card naming a different app
+ok 32 - preapproved grant cannot answer a plain app card naming a different app
+  ---
+  duration_ms: 10.208
+  type: 'test'
+  ...
+# Subtest: accepting a mismatched app card never seeds session memory
+ok 33 - accepting a mismatched app card never seeds session memory
+  ---
+  duration_ms: 9.561417
+  type: 'test'
+  ...
+# sleight: Calculator (high, engine) pre-approved by the user's list at ~/Library/Application Support/sleight/preapproved.json
+# Subtest: shell drag asks the panel each time despite session grants
+ok 34 - shell drag asks the panel each time despite session grants
+  ---
+  duration_ms: 9.942292
+  type: 'test'
+  ...
+# Subtest: shell drag asks the panel each time despite preapproved grants
+ok 35 - shell drag asks the panel each time despite preapproved grants
+  ---
+  duration_ms: 8.658792
+  type: 'test'
+  ...
+# sleight: Calculator (high, engine) pre-approved by the user's list at ~/Library/Application Support/sleight/preapproved.json
+# Subtest: shell open_file asks the panel each time despite session grants
+ok 36 - shell open_file asks the panel each time despite session grants
+  ---
+  duration_ms: 8.811208
+  type: 'test'
+  ...
+# Subtest: shell open_file asks the panel each time despite preapproved grants
+ok 37 - shell open_file asks the panel each time despite preapproved grants
+  ---
+  duration_ms: 9.909541
+  type: 'test'
+  ...
+# Subtest: shell panel bounds the request while keeping the session scope visible
+ok 38 - shell panel bounds the request while keeping the session scope visible
+  ---
+  duration_ms: 0.781583
+  type: 'test'
+  ...
+# Subtest: shell panel distinguishes a declined card from an unavailable host
+ok 39 - shell panel distinguishes a declined card from an unavailable host
+  ---
+  duration_ms: 0.24125
+  type: 'test'
+  ...
+# Subtest: unavailable shell consent returns an explicit error to the engine
+ok 40 - unavailable shell consent returns an explicit error to the engine
+  ---
+  duration_ms: 6.799416
+  type: 'test'
+  ...
+# Subtest: shell consent cannot write pre-approvals even if a panel returns Always
+ok 41 - shell consent cannot write pre-approvals even if a panel returns Always
+  ---
+  duration_ms: 6.691375
+  type: 'test'
+  ...
+# Subtest: app Allow has no lasting grant across shell sessions
+ok 42 - app Allow has no lasting grant across shell sessions
+  ---
+  duration_ms: 12.436875
+  type: 'test'
+  ...
+# Subtest: the native payment guard still opens a payment card without a bound user message
+ok 43 - the native payment guard still opens a payment card without a bound user message
+  ---
+  duration_ms: 112.48525
+  type: 'test'
+  ...
+# Subtest: shell policy preserves all engine confirmations and turbo stays unavailable
+ok 44 - shell policy preserves all engine confirmations and turbo stays unavailable
+  ---
+  duration_ms: 37.380583
+  type: 'test'
+  ...
+1..44
+# tests 44
+# suites 0
+# pass 44
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 701.530834

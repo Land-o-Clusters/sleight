@@ -2,9 +2,9 @@
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
-import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { windowsSharedPlans } from '../../scripts/windows-plan-compat.mjs';
+import { swiftPlanSourceHash } from './plan-cases.mjs';
 import { checkReportPath, integer, isMain, ROOT, runChild, stderrTail, writeReport } from './kit.mjs';
 
 export const MANIFEST = new URL('./check-manifest.json', import.meta.url);
@@ -147,10 +147,13 @@ export async function runChecks({ root = ROOT, manifest, fixture, host, platform
   if (!Number.isInteger(nodeMajor) || nodeMajor < 24) throw new Error('Use Node 24 or later in the Windows guest');
   const suites = discoverSuites(root, manifest);
   validateFixture(fixture);
-  const source = join(root, fixture.source);
-  if (!contained(root, source) || createHash('sha256').update(readFileSync(source, 'utf8').replaceAll('\r\n', '\n')).digest('hex') !== fixture.sourceSha256) {
-    throw new Error('Swift source changed after CRLF line endings were normalized; refresh and review the fixture on the Mac');
-  }
+  const sourceChanged = 'Swift source changed after CRLF line endings were normalized; refresh and review the fixture on the Mac';
+  const sourceHash = swiftPlanSourceHash(fixture.source, path => {
+    const input = join(root, path);
+    if (!contained(root, input)) throw new Error(sourceChanged);
+    return readFileSync(input, 'utf8');
+  });
+  if (sourceHash !== fixture.sourceSha256) throw new Error(sourceChanged);
   if (host && (!isAbsolute(host) || !contained(root, host) || !lstatSync(host).isFile() || !host.toLowerCase().endsWith('.exe'))) {
     throw new Error('--host must be a reviewed regular .exe inside this checkout');
   }

@@ -1,3 +1,4 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -13,7 +14,7 @@ import { createRuntimeActionEvents } from '../plugins/sleight/lib/mac-driver/act
 import { createCua } from '../plugins/sleight/lib/repl/cua.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { ActionLog } from '../plugins/sleight/lib/action-outcomes.mjs';
-import { createStartupCache } from '../plugins/sleight/lib/startup-cache.mjs';
+import { createStartupCache } from '../plugins/sleight/lib/legacy-engine/startup-cache.mjs';
 
 const marker = 'DT1_CONTENT_MUST_NOT_BE_RECORDED_a981';
 const window = { windowId: '101', pid: 120, processStart: '100.25', bundleId: 'com.example.Editor',
@@ -247,7 +248,7 @@ test('the retained read state contains no document marker and accepts only canon
   assert.equal(JSON.stringify(snapshot).includes(marker), false);
   assert.equal(reads.fullTree(window).includes(marker), false);
   reads.endCell(documentDeliveryContent([{ type: 'text', text: canonical }, { type: 'text', text: documentReadText(read) }], [read]), [snapshot]);
-  assert.doesNotThrow(() => reads.assertCurrent('click', { ...window, readId: 1, target: 2 }));
+  assert.doesNotThrow(() => assertCurrent(reads, 'click', { ...window, readId: 1, target: 2 }));
 });
 
 test('automatic capture is emitted once on a read and explicit screenshot still works', async () => {
@@ -367,7 +368,7 @@ test('real relay logs, journal callbacks, event feed and retained evidence never
   assert.ok(treeIndex >= 0 && blockIndex === treeIndex + 1);
   const repeated = await call('await app.getAXState(); void 0;');
   assert.notEqual(repeated.result.isError, true, JSON.stringify(repeated));
-  assert.equal(JSON.stringify(repeated).includes(marker), false, 'unchanged structure is omitted at the final model boundary');
+  assert.ok(JSON.stringify(repeated).includes(marker), 'explicit reads return the document structure');
   for (const code of ['await app.click(2); void 0;', 'await app.typeText("fixture input"); void 0;']) {
     const reply = await call(code);
     assert.notEqual(reply.result.isError, true, JSON.stringify(reply));

@@ -15,9 +15,9 @@ const variants = [
   ['thread-birth', 'Lifetime catches thread reuse', 'DriverInventory.cs', 'ThreadBirth + ":" + ClassAtom', '0 + ":" + ClassAtom'],
   ['root-final-sample', 'Lifetime catches turnover during proof', 'DriverInventory.cs', 'sample(hwnd).Proof() != root || ', ''],
   ['epoch-final-sample', 'Lifetime catches topology during proof', 'DriverInventory.cs', ' || epoch() != before', ''],
-  ['event-filter', 'Topology ignores unrelated desktop events', 'DriverInventory.cs', 'if (!(retained || descendant(root, hwnd))) continue;', ''],
+  ['event-filter', 'Topology ignores unrelated desktop events', 'DriverInventory.cs', 'if (!retained) continue;', ''],
   ['event-epoch', 'Topology child changes revoke identity', 'DriverInventory.cs', 'known.Value = ++next;', 'known.Value = known.Value;'],
-  ['destroy-prune', 'Topology destroys prune over 4096 sessions', 'DriverInventory.cs', 'if (hwnd == root) roots.Remove(root);', ''],
+  ['destroy-prune', 'Topology destroys prune over 4096 sessions', 'DriverInventory.cs', 'if (kind == 0x8001 && hwnd == root) roots.Remove(root);', ''],
   ['binding-prune', 'Binding caps prune and release', 'DriverInventory.cs', 'if (!exists(hwnd)) Revoke(hwnd);', 'if (false) Revoke(hwnd);'],
   ['binding-cap', 'Binding caps prune and release', 'DriverInventory.cs', 'windows.Count >= 4096', 'false'],
   ['topology-cap', 'Topology cap refuses with a fixed code', 'DriverInventory.cs', 'roots.Count >= 4096', 'false'],
@@ -36,27 +36,27 @@ const source = file => {
 const inventory = () => source('DriverInventory.cs');
 
 test('Lifetime catches thread reuse', () => {
-  const { life, lifetime, members } = lifetimeSeams(inventory());
-  const sample = patch => lifetime(101, () => life(patch), () => members([]), () => 1);
+  const { life, lifetime } = lifetimeSeams(inventory());
+  const sample = patch => lifetime(101, () => life(patch), () => 1);
   const original = sample();
   for (const patch of [{ Thread: 52 }, { ThreadBirth: '134059077770000003' }]) assert.notDeepEqual(sample(patch), original);
 });
 test('Lifetime catches turnover during proof', () => {
-  const { life, lifetime, members } = lifetimeSeams(inventory()); let count = 0;
-  assert.throws(() => lifetime(101, () => life({ Thread: ++count > 1 ? 52 : 51 }), () => members([]), () => 1), { code: 'IDENTITY_CHANGED' });
+  const { life, lifetime } = lifetimeSeams(inventory()); let count = 0;
+  assert.throws(() => lifetime(101, () => life({ Thread: ++count > 1 ? 52 : 51 }), () => 1), { code: 'IDENTITY_CHANGED' });
 });
 test('Lifetime catches topology during proof', () => {
-  const { life, lifetime, members } = lifetimeSeams(inventory()); let epoch = 0;
-  assert.throws(() => lifetime(101, () => life(), () => members([]), () => ++epoch), { code: 'IDENTITY_CHANGED' });
+  const { life, lifetime } = lifetimeSeams(inventory()); let epoch = 0;
+  assert.throws(() => lifetime(101, () => life(), () => ++epoch), { code: 'IDENTITY_CHANGED' });
 });
 test('Inventory observes unselected windows with read-only Win32 calls', () => {
   const src = inventory();
   assert.doesNotMatch(src, /SetPropW|RemovePropW|GetPropW/);
-  const { life, lifetime, members } = lifetimeSeams(src);
+  const { life, lifetime } = lifetimeSeams(src);
   const calls = []; const { observe, bindings } = observeSeams(src, calls);
   for (const hwnd of [101, 201, 301]) {
     const found = observe(hwnd, () => true, h => { calls.push(['metadata', h]); return row({ Handle: h }); },
-      h => lifetime(h, target => { calls.push(['read', target]); return life(); }, () => members([]), () => 1), () => {}, bindings);
+      h => lifetime(h, target => { calls.push(['read', target]); return life(); }, () => 1), () => {}, bindings);
     assert.equal(found.Refused, null); assert.equal(found.Handle, hwnd);
   }
   assert.ok(calls.length > 0); assert.deepEqual([...new Set(calls.map(([kind]) => kind))].sort(), ['metadata', 'read']);
@@ -78,9 +78,10 @@ test('Topology ignores unrelated desktop events', () => {
   assert.equal(e.Sample(101), before);
 });
 test('Topology child changes revoke identity', () => {
-  const e = topologySeam(inventory()); e.Track(101, 41, e.members([])); const before = e.Sample(101); const revoked = [];
-  e.Record(0x8000, 102, -4, 0, 41, () => true, h => revoked.push(h));
+  const e = topologySeam(inventory()); e.Track(101, 41, e.members([102])); const before = e.Sample(101); const revoked = [];
+  e.Record(0x800f, 102, 0, 0, 41, () => true, h => revoked.push(h));
   assert.notEqual(e.Sample(101), before); assert.deepEqual(revoked, [101]);
+  e.Focus(101, e.members([102]));
   e.Record(0x8001, 102, 0, 0, 0, () => false, h => revoked.push(h)); assert.deepEqual(revoked, [101, 101]);
 });
 test('Topology destroys prune over 4096 sessions', () => {

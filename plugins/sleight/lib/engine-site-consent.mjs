@@ -1,3 +1,5 @@
+import { unescapeTreeValue } from './repl/tree-value.mjs';
+import { treeRowFields } from './tree-fields.mjs';
 import { createHash } from 'node:crypto';
 import { escapeLabel } from './direct-browser/consent-ui.mjs';
 
@@ -5,11 +7,13 @@ import { escapeLabel } from './direct-browser/consent-ui.mjs';
 // Include address-field values for browsers without web areas, including Firefox.
 export function siteConsentKey(window, text) {
   const markers = String(text ?? '').split(/\r?\n/).flatMap(line => {
-    const area = /^(?:[+-] )?\t*\d+ HTML [Cc]ontent\b.*?\bURL: (\S+)/.exec(line);
-    const address = /^(?:[+-] )?\t*\d+ .*?\bValue: (https?:\/\/\S+)/i.exec(line);
+    const area = /^(?:[+-] )?\t*\d+ (?:HTML [Cc]ontent|web area)\b.*?\bURL: (\S+)/.exec(line);
+    const row = /^(?:[+-] )?\t*\d+ (.*)$/.exec(line);
+    const value = row && treeRowFields(row[1]).fields.find(([key]) => key === 'Value')?.[1];
+    const address = /^https?:\/\/\S+/i.exec(value ?? '')?.[0];
     const title = /^(?:[+-] )?(Window: .*|0 standard window[^\r\n]*)\r?$/.exec(line);
     const field = /^(?:[+-] )?(?:URL: |0 .*?\bURL: )(\S+)/.exec(line);
-    return [area?.[1], address?.[1], title?.[1], field?.[1]].filter(Boolean);
+    return [area?.[1], unescapeTreeValue(address), title?.[1], field?.[1]].filter(Boolean);
   });
   return createHash('sha256').update(JSON.stringify([window.appId, window.app, window.title, window.url,
     window.rootId, window.windowNumber, window.nativeIdentity?.pid, window.nativeIdentity?.processStart,

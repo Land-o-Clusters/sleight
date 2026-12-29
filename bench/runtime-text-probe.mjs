@@ -21,8 +21,7 @@ export function scoreTextProbe(report) {
     const valid = trial => trial.passed === true && trial.evidence?.observed === true && trial.evidence?.background === true &&
       trial.evidence?.posted === true && trial.evidence?.caretConfirmed === true && trial.evidence?.exactText === true &&
       trial.evidence?.textMatches === true && trial.evidence?.characters === [...cell.text].length &&
-      (report.textBelief === 'always' || report.textBelief === 'fallback' &&
-        trial.evidence?.delivery === 'sent-verified' && trial.evidence?.textBeliefFallback === false) &&
+      report.textBelief === 'always' &&
       Number.isFinite(trial.evidence?.elapsedMs) && trial.evidence.elapsedMs >= 0;
     const passes = trials.filter(valid).length, p50Ms = lowerMedian(trials.filter(valid).map(t => t.evidence.elapsedMs));
     return { id: cell.id, passes, trials: trials.length, p50Ms, p50LimitMs: cell.p50LimitMs ?? null,
@@ -34,7 +33,7 @@ export function scoreTextProbe(report) {
 }
 export async function runTextProbe(options, deps = {}) {
   if (options.sitting) throw Error('TEXT_PROBE_ONLY');
-  const plan = textProbePlan(), textBelief = process.env.SLEIGHT_DRIVER_TEXT_BELIEF === 'fallback' ? 'fallback' : 'always';
+  const plan = textProbePlan(), textBelief = 'always';
   const publish = (stem, report) => {
     report.textBelief = textBelief; report.textProbe = scoreTextProbe(report);
     const markdown = ['# UC2F text probe', '', `Text belief: ${textBelief}. Passed: ${report.textProbe.passed}. Cleanup confirmed: ${report.cleanupConfirmed}.`,

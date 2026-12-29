@@ -1,0 +1,193 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: unattributed bootstrap refuses and reveals no envelope to a Glide client
+ok 1 - unattributed bootstrap refuses and reveals no envelope to a Glide client
+  ---
+  duration_ms: 81.221292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: unattributed allow frame with a real nonce grants no Glide app access
+ok 2 - unattributed allow frame with a real nonce grants no Glide app access
+  ---
+  duration_ms: 54.396041
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: model bootstrap refuses and reveals no envelope to a Glide client
+ok 3 - model bootstrap refuses and reveals no envelope to a Glide client
+  ---
+  duration_ms: 56.438542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: model allow frame with a real nonce grants no Glide app access
+ok 4 - model allow frame with a real nonce grants no Glide app access
+  ---
+  duration_ms: 56.302375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: an allow frame from another session grants no Glide access
+ok 5 - an allow frame from another session grants no Glide access
+  ---
+  duration_ms: 59.597208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: mod reload invalidates the earlier allow envelope on Glide
+ok 6 - mod reload invalidates the earlier allow envelope on Glide
+  ---
+  duration_ms: 53.253375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: mod-attributed typed session approval reaches Glide through production wiring
+ok 7 - mod-attributed typed session approval reaches Glide through production wiring
+  ---
+  duration_ms: 60.605667
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: model-written allow inside JavaScript grants no Glide app access
+ok 8 - model-written allow inside JavaScript grants no Glide app access
+  ---
+  duration_ms: 55.116958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: typed app identity never matches a different bundle with the same display name
+ok 9 - typed app identity never matches a different bundle with the same display name
+  ---
+  duration_ms: 54.105959
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: a policy warning keeps the Glide card physical: This app could be dangerous.
+ok 10 - a policy warning keeps the Glide card physical: This app could be dangerous.
+  ---
+  duration_ms: 51.173416
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: a policy warning keeps the Glide card physical: App policy warning
+ok 11 - a policy warning keeps the Glide card physical: App policy warning
+  ---
+  duration_ms: 51.42125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: typed text cannot answer a Glide once card
+ok 12 - typed text cannot answer a Glide once card
+  ---
+  duration_ms: 51.609958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: typed text cannot answer a Glide document card
+ok 13 - typed text cannot answer a Glide document card
+  ---
+  duration_ms: 52.199708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: typing Always allow does not answer a Glide session card or write a persistent grant
+ok 14 - typing Always allow does not answer a Glide session card or write a persistent grant
+  ---
+  duration_ms: 54.724375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: typed text cannot bypass the Glide policy for com.apple.Terminal
+ok 15 - typed text cannot bypass the Glide policy for com.apple.Terminal
+  ---
+  duration_ms: 59.28425
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 1 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: typed text cannot bypass the Glide policy for com.openai.chat
+ok 16 - typed text cannot bypass the Glide policy for com.openai.chat
+  ---
+  duration_ms: 53.9765
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: typed text cannot bypass the Glide policy for com.openai.codex
+ok 17 - typed text cannot bypass the Glide policy for com.openai.codex
+  ---
+  duration_ms: 59.720875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: typed app approval does not bypass a policy refusal
+ok 18 - typed app approval does not bypass a policy refusal
+  ---
+  duration_ms: 57.202417
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: typed session approval for com.apple.TextEdit.
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: a new attributed typed grant retries a previously declined Glide card
+ok 19 - a new attributed typed grant retries a previously declined Glide card
+  ---
+  duration_ms: 61.109125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: a repeated attributed grant retries a warning decline without bypassing policy
+ok 20 - a repeated attributed grant retries a warning decline without bypassing policy
+  ---
+  duration_ms: 63.821042
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a later warning cannot reuse the earlier typed app approval
+ok 21 - a later warning cannot reuse the earlier typed app approval
+  ---
+  duration_ms: 58.46075
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1330.277625

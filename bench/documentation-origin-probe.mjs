@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Root-owned qualification command. The build lane only tests the injected offline client.
 import { existsSync } from 'node:fs';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { acquireLiveLock } from './live-lock.mjs';
 import { fileURLToPath } from 'node:url';
 import { collectionCertain, diagnosticEnvironment, documentationBootstrapChecks, documentationRelayChecks } from './compat/documentation.mjs';

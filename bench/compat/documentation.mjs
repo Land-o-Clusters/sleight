@@ -157,7 +157,7 @@ export async function documentationRelayChecks(launcher, env, { open = openClien
   signal?.addEventListener('abort', abort, { once: true });
   try {
     for (const name of ['baseline', 'candidate']) {
-      const selected = { ...diagnosticEnvironment(env), SLEIGHT_APPROVAL_PROMPT: 'client', SLEIGHT_WARM_REPL: '1', SLEIGHT_WARM_ENGINE: '0' };
+      const selected = { ...diagnosticEnvironment(env), SLEIGHT_APPROVAL_PROMPT: 'client' };
       delete selected.SLEIGHT_ENGINE_DOCS;
       if (name === 'baseline') selected.SLEIGHT_ENGINE_DOCS = 'full';
       signal?.throwIfAborted();

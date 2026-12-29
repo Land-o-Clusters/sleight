@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { PassThrough } from 'node:stream';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { createAppHealthHelper } from '../plugins/sleight/lib/read-failure.mjs';
+import { quietDevice } from './fixtures/device-idle.mjs';
 
 for (const backend of localBackends) describe(backend, { skip: localBackendSkip(backend) }, () => {
 const source = new URL('../plugins/sleight/lib/front-restore.js', import.meta.url);
@@ -98,12 +99,13 @@ test('the helper restores only a new launch and consumes each call before activa
   const ws = { runningApplications: apps, frontmostApplication: apps[0] };
   let uptime = 100;
   const run = runInNewContext(readFileSync(source, 'utf8') + '\nrun', {
-    ObjC: { unwrap: value => value }, matchingApps: (list, selector) => list.filter(a => a.localizedName === selector),
-    $: { NSWorkspace: { sharedWorkspace: ws }, NSUUID: { UUID: { UUIDString: 'native-token' } },
+    ObjC: { import() {}, unwrap: value => value }, matchingApps: (list, selector) => list.filter(a => a.localizedName === selector),
+    $: Object.assign(x => x, quietDevice, { NSWorkspace: { sharedWorkspace: ws }, NSUUID: { UUID: { UUIDString: 'native-token' } },
       NSRunningApplication: { runningApplicationWithProcessIdentifier: pid => apps.find(a => a.pid === pid) },
       NSProcessInfo: { processInfo: { get systemUptime() { return uptime++; } } },
       NSRunLoop: { currentRunLoop: { runUntilDate() {} } }, NSDate: { dateWithTimeIntervalSinceNow() {} },
-      CGEventSourceSecondsSinceLastEventType: (state, type) => { assert.equal(state, 1); assert.ok([1, 3, 25].includes(type), 'clicks only, never keys'); return 20; } },
+      // The any-event ages only tell whether the HID table is stuck.
+      CGEventSourceSecondsSinceLastEventType: (state, type) => { assert.ok(type === 0xFFFFFFFF || [1, 3, 25].includes(type), 'clicks only, never keys'); return 20; } }),
   });
   const begin = run({ action: 'begin', selector: 'Canvas' });
   assert.equal(run({ action: 'arm', token: begin.token }).armed, true);
@@ -186,7 +188,7 @@ test('relay waits for the helper, reports restoration once, and skips failures a
   engineIn.on('data', b => sentBatch.push(JSON.parse(b)));
   batchOut.on('data', b => results.push(JSON.parse(b)));
   const batchRelay = createRelay({ clientIn: batchIn, clientOut: batchOut, serverIn: engineIn, serverOut: engineOut,
-    changeReview: false, resultTrim: true,
+    changeReview: false,
     inputLease: { acquire: () => 'fixture-key', renew() {}, grant() {}, close() {} },
     frontRestore: async request => batch.request(request) });
   const batchReply = (id, text) => engineOut.write(JSON.stringify({ jsonrpc: '2.0', id, result: {

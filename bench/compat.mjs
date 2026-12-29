@@ -25,6 +25,7 @@ import { openClient, textOf } from './compat/client.mjs';
 import { PROBE_CODE, checkApiContract, checkPolicyRewrite, checkWorkflowRewrite, checkReplProbe, checkToolSurface, parseProbe } from './compat/contract.mjs';
 import { SAFE_VERSION, plistString } from './compat/static.mjs';
 import { collectionCertain, documentationBootstrapChecks } from './compat/documentation.mjs';
+import { glideOnlyInstallation, selectRuntime, runtimeSelectionReason } from '../plugins/sleight/lib/runtime-choice.mjs';
 
 const execute = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,7 +65,8 @@ function nodeOptionArities(help) {
 // This check never starts the engine or reads script contents. Non-path values are placeholders so a title,
 // inline program or future credential argument cannot end up in a local report.
 export async function launchShapeCheck({ env = process.env, resolve: findServer, server, nodeHelp, run = execute } = {}) {
-  const { engineLaunchPaths, NODE_VALUE_FLAGS, resolveServer, unwrappedLaunch } = await import('../plugins/sleight/lib/launch.mjs');
+  const { engineLaunchPaths, NODE_VALUE_FLAGS, resolveServer } = await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs');
+  const { unwrappedLaunch } = await import('../plugins/sleight/lib/legacy-engine/engine-launch.mjs');
   const result = { id: 'launch-shape', status: 'fail' };
   const checked = reason => ({ version: server?.version, result: { ...result, reason } });
   try { server ??= (findServer ?? resolveServer)(env); }
@@ -80,7 +82,7 @@ export async function launchShapeCheck({ env = process.env, resolve: findServer,
   });
   const isFile = path => { try { return Boolean(path) && statSync(path).isFile(); } catch { return false; } };
   // ChatGPT 26.1117 wraps the launch in `/bin/sh -c 'export …; exec "$@"'`. Only that exact wrapper unwraps; the
-  // checks below then read the program it execs. A wrapped node_repl is the server itself, with no Node options.
+  // checks below then read the program it execs. Direct and wrapped node_repl both take their own options.
   const launch = unwrappedLaunch(server.command, server.args);
   if (server.command === '/bin/sh' && !launch.wrapper) return checked('unrecognized /bin/sh launch wrapper');
   if (launch.wrapper) {
@@ -88,12 +90,11 @@ export async function launchShapeCheck({ env = process.env, resolve: findServer,
     if (!isFile(server.command)) return checked('missing launch shell');
     if (!isFile(launch.runtime)) return checked('missing wrapped program');
   }
-  // ChatGPT 26.1212 runs node_repl directly, with flags such as --require-browser-access. It is never run here either.
   if (launch.nodeRepl) {
     if (!launch.wrapper && !isFile(launch.runtime)) return checked('missing node_repl');
+    const kind = launch.wrapper ? '/bin/sh wrapper around' : 'direct';
     result.status = 'pass';
-    const count = `${launch.args.length} program argument${launch.args.length === 1 ? '' : 's'}`;
-    return checked(launch.wrapper ? `/bin/sh wrapper around node_repl, ${count}` : `direct node_repl, ${count}`);
+    return checked(`${kind} node_repl, ${launch.args.length} program argument${launch.args.length === 1 ? '' : 's'}`);
   }
   // Only a wrapped Node gets its option help read: compat never runs another wrapped program.
   if (launch.wrapper && basename(launch.runtime) !== 'node') return checked('wrapped program is neither node nor node_repl');
@@ -123,13 +124,23 @@ export async function launchShapeCheck({ env = process.env, resolve: findServer,
   return checked(`${args.length} launch arguments, ${paths.optionFiles.length} option file${paths.optionFiles.length === 1 ? '' : 's'}`);
 }
 
+const missingHostGrants = line => /^PROBLEM\s+Missing host grants:/.test(line ?? '');
+
 export async function runDoctor(launcher, env, run = execute) {
   let stdout = '', code = 0;
   try { ({ stdout } = await run(launcher, ['--doctor'], { env, timeout: 90000, maxBuffer: 8 << 20 })); }
   catch (error) { stdout = error.stdout ?? ''; code = typeof error.code === 'number' ? error.code : 1; if (!stdout) stdout = error.message; }
   const printed = /^Codex computer-use (\S+)$/m.exec(stdout)?.[1];
   const version = printed && SAFE_VERSION.test(printed) ? printed : undefined;
-  const problem = stdout.split('\n').find(line => /^(?:MISSING|PROBLEM)\b|FAILED|^sleight: /.test(line.trim()));
+  const problems = stdout.split('\n').map(line => line.trim()).filter(line => /^(?:MISSING|PROBLEM)\b|FAILED|^sleight: /.test(line));
+  const [problem] = problems;
+  const glide = /^Glide driver protocol ([1-9][0-9]*)$/m.exec(stdout)?.[1];
+  const helperBuild = /^Glide helper build ([a-f0-9]{64})$/m.exec(stdout)?.[1];
+  const sourceBuild = /^source    ([a-f0-9]{64})$/m.exec(stdout)?.[1];
+  if (glide && !version) return { runtime: 'own', driverApiVersion: glide, helperBuild, sourceBuild, code,
+    result: step('doctor', code === 0 && helperBuild ? 'pass' : 'fail', code !== 0 ? `Glide doctor reported a problem (exit ${code})`
+      : helperBuild ? `Glide helper build ${helperBuild}; driver protocol ${glide}` : 'Glide doctor printed no helper build identity',
+      problems.find(line => !missingHostGrants(line)) ?? problem) };
   if (code === 0 && version) return { version, code, result: step('doctor', 'pass', `engine ${version}`) };
   return { version, code, result: step('doctor', 'fail', version ? `the doctor reported a problem (exit ${code})` : 'the doctor printed no plain engine version', problem?.trim()) };
 }
@@ -197,7 +208,7 @@ export async function docsDiff(logs, version, docs, accepted, run = execute) {
 // and computer when the extension cache says a Codex browser extension is connected, else computer). resolveServer alone
 // always says computer, and the engine then defines no browser methods, which read as an engine break (CF2, 2026-10-19).
 export async function launcherSurfaces(server, env, select) {
-  select ??= (await import('../plugins/sleight/lib/launch.mjs')).selectSurfaces;
+  select ??= (await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs')).selectSurfaces;
   const cache = select(server, env);
   // The launcher refreshes the cache after its first client call. The suite only reads it.
   await cache?.close?.();
@@ -218,7 +229,7 @@ export async function engineTier({ launcher = LAUNCHER, env = process.env, logs 
   const ran = doctor ?? await runDoctor(launcher, env, run);
   const steps = [ran.result];
   if (ran.result.status !== 'pass') return { version: ran.version, steps };
-  resolveServer ??= (await import('../plugins/sleight/lib/launch.mjs')).resolveServer;
+  resolveServer ??= (await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs')).resolveServer;
   const server = resolveServer(env);
   if (server.error) return { version: ran.version, steps: [...steps, step('engine-session', 'fail', 'no engine to start', server.error)] };
   const launch = await launchShapeCheck({ server, env, nodeHelp, run });
@@ -343,7 +354,8 @@ export function makeReport({ version, steps, source, tier, now = new Date(), env
 }
 
 export function summary(report) {
-  return [`compat ${report.engineVersion ?? '?'} (ChatGPT ${report.appVersion ?? '?'}): ${report.verdict.toUpperCase()}, live ${report.live}`,
+  const identity = report.tier === 'glide' ? 'Glide' : `${report.engineVersion ?? '?'} (ChatGPT ${report.appVersion ?? '?'})`;
+  return [`compat ${identity}: ${report.verdict.toUpperCase()}, live ${report.live}`,
     ...report.steps.map(s => `  ${s.status.padEnd(7)} ${s.id}${s.reason ? `: ${s.reason}` : ''}`)].join('\n');
 }
 
@@ -390,12 +402,29 @@ export function takeStateLock(logs, { now = Date.now } = {}) {
   return () => rmSync(path, { recursive: true, force: true });
 }
 
+async function glideReport({ env, source, selectionReason, documentationOnly = false, deps }) {
+  const skipped = step('chatgpt-engine', 'skip', glideOnlyInstallation(env, deps.exists)
+    ? 'ChatGPT engine absent; engine compatibility checks skipped for this Glide-only install'
+    : 'Glide engine selected; ChatGPT engine compatibility checks skipped');
+  const doctor = documentationOnly ? undefined : await runDoctor(deps.launcher ?? LAUNCHER, env, deps.run);
+  const doctorStep = doctor?.result;
+  const steps = [skipped];
+  if (doctorStep) steps.unshift(source === 'watch' && doctor.runtime === 'own' && doctorStep.status === 'fail' && missingHostGrants(doctorStep.detail)
+    ? step('doctor', 'skip', 'Glide host grant check skipped', "grants belong to the host app and can't be read from launchd")
+    : doctorStep);
+  return { ...makeReport({ steps, source, tier: 'glide', env }), runtimeSelection: selectionReason,
+    ...doctor && { helperBuild: doctor.helperBuild, sourceBuild: doctor.sourceBuild, driverApiVersion: doctor.driverApiVersion } };
+}
+
 // scripts/watch.sh: doctor every day; the engine checks when the version changed (or --force); the live checks when
 // SLEIGHT_COMPAT_LIVE=1 (watch-install.sh --live), the Mac has been idle 5 minutes, and this version has no live result.
 export async function runWatch({ env = process.env, logs = logsDir(), force = false, documentationOnly = false, deps = {} } = {}) {
   const log = message => appendFileSync(join(logs, 'watch.log'), `${stamp()} ${message}\n`);
   const tell = deps.notify ?? notify;
   mkdirSync(logs, { recursive: true });
+  let selected, selectionReason;
+  try { selected = selectRuntime(env, deps.exists); selectionReason = runtimeSelectionReason(env, deps.exists); }
+  catch (error) { log(error.message); return 1; }
   const unlock = takeStateLock(logs);
   if (!unlock) { log('another compatibility run is in progress; skipped'); return 0; }
   try {
@@ -404,13 +433,22 @@ export async function runWatch({ env = process.env, logs = logsDir(), force = fa
     if (waiting) { log(`deferred: ${waiting}`); return 0; }
     const statePath = join(logs, 'watch-engine-version');
     const previous = readOr(statePath, undefined);
+    log(selectionReason);
+    if (selected === 'own') {
+      const report = await glideReport({ env, source: 'watch', selectionReason, documentationOnly, deps });
+      record(logs, report);
+      const reportPath = join(logs, `compat-glide-${report.checkedAt.replace(/[:.]/g, '-')}.json`);
+      writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
+      log(`Glide engine: ${report.verdict}; ${report.steps.at(-1).reason}; report ${reportPath}`);
+      return report.verdict === 'pass' ? 0 : 1;
+    }
     // This path reads launch files and first-use docs only. It never runs the
     // doctor, inventory probes, launcher checks, live checks or notifications.
     // The observed version is not an accepted compatibility qualification.
     if (documentationOnly) {
       let version, steps = [];
       try {
-        const resolveServer = deps.resolve ?? (await import('../plugins/sleight/lib/launch.mjs')).resolveServer;
+        const resolveServer = deps.resolve ?? (await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs')).resolveServer;
         const server = resolveServer(env);
         if (server?.error || !SAFE_VERSION.test(server?.version ?? '')) throw Error('no installed engine version');
         version = server.version;
@@ -432,7 +470,7 @@ export async function runWatch({ env = process.env, logs = logsDir(), force = fa
       if (report.verdict === 'pass') atomic(statePath, version + '\n');
       return report.verdict === 'pass' ? 0 : 1;
     }
-    const doctor = await runDoctor(deps.launcher ?? LAUNCHER, env, deps.run);
+    const doctor = await runDoctor(deps.launcher ?? LAUNCHER, { ...env, SLEIGHT_RUNTIME: 'engine' }, deps.run);
     if (doctor.result.status !== 'pass') {
       // A launch change may be why doctor failed. Preserve its shape even before the session checks can run.
       const launch = await launchShapeCheck({ env, resolve: deps.resolve, nodeHelp: deps.nodeHelp, run: deps.run });
@@ -540,7 +578,7 @@ function option(argv, name) {
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined;
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2), { env = process.env, logs = logsDir(), deps = {} } = {}) {
   if (argv.includes('--launch-shape')) {
     const launch = await launchShapeCheck();
     const report = makeReport({ version: launch.version, steps: [launch.result], source: 'manual', tier: 'launch-shape' });
@@ -555,21 +593,34 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(`published ${publish({ staticLogs })} entries to docs/results/engine-compat.md`);
     return 0;
   }
-  if (argv.includes('--watch')) return runWatch({ force: argv.includes('--force'), documentationOnly: argv.includes('--docs-only') });
+  if (argv.includes('--watch')) return runWatch({ env, logs, deps, force: argv.includes('--force'), documentationOnly: argv.includes('--docs-only') });
   const minIdle = option(argv, 'min-idle');
   if (minIdle !== undefined && !/^\d+$/.test(minIdle)) { console.error('--min-idle takes a whole number of seconds'); return 2; }
-  const logs = logsDir();
+  let selected, selectionReason;
+  try { selected = selectRuntime(env, deps.exists); selectionReason = runtimeSelectionReason(env, deps.exists); }
+  catch (error) { console.error(error.message); return 1; }
+  const ownerAway = argv.includes('--owner-away');
+  if (selected === 'own' && (ownerAway || argv.includes('--min-idle'))) {
+    console.log('live checks are not available on Glide; not run');
+    if (ownerAway) return 2;
+  }
   mkdirSync(logs, { recursive: true });
   const unlock = takeStateLock(logs);
   if (!unlock) { console.error('another compatibility run is in progress'); return 2; }
   try {
-    const engine = await engineTier({ logs });
-    if (engine.pending) { console.log(`compat: not started, ${engine.pending}`); return 2; }
-    const steps = [...engine.steps];
-    const ownerAway = argv.includes('--owner-away');
-    if (verdictOf(steps) === 'pass') steps.push(...(await liveTier({ ownerAway, minIdleSeconds: Number(minIdle ?? 0) })).steps);
-    const ranLive = steps.some(s => s.id.startsWith('live') && s.status !== 'pending');
-    const report = makeReport({ version: engine.version, steps, source: 'manual', tier: ranLive ? 'engine+live' : 'engine' });
+    let report;
+    if (selected === 'own') {
+      const waiting = busy({ holdPath: deps.holdPath, lockPath: deps.lockPath });
+      if (waiting) { console.log(`compat: not started, ${waiting}`); return 2; }
+      report = await glideReport({ env, source: 'manual', selectionReason, deps });
+    } else {
+      const engine = await engineTier({ ...deps, env, logs });
+      if (engine.pending) { console.log(`compat: not started, ${engine.pending}`); return 2; }
+      const steps = [...engine.steps];
+      if (verdictOf(steps) === 'pass') steps.push(...(await liveTier({ ...deps, env, ownerAway, minIdleSeconds: Number(minIdle ?? 0) })).steps);
+      const ranLive = steps.some(s => s.id.startsWith('live') && s.status !== 'pending');
+      report = makeReport({ version: engine.version, steps, source: 'manual', tier: ranLive ? 'engine+live' : 'engine', env });
+    }
     if (argv.includes('--record')) record(logs, report);
     const reportPath = option(argv, 'report');
     if (reportPath) writeFileSync(resolve(reportPath), JSON.stringify(report, null, 2) + '\n');

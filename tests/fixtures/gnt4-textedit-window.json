@@ -1,0 +1,29 @@
+{
+  "recording": "gnt3-live-textedit-notes-table-r1 transcript T:144, tool_use_result._meta codex/toolSurface.window",
+  "window": {
+    "app": "TextEdit",
+    "bounds": {
+      "height": 488,
+      "width": 586,
+      "x": 152,
+      "y": 73
+    },
+    "bundleId": "com.apple.TextEdit",
+    "focusedSecureField": "unavailable",
+    "fullScreen": false,
+    "fullScreenTile": false,
+    "hidden": false,
+    "identityCorroboration": "pid-bounds-ax-title",
+    "identityVerified": true,
+    "layer": 0,
+    "minimized": false,
+    "onScreen": true,
+    "pid": 12232,
+    "processStart": "1794686813.625100",
+    "secureInput": false,
+    "title": "Notes-8b8741c0.rtf",
+    "windowId": "1145080",
+    "windowIdentifier": "_NS:31",
+    "windowSubrole": "AXStandardWindow"
+  }
+}

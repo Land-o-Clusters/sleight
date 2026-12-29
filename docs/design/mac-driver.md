@@ -148,10 +148,11 @@ the first matching standard window in window-server order wins. Explicit window 
 
 A binding is `{windowId, processStart}`. The driver corroborates the window-server owner PID with
 kernel process start, then matches one AX window by window number, or uniquely by PID and bounds
-when AX hides the number. A nonempty WindowServer title must also match the AX title. An empty WindowServer title
+when AX hides the number. A nonempty WindowServer title must match either the AX title or the exact basename of its file AXDocument URL. An empty WindowServer title
 does not require Screen Recording: the unique bounds match supplies the AX title. Overlapping WindowServer
 windows of the same process and bounds refuse when the CG title and AX number are both hidden. An exposed contradictory AX
-number never falls back. `identityCorroboration` reports `window-number`, `pid-bounds-ax-title` or `pid-bounds`.
+number never falls back. `identityCorroboration` reports `window-number`, `pid-bounds-ax-title`, `pid-bounds-ax-document` or `pid-bounds`.
+The document proof still requires one same-PID, same-bounds AX window. An untitled off-screen AX row without AXMain or AXDocument is skipped, even with a matching window number.
 `pid-bounds` marks the weaker match when the CG title is hidden, even when AX supplies a title for display.
 AXMinimized fills `minimized` when exposed. An ambiguous or missing correspondence refuses `IDENTITY_UNVERIFIED`.
 Each operation rechecks the binding, allowing the title to change.
@@ -333,12 +334,13 @@ full read. `delivery` is `not-sent`, `sent-unverified`, `sent-verified` or `unkn
 fields in `error`. Core validation refusals imply `not-sent`. A successful post proves delivery only,
 so its result is `sent-unverified` until an authorized observation verifies the effect.
 
-## Background keyboard belief
+## Background input belief
 
 Keyboard input refuses secure event input (`SECURE_INPUT_ACTIVE`) and physically held Shift, Control,
 Option, Command or Fn (`PERSON_HOLDS_MODIFIER`). Caps Lock alone is a toggle and does not refuse.
-The keyboard records the real frontmost process and its focused AX window. For a background target,
-it constructs AppKit activation and deactivation events from the public NSEvent subtypes, verifies
+The keyboard records the real frontmost process. Plain keys and text use background PID delivery.
+Command and Control chords use activation belief.
+For a background chord target it constructs AppKit activation and deactivation events from the public NSEvent subtypes, verifies
 their CGEvent round trips, and posts only to the bound PID. A retained private source supplies each
 event family. Each chord event sets its keyboard type from `LMGetKbdType`.
 
@@ -346,9 +348,25 @@ The app's read-only `AXFrontmost` belief is polled every 10 ms, with a 150 ms ca
 The person guard, deadline and bound process identity are checked before activation and each key.
 A sampled change to the real frontmost app or its focused window aborts before the next key.
 Deactivation runs after every attempted activation, including timeout and uncertain delivery.
-Cleanup checks the original process identity. A recycled PID doesn't receive cleanup events.
+Cleanup checks the original PID and kernel process start, even if Cmd+W closed the leased window. A recycled PID doesn't receive cleanup events.
 A belief that cannot be cleared retires the helper. The activation timeout doesn't send a chord and
 returns `KEY_FOCUS_UNAVAILABLE` with `delivery: "not-sent"`. Key delivery counts exclude the belief events.
+
+Key activation registers a belief hold beside the held keys. Stop releases keys first, then the
+reader thread verifies the original process identity before posting deactivation. The action thread
+uses the same hold's `unwind`. Deactivation posts once. When person input has made the target
+really frontmost, cleanup preserves that activation. A fixed 400 ms deadline also releases the
+belief hold when the action thread stalls. Each deadline is bound to its own activation and cannot
+release a later call's hold.
+
+If the frontmost read fails after person input, cleanup posts no deactivation. The helper is unhealthy and keeps its `begin` record for recovery.
+
+The clear proof has its own 150 ms after deactivation, independent of the spent input interval.
+After Stop it takes one read capped at 50 ms. Key beliefs write the click and menu recovery
+records: `begin` immediately before activation and `cleared` after clear proof. A helper retired
+with `begin` leaves recovery to the next helper under the existing process, person and Stop guards.
+The parent's independent 450 ms Stop retirement timer is unchanged. These paths have inert
+provider tests. Live key delivery and Stop timing still need qualification.
 
 Results include `focusChanged` and `focusRestored`. If the target accidentally becomes the real
 frontmost app, restoration checks the recorded process start and refuses after HID mouse-down,
@@ -361,7 +379,96 @@ snapshot exists, both samples must have the same process start. Person input dur
 If both reads fail, the helper calls the restore closure anyway. That closure checks the current
 target and the recorded original process before restoring.
 An already frontmost target skips the synthetic activation and deactivation pair.
-Each belief interval has a 400 ms cooperative stall cap. Text ends a chunk after a complete stroke
+The registered menu open-and-choose path also skips the wrapper entirely for that
+target, including its full-screen restriction and focused-window comparison.
+For background menu commands it uses the same PID activation pair and process-start
+checks. Full-screen or unknown full-screen state refuses with
+`MENU_BELIEF_UNAVAILABLE`, before activation or input.
+
+Menu actions have a 1,200 ms body budget and a 1,800 ms cooperative belief cap.
+The body leaves 600 ms for cancellation, deactivation polling and the final focus
+sample. The outer call reserves another 750 ms before its watchdog. These are caps,
+not waits: the menu closes and belief clears immediately after the command returns.
+The leaf AXPress gets up to 600 ms within the body deadline. Other AX calls keep
+their existing slices. This allowance is internal and cannot be set by a tool argument.
+Cancellation gets 300 ms and each belief poll gets 150 ms. A body timeout still
+attempts cancellation and deactivation with their cleanup budgets. Cleanup polling
+can run after an interval overrun, within the enclosing request deadline.
+Only failed cleanup or a changed real focus stops the app's input for the turn.
+A body deadline still retires the helper and requires a new read before retrying;
+it does not establish that belief clearing failed. A watchdog exit or native fault
+can prevent cleanup, so these cooperative limits cannot guarantee restoration then.
+Menu code never activates an app to repair focus.
+
+GNT2's three TextEdit trials spent 489 to 634 ms in native send and timed out under
+the former 200 ms body cap. Their retained traces lack menu phase timings. They
+do not show an inserted table or Table panel in the returned document trees and do not
+establish whether another TextEdit window existed. The new budget and panel
+inventory still need live validation. Private `menu-path` diagnostics mark parent
+open, enabled polling, command resolution, command press and cleanup separately.
+Visible activation effects and full-screen Space behavior remain unmeasured.
+
+Posted single, double and right clicks use the same activation belief for a background
+target. They validate their target before activation and repeat pointer checks inside
+the interval. Full-screen or unknown full-screen state keeps the old unwrapped click
+path, subject to the existing current-Space checks. Clicks never restore real focus.
+The menu open-and-choose fallback also uses activation belief, with menu cancellation
+before deactivation. Ordinary menu inspection and enabled leaf presses keep their paths.
+
+Person activity during belief refuses the current call before any quiet wait or parent
+admission wait. Cleanup runs before a later call can wait for the person. A person who
+switches into the target doesn't receive synthetic deactivation. An unexplained activation of
+the target stops input. A failed clear, or a real frontmost app change away during
+the action, stops clicks and menus for that app until the turn ends. A clean clear
+after an interval timeout, or a focused-window change within the original frontmost
+app, permits another call after a new read. The helper can retire for other unsafe
+input cleanup failures too.
+
+The Word recordings from 2026-11-14 contain 0 of 5 graded passes. They expose
+snapshot-budget, coordinate-object and later per-turn refusals, but omit native
+frontmost PID samples, belief-clear samples and AX hit-object identity pairs.
+They cannot establish whether Word took real focus or rebuilt its AX tree.
+Glide also accepts a coordinate hit on an AXTextArea at most three live parent links
+below the mapped AXLayoutArea. The hit's frame must fit inside the mapped page in
+the bound window. Secure targets and web ancestry refuse. The mapped page keeps its live
+identity checks. Repeated checks require the same hit. Drag endpoints keep
+exact identity. The click token retains the mapped page as its target.
+
+When a delivered read focused a group, split group or layout area, a later key
+sample may focus its AXTextArea descendant. The read container must occur within
+eight links on the live chain, with matching ancestry from there to the window.
+A complete read map must contain that text area or its nearest layout ancestor.
+Phase A runs the bounded document census before each input interval. Secure nodes, fields
+outside that document, unreadable structure and exhausted budgets refuse input.
+Later posts accept only the proved text area or read container. Each new key call
+needs its own proof. These rules apply by role and structure in every app.
+
+The retained GWK1 Word memo and brief trees place the text area three parent links
+below the page. The three-link bound covers those recorded parent chains. Private
+numeric comparisons report the observed depth. A separate pre-belief focus sample
+is diagnostic only. The belief explanation remains unproved. Live census cost and
+Word delivery remain unverified. Security review and three successful live rounds
+on each Word task remain merge gates.
+
+Window key-focus notifications
+remain unimplemented because their click payload and ordering are unmeasured.
+Each click repeats coordinate and pixel validation, which can consume the 400 ms
+action interval. Cleanup retains a final bounded read after that interval expires.
+An abrupt helper trap or watchdog exit can still prevent deactivation.
+Keys establish their session, process, bound-window and person-quiet witnesses before fake activation.
+The same phase takes the responder sample and, for a read container, the bounded K census.
+It retains only the proved text-area targets. The oldest phase witness must be at most 500 ms old
+at activation. A stale witness refuses before any activation event.
+
+Inside the interval, establishment polls and posts check Stop, time, the person latch, session,
+secure input, process start and CG window metadata without AX calls. The 150 ms establishment deadline
+starts at the activation post. Each keyDown needs its own responder sample within 100 ms
+of the sample's start. Modifier posts use the cheap checks. Cleanup releases held keys on refusal.
+The outcome sample follows deactivation and accepts the admitted text area or its read container.
+It cannot authorize more input. K8 uses the existing stable identity comparison for either admitted
+responder, including a rebuilt container object. Live timing and delivery still require qualification.
+
+Each keyboard belief interval has a 400 ms cooperative stall cap. Text ends a chunk after a complete stroke
 once measured fake-active time reaches 200 ms, leaving 150 ms for deactivation polling and 50 ms of margin.
 Each new chunk checks the original focus, lease, process identity and person input before posting.
 Faults between chunks retain any observed focus change and any restoration from the completed chunk.
@@ -369,64 +476,19 @@ Faults between chunks retain any observed focus change and any restoration from 
 Unicode scalars in text key-downs whose transport returned, including characters before a later stall.
 An uncertain transport can have delivered more. The count is a lower bound on that path.
 
-UC2F adds the opt-in `SLEIGHT_DRIVER_TEXT_BELIEF=fallback` A/B path. Text uses the existing
-belief path by default until the live text cells pass. The experiment posts Unicode scalars in chunks of at
-most 32 UTF-16 units, with zero modifier flags and only to the bound PID. It does not consult or
-change the keyboard layout. Return, line feed and Tab inside text refuse before posting; use a
-selected-text insertion route for those characters.
-
-The experiment binds the app's focused text element to the leased window and checks its role,
-secure ancestors, enabled state and process before reading its value or selection. Between events
-and chunks it checks secure input, person activity, the original foreground window and the original
-text element. A changed field or caret stops with `focusChanged: true`. Exact value and UTF-16
-selection readback verify each inserted chunk, including replacement of an existing selection.
-Readback polls for at most 150 ms per chunk within the request deadline. A strict inserted prefix
-reports its verified scalar count in `charactersDelivered` and stops. `charactersPosted` counts
-scalars whose key-down transport returned. A missing, changed or unavailable readback stops with
-`retry: "read-first"`. An unchanged AX readback leaves queued event delivery unverified, so
-an attempted chunk is never resent under belief.
-
-If the bound nonsecure field lacks value or selection readback before the first post, the
-experiment chooses belief before sending any text. It retains the field and person checks, uses
-the same zero-flag chunks and returns `sent-unverified` with `textBeliefFallback: true`.
-On that path `charactersDelivered` has the existing transport-count meaning. An active IME is
-reported by `compositionBypassed`. Unicode input bypasses composition without switching the input source.
-
 The optional `bench/runtime-text-probe.mjs --dry-run` prints two TextEdit cells without starting a
 helper. The later live sitting runs 10 trials of 2,000 ASCII characters with a 4,400 ms p50 limit,
 and 10 trials of `café 日本 🙂`, with exact saved text on every trial. The timer covers the typeText
 action, with fixture setup and saving outside it. The existing fixture witness and process receipts
 apply along with background and cleanup checks, while full runtime qualification still requires the complete gate.
-The headless lane has not measured either live cell or Unicode delivery under an active IME.
 
-For `pressKey` with `read: "full"`, the menu fallback runs only after the first snapshot, on
-`KEY_FOCUS_UNAVAILABLE` or `AX_UNAVAILABLE` belief faults. It requires a quiet settle and two equal,
-complete trees. The chord's belief step must have failed before any key post, with a
-`DriverFocusFault` marked `beliefUnconfirmed`. This covers
-activation transport and belief-loop faults after the initial snapshot and input guard, while belief
-is being established, including its timeout. Preflight, the initial snapshot, activation-event
-allocation and the initial input guard fail directly. Body and cleanup faults never qualify.
-Fallback also requires completed cleanup, `uncertain == false` and `unhealthy == false`.
-A sampled focus change suppresses the press. If belief established and
-the keys were posted, an unchanged tree returns the observed result with the note
-`shortcut delivered with no visible change` and presses nothing. This includes Command-V and Command-D.
-The retained read bank stores the earlier tree for this
-comparison. All available character, virtual-key, modifier and glyph attributes must agree with the
-chord. Before posting, the keyboard snapshots the matching item's title, enabled state and mark character.
-A change in any of those after the chord suppresses the press. Malformed metadata counts as ambiguity.
-Command-Z and Shift-Command-Z never fall back, across all apps.
-A fallback AX read failure or lost identity before AXPress preserves a sent chord's observed result.
-If a belief-failed call ends without a menu press, it throws `KEY_FOCUS_UNAVAILABLE` with
-`delivery: "not-sent"` and `retry: "safe"`.
-Zero matches, two matches, a disabled sole match, a truncated tree, held synthetic modifiers or a nonquiet settle skip the press.
-The hook rechecks person state, focus and binding after the final menu metadata validation, then invokes AXPress once.
-Any earlier focus change suppresses the fallback, even after restoration. The result says
-`pressed the matching menu item`, reports `menuFallbackCount: 1`, and includes a fresh post-press read
-with `settled: false` and `delivery: "sent-unverified"`. An uncertain press reports one attempt in the error and is never retried.
+For `pressKey` with `read: "full"`, a belief failure returns `KEY_FOCUS_UNAVAILABLE`
+with `delivery: "not-sent"` and `retry: "safe"`. The keyboard never substitutes a menu
+press. A delivered shortcut with an unchanged tree returns the observed result and the note
+`shortcut delivered with no visible change`. This includes Command-V and Command-D.
+The retained read bank stores the earlier tree for this comparison.
 Command-Q, Command-Control-Q, Command-Shift-Q and Command-Option-Escape refuse in the keyboard itself,
-including their held-modifier forms, before any chord or menu action.
-Command-Option-H remains eligible under the same checks as other chords. Fallback and posted keys use the same shortcut capability.
-An AXPress timeout reports `ACTION_UNCONFIRMED`, with unknown delivery and no retry, even when the app applied it.
+including their held-modifier forms, before posting a chord.
 
 Keyboard methods remain unregistered. Registration requires RT26's person and settle implementations
 and an adapter preserving keyboard fault disposition and focus diagnostics. The public event round
@@ -535,10 +597,14 @@ These defaults and native adapters have offline fixture coverage. Live acceptanc
 10%, and takeover detection at 10/10 with the owner away.
 
 Capture preflights Screen Recording without requesting it. Failure returns `SCREEN_RECORDING_REQUIRED`.
-`screenshot` is `{data: "<base64>", mimeType: "image/png"}`. `capture` has `{status, note}`.
-`status` is `ok`. Unavailable capture is an error. `geometry` has `{windowBounds, pixelWidth, pixelHeight, scaleX, scaleY}`
-with bounds in global top-left points and image dimensions in Retina pixels. The note states the frame
-and scale. Capture targets only the bound window, including when covered, and excludes sleight's hand
+`screenshot` is `{data: "<base64>", mimeType: "image/jpeg"}` by default: JPEG at quality 0.8, one pixel per point,
+shrunk to fit 1,568 px on the long edge and 1.15 MP, the API's downscale limit for models before Opus 4.7 and Sonnet 5,
+so every model sees the frame unresized. `{format: "png", scale: "pixel"}` returns uncapped Retina
+pixels. `capture` has `{status, note, format, scale, bytes, encodeMs}`, where `bytes` is the encoded image before
+base64 and `encodeMs` covers resampling and encoding. `status` is `ok`. Unavailable capture is an error. `geometry`
+has `{windowBounds, pixelWidth, pixelHeight, scaleX, scaleY}` with bounds in global top-left points and image
+dimensions in image pixels. The note states the frame and scale, and click points are in image pixels. The pixel check
+before a coordinate click hashes the capture's native source pixels, never the delivered JPEG. Capture targets only the bound window, including when covered, and excludes sleight's hand
 and overlay windows. A combined read verifies identity before and after both parts. A capture failure
 returns an error for the combined read. PNG is capped at 40 MiB (about 53 MiB base64); OUTPUT_LIMIT also enforces
 the complete 64 MiB envelope cap. RT7 uses desktop-independent single-window capture and excludes separate child
@@ -591,8 +657,15 @@ installed by its parent runner, with checks before mutations and during waits.
 Stop returns `USER_STOPPED`, `next: stop-tell-user`. Input cleanup releases held buttons and keys, including modifiers
 retained from an earlier call. It bypasses cancellation only for those releases and retains process identity checks.
 No text repair, fallback input or new pointer move follows Stop. The Stop control and attributed `/sleight stop` latch
-input until the next person prompt attributed by the mod, or a new session. Turn end, including an attributed mod end,
-helper restart and `js_reset` leave Stop latched. A prompt arriving before the stopped call finishes does not resume it.
+input until the person's `/sleight resume`, their second message, or a new session. The mod sends the resume only for a
+command that Claude Code stamped `composer` (Enter in the terminal) or `bridge` (the person's phone). On 2.1.357 Claude and
+its agents could not run the command, and another mod, `claude -p` and a scheduled prompt had other stamps. The first
+message after a Stop is refused and gives the mod a value. The next one includes it and lifts Stop. A newer press voids
+the value, which never enters a tool result, a trace or a log. Older messages can still lift a Stop when a pair of them
+arrives late.
+Turn end, including an attributed mod end, helper restart and `js_reset` leave Stop latched. A resume or a message that
+arrives before the stopped call has ended waits for it. If collection failed, either one retries it first, and the refusal
+says to start a new session when that fails too.
 Where person prompts cannot be attributed, Stop lasts for the session and the refusal says to start a new session.
 Nothing the model can call clears Stop. Esc/Interrupt ends the action and releases input without latching Stop.
 
@@ -641,11 +714,13 @@ or restores the pasteboard. Its count-only watcher also emits `CLIPBOARD_CHANGED
 | `KEY_FOCUS_UNAVAILABLE` | `read-again` | no | required |
 | `INVALID_PARAMS` | `none` | no | on-action |
 | `LAUNCH_FAILED` | `none` | no | on-action |
+| `MENU_BELIEF_UNAVAILABLE` | `stop-tell-user` | no | required |
 | `METHOD_NOT_FOUND` | `none` | no | on-action |
-| `NO_WINDOWS_AVAILABLE` | `none` | no | on-action |
+| `NO_WINDOWS_AVAILABLE` | `ask-user` | no | on-action |
+| `OPEN_VALUE_MISMATCH` | `read-again` | no | required |
 | `OUTPUT_LIMIT` | `none` | no | on-action |
 | `PASTE_UNCONFIRMED_CLIPBOARD_HELD` (engine-path only) | `stop-tell-user` | no | required |
-| `PERSON_TOOK_OVER` | `stop-tell-user` | no | required |
+| `PERSON_TOOK_OVER` | `read-again` | no | required |
 | `PERSON_HOLDS_MODIFIER` | `stop-tell-user` | no | required |
 | `SCREEN_LOCKED` | `ask-user` | no | on-action |
 | `SCREEN_RECORDING_REQUIRED` | `ask-user` | no | on-action |
@@ -656,6 +731,7 @@ or restores the pasteboard. Its count-only watcher also emits `CLIPBOARD_CHANGED
 | `TARGET_CHANGED` | `read-again` | no | required |
 | `READ_FIRST_REQUIRED` | `read-again` | no | required |
 | `USER_STOPPED` | `stop-tell-user` | no | on-action |
+| `VALUE_UNREADABLE` | `none` | no | required |
 | `VALUE_NOT_SETTABLE` | `none` | no | required |
 | `WINDOW_NOT_FOUND` | `read-again` | no | on-action |
 

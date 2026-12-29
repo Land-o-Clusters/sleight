@@ -25,22 +25,22 @@ const report = () => ({ schema: 'sleight.runtime-probe/2', runtime: 'own', finis
     { passed: true, trialsData: [{ runtimeReceipt: { driverSourceBuild: build } }] },
     { passed: false, trialsData: [{ runtimeReceipt: { driverSourceBuild: build } }] },
   ] });
-const section = options => runtimeDoctorSection({ platform: 'darwin', env: {},
+const section = options => runtimeDoctorSection({ platform: 'darwin', env: {}, exists: () => true,
   node: { execPath: '/fixture/node', version: 'v25.0.0', allowedNodeEnvironmentFlags: new Set(['--permission', '--allow-net']) },
-  buildState: () => ({ build, status: 'not compiled for this source' }),
+  buildState: () => ({ build, status: 'compiled (fixture)' }),
   selectNode: () => ({ execPath: '/fixture/node', version: 'v25.0.0' }),
   compilerState: () => 'found (fake files)', lastProbe: () => 'none saved', rendererRecords: () => '0 record(s)', consentRecipe: () => 'default', grants: { accessibility: true, screenRecording: false }, ...options });
 
 test('doctor reports the launcher Node and worker flags without probing another executable', () => {
-  const result = section({ env: { SLEIGHT_RUNTIME: 'own' } });
+  const result = section({ env: { SLEIGHT_RUNTIME: 'own' }, grants: { accessibility: true, screenRecording: true } });
   assert.equal(result.ok, true);
   assert.ok(result.lines.includes('node      /fixture/node (v25.0.0; relay executable)'));
   assert.match(result.lines.join('\n'), /worker    ready.*--permission.*--allow-net/);
 });
 
-test('engine diagnosis omits the preview worker status regardless of Node flag support', () => {
+test('engine diagnosis omits the Glide worker status regardless of Node flag support', () => {
   for (const flags of [[], ['--permission'], ['--allow-net'], ['--permission', '--allow-net']]) {
-    const result = section({
+    const result = section({ env: { SLEIGHT_RUNTIME: 'engine' },
       node: { execPath: '/fixture/node', version: 'v24.0.0', allowedNodeEnvironmentFlags: new Set(flags) },
     });
     assert.equal(result.selected, 'engine');
@@ -53,7 +53,7 @@ test('engine diagnosis omits the preview worker status regardless of Node flag s
 for (const flags of [[], ['--permission'], ['--allow-net']]) {
   test(`missing worker flags refuse own diagnosis even with a cached helper: ${flags.join(',') || 'none'}`, () => {
     const result = section({ env: { SLEIGHT_RUNTIME: 'own' },
-      selectNode: () => undefined,
+      selectNode: () => undefined, grants: { accessibility: true, screenRecording: true },
       node: { execPath: '/fixture/bundled-node', version: 'v24.0.0', allowedNodeEnvironmentFlags: new Set(flags) },
       buildState: () => ({ build, status: 'compiled (fake)' }) });
     assert.equal(result.ok, false);
@@ -64,10 +64,11 @@ for (const flags of [[], ['--permission'], ['--allow-net']]) {
 
 test('doctor names the fallback Node and never probes for the engine', () => {
   const fallback = section({ env: { SLEIGHT_RUNTIME: 'own' },
+    grants: { accessibility: true, screenRecording: true },
     selectNode: () => ({ execPath: '/fixture/path-node', version: 'v26.12.1' }) });
   assert.equal(fallback.ok, true);
   assert.match(fallback.lines.join('\n'), /worker    ready \(\/fixture\/path-node; v26.12.1;/);
-  section({ selectNode: () => assert.fail('engine must not probe') });
+  section({ env: { SLEIGHT_RUNTIME: 'engine' }, selectNode: () => assert.fail('engine must not probe') });
 });
 
 test('GL2B doctor worker line includes candidate refusal reasons even when a later Node qualifies', () => {
@@ -75,20 +76,23 @@ test('GL2B doctor worker line includes candidate refusal reasons even when a lat
     const selectNode = Object.assign(() => ready ? { execPath: '/fixture/good-node', version: 'v26.0.0' } : undefined,
       { refusals: [{ path: '/fixture/bin/node', reason: 'mode' }],
         lastRefusal: { path: '/fixture/bin/node', reason: 'mode' } });
-    const result = section({ env: { SLEIGHT_RUNTIME: 'own' }, selectNode });
+    const result = section({ env: { SLEIGHT_RUNTIME: 'own' }, selectNode,
+      grants: { accessibility: true, screenRecording: true } });
+    assert.equal(result.ok, ready);
     const line = result.lines.find(line => line.startsWith('worker    '));
     assert.match(line, /\/fixture\/bin\/node: mode/);
     assert.ok(line.length < 700);
   }
 });
 
-test('selection defaults to engine; own is explicit; invalid settings refuse without inspection', () => {
-  assert.equal(section().selected, 'engine');
+test('selection defaults to Glide and accepts either override; invalid settings refuse without inspection', () => {
+  assert.equal(section().selected, 'own');
   assert.equal(section({ env: { SLEIGHT_RUNTIME: 'engine' } }).selected, 'engine');
   const own = section({ env: { SLEIGHT_RUNTIME: 'own' } });
-  assert.equal(own.ok, true);
+  assert.equal(own.ok, false);
   assert.match(own.lines.join('\n'), /own \(SLEIGHT_RUNTIME=own\)/);
   assert.match(own.lines.join('\n'), /Accessibility: granted; Screen Recording: not granted/);
+  assert.ok(own.lines.includes(withLauncher('This grant check covers only this terminal. Run sleight-mcp --doctor from inside your host to check its grants.')));
   for (const value of ['', 'OWN', 'other', 'secret\nvalue']) {
     const result = section({ env: { SLEIGHT_RUNTIME: value }, buildState: () => assert.fail('must not inspect') });
     assert.equal(result.ok, false);
@@ -97,14 +101,22 @@ test('selection defaults to engine; own is explicit; invalid settings refuse wit
   }
 });
 
+test('Glide doctor names the app reported by the helper when both grants are present', () => {
+  const result = section({ env: { SLEIGHT_RUNTIME: 'own' },
+    grants: { accessibility: true, screenRecording: true, hostApp: 'Fixture Host' } });
+  assert.equal(result.ok, true);
+  assert.ok(result.lines.includes(withLauncher('This grant check covers only Fixture Host. Run sleight-mcp --doctor from inside your host to check its grants.')));
+});
+
 test('unavailable platform never inspects the Mac build', () => {
   assert.equal(section({ platform: 'linux', buildState: () => assert.fail('must not inspect') }).ok, false);
 });
 
 test('source failure and missing compilers fail; matching cached build needs no compiler', () => {
-  assert.equal(section({ buildState: () => ({ build: null, status: 'source unreadable' }) }).ok, false);
-  assert.equal(section({ compilerState: () => 'not found' }).ok, false);
-  assert.equal(section({ compilerState: () => 'not found', buildState: () => ({ build, status: 'compiled (fake)' }) }).ok, true);
+  const grants = { accessibility: true, screenRecording: true, build };
+  assert.equal(section({ grants, buildState: () => ({ build: null, status: 'source unreadable' }) }).ok, false);
+  assert.equal(section({ grants, compilerState: () => 'not found', buildState: () => ({ build, status: 'not compiled' }) }).ok, false);
+  assert.equal(section({ grants, compilerState: () => 'not found', buildState: () => ({ build, status: 'compiled (fake)' }) }).ok, true);
 });
 
 test('compiler discovery uses selected developer files and never runs a command', () => {
@@ -223,14 +235,17 @@ test('oversized probe report is refused before reading bytes', () => {
   assert.equal(reads, 0);
 });
 
-for (const setting of ['own', 'invalid']) test(`doctor ${setting} returns before all engine or host probes`, async () => {
-  const lines = [], forbidden = () => assert.fail('offline runtime doctor must not call another section or launch path');
+for (const setting of ['own', 'invalid']) test(`doctor ${setting} skips the ChatGPT engine's live checks`, async () => {
+  const lines = [], forbidden = () => assert.fail('offline runtime doctor must not probe the engine');
+  const hostSection = setting === 'own' ? () => [] : forbidden;
   const code = await doctor({ ...offlineDoctor, env: { SLEIGHT_RUNTIME: setting }, platform: 'darwin', app: 'Fixture',
     runtime: options => section(options), log: line => lines.push(line), documentation: forbidden,
-    turbo: forbidden, hand: forbidden, permissions: forbidden, settings: forbidden, codex: forbidden,
-    cursor: forbidden, grok: forbidden, grokbot: forbidden, launchctlList: forbidden, forbiddenTargets: forbidden });
-  assert.equal(code, setting === 'own' ? 0 : 1);
-  assert.match(lines.join('\n'), /runtime \(opt-in preview\)/);
+    turbo: hostSection, hand: hostSection, permissions: hostSection, settings: hostSection, codex: hostSection,
+    cursor: hostSection, grok: hostSection, grokbot: hostSection, launchctlList: forbidden, forbiddenTargets: forbidden });
+  assert.equal(lines.includes('Glide apps  terminals refused; ChatGPT, Codex and Atlas use the per-app approval card'), setting === 'own');
+  assert.equal(code, 1);
+  if (setting === 'invalid') assert.deepEqual(lines, ['SLEIGHT_RUNTIME must be engine or own.']);
+  else assert.match(lines.join('\n'), /^runtime$/m);
   assert.doesNotMatch(lines.join('\n'), /live read/);
 });
 
@@ -353,7 +368,7 @@ test('GL1A 13: a Glide build cannot supply the settings helper or confirmation h
   const root = bank(t), sourceRoot = join(root, 'lib/direct-browser/native'), cacheRoot = join(root, 'cache/turbo-host');
   mkdirSync(sourceRoot, { recursive: true, mode: 0o700 });
   mkdirSync(join(root, 'lib/mac-driver/native'), { recursive: true, mode: 0o700 });
-  for (const name of ['peer-host.c', 'consent-host.swift']) writeFileSync(join(sourceRoot, name), '// source\n', { mode: 0o600 });
+  for (const name of ['peer-host.c', 'consent-host.swift', 'character-stage.swift']) writeFileSync(join(sourceRoot, name), '// source\n', { mode: 0o600 });
   writeFileSync(join(root, 'lib/mac-driver/native/SealedSettings.swift'), '// seal\n', { mode: 0o600 });
   const hashes = helperSourceHashes(handInventory(sourceRoot)), directory = join(cacheRoot, helperBuildKey(hashes));
   mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -380,4 +395,49 @@ test('CP1A2 doctor names the consent recipe for the next launch without claiming
   for (const recipe of ['default', 'optimized', 'not built']) {
     assert.ok(section({ consentRecipe: () => recipe }).lines.includes(`consent   ${recipe} recipe for next host launch (running host unchanged)`));
   }
+});
+
+// GPM6B: lock inspection never acquires, reclaims or repairs a builder's files.
+import { runtimeBuildLock } from '../plugins/sleight/lib/runtime-doctor.mjs';
+import { withLauncher } from '../plugins/sleight/lib/launcher-command.mjs';
+for (const age of [1000, 600001]) test(`build lock reports its timestamp at age ${age} without changing files`, t => {
+  const cacheRoot = bank(t), lock = join(cacheRoot, 'build.lock'); mkdirSync(lock, { mode: 0o700 });
+  const created = Date.parse('2026-11-08T20:00:00Z'), owner = join(lock, 'owner.json');
+  writeFileSync(owner, JSON.stringify({ pid: 1234, started: created - 500, created }), { mode: 0o600 });
+  const before = [lstatSync(lock), lstatSync(owner)].map(s => [s.ino, s.size, s.mtimeMs, s.mode]);
+  const bytes = readFileSync(owner);
+  const result = runtimeBuildLock({ cacheRoot, now: () => created + age });
+  assert.match(result, /since 2026-11-08T20:00:00.000Z/);
+  assert.match(result, /owner liveness unverified/);
+  assert.match(result, age > 600000 ? /may be stale/ : /helper build in progress/);
+  assert.deepEqual(readFileSync(owner), bytes);
+  assert.deepEqual([lstatSync(lock), lstatSync(owner)].map(s => [s.ino, s.size, s.mtimeMs, s.mode]), before);
+  assert.match(section({ buildState: () => ({ build, status: 'not compiled', buildLock: result }) }).lines.join('\n'), /build     .*since/);
+});
+
+test('missing, malformed, linked and permissive locks remain read-only and cannot claim compilation', t => {
+  const cacheRoot = bank(t), lock = join(cacheRoot, 'build.lock');
+  assert.equal(runtimeBuildLock({ cacheRoot }), undefined);
+  mkdirSync(lock, { mode: 0o700 });
+  assert.match(runtimeBuildLock({ cacheRoot }), /owner unreadable/);
+  const owner = join(lock, 'owner.json');
+  for (const bytes of ['{invalid', JSON.stringify({ pid: 'PRIVATE', started: 1, created: 1 }),
+    JSON.stringify({ pid: 123, started: 1, created: 1e20 })]) {
+    writeFileSync(owner, bytes, { mode: 0o600 });
+    const result = runtimeBuildLock({ cacheRoot }); assert.match(result, /unreadable/); assert.doesNotMatch(result, /PRIVATE|in progress/);
+    assert.equal(readFileSync(owner, 'utf8'), bytes);
+  }
+  rmSync(owner); const target = join(cacheRoot, 'target'); writeFileSync(target, '{}', { mode: 0o600 }); symlinkSync(target, owner);
+  assert.match(runtimeBuildLock({ cacheRoot }), /unreadable/); assert.ok(lstatSync(owner).isSymbolicLink());
+  chmodSync(lock, 0o755); assert.match(runtimeBuildLock({ cacheRoot }), /unsafe/);
+  rmSync(lock, { recursive: true }); symlinkSync(cacheRoot, lock);
+  assert.match(runtimeBuildLock({ cacheRoot }), /unsafe/); assert.ok(lstatSync(lock).isSymbolicLink());
+});
+
+test('build state includes the existing lock while the helper is missing', t => {
+  const cacheRoot = bank(t), lock = join(cacheRoot, 'build.lock'); mkdirSync(lock, { mode: 0o700 });
+  writeFileSync(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: Date.now() - 100, created: Date.now() - 1 }), { mode: 0o600 });
+  const result = runtimeBuildState({ source, peer, cacheRoot });
+  assert.equal(result.status, 'not compiled for this source'); assert.match(result.buildLock, /helper build in progress since/);
+  assert.deepEqual(readdirSync(cacheRoot), ['build.lock']);
 });

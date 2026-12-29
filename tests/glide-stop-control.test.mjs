@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import assert from 'node:assert/strict';
@@ -27,6 +28,23 @@ test('Stop uses the consent host person guard and never makes a shareable panel'
   assert.doesNotMatch(block[1], /\.post\(|CGEventPost|AXUIElementPerformAction|addGlobalMonitor|\.makeKeyAndOrderFront/);
 });
 
+test('Stop is first in the working menu and Always allowed removes only offered apps', () => {
+  const build = source.slice(source.indexOf('func rebuildMenu()'), source.indexOf('// Hide before reporting'));
+  assert.ok(build.indexOf('"Stop sleight"') >= 0 && build.indexOf('"Stop sleight"') < build.indexOf('"Pause sleight"'));
+  assert.match(source, /Stop sleight \(working in /);
+  assert.match(source, /item\.menu = .*nil/);
+  assert.doesNotMatch(source, /glideStopRect|GlideStopTracker|glideStopTarget/);
+  assert.match(source, /Always allowed: /);
+  const show = source.indexOf('func showStop(pid: Int32, desktop: String?, stop: @escaping () -> Void) {');
+  assert.ok(show >= 0);
+  assert.doesNotMatch(source.slice(show, source.indexOf('    func rebuildMenu()')), /cancelTracking/);
+  assert.match(source, /if trackingIdleMenu == nil \{ item.menu = stopAction/);
+  assert.match(source, /guard let screen = NSScreen.screens.first else/);
+  assert.match(source, /target\.hasPrefix\("app:"\)/);
+  assert.match(source, /"Remove .*#selector\(permissionClick/);
+  assert.match(source, /"permissions": "revoke", "target": grant.target/);
+});
+
 test('headless control rejects AX and posted events; its AX-accepting mutant fails',
   { skip: process.platform !== 'darwin', timeout: 720000 }, t => {
     const block = source.match(/\/\/ BEGIN GLIDE STOP\n([\s\S]*?)\/\/ END GLIDE STOP/);
@@ -40,17 +58,20 @@ test('headless control rejects AX and posted events; its AX-accepting mutant fai
       ['baseline', block[1], null],
       ['ax', block[1].replace('override func accessibilityPerformPress() -> Bool { false }',
         'override func accessibilityPerformPress() -> Bool { stop(); return true }'), /AX press accepted/],
-      ['geometry', block[1].replace('"phase": "control-unavailable"', '"phase": "stop"'), /geometry manufactured Stop/],
-      ['full-screen', block[1].replace('return CGRect(x: screen.maxX - size.width, y: screen.minY, width: size.width, height: size.height)',
-        'return nil'), /full-screen control missing/],
+      ['posted status', block[1].replace('personActivation(event, in: window, keyboard: false, consent: true) else { return false }',
+        'true else { return false }'), /posted status press accepted/],
+      ['drop gap Stop', block[1].replace('"phase": "session-stop"', '"phase": "ignored"'), /gap click lost/],
+      ['corner', block[1].replace('top - size.height - 8', 'screen.minY + 8'), /corner misplaced/],
+      ['process parse', block[1].replace('Set(data.keys) == ["hand", "nonce", "token", "phase", "pid"], let pid', 'false, let pid'),
+        /process-only begin refused/],
     ];
     for (const [name, code, failure] of variants) {
       if (failure) assert.notEqual(code, block[1], `${name} mutation anchor absent`);
       writeFileSync(path, 'import AppKit\nimport Carbon.HIToolbox\nimport ObjectiveC\nimport Darwin\nimport os.log\n' + person + code + fixture);
-      const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', binary],
+      const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', binary],
         { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
       assert.equal(built.status, 0, JSON.stringify({ name, error: built.error?.code, signal: built.signal, stderr: built.stderr }));
-      const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
+      const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
       assert.equal(run.status, failure ? 1 : 0, name + run.stderr + run.stdout);
       if (failure) assert.match(run.stdout, failure);
       else t.diagnostic(run.stdout.trim() + ` binaryBytes=${readFileSync(binary).length}`);

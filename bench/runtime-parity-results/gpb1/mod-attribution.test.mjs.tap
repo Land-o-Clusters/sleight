@@ -1,0 +1,1499 @@
+TAP version 13
+# Subtest: bootstrap shape: mod
+ok 1 - bootstrap shape: mod
+  ---
+  duration_ms: 17.623084
+  type: 'test'
+  ...
+# Subtest: begin shape: mod, origin=composer
+ok 2 - begin shape: mod, origin=composer
+  ---
+  duration_ms: 33.62925
+  type: 'test'
+  ...
+# Subtest: begin shape: mod, origin=bridge
+ok 3 - begin shape: mod, origin=bridge
+  ---
+  duration_ms: 14.463542
+  type: 'test'
+  ...
+# Subtest: begin shape: mod, origin=desktop
+ok 4 - begin shape: mod, origin=desktop
+  ---
+  duration_ms: 13.37925
+  type: 'test'
+  ...
+# Subtest: begin shape: mod, origin=legacy
+ok 5 - begin shape: mod, origin=legacy
+  ---
+  duration_ms: 15.946084
+  type: 'test'
+  ...
+# Subtest: end shape: mod
+ok 6 - end shape: mod
+  ---
+  duration_ms: 13.330542
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: mod
+ok 7 - sleight_resume shape: mod
+  ---
+  duration_ms: 7.659709
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: mod
+ok 8 - sleight_stats_begin shape: mod
+  ---
+  duration_ms: 6.47425
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: mod
+ok 9 - sleight_say shape: mod
+  ---
+  duration_ms: 9.511208
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: mod
+ok 10 - sleight_stats_skip shape: mod
+  ---
+  duration_ms: 16.092417
+  type: 'test'
+  ...
+# Subtest: snapshot shape: mod
+ok 11 - snapshot shape: mod
+  ---
+  duration_ms: 13.797333
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: mod
+ok 12 - sleight_stats shape: mod
+  ---
+  duration_ms: 16.253209
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: model
+ok 13 - bootstrap shape: model
+  ---
+  duration_ms: 8.83825
+  type: 'test'
+  ...
+# Subtest: begin shape: model, origin=composer
+ok 14 - begin shape: model, origin=composer
+  ---
+  duration_ms: 9.467458
+  type: 'test'
+  ...
+# Subtest: begin shape: model, origin=bridge
+ok 15 - begin shape: model, origin=bridge
+  ---
+  duration_ms: 21.270167
+  type: 'test'
+  ...
+# Subtest: begin shape: model, origin=desktop
+ok 16 - begin shape: model, origin=desktop
+  ---
+  duration_ms: 8.435375
+  type: 'test'
+  ...
+# Subtest: begin shape: model, origin=legacy
+ok 17 - begin shape: model, origin=legacy
+  ---
+  duration_ms: 32.297375
+  type: 'test'
+  ...
+# Subtest: end shape: model
+ok 18 - end shape: model
+  ---
+  duration_ms: 284.515583
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: model
+ok 19 - sleight_resume shape: model
+  ---
+  duration_ms: 119.056042
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: model
+ok 20 - sleight_stats_begin shape: model
+  ---
+  duration_ms: 70.877458
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: model
+ok 21 - sleight_say shape: model
+  ---
+  duration_ms: 159.269417
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: model
+ok 22 - sleight_stats_skip shape: model
+  ---
+  duration_ms: 76.365
+  type: 'test'
+  ...
+# Subtest: snapshot shape: model
+ok 23 - snapshot shape: model
+  ---
+  duration_ms: 51.036917
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: model
+ok 24 - sleight_stats shape: model
+  ---
+  duration_ms: 69.812459
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: bdrk
+ok 25 - bootstrap shape: bdrk
+  ---
+  duration_ms: 15.936875
+  type: 'test'
+  ...
+# Subtest: begin shape: bdrk, origin=composer
+ok 26 - begin shape: bdrk, origin=composer
+  ---
+  duration_ms: 18.966416
+  type: 'test'
+  ...
+# Subtest: begin shape: bdrk, origin=bridge
+ok 27 - begin shape: bdrk, origin=bridge
+  ---
+  duration_ms: 9.222083
+  type: 'test'
+  ...
+# Subtest: begin shape: bdrk, origin=desktop
+ok 28 - begin shape: bdrk, origin=desktop
+  ---
+  duration_ms: 21.096166
+  type: 'test'
+  ...
+# Subtest: begin shape: bdrk, origin=legacy
+ok 29 - begin shape: bdrk, origin=legacy
+  ---
+  duration_ms: 12.075334
+  type: 'test'
+  ...
+# Subtest: end shape: bdrk
+ok 30 - end shape: bdrk
+  ---
+  duration_ms: 48.8035
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: bdrk
+ok 31 - sleight_resume shape: bdrk
+  ---
+  duration_ms: 62.706833
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: bdrk
+ok 32 - sleight_stats_begin shape: bdrk
+  ---
+  duration_ms: 46.755
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: bdrk
+ok 33 - sleight_say shape: bdrk
+  ---
+  duration_ms: 64.012208
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: bdrk
+ok 34 - sleight_stats_skip shape: bdrk
+  ---
+  duration_ms: 55.768334
+  type: 'test'
+  ...
+# Subtest: snapshot shape: bdrk
+ok 35 - snapshot shape: bdrk
+  ---
+  duration_ms: 48.473541
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: bdrk
+ok 36 - sleight_stats shape: bdrk
+  ---
+  duration_ms: 45.149375
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: vrtx
+ok 37 - bootstrap shape: vrtx
+  ---
+  duration_ms: 8.496208
+  type: 'test'
+  ...
+# Subtest: begin shape: vrtx, origin=composer
+ok 38 - begin shape: vrtx, origin=composer
+  ---
+  duration_ms: 11.721959
+  type: 'test'
+  ...
+# Subtest: begin shape: vrtx, origin=bridge
+ok 39 - begin shape: vrtx, origin=bridge
+  ---
+  duration_ms: 7.824125
+  type: 'test'
+  ...
+# Subtest: begin shape: vrtx, origin=desktop
+ok 40 - begin shape: vrtx, origin=desktop
+  ---
+  duration_ms: 7.903667
+  type: 'test'
+  ...
+# Subtest: begin shape: vrtx, origin=legacy
+ok 41 - begin shape: vrtx, origin=legacy
+  ---
+  duration_ms: 8.017916
+  type: 'test'
+  ...
+# Subtest: end shape: vrtx
+ok 42 - end shape: vrtx
+  ---
+  duration_ms: 69.954042
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: vrtx
+ok 43 - sleight_resume shape: vrtx
+  ---
+  duration_ms: 41.673291
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: vrtx
+ok 44 - sleight_stats_begin shape: vrtx
+  ---
+  duration_ms: 48.271542
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: vrtx
+ok 45 - sleight_say shape: vrtx
+  ---
+  duration_ms: 45.196
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: vrtx
+ok 46 - sleight_stats_skip shape: vrtx
+  ---
+  duration_ms: 56.738875
+  type: 'test'
+  ...
+# Subtest: snapshot shape: vrtx
+ok 47 - snapshot shape: vrtx
+  ---
+  duration_ms: 49.947708
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: vrtx
+ok 48 - sleight_stats shape: vrtx
+  ---
+  duration_ms: 71.959708
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: patch
+ok 49 - bootstrap shape: patch
+  ---
+  duration_ms: 6.230917
+  type: 'test'
+  ...
+# Subtest: begin shape: patch, origin=composer
+ok 50 - begin shape: patch, origin=composer
+  ---
+  duration_ms: 14.097125
+  type: 'test'
+  ...
+# Subtest: begin shape: patch, origin=bridge
+ok 51 - begin shape: patch, origin=bridge
+  ---
+  duration_ms: 10.629667
+  type: 'test'
+  ...
+# Subtest: begin shape: patch, origin=desktop
+ok 52 - begin shape: patch, origin=desktop
+  ---
+  duration_ms: 23.508333
+  type: 'test'
+  ...
+# Subtest: begin shape: patch, origin=legacy
+ok 53 - begin shape: patch, origin=legacy
+  ---
+  duration_ms: 9.52475
+  type: 'test'
+  ...
+# Subtest: end shape: patch
+ok 54 - end shape: patch
+  ---
+  duration_ms: 64.915417
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: patch
+ok 55 - sleight_resume shape: patch
+  ---
+  duration_ms: 46.037625
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: patch
+ok 56 - sleight_stats_begin shape: patch
+  ---
+  duration_ms: 50.557416
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: patch
+ok 57 - sleight_say shape: patch
+  ---
+  duration_ms: 59.999375
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: patch
+ok 58 - sleight_stats_skip shape: patch
+  ---
+  duration_ms: 60.258875
+  type: 'test'
+  ...
+# Subtest: snapshot shape: patch
+ok 59 - snapshot shape: patch
+  ---
+  duration_ms: 48.155667
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: patch
+ok 60 - sleight_stats shape: patch
+  ---
+  duration_ms: 47.375416
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: serve
+ok 61 - bootstrap shape: serve
+  ---
+  duration_ms: 9.250458
+  type: 'test'
+  ...
+# Subtest: begin shape: serve, origin=composer
+ok 62 - begin shape: serve, origin=composer
+  ---
+  duration_ms: 11.22325
+  type: 'test'
+  ...
+# Subtest: begin shape: serve, origin=bridge
+ok 63 - begin shape: serve, origin=bridge
+  ---
+  duration_ms: 8.905959
+  type: 'test'
+  ...
+# Subtest: begin shape: serve, origin=desktop
+ok 64 - begin shape: serve, origin=desktop
+  ---
+  duration_ms: 6.868458
+  type: 'test'
+  ...
+# Subtest: begin shape: serve, origin=legacy
+ok 65 - begin shape: serve, origin=legacy
+  ---
+  duration_ms: 32.068083
+  type: 'test'
+  ...
+# Subtest: end shape: serve
+ok 66 - end shape: serve
+  ---
+  duration_ms: 34.33075
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: serve
+ok 67 - sleight_resume shape: serve
+  ---
+  duration_ms: 56.475625
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: serve
+ok 68 - sleight_stats_begin shape: serve
+  ---
+  duration_ms: 53.793083
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: serve
+ok 69 - sleight_say shape: serve
+  ---
+  duration_ms: 63.257667
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: serve
+ok 70 - sleight_stats_skip shape: serve
+  ---
+  duration_ms: 60.96125
+  type: 'test'
+  ...
+# Subtest: snapshot shape: serve
+ok 71 - snapshot shape: serve
+  ---
+  duration_ms: 61.906834
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: serve
+ok 72 - sleight_stats shape: serve
+  ---
+  duration_ms: 47.05325
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: unknown
+ok 73 - bootstrap shape: unknown
+  ---
+  duration_ms: 9.370875
+  type: 'test'
+  ...
+# Subtest: begin shape: unknown, origin=composer
+ok 74 - begin shape: unknown, origin=composer
+  ---
+  duration_ms: 8.810958
+  type: 'test'
+  ...
+# Subtest: begin shape: unknown, origin=bridge
+ok 75 - begin shape: unknown, origin=bridge
+  ---
+  duration_ms: 31.781292
+  type: 'test'
+  ...
+# Subtest: begin shape: unknown, origin=desktop
+ok 76 - begin shape: unknown, origin=desktop
+  ---
+  duration_ms: 11.04525
+  type: 'test'
+  ...
+# Subtest: begin shape: unknown, origin=legacy
+ok 77 - begin shape: unknown, origin=legacy
+  ---
+  duration_ms: 9.874334
+  type: 'test'
+  ...
+# Subtest: end shape: unknown
+ok 78 - end shape: unknown
+  ---
+  duration_ms: 34.757167
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: unknown
+ok 79 - sleight_resume shape: unknown
+  ---
+  duration_ms: 56.490333
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: unknown
+ok 80 - sleight_stats_begin shape: unknown
+  ---
+  duration_ms: 53.734042
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: unknown
+ok 81 - sleight_say shape: unknown
+  ---
+  duration_ms: 54.593334
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: unknown
+ok 82 - sleight_stats_skip shape: unknown
+  ---
+  duration_ms: 50.176875
+  type: 'test'
+  ...
+# Subtest: snapshot shape: unknown
+ok 83 - snapshot shape: unknown
+  ---
+  duration_ms: 45.56075
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: unknown
+ok 84 - sleight_stats shape: unknown
+  ---
+  duration_ms: 39.623291
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: uppercase
+ok 85 - bootstrap shape: uppercase
+  ---
+  duration_ms: 12.317833
+  type: 'test'
+  ...
+# Subtest: begin shape: uppercase, origin=composer
+ok 86 - begin shape: uppercase, origin=composer
+  ---
+  duration_ms: 24.017
+  type: 'test'
+  ...
+# Subtest: begin shape: uppercase, origin=bridge
+ok 87 - begin shape: uppercase, origin=bridge
+  ---
+  duration_ms: 10.510792
+  type: 'test'
+  ...
+# Subtest: begin shape: uppercase, origin=desktop
+ok 88 - begin shape: uppercase, origin=desktop
+  ---
+  duration_ms: 6.824584
+  type: 'test'
+  ...
+# Subtest: begin shape: uppercase, origin=legacy
+ok 89 - begin shape: uppercase, origin=legacy
+  ---
+  duration_ms: 28.256583
+  type: 'test'
+  ...
+# Subtest: end shape: uppercase
+ok 90 - end shape: uppercase
+  ---
+  duration_ms: 33.325708
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: uppercase
+ok 91 - sleight_resume shape: uppercase
+  ---
+  duration_ms: 52.438916
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: uppercase
+ok 92 - sleight_stats_begin shape: uppercase
+  ---
+  duration_ms: 49.985458
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: uppercase
+ok 93 - sleight_say shape: uppercase
+  ---
+  duration_ms: 51.181208
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: uppercase
+ok 94 - sleight_stats_skip shape: uppercase
+  ---
+  duration_ms: 52.154792
+  type: 'test'
+  ...
+# Subtest: snapshot shape: uppercase
+ok 95 - snapshot shape: uppercase
+  ---
+  duration_ms: 48.546042
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: uppercase
+ok 96 - sleight_stats shape: uppercase
+  ---
+  duration_ms: 50.977167
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: short
+ok 97 - bootstrap shape: short
+  ---
+  duration_ms: 6.212667
+  type: 'test'
+  ...
+# Subtest: begin shape: short, origin=composer
+ok 98 - begin shape: short, origin=composer
+  ---
+  duration_ms: 18.342458
+  type: 'test'
+  ...
+# Subtest: begin shape: short, origin=bridge
+ok 99 - begin shape: short, origin=bridge
+  ---
+  duration_ms: 16.814333
+  type: 'test'
+  ...
+# Subtest: begin shape: short, origin=desktop
+ok 100 - begin shape: short, origin=desktop
+  ---
+  duration_ms: 19.261042
+  type: 'test'
+  ...
+# Subtest: begin shape: short, origin=legacy
+ok 101 - begin shape: short, origin=legacy
+  ---
+  duration_ms: 11.189791
+  type: 'test'
+  ...
+# Subtest: end shape: short
+ok 102 - end shape: short
+  ---
+  duration_ms: 57.300709
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: short
+ok 103 - sleight_resume shape: short
+  ---
+  duration_ms: 45.944708
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: short
+ok 104 - sleight_stats_begin shape: short
+  ---
+  duration_ms: 53.890042
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: short
+ok 105 - sleight_say shape: short
+  ---
+  duration_ms: 52.497209
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: short
+ok 106 - sleight_stats_skip shape: short
+  ---
+  duration_ms: 52.824084
+  type: 'test'
+  ...
+# Subtest: snapshot shape: short
+ok 107 - snapshot shape: short
+  ---
+  duration_ms: 48.196666
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: short
+ok 108 - sleight_stats shape: short
+  ---
+  duration_ms: 50.220833
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: long
+ok 109 - bootstrap shape: long
+  ---
+  duration_ms: 6.020292
+  type: 'test'
+  ...
+# Subtest: begin shape: long, origin=composer
+ok 110 - begin shape: long, origin=composer
+  ---
+  duration_ms: 16.735584
+  type: 'test'
+  ...
+# Subtest: begin shape: long, origin=bridge
+ok 111 - begin shape: long, origin=bridge
+  ---
+  duration_ms: 18.153875
+  type: 'test'
+  ...
+# Subtest: begin shape: long, origin=desktop
+ok 112 - begin shape: long, origin=desktop
+  ---
+  duration_ms: 12.439291
+  type: 'test'
+  ...
+# Subtest: begin shape: long, origin=legacy
+ok 113 - begin shape: long, origin=legacy
+  ---
+  duration_ms: 6.790708
+  type: 'test'
+  ...
+# Subtest: end shape: long
+ok 114 - end shape: long
+  ---
+  duration_ms: 42.954834
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: long
+ok 115 - sleight_resume shape: long
+  ---
+  duration_ms: 60.559958
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: long
+ok 116 - sleight_stats_begin shape: long
+  ---
+  duration_ms: 39.469333
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: long
+ok 117 - sleight_say shape: long
+  ---
+  duration_ms: 37.462083
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: long
+ok 118 - sleight_stats_skip shape: long
+  ---
+  duration_ms: 59.070417
+  type: 'test'
+  ...
+# Subtest: snapshot shape: long
+ok 119 - snapshot shape: long
+  ---
+  duration_ms: 51.009541
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: long
+ok 120 - sleight_stats shape: long
+  ---
+  duration_ms: 70.898
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: model tail
+ok 121 - bootstrap shape: model tail
+  ---
+  duration_ms: 5.914875
+  type: 'test'
+  ...
+# Subtest: begin shape: model tail, origin=composer
+ok 122 - begin shape: model tail, origin=composer
+  ---
+  duration_ms: 13.6
+  type: 'test'
+  ...
+# Subtest: begin shape: model tail, origin=bridge
+ok 123 - begin shape: model tail, origin=bridge
+  ---
+  duration_ms: 7.3675
+  type: 'test'
+  ...
+# Subtest: begin shape: model tail, origin=desktop
+ok 124 - begin shape: model tail, origin=desktop
+  ---
+  duration_ms: 11.160833
+  type: 'test'
+  ...
+# Subtest: begin shape: model tail, origin=legacy
+ok 125 - begin shape: model tail, origin=legacy
+  ---
+  duration_ms: 6.902
+  type: 'test'
+  ...
+# Subtest: end shape: model tail
+ok 126 - end shape: model tail
+  ---
+  duration_ms: 54.562541
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: model tail
+ok 127 - sleight_resume shape: model tail
+  ---
+  duration_ms: 55.829
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: model tail
+ok 128 - sleight_stats_begin shape: model tail
+  ---
+  duration_ms: 30.613125
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: model tail
+ok 129 - sleight_say shape: model tail
+  ---
+  duration_ms: 52.835042
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: model tail
+ok 130 - sleight_stats_skip shape: model tail
+  ---
+  duration_ms: 34.53775
+  type: 'test'
+  ...
+# Subtest: snapshot shape: model tail
+ok 131 - snapshot shape: model tail
+  ---
+  duration_ms: 50.161042
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: model tail
+ok 132 - sleight_stats shape: model tail
+  ---
+  duration_ms: 49.270708
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: number
+ok 133 - bootstrap shape: number
+  ---
+  duration_ms: 5.944292
+  type: 'test'
+  ...
+# Subtest: begin shape: number, origin=composer
+ok 134 - begin shape: number, origin=composer
+  ---
+  duration_ms: 34.104791
+  type: 'test'
+  ...
+# Subtest: begin shape: number, origin=bridge
+ok 135 - begin shape: number, origin=bridge
+  ---
+  duration_ms: 7.066708
+  type: 'test'
+  ...
+# Subtest: begin shape: number, origin=desktop
+ok 136 - begin shape: number, origin=desktop
+  ---
+  duration_ms: 17.843541
+  type: 'test'
+  ...
+# Subtest: begin shape: number, origin=legacy
+ok 137 - begin shape: number, origin=legacy
+  ---
+  duration_ms: 9.084208
+  type: 'test'
+  ...
+# Subtest: end shape: number
+ok 138 - end shape: number
+  ---
+  duration_ms: 46.373083
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: number
+ok 139 - sleight_resume shape: number
+  ---
+  duration_ms: 57.359167
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: number
+ok 140 - sleight_stats_begin shape: number
+  ---
+  duration_ms: 46.67275
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: number
+ok 141 - sleight_say shape: number
+  ---
+  duration_ms: 55.320417
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: number
+ok 142 - sleight_stats_skip shape: number
+  ---
+  duration_ms: 45.630542
+  type: 'test'
+  ...
+# Subtest: snapshot shape: number
+ok 143 - snapshot shape: number
+  ---
+  duration_ms: 71.150292
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: number
+ok 144 - sleight_stats shape: number
+  ---
+  duration_ms: 37.150375
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: object
+ok 145 - bootstrap shape: object
+  ---
+  duration_ms: 5.935709
+  type: 'test'
+  ...
+# Subtest: begin shape: object, origin=composer
+ok 146 - begin shape: object, origin=composer
+  ---
+  duration_ms: 15.731125
+  type: 'test'
+  ...
+# Subtest: begin shape: object, origin=bridge
+ok 147 - begin shape: object, origin=bridge
+  ---
+  duration_ms: 19.438958
+  type: 'test'
+  ...
+# Subtest: begin shape: object, origin=desktop
+ok 148 - begin shape: object, origin=desktop
+  ---
+  duration_ms: 7.020416
+  type: 'test'
+  ...
+# Subtest: begin shape: object, origin=legacy
+ok 149 - begin shape: object, origin=legacy
+  ---
+  duration_ms: 12.135667
+  type: 'test'
+  ...
+# Subtest: end shape: object
+ok 150 - end shape: object
+  ---
+  duration_ms: 42.239625
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: object
+ok 151 - sleight_resume shape: object
+  ---
+  duration_ms: 62.9715
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: object
+ok 152 - sleight_stats_begin shape: object
+  ---
+  duration_ms: 59.163083
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: object
+ok 153 - sleight_say shape: object
+  ---
+  duration_ms: 44.528666
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: object
+ok 154 - sleight_stats_skip shape: object
+  ---
+  duration_ms: 62.279417
+  type: 'test'
+  ...
+# Subtest: snapshot shape: object
+ok 155 - snapshot shape: object
+  ---
+  duration_ms: 52.07525
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: object
+ok 156 - sleight_stats shape: object
+  ---
+  duration_ms: 54.327959
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: array
+ok 157 - bootstrap shape: array
+  ---
+  duration_ms: 9.437
+  type: 'test'
+  ...
+# Subtest: begin shape: array, origin=composer
+ok 158 - begin shape: array, origin=composer
+  ---
+  duration_ms: 22.396458
+  type: 'test'
+  ...
+# Subtest: begin shape: array, origin=bridge
+ok 159 - begin shape: array, origin=bridge
+  ---
+  duration_ms: 25.392333
+  type: 'test'
+  ...
+# Subtest: begin shape: array, origin=desktop
+ok 160 - begin shape: array, origin=desktop
+  ---
+  duration_ms: 11.4415
+  type: 'test'
+  ...
+# Subtest: begin shape: array, origin=legacy
+ok 161 - begin shape: array, origin=legacy
+  ---
+  duration_ms: 13.226916
+  type: 'test'
+  ...
+# Subtest: end shape: array
+ok 162 - end shape: array
+  ---
+  duration_ms: 32.967167
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: array
+ok 163 - sleight_resume shape: array
+  ---
+  duration_ms: 54.157334
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: array
+ok 164 - sleight_stats_begin shape: array
+  ---
+  duration_ms: 55.214084
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: array
+ok 165 - sleight_say shape: array
+  ---
+  duration_ms: 59.38725
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: array
+ok 166 - sleight_stats_skip shape: array
+  ---
+  duration_ms: 60.068041
+  type: 'test'
+  ...
+# Subtest: snapshot shape: array
+ok 167 - snapshot shape: array
+  ---
+  duration_ms: 47.703458
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: array
+ok 168 - sleight_stats shape: array
+  ---
+  duration_ms: 42.6905
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: null
+ok 169 - bootstrap shape: null
+  ---
+  duration_ms: 12.836916
+  type: 'test'
+  ...
+# Subtest: begin shape: null, origin=composer
+ok 170 - begin shape: null, origin=composer
+  ---
+  duration_ms: 19.6805
+  type: 'test'
+  ...
+# Subtest: begin shape: null, origin=bridge
+ok 171 - begin shape: null, origin=bridge
+  ---
+  duration_ms: 7.432958
+  type: 'test'
+  ...
+# Subtest: begin shape: null, origin=desktop
+ok 172 - begin shape: null, origin=desktop
+  ---
+  duration_ms: 19.266666
+  type: 'test'
+  ...
+# Subtest: begin shape: null, origin=legacy
+ok 173 - begin shape: null, origin=legacy
+  ---
+  duration_ms: 13.153416
+  type: 'test'
+  ...
+# Subtest: end shape: null
+ok 174 - end shape: null
+  ---
+  duration_ms: 54.849375
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: null
+ok 175 - sleight_resume shape: null
+  ---
+  duration_ms: 42.608667
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: null
+ok 176 - sleight_stats_begin shape: null
+  ---
+  duration_ms: 54.249834
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: null
+ok 177 - sleight_say shape: null
+  ---
+  duration_ms: 57.049292
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: null
+ok 178 - sleight_stats_skip shape: null
+  ---
+  duration_ms: 53.772791
+  type: 'test'
+  ...
+# Subtest: snapshot shape: null
+ok 179 - snapshot shape: null
+  ---
+  duration_ms: 65.749042
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: null
+ok 180 - sleight_stats shape: null
+  ---
+  duration_ms: 47.136959
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: missing
+ok 181 - bootstrap shape: missing
+  ---
+  duration_ms: 15.35325
+  type: 'test'
+  ...
+# Subtest: begin shape: missing, origin=composer
+ok 182 - begin shape: missing, origin=composer
+  ---
+  duration_ms: 8.180208
+  type: 'test'
+  ...
+# Subtest: begin shape: missing, origin=bridge
+ok 183 - begin shape: missing, origin=bridge
+  ---
+  duration_ms: 18.764166
+  type: 'test'
+  ...
+# Subtest: begin shape: missing, origin=desktop
+ok 184 - begin shape: missing, origin=desktop
+  ---
+  duration_ms: 6.894875
+  type: 'test'
+  ...
+# Subtest: begin shape: missing, origin=legacy
+ok 185 - begin shape: missing, origin=legacy
+  ---
+  duration_ms: 10.972916
+  type: 'test'
+  ...
+# Subtest: end shape: missing
+ok 186 - end shape: missing
+  ---
+  duration_ms: 68.080875
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: missing
+ok 187 - sleight_resume shape: missing
+  ---
+  duration_ms: 33.6845
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: missing
+ok 188 - sleight_stats_begin shape: missing
+  ---
+  duration_ms: 59.17125
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: missing
+ok 189 - sleight_say shape: missing
+  ---
+  duration_ms: 39.006041
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: missing
+ok 190 - sleight_stats_skip shape: missing
+  ---
+  duration_ms: 43.925667
+  type: 'test'
+  ...
+# Subtest: snapshot shape: missing
+ok 191 - snapshot shape: missing
+  ---
+  duration_ms: 48.754334
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: missing
+ok 192 - sleight_stats shape: missing
+  ---
+  duration_ms: 60.051917
+  type: 'test'
+  ...
+# Subtest: bootstrap shape: newline
+ok 193 - bootstrap shape: newline
+  ---
+  duration_ms: 6.160542
+  type: 'test'
+  ...
+# Subtest: begin shape: newline, origin=composer
+ok 194 - begin shape: newline, origin=composer
+  ---
+  duration_ms: 22.084
+  type: 'test'
+  ...
+# Subtest: begin shape: newline, origin=bridge
+ok 195 - begin shape: newline, origin=bridge
+  ---
+  duration_ms: 18.630792
+  type: 'test'
+  ...
+# Subtest: begin shape: newline, origin=desktop
+ok 196 - begin shape: newline, origin=desktop
+  ---
+  duration_ms: 10.545917
+  type: 'test'
+  ...
+# Subtest: begin shape: newline, origin=legacy
+ok 197 - begin shape: newline, origin=legacy
+  ---
+  duration_ms: 9.652125
+  type: 'test'
+  ...
+# Subtest: end shape: newline
+ok 198 - end shape: newline
+  ---
+  duration_ms: 63.312458
+  type: 'test'
+  ...
+# Subtest: sleight_resume shape: newline
+ok 199 - sleight_resume shape: newline
+  ---
+  duration_ms: 85.377583
+  type: 'test'
+  ...
+# Subtest: sleight_stats_begin shape: newline
+ok 200 - sleight_stats_begin shape: newline
+  ---
+  duration_ms: 42.603125
+  type: 'test'
+  ...
+# Subtest: sleight_say shape: newline
+ok 201 - sleight_say shape: newline
+  ---
+  duration_ms: 45.231917
+  type: 'test'
+  ...
+# Subtest: sleight_stats_skip shape: newline
+ok 202 - sleight_stats_skip shape: newline
+  ---
+  duration_ms: 41.929792
+  type: 'test'
+  ...
+# Subtest: snapshot shape: newline
+ok 203 - snapshot shape: newline
+  ---
+  duration_ms: 60.911917
+  type: 'test'
+  ...
+# Subtest: sleight_stats shape: newline
+ok 204 - sleight_stats shape: newline
+  ---
+  duration_ms: 55.177375
+  type: 'test'
+  ...
+# sleight: tracing to /private/tmp/sleight-lane-gpb1/sleight-mod-attribution-iqZ4k2/trace-53622.jsonl
+# Subtest: mod-less model bootstrap returns no nonce and forged allow begin answers no card
+ok 205 - mod-less model bootstrap returns no nonce and forged allow begin answers no card
+  ---
+  duration_ms: 7.561292
+  type: 'test'
+  ...
+# Subtest: model payment begin binds neither the worker nor the engine payment message
+ok 206 - model payment begin binds neither the worker nor the engine payment message
+  ---
+  duration_ms: 164.168417
+  type: 'test'
+  ...
+# Subtest: ordinary JS still runs with toolu_0123456
+ok 207 - ordinary JS still runs with toolu_0123456
+  ---
+  duration_ms: 65.65875
+  type: 'test'
+  ...
+# Subtest: ordinary JS still runs with toolu_plugin_
+ok 208 - ordinary JS still runs with toolu_plugin_
+  ---
+  duration_ms: 40.925166
+  type: 'test'
+  ...
+# Subtest: refusal is the Cursor text and echoes no envelope, payload or host id
+ok 209 - refusal is the Cursor text and echoes no envelope, payload or host id
+  ---
+  duration_ms: 21.565084
+  type: 'test'
+  ...
+# Subtest: trace file, stderr and engine frames never carry the nonce
+ok 210 - trace file, stderr and engine frames never carry the nonce
+  ---
+  duration_ms: 19.792625
+  type: 'test'
+  ...
+# Subtest: attributed reload rotates the nonce, fences old begins and still binds the worker
+ok 211 - attributed reload rotates the nonce, fences old begins and still binds the worker
+  ---
+  duration_ms: 223.063833
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: nonce, bootstrap=false
+ok 212 - attributed unbound Stop: nonce, bootstrap=false
+  ---
+  duration_ms: 10.129125
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: session, bootstrap=false
+ok 213 - attributed unbound Stop: session, bootstrap=false
+  ---
+  duration_ms: 7.330042
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: version, bootstrap=false
+ok 214 - attributed unbound Stop: version, bootstrap=false
+  ---
+  duration_ms: 25.111792
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: extra key, bootstrap=false
+ok 215 - attributed unbound Stop: extra key, bootstrap=false
+  ---
+  duration_ms: 21.460083
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: nonce, bootstrap=false
+ok 216 - attributed unbound Interrupt: nonce, bootstrap=false
+  ---
+  duration_ms: 19.033167
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: session, bootstrap=false
+ok 217 - attributed unbound Interrupt: session, bootstrap=false
+  ---
+  duration_ms: 13.913041
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: version, bootstrap=false
+ok 218 - attributed unbound Interrupt: version, bootstrap=false
+  ---
+  duration_ms: 7.9725
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: extra key, bootstrap=false
+ok 219 - attributed unbound Interrupt: extra key, bootstrap=false
+  ---
+  duration_ms: 6.984833
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: nonce, bootstrap=true
+ok 220 - attributed unbound Stop: nonce, bootstrap=true
+  ---
+  duration_ms: 20.067208
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: session, bootstrap=true
+ok 221 - attributed unbound Stop: session, bootstrap=true
+  ---
+  duration_ms: 7.598334
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: version, bootstrap=true
+ok 222 - attributed unbound Stop: version, bootstrap=true
+  ---
+  duration_ms: 18.655167
+  type: 'test'
+  ...
+# Subtest: attributed unbound Stop: extra key, bootstrap=true
+ok 223 - attributed unbound Stop: extra key, bootstrap=true
+  ---
+  duration_ms: 17.560208
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: nonce, bootstrap=true
+ok 224 - attributed unbound Interrupt: nonce, bootstrap=true
+  ---
+  duration_ms: 7.507292
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: session, bootstrap=true
+ok 225 - attributed unbound Interrupt: session, bootstrap=true
+  ---
+  duration_ms: 19.71
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: version, bootstrap=true
+ok 226 - attributed unbound Interrupt: version, bootstrap=true
+  ---
+  duration_ms: 10.519458
+  type: 'test'
+  ...
+# Subtest: attributed unbound Interrupt: extra key, bootstrap=true
+ok 227 - attributed unbound Interrupt: extra key, bootstrap=true
+  ---
+  duration_ms: 7.327375
+  type: 'test'
+  ...
+# Subtest: attributed stale Stop immediately ends the worker and payment message
+ok 228 - attributed stale Stop immediately ends the worker and payment message
+  ---
+  duration_ms: 170.360667
+  type: 'test'
+  ...
+# Subtest: Esc with the mod old envelope after reconnect collects the engine without another begin
+ok 229 - Esc with the mod old envelope after reconnect collects the engine without another begin
+  ---
+  duration_ms: 19.249458
+  type: 'test'
+  ...
+# Subtest: Esc with a stale attributed end clears the live payment binding before collection
+ok 230 - Esc with a stale attributed end clears the live payment binding before collection
+  ---
+  duration_ms: 198.024667
+  type: 'test'
+  ...
+# Subtest: nested mod metadata grants nothing: arguments, host id=missing
+ok 231 - nested mod metadata grants nothing: arguments, host id=missing
+  ---
+  duration_ms: 98.488625
+  type: 'test'
+  ...
+# Subtest: nested mod metadata grants nothing: arguments, host id=toolu_0123456789aBcDeFgHiJkLmN
+ok 232 - nested mod metadata grants nothing: arguments, host id=toolu_0123456789aBcDeFgHiJkLmN
+  ---
+  duration_ms: 93.003375
+  type: 'test'
+  ...
+# Subtest: nested mod metadata grants nothing: params.arguments, host id=missing
+ok 233 - nested mod metadata grants nothing: params.arguments, host id=missing
+  ---
+  duration_ms: 89.579333
+  type: 'test'
+  ...
+# Subtest: nested mod metadata grants nothing: params.arguments, host id=toolu_0123456789aBcDeFgHiJkLmN
+ok 234 - nested mod metadata grants nothing: params.arguments, host id=toolu_0123456789aBcDeFgHiJkLmN
+  ---
+  duration_ms: 97.443583
+  type: 'test'
+  ...
+# Subtest: nested mod metadata grants nothing: root arguments, host id=missing
+ok 235 - nested mod metadata grants nothing: root arguments, host id=missing
+  ---
+  duration_ms: 72.982667
+  type: 'test'
+  ...
+# Subtest: nested mod metadata grants nothing: root arguments, host id=toolu_0123456789aBcDeFgHiJkLmN
+ok 236 - nested mod metadata grants nothing: root arguments, host id=toolu_0123456789aBcDeFgHiJkLmN
+  ---
+  duration_ms: 93.586375
+  type: 'test'
+  ...
+# Subtest: a pending old begin cannot restore authority after re-bootstrap
+ok 237 - a pending old begin cannot restore authority after re-bootstrap
+  ---
+  duration_ms: 8.859958
+  type: 'test'
+  ...
+# Subtest: a model re-bootstrap after the mod changes no binding, nonce or payment state
+ok 238 - a model re-bootstrap after the mod changes no binding, nonce or payment state
+  ---
+  duration_ms: 175.231708
+  type: 'test'
+  ...
+# Subtest: separate sessions and reused turn ids refuse without affecting the valid session
+ok 239 - separate sessions and reused turn ids refuse without affecting the valid session
+  ---
+  duration_ms: 14.507792
+  type: 'test'
+  ...
+# Subtest: cursor refuses every mod-only frame despite a plugin id
+ok 240 - cursor refuses every mod-only frame despite a plugin id
+  ---
+  duration_ms: 14.1745
+  type: 'test'
+  ...
+# Subtest: codex-mcp-client refuses every mod-only frame despite a plugin id
+ok 241 - codex-mcp-client refuses every mod-only frame despite a plugin id
+  ---
+  duration_ms: 9.611292
+  type: 'test'
+  ...
+# Subtest: grok refuses every mod-only frame despite a plugin id
+ok 242 - grok refuses every mod-only frame despite a plugin id
+  ---
+  duration_ms: 7.26625
+  type: 'test'
+  ...
+# Subtest: grok-cli refuses every mod-only frame despite a plugin id
+ok 243 - grok-cli refuses every mod-only frame despite a plugin id
+  ---
+  duration_ms: 5.769167
+  type: 'test'
+  ...
+# Subtest: the recorded Claude Code 2.1.309 compatibility row matches only the measured mod shape
+ok 244 - the recorded Claude Code 2.1.309 compatibility row matches only the measured mod shape
+  ---
+  duration_ms: 0.314625
+  type: 'test'
+  ...
+# Subtest: doctor states the format-change refusal and the lack of a live mod probe, without running a host
+ok 245 - doctor states the format-change refusal and the lack of a live mod probe, without running a host
+  ---
+  duration_ms: 52.767708
+  type: 'test'
+  ...
+# Subtest: host metadata may add keys without changing the pinned id contract
+ok 246 - host metadata may add keys without changing the pinned id contract
+  ---
+  duration_ms: 6.053709
+  type: 'test'
+  ...
+# Subtest: a legacy bind queued just before reload cannot restore the old worker turn
+ok 247 - a legacy bind queued just before reload cannot restore the old worker turn
+  ---
+  duration_ms: 60.65
+  type: 'test'
+  ...
+# Subtest: an unknown format logs a payload-free diagnosis and reuses the existing refusal
+ok 248 - an unknown format logs a payload-free diagnosis and reuses the existing refusal
+  ---
+  duration_ms: 7.359708
+  type: 'test'
+  ...
+1..248
+# tests 248
+# suites 0
+# pass 248
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9794.183125

@@ -9,7 +9,7 @@ import { fakeDragExecutor, runFakeDragLocal } from './fixtures/drag-via-driver-e
 const app = 'com.apple.TextEdit';
 const singleRequest = { app, windowId: 11, from: [26.6, 38.5], to: [150, 38.5], dp2: false };
 const crossRequest = { app: 'Editor', windowId: 11, toWindowId: 12, from: 'the current text selection',
-  to: 'end of line 1', holdMs: 0, settleMs: 0, steps: 2, dp2: false, dp7: false };
+  to: 'end of line 1', holdMs: 0, settleMs: 0, steps: 2, dp2: false };
 const window = (id, name = app) => ({ windowId: String(id), pid: 7, processStart: '7:100',
   bundleId: app, app: name, title: `${id}.txt`, identityVerified: true });
 // VM-created points have different Object prototypes in the two fixtures.
@@ -20,7 +20,7 @@ function runner(fixture, source = window(11), destination) {
   const calls = [];
   const run = createDragViaDriver({
     current: () => {},
-    driver: { resolveApp: async () => ({ app: { id: source.bundleId, pid: source.pid, processStart: source.processStart, running: true } }),
+    driver: { witnessState: async () => 'input source unknown', resolveApp: async () => ({ app: { id: source.bundleId, pid: source.pid, processStart: source.processStart, running: true } }),
       verifyWindowIdentity: async id => { calls.push(['verify', id]); return { window: id === source.windowId ? source : destination }; } },
     bindings: () => ({ source, ...destination ? { destination } : {} }),
     runLocal: (script, request, options) => {
@@ -67,7 +67,6 @@ const sameWindowCases = [
   ['covered nontext refuses', { background: true, coveredEnd: true, coveredPid: 9, selection: '', areaRole: 'AXGroup' }, {}, /covers.*no selected text/],
   ['covered same-app window', { coveredEnd: true }, {}, /covered/],
   ['failed raise', { background: true, stacked: true, raiseWorks: false }, {}, /covered/],
-  ['busy owner', { busyChecks: 100 }, {}, /kept typing/],
   ['owner types before down', { typesAt: 'focused' }, {}, /user typed/],
   ['owner types during drag', { typesAt: 'dragging' }, {}, /user typed/],
   ['background move and spacing repair', { background: true }],
@@ -117,24 +116,13 @@ for (const [key, values] of Object.entries({ holdMs: [-1, 5001, 0.5], steps: [0,
 
 const crossCases = [
   ['AX text transaction', {}],
-  ['posted transaction', { ax: false }],
-  ['lost text', { ax: false, lost: true }, /not confirmed/],
-  ['readback timeout', { ax: false, readbackTimeout: true }, /cannot verify/],
+  ['unavailable Accessibility move', { ax: false }, /nothing was pressed/],
   ['AX readback timeout', { axReadbackTimeout: true }, /cannot verify/],
   ['failed cut rolls back insertion', { failWrite: 2 }, /Nothing moved/],
   ['ignored cut rolls back insertion', { ignoreWriteNumbers: [2] }, /Nothing moved/],
   ['unverifiable rollback', { failWrite: 2, ignoreWriteNumbers: [2] }, /Partial|Nothing moved/],
-  ['unavailable posting', { ax: false, noPosting: true }],
-  ['busy owner', { ax: false, noPosting: true, busy: true }, /kept typing/],
-  ['owner types after activate', { ax: false, noPosting: true, typing: true }, /user typed/],
-  ['covered destination', { ax: false, cover: true }, /covered|covers/],
-  ['late coverage', { ax: false, lateCover: true }, /covered|covers/],
-  ['release failure', { ax: false, postFail: 2 }, /release failed/],
-  ['unchanged drop', { ax: false, unchanged: true }, /unchanged/],
-  ['formatted text', { formatted: true }],
+  ['formatted text', { formatted: true }, /carries formatting/],
   ['foreign destination', { foreign: true }, /no window|matches no window|unavailable/],
-  ['notification system overlay', { ax: false, overlays: true, eventPid: () => 739 }, /system window/],
-  ['pass-through system windows', { ax: false, overlays: true, eventPid: () => 7 }],
   ['owner changes source during settle', { ax: false, onSettle: ({ a }) => { a.AXValue = 'owner edit\n'; } }, /changed/],
   ['owner changes destination during settle', { ax: false, onSettle: ({ b }) => { b.AXValue = 'owner edit\n'; } }, /changed/],
 ];

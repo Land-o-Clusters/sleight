@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "90e36bdd40cd0dba6c84fde9d66f173dff19cc5e",
+  "dirty": false,
+  "testFile": "tests/direct-browser-electron-context.real.test.mjs",
+  "testSha256": "cb7e7a59552ec9cf64f8de0c974e7f677ce298352aa5c2d9572945efbfdde424",
+  "exitCode": 0,
+  "output": "direct-browser-electron-context.real.test.mjs.tap",
+  "outputSha256": "8708aec4b11550dda2cefedc7ef665ee4d48075f0cda6d9d9537d63ae4f1ddd7",
+  "rawOutputSha256": "8708aec4b11550dda2cefedc7ef665ee4d48075f0cda6d9d9537d63ae4f1ddd7",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

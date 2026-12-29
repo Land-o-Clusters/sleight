@@ -1,0 +1,234 @@
+TAP version 13
+# Subtest: rt1-31 native launch restoration and broken rules through the real driver client
+    # Subtest: quiet
+    ok 1 - quiet
+      ---
+      duration_ms: 106.501375
+      type: 'test'
+      ...
+    # Subtest: self-activation
+    ok 2 - self-activation
+      ---
+      duration_ms: 0.635875
+      type: 'test'
+      ...
+    # Subtest: late
+    ok 3 - late
+      ---
+      duration_ms: 0.445375
+      type: 'test'
+      ...
+    # Subtest: restore-failed
+    ok 4 - restore-failed
+      ---
+      duration_ms: 0.483375
+      type: 'test'
+      ...
+    # Subtest: typing
+    ok 5 - typing
+      ---
+      duration_ms: 0.44075
+      type: 'test'
+      ...
+    # Subtest: pointer
+    ok 6 - pointer
+      ---
+      duration_ms: 0.502208
+      type: 'test'
+      ...
+    # Subtest: mouse-click
+    ok 7 - mouse-click
+      ---
+      duration_ms: 0.401791
+      type: 'test'
+      ...
+    # Subtest: held-modifier
+    ok 8 - held-modifier
+      ---
+      duration_ms: 0.35825
+      type: 'test'
+      ...
+    # Subtest: space
+    ok 9 - space
+      ---
+      duration_ms: 0.494541
+      type: 'test'
+      ...
+    # Subtest: space-return
+    ok 10 - space-return
+      ---
+      duration_ms: 0.426125
+      type: 'test'
+      ...
+    # Subtest: off-space
+    ok 11 - off-space
+      ---
+      duration_ms: 0.253625
+      type: 'test'
+      ...
+    # Subtest: previous-reuse
+    ok 12 - previous-reuse
+      ---
+      duration_ms: 0.364333
+      type: 'test'
+      ...
+    # Subtest: previous-unknown
+    ok 13 - previous-unknown
+      ---
+      duration_ms: 0.235875
+      type: 'test'
+      ...
+    # Subtest: target-reuse
+    ok 14 - target-reuse
+      ---
+      duration_ms: 0.257041
+      type: 'test'
+      ...
+    # Subtest: person-front
+    ok 15 - person-front
+      ---
+      duration_ms: 0.310958
+      type: 'test'
+      ...
+    # Subtest: switch-return
+    ok 16 - switch-return
+      ---
+      duration_ms: 0.349334
+      type: 'test'
+      ...
+    # Subtest: person-target
+    ok 17 - person-target
+      ---
+      duration_ms: 0.322083
+      type: 'test'
+      ...
+    # Subtest: front-other
+    ok 18 - front-other
+      ---
+      duration_ms: 0.260916
+      type: 'test'
+      ...
+    # Subtest: expired
+    ok 19 - expired
+      ---
+      duration_ms: 0.238041
+      type: 'test'
+      ...
+    # Subtest: broken variant: disabled
+    ok 20 - broken variant: disabled
+      ---
+      duration_ms: 0.436167
+      type: 'test'
+      ...
+    # Subtest: broken variant: repeat
+    ok 21 - broken variant: repeat
+      ---
+      duration_ms: 0.338875
+      type: 'test'
+      ...
+    # Subtest: broken variant: person
+    ok 22 - broken variant: person
+      ---
+      duration_ms: 0.401417
+      type: 'test'
+      ...
+    # Subtest: broken variant: space
+    ok 23 - broken variant: space
+      ---
+      duration_ms: 0.295084
+      type: 'test'
+      ...
+    # Subtest: broken variant: active
+    ok 24 - broken variant: active
+      ---
+      duration_ms: 0.259
+      type: 'test'
+      ...
+    # Subtest: broken variant: previous
+    ok 25 - broken variant: previous
+      ---
+      duration_ms: 0.28625
+      type: 'test'
+      ...
+    # Subtest: broken variant: target
+    ok 26 - broken variant: target
+      ---
+      duration_ms: 0.266833
+      type: 'test'
+      ...
+    # Subtest: broken variant: choice
+    ok 27 - broken variant: choice
+      ---
+      duration_ms: 0.306667
+      type: 'test'
+      ...
+    # Subtest: broken variant: elapsed
+    ok 28 - broken variant: elapsed
+      ---
+      duration_ms: 0.265042
+      type: 'test'
+      ...
+    # Subtest: broken variant: front
+    ok 29 - broken variant: front
+      ---
+      duration_ms: 0.265833
+      type: 'test'
+      ...
+    # Subtest: broken variant: report
+    ok 30 - broken variant: report
+      ---
+      duration_ms: 0.277333
+      type: 'test'
+      ...
+    # Subtest: native launch, latched input and drained turn report (restored=true)
+    ok 31 - native launch, latched input and drained turn report (restored=true)
+      ---
+      duration_ms: 11.721
+      type: 'test'
+      ...
+    # Subtest: native launch, latched input and drained turn report (restored=false)
+    ok 32 - native launch, latched input and drained turn report (restored=false)
+      ---
+      duration_ms: 10.356375
+      type: 'test'
+      ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: native client and relay turn report restored=true
+    ok 33 - native client and relay turn report restored=true
+      ---
+      duration_ms: 90.534083
+      type: 'test'
+      ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: native client and relay turn report restored=false
+    ok 34 - native client and relay turn report restored=false
+      ---
+      duration_ms: 62.856333
+      type: 'test'
+      ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: native client and relay turn report restored=true (broken variant: omitted capability)
+    ok 35 - native client and relay turn report restored=true (broken variant: omitted capability)
+      ---
+      duration_ms: 61.200375
+      type: 'test'
+      ...
+    1..35
+ok 1 - rt1-31 native launch restoration and broken rules through the real driver client
+  ---
+  duration_ms: 7476.537834
+  type: 'test'
+  ...
+# native helper 4921032 bytes; 11 compiled broken variants
+1..1
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7592.837417

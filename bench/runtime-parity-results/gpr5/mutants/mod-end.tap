@@ -1,0 +1,35 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 1 ms
+# Subtest: rt1-22 real mod releases the Glide turn even when the desktop snapshot fails (broken variant: mod-end)
+not ok 1 - rt1-22 real mod releases the Glide turn even when the desktop snapshot fails (broken variant: mod-end)
+  ---
+  duration_ms: 295.145333
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-gpr5.test.mjs:3:30'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(h.traffic.some(row => row.tool === 'turn_ended' && row.args.hook_event_name === 'Stop'))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-gpr5.test.mjs:195:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 548.508375

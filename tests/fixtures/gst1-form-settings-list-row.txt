@@ -1,0 +1,40 @@
+Window: "Settings · Relaybox", App: Firefox.
+0 standard window Settings · Relaybox, Secondary Actions: raise
+	1 container (collapsed) Description: Settings · Relaybox, Secondary Actions: show menu, AXScrollToVisible
+		26 container Secondary Actions: show menu, AXScrollToVisible
+			27 container Secondary Actions: show menu, AXScrollToVisible
+				28 scroll area Secondary Actions: show menu, AXScrollToVisible
+					29 web area Description: Settings · Relaybox, URL: http://127.0.0.1:5413/settings, Secondary Actions: show menu, AXScrollToVisible
+						40 container Secondary Actions: show menu, AXScrollToVisible
+							45 container Secondary Actions: show menu, AXScrollToVisible
+								80 container Secondary Actions: show menu, AXScrollToVisible
+									88 container Secondary Actions: show menu, AXScrollToVisible
+										89 text Languages, Secondary Actions: show menu, AXScrollToVisible
+									90 list Languages, Secondary Actions: show menu, AXScrollToVisible
+										91 text (disabled)  , Secondary Actions: show menu, AXScrollToVisible
+										92 text (disabled) Europe, Secondary Actions: show menu, AXScrollToVisible
+										93 text (selectable) English (UK), Secondary Actions: show menu, AXScrollToVisible
+										94 text (selectable) German, Secondary Actions: show menu, AXScrollToVisible
+										95 text (selectable) French, Secondary Actions: show menu, AXScrollToVisible
+										96 text (focused, selected) Portuguese (Portugal), Secondary Actions: show menu, AXScrollToVisible
+										97 text (selected) Spanish (Spain), Secondary Actions: show menu, AXScrollToVisible
+										98 text (disabled)  , Secondary Actions: show menu, AXScrollToVisible
+										99 text (disabled) Americas, Secondary Actions: show menu, AXScrollToVisible
+										100 text (selected) English (US), Secondary Actions: show menu, AXScrollToVisible
+										101 text (selected) Portuguese (Brazil), Secondary Actions: show menu, AXScrollToVisible
+										102 text (selected) Spanish (Mexico), Secondary Actions: show menu, AXScrollToVisible
+										103 text (selected) French (Canada), Secondary Actions: show menu, AXScrollToVisible
+										104 text (disabled)  , Secondary Actions: show menu, AXScrollToVisible
+										105 text (disabled) Asia, Secondary Actions: show menu, AXScrollToVisible
+										106 text (selected) Japanese, Secondary Actions: show menu, AXScrollToVisible
+										107 text (selectable) Korean, Secondary Actions: show menu, AXScrollToVisible
+										108 text (selectable) Chinese, Secondary Actions: show menu, AXScrollToVisible
+										109 text (selectable) Hindi, Secondary Actions: show menu, AXScrollToVisible
+									110 container Secondary Actions: show menu, AXScrollToVisible
+										111 text Hold ⌘ to choose more than one., Secondary Actions: show menu, AXScrollToVisible
+									112 container Secondary Actions: show menu, AXScrollToVisible
+										113 text Time zone, Secondary Actions: show menu, AXScrollToVisible
+									114 combo box (collapsed, settable) Time zone, Value: UTC, Secondary Actions: show menu, AXScrollToVisible
+										115 text UTC, Secondary Actions: show menu, AXScrollToVisible
+									116 container Secondary Actions: show menu, AXScrollToVisible
+										117 text Type to filter, then pick a zone., Secondary Actions: show menu, AXScrollToVisible

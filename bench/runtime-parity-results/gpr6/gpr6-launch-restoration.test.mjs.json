@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "a9094d23300e9911b8168ac487e2a5131690cbcd",
+  "dirty": false,
+  "testFile": "tests/gpr6-launch-restoration.test.mjs",
+  "testSha256": "6b5e4a480a1a2caa275ac4387f33e94ee64dfcf99f13067b708e6faf3eaf6267",
+  "exitCode": 0,
+  "output": "gpr6-launch-restoration.test.mjs.tap",
+  "outputSha256": "d5571c0c2a7fd8799aad37b48b10201aaad9615f6b963367940836fa46431f85",
+  "rawOutputSha256": "d5571c0c2a7fd8799aad37b48b10201aaad9615f6b963367940836fa46431f85",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

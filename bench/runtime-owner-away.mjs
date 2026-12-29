@@ -6,6 +6,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { spaceReceiver, engineSpaceClickCode } from './space-delivery.mjs';
 import { personConfirmationResult, helperConfirm } from '../plugins/sleight/lib/person-confirm.mjs';
 import { noHold, publishJSON, checkJSONOutput, sittingCommand, jsonChild, startGuard, retryDocumentBinding } from './sitting-process.mjs';
 
@@ -657,12 +658,10 @@ export async function createOwnerAwayBackend({ tools, out, observeOnly = false, 
         const { measureEngineDelivery } = await import('./runtime-probe-live.mjs');
         measurement = { trials: [] };
         await acquire(WITNESS.bundle, false);
-        return measureEngineDelivery({ engineOnly: true, action, check: boundary, records: () => witness.records,
-          evidence: measurement, state: async () => {
-            await boundary(); const at = witness.records.length; witness.send({ op: 'delivery-state' });
-            const row = await witness.wait(r => r.record === 'callback' && r.name === 'deliveryState', 3000, at);
-            await boundary(); return row.details;
-          } });
+        return measureEngineDelivery({ engineOnly: true, action: (method, value) => method === 'click'
+          ? evaluate(engineSpaceClickCode('sitApp', value.id, 'SIT1JSON')) : action(method, value),
+          check: boundary, evidence: measurement,
+          ...spaceReceiver(witness, { wait: sleep }) });
       }
       if (probe.id === 10) {
         measurement = { samples: [], requested: 3, inputCalls: 0 };

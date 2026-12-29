@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import { swiftModuleCache } from '../bench/swift-cache.mjs';
 test('capture recorder compiles and refuses bad plans before any capture call', { skip: macCommandSkip('xcrun') }, t => {
   const dir = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-capture-recorder-')));
   const binary = join(dir, 'capture-recorder');
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
     'bench/capture/recorder.swift', '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(build, 0, build.stderr);
   // The source never builds a whole-display filter (display minus some windows or apps).

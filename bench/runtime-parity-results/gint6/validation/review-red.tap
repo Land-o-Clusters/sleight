@@ -1,0 +1,130 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF1 a 10 MiB decoded capture reaches both pane surfaces through the real mod and driver client
+not ok 1 - SF1 a 10 MiB decoded capture reaches both pane surfaces through the real mod and driver client
+  ---
+  duration_ms: 905.607292
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:31:1'
+  failureType: 'testCodeFailure'
+  error: '{"kind":"error","message":"0 input requests arrived; no later action request reached sleight.\\nWindow: \\"Draft\\", App: TextEdit.\\n0 standard window Draft\\n\\t1 button Done\\nHandle: keep the app variable returned by cua.getApp for later"}'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: ~
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:60:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# decoded=10485760 PNG=4900825 base64=6534436 bytes
+# Subtest: SF1 malformed base64 remains refused before pane decoding
+ok 2 - SF1 malformed base64 remains refused before pane decoding
+  ---
+  duration_ms: 0.826542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin without a direct host gains no quit-key authority
+not ok 3 - SF3 turbo begin without a direct host gains no quit-key authority
+  ---
+  duration_ms: 148.825083
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:98:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    pressKey("cmd+q") sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:106:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin without a direct host gains no menu authority
+not ok 4 - SF3 turbo begin without a direct host gains no menu authority
+  ---
+  duration_ms: 209.105458
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:98:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 5 sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    2 menu bar
+    	3 TextEdit
+    		4 menu (collapsed)
+    			5 menu item Quit TextEdit
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:106:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin with a direct host retains quit-key authority
+ok 5 - SF3 turbo begin with a direct host retains quit-key authority
+  ---
+  duration_ms: 119.201333
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin with a direct host retains menu authority
+ok 6 - SF3 turbo begin with a direct host retains menu authority
+  ---
+  duration_ms: 119.93375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF4 an attributed begin refused for stale nonce retires the old payment message
+ok 7 - SF4 an attributed begin refused for stale nonce retires the old payment message
+  ---
+  duration_ms: 164.42225
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: SF4 an attributed begin refused for duplicate turn retires the old payment message
+ok 8 - SF4 an attributed begin refused for duplicate turn retires the old payment message
+  ---
+  duration_ms: 120.749125
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 5
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2214.541459

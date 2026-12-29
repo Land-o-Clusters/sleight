@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { personPrompt } from './fixtures/person-prompt.mjs';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,7 @@ function relayFixture(create = createRelay, mod = false) {
   serverIn.on('data', bytes => {
     for (const line of String(bytes).trim().split('\n')) {
       const row = JSON.parse(line); forwarded.push(row);
-      if (row.params?.arguments?.sleight_glide_turn_end) session.userPrompt();
+      if (row.params?.arguments?.sleight_glide_turn_end) session.stopState.lift(personPrompt());
       if (row.id !== undefined) serverOut.write(JSON.stringify({ id: row.id, result: { content: [] } }) + '\n');
     }
   });
@@ -143,7 +144,7 @@ test('an attributed mod end preserves the collected Stop', () => attributedEnd()
 test('broken attributed end clearing is rejected', async () => {
   const create = await variant('../plugins/sleight/lib/relay.mjs',
     "    if (closing && msg.method === 'tools/call') {",
-    "    if (closing && stopFinished && modAttributed(msg) && modEndFrame(msg.params?.arguments)) { nativeSession.userPrompt(); glideStopLatched = false; resumeRequested = true; resumeAfterStop(); }\n    if (closing && msg.method === 'tools/call') {", 'createRelay');
+    "    if (closing && stopFinished && modAttributed(msg) && modEndFrame(msg.params?.arguments)) { stopState.lift(verifyPersonPrompt({ ...msg, params: { ...msg.params, arguments: { sleight_person_prompt: 'composer' } } }, { modHost: modHost() })); resumeRequested = true; resumeAfterStop(); }\n    if (closing && msg.method === 'tools/call') {", 'createRelay');
   await assert.rejects(attributedEnd(create));
 });
 
@@ -167,7 +168,7 @@ async function earlyRunnerSettlement(t, create = createDragViaDriver, settledAt 
   const call = run('drag.js', { app: bound.bundleId, windowId: 7, from: [1, 1], to: [2, 2] }, {
     run(_, args, options, callback) {
       assert.ok(options.timeout > 0);
-      const path = JSON.parse(args[5].match(/,("[^"]+")\);$/)[1]);
+      const path = JSON.parse(args[5].match(/,("[^"]+"),(?:true|false)\);$/)[1]);
       writeFileSync(path + '.holds', JSON.stringify([{ key: 56 }]));
       complete = () => callback(null, JSON.stringify({ ok: true, windowId: '7', path: 'background' }), '');
       began(); return child;
@@ -225,7 +226,7 @@ test('INT22D early settlement reports its posted release and helper retirement',
 
 test('INT22D a new Stop replaces a transient interruption', async () => {
   const create = process.env.INT22D_MUTANT === 'f-stale' ? await variant('../plugins/sleight/lib/mac-driver/stop.mjs',
-    'stopped = true; interrupted = false;', 'stopped = true; interrupted = true;', 'createGlideStopSession') : createGlideStopSession;
+    "set('stopped', source); return true;", "set('interrupted', source); return true;", 'createGlideStopSession') : createGlideStopSession;
   let ready = false;
   const session = create({ resetHelper: () => ready });
   session.interrupt();

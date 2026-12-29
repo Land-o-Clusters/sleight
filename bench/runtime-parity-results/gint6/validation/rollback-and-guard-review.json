@@ -1,0 +1,18 @@
+{
+  "rollbackDeletedPaths": {
+    "plugins/sleight/lib/mac-driver/native/DriverGeometryAdoption.swift": true,
+    "plugins/sleight/lib/mac-driver/native/DriverPartial.swift": true,
+    "plugins/sleight/lib/repl/geometry-notice.mjs": true,
+    "tests/fixtures/gls5-mutations.mjs": true,
+    "tests/fixtures/gls5-partial.swift": true,
+    "tests/fixtures/gls5-resize.swift": true,
+    "tests/gls5-partial-native.test.mjs": true,
+    "tests/gls5-partial-runtime.test.mjs": true,
+    "tests/gls5-partial.test.mjs": true,
+    "tests/gls5-resize-native.test.mjs": true,
+    "tests/gls5-resize-parent.test.mjs": true,
+    "tests/gls5-witness-cost.test.mjs": true
+  },
+  "productionHoverUnchanged": true,
+  "postBaseDeletedFiles": []
+}

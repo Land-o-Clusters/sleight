@@ -189,3 +189,31 @@ test('DPi a slow close-count reply retains the shared target helper for queued i
     assert.equal(kills, 0);
   } finally { await helper.close(); }
 });
+
+test('target quiet metadata comes from DriverPerson with the exact native window binding', async () => {
+  const { PassThrough } = await import('node:stream');
+  const requests = [];
+  const child = { stdin: new PassThrough(), stdout: new PassThrough(), once() {}, unref() {}, ref() {}, kill() {} };
+  child.stdin.on('data', bytes => {
+    const request = JSON.parse(bytes);
+    child.stdout.write(JSON.stringify({ id: request.id, status: 'ok', windowNumber: 7, pid: 42, processStart: 1,
+      appId: 'test.fixture', title: 'Document' }) + '\n');
+  });
+  let closed = 0;
+  const driverIdentity = { windowId: '7', pid: 42, processStart: '1.2', bundleId: 'test.fixture', title: 'Document', identityVerified: true };
+  const driver = { async request(method, params) {
+    requests.push([method, params]);
+    if (method === 'listWindows') return { windows: [driverIdentity] };
+    return { quietSeconds: 0.75, escapeQuietSeconds: 0.25 };
+  }, close() { closed++; } };
+  const health = module.createAppHealthHelper({ spawnHelper: () => child, personDriver: driver });
+  const result = await health.windowIdentity({ appId: 'test.fixture' });
+  assert.equal(result.targetQuietSeconds, 0.75); assert.equal(result.hidIdleSeconds, undefined);
+  assert.equal(result.escapeQuietSeconds, 0.25);
+  assert.deepEqual(result.driverIdentity, driverIdentity);
+  assert.deepEqual(requests, [['listWindows', {}], ['personState', { windowId: '7', processStart: '1.2' }]]);
+  // The helper stream is inert. Remove its process reference before close so no
+  // unrelated child is signaled by this fixture.
+  child.once = (name, fn) => { if (name === 'close') queueMicrotask(fn); };
+  await health.close(); assert.equal(closed, 1);
+});

@@ -13,7 +13,18 @@ import { executeRealTask, cleanupContained } from '../bench/real-run.mjs';
 
 function source() {
   const sandbox = { ObjC: { import() {}, unwrap: value => value, deepUnwrap: value => value } };
-  runInNewContext(readFileSync(new URL('../bench/real-fixture.js', import.meta.url), 'utf8'), sandbox);
+  let code = readFileSync(new URL('../bench/real-fixture.js', import.meta.url), 'utf8');
+  const variants = {
+    'dialog-structured': ["if (error.code === 'FIXTURE_DIALOG_INSPECTION_INCOMPLETE') return [incomplete()];", ''],
+    'quit-preflight': ['if (api.dialog) refuseFixtureDialogs(api.dialog(app, owned, guarded));', ''],
+    'close-preflight': ["noDialog();\n  step('close');", "step('close');"],
+  };
+  if (process.env.GLF7_FIXTURE_VARIANT) {
+    const [before, after] = variants[process.env.GLF7_FIXTURE_VARIANT];
+    assert.ok(code.includes(before), 'fixture variant anchor');
+    code = code.replace(before, after);
+  }
+  runInNewContext(code, sandbox);
   return sandbox;
 }
 
@@ -65,6 +76,215 @@ function wordFixture({ where = 'focused sheet', preexisting = true, label = 'Don
   return { sandbox, app, button, prompt, window, presses, events, api, request, receipt,
     close() { return sandbox.closeOwnedWindow(window, request, app, api); } };
 }
+
+function strictWord(preexisting = false) {
+  const f = wordFixture({ preexisting });
+  Object.assign(f.request, { launched: true, running: false, pid: 42, bundle: 'com.microsoft.Word',
+    startedAtMs: 500, processStartedAtMs: 1000, wordFixtureDir: '/run', fixtureWindow: f.receipt });
+  const target = { processIdentifier: 42, bundleIdentifier: f.request.bundle, launchDate: { timeIntervalSince1970: 1 },
+    isHidden: false, get unhide() { f.shows++; this.isHidden = false; return false; } };
+  const native = f.sandbox.$, copy = native.AXUIElementCopyAttributeValue;
+  native.AXUIElementCopyAttributeValue = (element, name, output) =>
+    name === 'AXTitle' && [f.prompt, f.prompt.AXChildren[0]].includes(element) ? -25205 : copy(element, name, output);
+  native.CGWindowListCopyWindowInfo = () => [...new Set([...f.app.AXWindows, ...(f.app.AXFocusedWindow === f.prompt ? [f.prompt] : [])])]
+    .map(w => ({ kCGWindowOwnerPID: 42, kCGWindowNumber: w.AXWindowNumber, kCGWindowLayer: 0 }));
+  return Object.assign(f, { target, shows: 0,
+    clean: () => f.sandbox.closeWordFixture(f.window, f.request, f.app, f.api, () => target),
+    ready: () => f.sandbox.wordInventory(f.window, f.request, f.app, f.api, () => target, 'ready') });
+}
+
+for (const hidden of [true, false]) test(`owned Word closes an unsaved document with unsupported sheet titles, hidden=${hidden}`, () => {
+  const f = strictWord();
+  f.ready();
+  f.target.isHidden = hidden;
+  f.clean();
+  assert.equal(f.shows, Number(hidden));
+  assert.deepEqual(f.presses, [f.window.AXCloseButton, f.button]);
+  assert.equal(f.events.filter(e => e.stage === 'fixture-sheet').length, 1);
+});
+
+test('owned Word answers an existing attached save sheet once', () => {
+  const f = strictWord(true);
+  f.clean();
+  assert.deepEqual(f.presses, [f.button]);
+});
+
+test('Word may list the attached save sheet as a second AX window', () => {
+  const f = strictWord(true);
+  f.app.AXWindows.push(f.prompt);
+  f.clean();
+  assert.deepEqual(f.presses, [f.button]);
+});
+
+test('Word refuses a second document arriving between close and discard', () => {
+  const f = strictWord();
+  const press = f.sandbox.$.AXUIElementPerformAction;
+  f.sandbox.$.AXUIElementPerformAction = element => {
+    const result = press(element);
+    f.app.AXWindows.push({ AXWindowNumber: 105 });
+    return result;
+  };
+  assert.throws(f.clean, /Word inventory/);
+  assert.deepEqual(f.presses, [f.window.AXCloseButton]);
+});
+
+test('a document still answering AX cannot count as closed if the window list is empty', () => {
+  const f = strictWord();
+  f.app.AXWindows = []; f.app.AXFocusedWindow = null;
+  assert.throws(f.clean, /Word inventory/);
+  assert.deepEqual(f.presses, []);
+});
+
+// Word 16.118.1, 14:36Z launch and the two leftWindows inventories from
+// validation-200-ab20-rest-518606d7367d-word. Normalize PID and file paths.
+function wordCG(id, onScreen, X, Y, Width, Height, title) {
+  return { kCGWindowOwnerPID: 42, kCGWindowNumber: id, kCGWindowLayer: 0, kCGWindowAlpha: 1,
+    kCGWindowBounds: { X, Y, Width, Height }, ...(onScreen && { kCGWindowIsOnscreen: true }),
+    ...(title && { kCGWindowName: title }) };
+}
+const launchWindows = [wordCG(331086, false, 0, 482, 500, 500),
+  wordCG(331085, true, 217, 163, 1120, 720, 'Memo-77bce79a  -  Compatibility Mode')];
+const wordLeft = {
+  'E-r2': [wordCG(313853, true, 426, 369, 645, 250),
+    ...[313816, 313815, 313814, 313813].map(id => wordCG(id, false, 0, 0, 1512, 33)),
+    wordCG(313801, false, 0, 482, 500, 500),
+    wordCG(313799, true, 188, 134, 1120, 720, 'Memo-6e69e4d8.docx  -  Recovered  -  Compatibility Mode')],
+  'G-r1': [wordCG(313613, true, 514, 263, 410, 404), wordCG(313612, false, 589, 338, 260, 254),
+    ...[313496, 313495, 313494, 313497].map(id => wordCG(id, false, 0, 0, 1512, 33)),
+    wordCG(313492, false, 0, 482, 64, 64), wordCG(313491, true, 159, 105, 1120, 720, 'Memo-dd03f860  -  Compatibility Mode')],
+};
+
+test('Word 331085 can start and finish with the off-screen 331086 helper', () => {
+  const f = strictWord();
+  f.window.AXWindowNumber = f.receipt.windowNumber = 331085;
+  f.sandbox.$.CGWindowListCopyWindowInfo = () => f.target.isHidden || !f.app.AXWindows.length
+    ? [launchWindows[0]] : launchWindows;
+  f.ready();
+  f.target.isHidden = true; // Only AX knows the retained document until unhide.
+  f.clean();
+  assert.equal(f.shows, 1);
+  assert.deepEqual(f.presses, [f.window.AXCloseButton, f.button]);
+});
+
+function canQuitWord(rows, axCount = 0) {
+  const sandbox = source();
+  sandbox.$ = Object.assign(value => value, {
+    kCGWindowListOptionAll: 0, kCGWindowListOptionOnScreenOnly: 1,
+    AXUIElementCreateApplication: () => ({}), AXUIElementSetMessagingTimeout() {},
+    AXUIElementCopyAttributeValue: (_, attr, out) => { out[0] = { count: axCount }; return 0; },
+    CGWindowListCopyWindowInfo: options => options === 0 ? rows : rows.filter(row => row.kCGWindowIsOnscreen),
+  });
+  sandbox.Ref = () => []; sandbox.ObjC.castRefToObject = value => value;
+  return sandbox.windowlessProcess(42, true).none;
+}
+
+for (const [run, rows] of Object.entries(wordLeft)) test(`Word ${run} counts dialogs and documents through quit, ignoring anonymous off-screen helpers`, () => {
+  const helpers = rows.filter(row => !row.kCGWindowIsOnscreen);
+  assert.equal(canQuitWord(helpers), true);
+  assert.equal(canQuitWord(rows), false);
+  assert.equal(canQuitWord(helpers, 1), false);
+  for (const row of rows.filter(row => row.kCGWindowIsOnscreen)) {
+    assert.equal(canQuitWord([...helpers, row]), false);
+    if (row.kCGWindowName) assert.equal(canQuitWord([{ ...row, kCGWindowIsOnscreen: false }]), false);
+  }
+  const f = strictWord(), list = f.sandbox.$.CGWindowListCopyWindowInfo;
+  f.sandbox.$.CGWindowListCopyWindowInfo = () => [...list(), ...rows];
+  assert.throws(f.ready, /Word inventory/);
+  assert.throws(f.clean, /Word inventory/);
+  f.sandbox.$.CGWindowListCopyWindowInfo = () => [...list(), ...helpers];
+  f.ready();
+  f.clean();
+  assert.deepEqual(f.presses, [f.window.AXCloseButton, f.button]);
+});
+
+// 14:43Z, Word 16 on macOS 27.3. Only the outer shell is on screen.
+function saveShell(numbered) {
+  const f = strictWord(), shell = wordCG(331178, true, 572, 321, 410, 404);
+  const inner = wordCG(331177, false, 647, 396, 260, 254);
+  const memo = wordCG(331166, true, 217, 163, 1120, 720, 'Memo-72d677e9  -  Compatibility Mode');
+  const other = [{ ...wordCG(331176, false, 320, 266, 322, 251), kCGWindowLayer: 101 },
+    ...[331171, 331170, 331169, 331168].map(id => wordCG(id, false, 0, 0, 1512, 33)),
+    wordCG(331167, false, 0, 482, 500, 500)];
+  f.window.AXWindowNumber = f.receipt.windowNumber = memo.kCGWindowNumber;
+  if (numbered) f.prompt.AXWindowNumber = inner.kCGWindowNumber;
+  else delete f.prompt.AXWindowNumber;
+  f.api.frame = element => element === f.prompt ? { x: 647, y: 396, width: 260, height: 254 } : null;
+  const dialog = [shell, inner];
+  let fading = 2;
+  f.sandbox.$.CGWindowListCopyWindowInfo = () => !f.app.AXWindows.length
+    ? (fading-- > 0 ? [shell, ...other] : other)
+    : [...(f.app.AXFocusedWindow === f.prompt ? dialog : []), ...other, memo];
+  return Object.assign(f, { shell, inner, dialog, other, fading: () => fading });
+}
+
+for (const numbered of [true, false]) test(`Word binds the 331178 shell to the attached 331177 sheet, AX number=${numbered}`, () => {
+  const f = saveShell(numbered);
+  f.ready();
+  f.target.isHidden = true;
+  f.clean();
+  assert.deepEqual(f.presses, [f.window.AXCloseButton, f.button]);
+  assert.equal(f.shows, 1);
+  assert.ok(f.fading() < 0);
+  assert.equal(canQuitWord(f.dialog), false);
+  assert.equal(canQuitWord([f.shell]), false);
+  assert.equal(canQuitWord(f.other), true);
+  for (const change of [
+    g => { g.shell.kCGWindowName = 'Other'; },
+    g => { g.shell.AXDocument = 'file:///owner/Document.docx'; },
+    g => { g.shell.kCGWindowBounds.Width = 334; },
+    g => { g.inner.kCGWindowOwnerPID = 999; },
+    g => { g.dialog.pop(); },
+    g => { g.dialog.push({ ...g.shell, kCGWindowNumber: 331179 }); },
+    g => { g.dialog.push(wordCG(331180, true, 0, 0, 10, 10)); },
+    g => { g.prompt.AXParent = {}; },
+    g => { g.button.AXTitle = 'Allow'; },
+  ]) {
+    const g = saveShell(numbered);
+    change(g);
+    assert.throws(g.clean, /Word inventory/);
+    assert.deepEqual(g.presses, [g.window.AXCloseButton]);
+  }
+});
+
+test('a hidden titled CG window prevents Word quit even after AX reports no windows', () => {
+  assert.equal(canQuitWord([wordCG(85, false, 0, 482, 500, 500, 'Owner document')]), false);
+  assert.equal(canQuitWord([{ ...launchWindows[0], AXDocument: 'file:///owner/Document.docx' }]), false);
+});
+
+test('a recovered document blocks both Word readiness and cleanup', () => {
+  const f = strictWord();
+  f.app.AXWindows.push({ AXWindowNumber: 102, AXTitle: 'Memo-aaaaaaaa.docx - Recovered - Compatibility Mode' });
+  assert.throws(f.ready, /Word inventory/);
+  assert.throws(f.clean, /Word inventory/);
+  assert.deepEqual(f.presses, []);
+});
+
+for (const [kind, change] of Object.entries({
+  'reused pid': f => { f.target.launchDate.timeIntervalSince1970++; },
+  'pre-existing process': f => { f.request.running = true; },
+  'foreign path': f => { f.window.AXDocument = 'file:///owner/Report-nonce.docx'; },
+  'wrong root': f => { f.request.wordFixtureDir = '/other'; },
+  'unknown sheet': f => { f.button.AXTitle = 'Allow'; },
+  'another dialog': f => { f.window.AXChildren.push({ AXRole: 'AXWindow', AXSubrole: 'AXDialog' }); },
+  'two sheets': f => { f.window.AXChildren.push({ AXRole: 'AXSheet' }); },
+  'a sign-in prompt': f => { f.prompt.AXChildren[0].AXValue = 'Sign in to save to OneDrive'; },
+  'detached sheet': f => { f.prompt.AXParent = {}; },
+  'another CG window': f => {
+    const list = f.sandbox.$.CGWindowListCopyWindowInfo;
+    f.sandbox.$.CGWindowListCopyWindowInfo = () => [...list(), wordCG(105, true, 0, 482, 500, 500)];
+  },
+  'a titled off-screen CG window': f => {
+    const list = f.sandbox.$.CGWindowListCopyWindowInfo;
+    f.sandbox.$.CGWindowListCopyWindowInfo = () => [...list(), wordCG(105, false, 0, 482, 500, 500, 'Recovered')];
+  },
+})) test(`owned Word refuses ${kind} before showing or pressing`, () => {
+  const f = strictWord(true);
+  f.target.isHidden = true;
+  change(f);
+  assert.throws(f.clean, /Word inventory/);
+  assert.equal(f.shows, 0);
+  assert.deepEqual(f.presses, []);
+});
 
 test('Numbers reports the saved document before a changed document identity refuses cleanup', () => {
   const f = wordFixture();
@@ -244,13 +464,13 @@ for (const change of ['path', 'number', 'reference', 'listed', 'parent']) test(`
   assert.deepEqual(f.presses, []);
 });
 
-function officeQuit({ windows = { none: true, axWindows: 0, onScreen: 0 }, launchMs = 5000, startedAtMs = 5000, pid = 42 } = {}) {
+function officeQuit({ windows = { none: true, axWindows: 0, onScreen: 0 }, launchMs = 5000, startedAtMs = 5000, pid = 42, reporterAbsent } = {}) {
   const { quitFixtureApplication } = source();
   let forced = false, time = 0;
   const events = [], seen = [];
   const app = { processIdentifier: pid, bundleIdentifier: 'com.microsoft.Word', terminate: true, isFinishedLaunching: true,
     launchDate: { isNil: () => false, timeIntervalSince1970: launchMs / 1000 }, get forceTerminate() { forced = true; return true; } };
-  const clock = { now: () => time, wait: ms => { time += ms; }, emit: e => events.push(e), startedAtMs,
+  const clock = { now: () => time, wait: ms => { time += ms; }, emit: e => events.push(e), startedAtMs, reporterAbsent,
     windowless: target => { seen.push(target.processIdentifier); return windows; } };
   return { run: () => quitFixtureApplication(42, 'com.microsoft.Word', () => forced ? null : app, clock),
     events, seen, get forced() { return forced; }, get time() { return time; } };
@@ -266,6 +486,14 @@ test('Word that ignores a quit with no windows is force-terminated after ten sec
   assert.ok(q.seen.every(pid => pid === 42));
 });
 
+test('windowless Word records the force time only when the prior reporter census is empty', () => {
+  for (const absent of [true, false]) {
+    const q = officeQuit({ reporterAbsent: () => absent });
+    assert.equal(q.run(), true);
+    assert.equal(q.events.at(-1).quitWait.wordForceQuitAtMs, absent ? 10000 : undefined);
+  }
+});
+
 for (const [kind, options] of [
   ['a window still open', { windows: { none: false, axWindows: 1, onScreen: 1 } }],
   ['an on-screen sheet the AX list misses', { windows: { none: false, axWindows: 0, onScreen: 1 } }],
@@ -274,7 +502,7 @@ for (const [kind, options] of [
   ['no recorded launch time', { startedAtMs: 0 }],
 ]) test(`Word with ${kind} keeps the quit stop and is never force-terminated`, () => {
   const q = officeQuit(options);
-  assert.throws(q.run, /quit unconfirmed after thirty seconds|start time changed/);
+  assert.throws(q.run, /quit unconfirmed after ninety seconds|start time changed/);
   assert.equal(q.forced, false);
 });
 
@@ -379,7 +607,7 @@ test('Office quit cannot report exit merely because its save sheet was pressed',
   const f = quittingOffice({ terminateAt: Infinity });
   // Keep the no-window force fallback unavailable in this fake.
   f.sandbox.windowlessProcess = () => ({ none: false });
-  assert.throws(f.run, /quit unconfirmed after thirty seconds/);
+  assert.throws(f.run, /quit unconfirmed after ninety seconds/);
   assert.deepEqual(f.presses, [f.button]);
 });
 
@@ -492,7 +720,7 @@ test('a foreign dialog still refuses cleanup and stops the pass', async t => {
   const refused = 'Error: Application dialog present; fixture cleanup refused (sign-in "Sign in" [Sign In])';
   const { ctx, task, quits } = wordLease(t, {
     close: { events: '', result: { groupClean: true, exit: { code: 1 }, stdout: '', stderr: refused } },
-    quit: { groupClean: true, exit: { code: 1 }, stdout: '{"stage":"quit","quitWait":{"reason":"deadline"}}\n', stderr: 'Launched app quit unconfirmed after thirty seconds' },
+    quit: { groupClean: true, exit: { code: 1 }, stdout: '{"stage":"quit","quitWait":{"reason":"deadline"}}\n', stderr: 'Launched app quit unconfirmed after ninety seconds' },
   });
   const result = await executeRealTask(task, ctx, { lockHeld: true, drive: async () => ({ code: 0, groupClean: true, out: { result: '' } }) });
   assert.match(result.cleanupError, /^Owned Microsoft Word fixture window cleanup unconfirmed: .*fixture cleanup refused \(sign-in/);
@@ -501,4 +729,41 @@ test('a foreign dialog still refuses cleanup and stops the pass', async t => {
   assert.equal(cleanupContained(result), false);
   assert.match(result.cleanupError, /fixture recovery refused/);
   assert.equal(quits.length, 1);
+});
+
+for (const shape of ['deep', 'wide']) test(`GLF7 Word Style ${shape} dialog stops before close or quit without promising runner resume`, () => {
+  const f = wordFixture({ preexisting: false });
+  let children = [{ AXRole: 'AXStaticText', AXValue: 'Style' }];
+  if (shape === 'deep') for (let n = 0; n < 18; n++) children = [{ AXRole: 'AXGroup', AXChildren: children }];
+  else children = Array.from({ length: 4097 }, () => ({ AXRole: 'AXGroup' }));
+  const style = { AXRole: 'AXWindow', AXSubrole: 'AXDialog', AXTitle: 'Style', AXChildren: children };
+  f.app.AXFocusedWindow = style;
+  const check = error => {
+    assert.match(error.message, /dialog.*cleanup refused/i);
+    assert.equal(error.appDialog?.category, 'inspection-incomplete');
+    assert.equal(error.appDialog?.stop, true);
+    assert.equal(Object.hasOwn(error.appDialog, 'resumable'), false, 'the glf5b runner owns resume');
+    return true;
+  };
+  assert.throws(f.close, check);
+  assert.deepEqual(f.presses, [], 'no close, discard or Escape without a classified dialog');
+  assert.throws(() => f.sandbox.prepareOfficeQuitDiscard({ ...f.request, bundle: 'com.microsoft.Word' }, f.app, f.api), check);
+  assert.deepEqual(f.presses, []);
+  // An operator may dismiss the modal, then resume this retained fixture.
+  // The helper still requires the original file identity and its own save sheet.
+  f.app.AXFocusedWindow = f.window;
+  f.close();
+  assert.equal(f.window.AXRole, '');
+  assert.equal(f.presses.at(-1), f.button);
+});
+
+test('Word that exits 45 s after it accepted the quit counts as closed, and is never forced while it shows a window', () => {
+  const { quitFixtureApplication } = source(), events = [];
+  let time = 0, forced = false;
+  const app = { processIdentifier: 42, bundleIdentifier: 'com.microsoft.Word', terminate: true, isFinishedLaunching: true,
+    launchDate: { isNil: () => false, timeIntervalSince1970: 5 }, get forceTerminate() { forced = true; return true; } };
+  assert.equal(quitFixtureApplication(42, 'com.microsoft.Word', () => time >= 45000 ? null : app, { now: () => time, wait: ms => { time += ms; },
+    emit: event => events.push(event), startedAtMs: 5000, windowless: () => ({ none: false, axWindows: 1, onScreen: 1 }) }), true);
+  assert.equal(forced, false);
+  assert.equal(events.at(-1).quitWait.reason, 'exited');
 });

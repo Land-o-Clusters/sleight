@@ -4,6 +4,10 @@ import { EventEmitter } from 'node:events';
 import { summarizeRead, runAcquisitionProbe, acquisitionEnvironment, engineIdentity } from '../bench/acquisition-probe.mjs';
 import { openClient } from '../bench/compat/client.mjs';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const success = { content: [{ type: 'text', text: 'Window: "PRIVATE FILE", App: TextEdit.\nsecret document' }],
   _meta: { 'codex/toolSurface': { kind: 'computerUse', appId: 'com.apple.TextEdit' } } };
@@ -212,18 +216,25 @@ for (const during of ['startup', 'read']) test(`shell native card during ${durin
 });
 
 const shellPeer = fileURLToPath(new URL('./fixtures/acquisition-shell-peer.mjs', import.meta.url));
-test('shell options select a fresh direct launcher and sanitized session environment', async () => {
+test('shell options select a fresh direct launcher and sanitized session environment', { skip: process.platform === 'win32' }, async t => {
   const { acquisitionClientOptions, parseAcquisitionArgs } = await import('../bench/acquisition-probe.mjs');
   const receipt = ['', 'private', 'tmp', 'offline.jsonl'].join('/');
   assert.deepEqual(parseAcquisitionArgs(['--live', '--mode', 'shell', '--receipt', receipt]),
     { repeatOnce: false, live: true, mode: 'shell', receipt });
-  const options = acquisitionClientOptions('shell', { command: '/engine/node', args: ['/engine/main.mjs'],
-    env: { PRIVATE_SERVER: 'secret' } }, { NODE_OPTIONS: '--loader=private', CODEX_HOME: '/PRIVATE',
-    SLEIGHT_GUARD: 'off', SLEIGHT_CHATGPT_APP: '/Applications/ChatGPT.app' });
+  const codexHome = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-probe-codex-'))));
+  t.after(() => rmSync(codexHome, { recursive: true, force: true }));
+  const shellOptions = env => acquisitionClientOptions('shell', { command: '/engine/node', args: ['/engine/main.mjs'],
+    env: { PRIVATE_SERVER: 'secret' } }, { NODE_OPTIONS: '--loader=private', SLEIGHT_RUNTIME: 'engine',
+    SLEIGHT_GUARD: 'off', SLEIGHT_CHATGPT_APP: '/Applications/ChatGPT.app', ...env });
+  // A missing folder is not a private one, so the relay reads the OS account's ~/.codex.
+  assert.equal(shellOptions({ CODEX_HOME: '/fixture/codex' }).env.CODEX_HOME, undefined);
+  const options = shellOptions({ CODEX_HOME: codexHome });
   assert.equal(options.command, process.execPath);
   assert.deepEqual(options.args, [fileURLToPath(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url)), '--socket-relay']);
   assert.equal(options.env.NODE_OPTIONS, undefined);
-  assert.equal(options.env.CODEX_HOME, undefined);
+  assert.equal(options.env.CODEX_HOME, codexHome);
+  assert.equal(options.env.PATH, '/usr/bin:/bin:/usr/sbin:/sbin');
+  assert.equal(options.env.SLEIGHT_RUNTIME, 'engine');
   assert.equal(options.env.PRIVATE_SERVER, undefined);
   assert.equal(options.env.SLEIGHT_GUARD, undefined);
   assert.equal(options.env.SLEIGHT_HAND, '0');

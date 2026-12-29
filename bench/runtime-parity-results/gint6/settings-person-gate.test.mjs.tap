@@ -1,0 +1,196 @@
+TAP version 13
+# Subtest: every settings-changing form is named for the refusal, and every read or ungated form is not
+ok 1 - every settings-changing form is named for the refusal, and every read or ungated form is not
+  ---
+  duration_ms: 1.521792
+  type: 'test'
+  ...
+# Subtest: SA1R: permission notices cap origins at eight and retain every flag word
+ok 2 - SA1R: permission notices cap origins at eight and retain every flag word
+  ---
+  duration_ms: 0.592292
+  type: 'test'
+  ...
+# Subtest: the refusal is one line that names the reason, with exit code 3 from the launcher
+ok 3 - the refusal is one line that names the reason, with exit code 3 from the launcher
+  ---
+  duration_ms: 151.47525
+  type: 'test'
+  ...
+# Subtest: the launcher lists the same command families as the gate
+ok 4 - the launcher lists the same command families as the gate
+  ---
+  duration_ms: 0.559625
+  type: 'test'
+  ...
+# Subtest: TTY rule: stdin and stdout must both be terminals
+ok 5 - TTY rule: stdin and stdout must both be terminals
+  ---
+  duration_ms: 0.126666
+  type: 'test'
+  ...
+# Subtest: Claude Code's environment markers refuse on top of the walk, as a daemon started from its shell inherits them
+ok 6 - Claude Code's environment markers refuse on top of the walk, as a daemon started from its shell inherits them
+  ---
+  duration_ms: 0.089209
+  type: 'test'
+  ...
+# Subtest: every settings-changing form is refused under an agent, even in a terminal, and when the walk throws
+ok 7 - every settings-changing form is refused under an agent, even in a terminal, and when the walk throws
+  ---
+  duration_ms: 1.0055
+  type: 'test'
+  ...
+# Subtest: every read-only and ungated form runs anywhere, without a terminal and under Claude
+ok 8 - every read-only and ungated form runs anywhere, without a terminal and under Claude
+  ---
+  duration_ms: 0.204958
+  type: 'test'
+  ...
+# Subtest: rows split into args however comm was cut
+ok 9 - rows split into args however comm was cut
+  ---
+  duration_ms: 0.154625
+  type: 'test'
+  ...
+# Subtest: a person's Terminal chain reaches the terminal app through shells, then launchd, one ps call per level
+ok 10 - a person's Terminal chain reaches the terminal app through shells, then launchd, one ps call per level
+  ---
+  duration_ms: 1.086917
+  type: 'test'
+  ...
+# Subtest: a terminal session opened less than 10 s ago refuses, and an unreadable age fails closed
+ok 11 - a terminal session opened less than 10 s ago refuses, and an unreadable age fails closed
+  ---
+  duration_ms: 0.83375
+  type: 'test'
+  ...
+# Subtest: a terminal under a non-ASCII home folder passes by its bundle path
+ok 12 - a terminal under a non-ASCII home folder passes by its bundle path
+  ---
+  duration_ms: 0.11775
+  type: 'test'
+  ...
+# Subtest: ps runs with LC_ALL=C, and the gate passes its session-age bar to the walk
+ok 13 - ps runs with LC_ALL=C, and the gate passes its session-age bar to the walk
+  ---
+  duration_ms: 0.154916
+  type: 'test'
+  ...
+# Subtest: each listed GUI terminal passes by bundle path, in /Applications or ~/Applications, with its own helpers above it
+ok 14 - each listed GUI terminal passes by bundle path, in /Applications or ~/Applications, with its own helpers above it
+  ---
+  duration_ms: 0.176083
+  type: 'test'
+  ...
+# Subtest: editors and terminals that host their own agents refuse: VS Code, Cursor and Warp
+ok 15 - editors and terminals that host their own agents refuse: VS Code, Cursor and Warp
+  ---
+  duration_ms: 0.084666
+  type: 'test'
+  ...
+# Subtest: a process that only claims a terminal's path with exec -a refuses: lsof shows the file it runs
+ok 16 - a process that only claims a terminal's path with exec -a refuses: lsof shows the file it runs
+  ---
+  duration_ms: 0.090625
+  type: 'test'
+  ...
+# Subtest: a terminal named right but outside an app bundle path refuses, as does anything else above the shells
+ok 17 - a terminal named right but outside an app bundle path refuses, as does anything else above the shells
+  ---
+  duration_ms: 0.110875
+  type: 'test'
+  ...
+# Subtest: a terminal app started from an agent's shell refuses: everything above the terminal must be the terminal's own
+ok 18 - a terminal app started from an agent's shell refuses: everything above the terminal must be the terminal's own
+  ---
+  duration_ms: 0.033667
+  type: 'test'
+  ...
+# Subtest: a chain that reaches launchd without a terminal app refuses
+ok 19 - a chain that reaches launchd without a terminal app refuses
+  ---
+  duration_ms: 0.03075
+  type: 'test'
+  ...
+# Subtest: real rows captured from the Code tab on this Mac refuse as Claude
+ok 20 - real rows captured from the Code tab on this Mac refuse as Claude
+  ---
+  duration_ms: 0.053334
+  type: 'test'
+  ...
+# Subtest: Claude Code anywhere in the chain refuses: native installer, npm node CLI, process title, a path with spaces
+ok 21 - Claude Code anywhere in the chain refuses: native installer, npm node CLI, process title, a path with spaces
+  ---
+  duration_ms: 0.096958
+  type: 'test'
+  ...
+# Subtest: the Codex CLI, ChatGPT.app and Codex.app refuse the same way
+ok 22 - the Codex CLI, ChatGPT.app and Codex.app refuse the same way
+  ---
+  duration_ms: 0.062416
+  type: 'test'
+  ...
+# Subtest: a pseudo-terminal wrapper started from Claude's shell refuses
+ok 23 - a pseudo-terminal wrapper started from Claude's shell refuses
+  ---
+  duration_ms: 0.056833
+  type: 'test'
+  ...
+# Subtest: tmux: a client under Claude drives a server under launchd, and the session it reaches refuses
+ok 24 - tmux: a client under Claude drives a server under launchd, and the session it reaches refuses
+  ---
+  duration_ms: 0.425417
+  type: 'test'
+  ...
+# Subtest: the controlling tty's session leader must be a shell in the launcher's own chain, below the terminal
+ok 25 - the controlling tty's session leader must be a shell in the launcher's own chain, below the terminal
+  ---
+  duration_ms: 0.262916
+  type: 'test'
+  ...
+# Subtest: words that only mention claude or tmux in arguments do not refuse a person
+ok 26 - words that only mention claude or tmux in arguments do not refuse a person
+  ---
+  duration_ms: 0.087584
+  type: 'test'
+  ...
+# Subtest: a walk that fails, can't be read or runs out of time refuses
+ok 27 - a walk that fails, can't be read or runs out of time refuses
+  ---
+  duration_ms: 1.8595
+  type: 'test'
+  ...
+# Subtest: an orphaned launcher (parent is launchd) refuses
+ok 28 - an orphaned launcher (parent is launchd) refuses
+  ---
+  duration_ms: 0.104084
+  type: 'test'
+  ...
+# Subtest: the walk stops at 32 levels: a 32-level chain passes and 33 levels refuse
+ok 29 - the walk stops at 32 levels: a 32-level chain passes and 33 levels refuse
+  ---
+  duration_ms: 0.433541
+  type: 'test'
+  ...
+# Subtest: the menu bar path writes through the host's writers, which the gate never sees
+ok 30 - the menu bar path writes through the host's writers, which the gate never sees
+  ---
+  duration_ms: 12.494167
+  type: 'test'
+  ...
+# Subtest: the real walk finishes inside its budget and refuses this test runner
+ok 31 - the real walk finishes inside its budget and refuses this test runner
+  ---
+  duration_ms: 6.081959
+  type: 'test'
+  ...
+1..31
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 257.391916

@@ -16,7 +16,7 @@ let nonce = String(repeating: "a", count: 64)
 var sequence = 0, failed = false
 func read(_ core: DriverCore, _ options: DriverObject = [:], known: DriverBoundWindow? = nil) throws -> DriverObject {
     sequence += 1
-    var params: DriverObject = ["windowId": "7", "processStart": "start"]
+    var params: DriverObject = ["windowId": "7", "processStart": "start", "menuRequests": ["View"]]
     params.merge(options) { _, value in value }
     let request = try DriverRequest(["protocol": driverProtocol, "platform": "darwin", "nonce": nonce, "id": sequence,
         "method": "getAXState", "params": params, "deadline": Int(Date().timeIntervalSince1970 * 1000) + 30000], nonce: nonce, previous: 0)
@@ -26,18 +26,57 @@ func check(_ name: String, _ pass: Bool, count: Int = 1) {
     if !pass { failed = true }
     print(String(data: try! JSONSerialization.data(withJSONObject: ["name": name, "pass": pass, "cases": count]), encoding: .utf8)!)
 }
+// Stop firing inside capture must propagate, including through readTree's
+// best-effort cache fallback. A subsequent walker cannot swallow the stop.
+do {
+    let stopped = DriverCore(fixture: fixture([item("Basic"), item("Scientific")]))
+    var params: DriverObject = ["windowId": "7", "processStart": "start"]
+    let request = try DriverRequest(["protocol": driverProtocol, "platform": "darwin", "nonce": nonce, "id": 1,
+        "method": "getAXState", "params": params, "deadline": Int(Date().timeIntervalSince1970 * 1000) + 30000], nonce: nonce, previous: 0)
+    let bound = try stopped.boundWindow(params, request: request)
+    var checks = 0
+    request.stopCheck = { checks += 1; if checks >= 5 { throw DriverFault("USER_STOPPED") } }
+    do {
+        _ = try DriverMenuSnapshot.capture(bound.menu!, window: bound.window, requests: [], request: request)
+        check("Stop inside menu capture propagates", false)
+    } catch let fault as DriverFault { check("Stop inside menu capture propagates", fault.code == "USER_STOPPED") }
+    do {
+        _ = try stopped.readTree(params, request: request)
+        check("Stop cannot fall through to the live walker", false)
+    } catch let fault as DriverFault { check("Stop cannot fall through to the live walker", fault.code == "USER_STOPPED") }
+}
 let original = fixture([item("Basic"), item("Scientific")])
 let core = DriverCore(fixture: original)
-let first = try read(core), second = try read(core)
+let first = try read(core)
+gls4ChildFetches = 0
+let second = try read(core)
+check("strict captured children avoid duplicate AX fetches", gls4ChildFetches == 0)
 check("unchanged menu hits and is byte equal", core.maps["7"]?.menuCache?.wasHit == true && first["text"] as? String == second["text"] as? String)
+let concealed = fixture([item("Basic", ["AXHidden": true]), item("Scientific")])
+core.inventory.fixture = concealed
+let concealedRead = try read(core)
+check("hidden leaf invalidates the cache", core.maps["7"]?.menuCache?.wasHit == false &&
+    (concealedRead["text"] as? String)?.contains("menu item (hidden") == true)
+core.inventory.fixture = original
+_ = try read(core)
 let changed = fixture([item("Changed"), item("Scientific", ["AXEnabled": false])])
 core.inventory.fixture = changed
 let mutated = try read(core), live = try read(DriverCore(fixture: changed))
 check("leaf changes behind identical bar walk", core.maps["7"]?.menuCache?.wasHit == false && mutated["text"] as? String == live["text"] as? String)
+let reordered = fixture([item("Scientific"), item("Basic")])
+core.inventory.fixture = reordered
+let reorderRead = try read(core), reorderLive = try read(DriverCore(fixture: reordered))
+check("reordered leaves behind unchanged bar walk", core.maps["7"]?.menuCache?.wasHit == false && reorderRead["text"] as? String == reorderLive["text"] as? String)
+let twins = DriverCore(fixture: fixture([item("Same", ["key": "first"]), item("Same", ["key": "second"])]))
+_ = try read(twins)
+let swappedTwins = fixture([item("Same", ["key": "second"]), item("Same", ["key": "first"])])
+twins.inventory.fixture = swappedTwins
+let twinRead = try read(twins), twinLive = try read(DriverCore(fixture: swappedTwins))
+check("same-title leaves reordered still rebind their retained identities", twins.maps["7"]?.menuCache?.wasHit == false && twinRead["text"] as? String == twinLive["text"] as? String)
 let saved = DriverCore(fixture: original)
 _ = try read(saved)
 let snap = saved.maps["7"]!.menuCache!.snapshot
-func copySnapshot(pid: Int = 42, start: String = "start", requests: [String] = []) -> DriverMenuSnapshot {
+func copySnapshot(pid: Int = 42, start: String = "start", requests: [String] = ["View"]) -> DriverMenuSnapshot {
     DriverMenuSnapshot(root: snap.root, pid: pid, processStart: start, requests: requests, nodes: snap.nodes, digest: snap.digest)
 }
 check("pid binds the cache", !snap.matches(copySnapshot(pid: 43)))
@@ -153,7 +192,7 @@ func capture(_ menu: DriverObject, expired: Bool = false) throws -> DriverMenuSn
         "method": "getAXState", "params": ["gls4Expire": expired],
         "deadline": Int(Date().timeIntervalSince1970 * 1000) + 30000], nonce: nonce, previous: 0)
     return try DriverMenuSnapshot.capture(DriverNode(fake: menu, path: "menu"),
-        window: ["pid": 42, "processStart": "start"], requests: [], request: request)
+        window: ["pid": 42, "processStart": "start"], requests: ["View", "Bar 0", "Bar 1"], request: request)
 }
 var deep: DriverObject = ["AXRole": "AXMenu", "pid": 42]
 for _ in 0..<66 { deep = ["AXRole": "AXMenu", "pid": 42, "children": [deep]] }

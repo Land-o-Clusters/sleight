@@ -1,0 +1,192 @@
+TAP version 13
+# Subtest: lock observers use the sitting notification names and own their cancellation
+ok 1 - lock observers use the sitting notification names and own their cancellation
+  ---
+  duration_ms: 1.0025
+  type: 'test'
+  ...
+# Subtest: lock state and request endings use fake notifications and samples
+    # Subtest: notifications flip the cached flag without sampling providers
+    ok 1 - notifications flip the cached flag without sampling providers
+      ---
+      duration_ms: 7.746125
+      type: 'test'
+      ...
+    # Subtest: first health after unlock reports the raw dictionary value
+    ok 2 - first health after unlock reports the raw dictionary value
+      ---
+      duration_ms: 7.656417
+      type: 'test'
+      ...
+    # Subtest: first desktop request confirms unlock inside that request
+    ok 3 - first desktop request confirms unlock inside that request
+      ---
+      duration_ms: 7.394083
+      type: 'test'
+      ...
+    # Subtest: a lock appearing in the second sample refuses before desktop work
+    ok 4 - a lock appearing in the second sample refuses before desktop work
+      ---
+      duration_ms: 7.63375
+      type: 'test'
+      ...
+    # Subtest: unlock needs two samples at least 100 ms apart
+    ok 5 - unlock needs two samples at least 100 ms apart
+      ---
+      duration_ms: 13.790333
+      type: 'test'
+      ...
+    # Subtest: each lock cycle confirms in its first request with no later wait
+    ok 6 - each lock cycle confirms in its first request with no later wait
+      ---
+      duration_ms: 8.413209
+      type: 'test'
+      ...
+    # Subtest: desktop scopes admit their first post-unlock handler in each cycle
+    ok 7 - desktop scopes admit their first post-unlock handler in each cycle
+      ---
+      duration_ms: 7.542375
+      type: 'test'
+      ...
+    # Subtest: a prior raw health sample reduces the remaining confirmation wait
+    ok 8 - a prior raw health sample reduces the remaining confirmation wait
+      ---
+      duration_ms: 7.524958
+      type: 'test'
+      ...
+    # Subtest: confirmation accepts 150 ms but refuses an oversleep without a second sample
+    ok 9 - confirmation accepts 150 ms but refuses an oversleep without a second sample
+      ---
+      duration_ms: 15.982834
+      type: 'test'
+      ...
+    # Subtest: a slow first sample leaves too little budget to start the wait
+    ok 10 - a slow first sample leaves too little budget to start the wait
+      ---
+      duration_ms: 7.715
+      type: 'test'
+      ...
+    # Subtest: a slow second sample cannot admit desktop work past the budget
+    ok 11 - a slow second sample cannot admit desktop work past the budget
+      ---
+      duration_ms: 7.617959
+      type: 'test'
+      ...
+    # Subtest: a notification during the wait refuses without a second wait
+    ok 12 - a notification during the wait refuses without a second wait
+      ---
+      duration_ms: 14.637042
+      type: 'test'
+      ...
+    # Subtest: invalid or inactive confirmation samples refuse with no further wait
+    ok 13 - invalid or inactive confirmation samples refuse with no further wait
+      ---
+      duration_ms: 28.8935
+      type: 'test'
+      ...
+    # Subtest: an absent lock key confirms as unlocked under the sitting assumption
+    ok 14 - an absent lock key confirms as unlocked under the sitting assumption
+      ---
+      duration_ms: 7.216625
+      type: 'test'
+      ...
+    # Subtest: dictionary lock overrides an unlock notification and restarts confirmation
+    ok 15 - dictionary lock overrides an unlock notification and restarts confirmation
+      ---
+      duration_ms: 7.29
+      type: 'test'
+      ...
+    # Subtest: unknown or inactive samples break the unlocked pair
+    ok 16 - unknown or inactive samples break the unlocked pair
+      ---
+      duration_ms: 29.132459
+      type: 'test'
+      ...
+    # Subtest: a missed notification still locks from the dictionary and recovers with two samples
+    ok 17 - a missed notification still locks from the dictionary and recovers with two samples
+      ---
+      duration_ms: 7.041417
+      type: 'test'
+      ...
+    # Subtest: a second notification resets the pair
+    ok 18 - a second notification resets the pair
+      ---
+      duration_ms: 7.455125
+      type: 'test'
+      ...
+    # Subtest: an unlock arriving during the dictionary read cannot count that read toward confirmation
+    ok 19 - an unlock arriving during the dictionary read cannot count that read toward confirmation
+      ---
+      duration_ms: 7.487875
+      type: 'test'
+      ...
+    # Subtest: allowLocked remains an explicit valid-session override
+    ok 20 - allowLocked remains an explicit valid-session override
+      ---
+      duration_ms: 7.483375
+      type: 'test'
+      ...
+    # Subtest: a cached lock cannot turn an invalid dictionary flag into a valid allowLocked session
+    ok 21 - a cached lock cannot turn an invalid dictionary flag into a valid allowLocked session
+      ---
+      duration_ms: 7.719042
+      type: 'test'
+      ...
+    # Subtest: a lock ends the current request at a checkpoint or at completion
+    ok 22 - a lock ends the current request at a checkpoint or at completion
+      ---
+      duration_ms: 14.448916
+      type: 'test'
+      ...
+    # Subtest: lock and unlock within one request still end that request
+    ok 23 - lock and unlock within one request still end that request
+      ---
+      duration_ms: 7.786375
+      type: 'test'
+      ...
+    # Subtest: runtime discards a read result if lock arrives during its handler
+    ok 24 - runtime discards a read result if lock arrives during its handler
+      ---
+      duration_ms: 8.543208
+      type: 'test'
+      ...
+    # Subtest: runtime preserves usual disposition before and after input admission
+    ok 25 - runtime preserves usual disposition before and after input admission
+      ---
+      duration_ms: 61.378291
+      type: 'test'
+      ...
+    # Subtest: runtime preserves the original fault if resampling finds no lock
+    ok 26 - runtime preserves the original fault if resampling finds no lock
+      ---
+      duration_ms: 19.697583
+      type: 'test'
+      ...
+    # Subtest: removing the pasteboard trap lets the recording stand-in fail the crash probe
+    ok 27 - removing the pasteboard trap lets the recording stand-in fail the crash probe
+      ---
+      duration_ms: 7320.748459
+      type: 'test'
+      ...
+    # Subtest: removing the focus trap lets the recording stand-in fail the crash probe
+    ok 28 - removing the focus trap lets the recording stand-in fail the crash probe
+      ---
+      duration_ms: 7207.200667
+      type: 'test'
+      ...
+    1..28
+ok 2 - lock state and request endings use fake notifications and samples
+  ---
+  duration_ms: 50815.8525
+  type: 'test'
+  ...
+# trapped lock binary 4165368 bytes
+1..2
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 50857.081792

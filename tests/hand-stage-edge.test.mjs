@@ -1,3 +1,5 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +17,7 @@ import { auditStageTrace } from './fixtures/stage-stateful-fuzz.mjs';
 import { stageTraceLines, collectStageTrace } from './fixtures/stage-trace-chunks.mjs';
 import { stageTraceVisibility, stageReplayReceipt, stageReplayLines, compareStageReplay } from '../bench/hand/stage-trace.mjs';
 
-const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
 const folder = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-edge-'))));
 after(() => rmSync(folder, { recursive: true, force: true }));
 const nonce = 'a'.repeat(64);
@@ -42,11 +44,11 @@ function host(variant = 'product') {
     assert.notEqual(changed, text, 'edge clear mutation site'); text = changed;
     // The span shortcut is also a clear check; this mutant must bypass it for edge seats.
     const unguarded = text.replace('if blockedSpan(lo, hi,', 'if !screenEdge && blockedSpan(lo, hi,');
-    assert.notEqual(unguarded, text, 'edge span clear mutation site'); text = unguarded;
+    assert.notEqual(unguarded, text, 'edge span clear mutation site'); text = unguarded.replace('guard certified(pose, metrics, next.world) else', 'guard true else');
   }
   const input = join(folder, variant + '.swift'), output = join(folder, variant);
   writeFileSync(input, text);
-  const result = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', output],
+  const result = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', output],
     { encoding: 'utf8', timeout: 900000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr); binaries.set(variant, output); return output;
 }
@@ -127,15 +129,15 @@ test('a recorded no-seat hide exactly replays with every screen edge blocked', (
   assert.equal(captured.records.at(-1).output.hiddenReason, 'no-seat');
 });
 
-test('CH-3 a full-size edge seat takes priority over smaller window seats', () => {
+test('D191 a full-size interior seat takes priority over the screen rail', () => {
   const p = latest(audited([{ dumpWorld: { ...edgeWorld().dumpWorld, cards: [],
     windows: [{ id: 7, pid: 42, frame: [0, 300, 1800, 870] }] } }, aim()]));
-  assert.ok(p); assert.ok(['edge-hang', 'floor-stand'].includes(p.seat.kind));
+  assert.ok(p); assert.ok(['titlebar-perch', 'near-corner'].includes(p.seat.kind));
   assert.equal(p.rung, 'stage', 'a full-size edge seat must beat a smaller window seat');
 });
 
-test('an edge seat keeps its clear x across alternating acting windows without another pop', () => {
-  const scene = edgeWorld({ cards: [] });
+test('D191 the clear rail follows the second working window without a pop', () => {
+  const scene = edgeWorld();
   scene.dumpWorld.windows.push({ ...scene.dumpWorld.windows[0], id: 9, pid: 43 });
   const scroll = { hand: 'act', nonce, seq: ++seq, kind: 'scroll', pid: 42, windowId: 7, at: [300, 600],
     path: [[300, 600]], delayMs: 0, beats: 1 };
@@ -144,11 +146,11 @@ test('an edge seat keeps its clear x across alternating acting windows without a
   const rows = audited([scene, first, scroll, { dumpClock: 1 }, aim({ pid: 43, windowId: 9, at: [1500, 600] })]);
   const draws = rows.filter(r => r.effect === 'stage' && r.seat.kind === 'edge-hang');
   assert.ok(draws.length >= 2);
-  assert.equal(draws.at(-1).box[0], draws[0].box[0], 'reuse the still-clear edge span');
+  assert.ok(draws.at(-1).box[0] - draws[0].box[0] > 900, 'follow the new work');
   assert.equal(draws.at(-1).opacity[0][1], 1, 'a stable edge seat must not pop again');
 });
 
-test('edge transitions pop in both directions and reduced motion stays still', () => {
+test('D191 edge transitions use contact or travel and reduced motion stays still', () => {
   for (const reduced of [false, true]) {
     const window = { id: 7, pid: 42, frame: [0, 600, 1800, 570] };
     const normal = edgeWorld({ windows: [window], cards: [] });
@@ -158,7 +160,8 @@ test('edge transitions pop in both directions and reduced motion stays still', (
     assert.ok(draws.some(r => r.seat.kind === 'edge-hang'));
     assert.ok(!['edge-hang', 'floor-stand'].includes(draws.at(-1).seat.kind));
     for (const r of draws.filter(r => r.time >= 1)) {
-      assert.equal(r.positions.length, 1, 'screen edge moves must pop');
+      if (!reduced) { assert.ok(r.positions.length > 1); assert.equal(r.opacity[0][1], 1); continue; }
+      assert.equal(r.positions.length, 1);
       assert.equal(r.opacity[0][1], 0);
       if (reduced) assert.equal(new Set(r.cells.map(c => c[4])).size, 1);
     }
@@ -180,8 +183,8 @@ test('screen-edge seats select existing hang and stand art, including reduced mo
   const character = { ...installStageCharacter(folder).frame, nonce, seq: 0, size: 'stage', stageAttention: false };
   for (const bottom of [false, true]) for (const reduced of [false, true]) {
     const p = latest(audited([{ dumpSyntheticArt: 'ready' }, edgeWorld({ bottom }), aim()], { character, reduced }));
-    assert.equal(p?.artSource, bottom ? 'stage-stand' : 'stage-hang');
-    assert.equal(p.positions.length, 1);
+    assert.equal(p?.artSource, bottom ? 'stage-stand' : 'stage-point');
+    assert.equal(p.positions.length, reduced ? 1 : 3);
     if (reduced) assert.equal(new Set(p.cells.map(c => c[4])).size, 1);
   }
 });
@@ -196,7 +199,7 @@ test('1000 placement seeds with wide-window fixtures have zero protected interse
         displays: [{ frame: f.display, visible: [0, 30, 2560, 1370] }], person: f.person,
         pointer: f.pointer, inputAge: 20, pointerAway: 10, cards: [],
       } }, { dumpClock: i * 2 + 0.6 }, aim({ at: f.aim, ...f.aimRect ? { rect: f.aimRect } : {} }),
-      { hand: 'act', nonce, seq: ++seq, kind: 'scroll', pid: 42, windowId: 7, at: f.aim, path: [f.aim], delayMs: 0, beats: 1 }, { dumpStats: true });
+      { hand: 'status', nonce, seq: ++seq, state: 'thinking', area: 'window', pid: 42, windowId: 7 }, { dumpStats: true });
   }
   const rows = dump(lines), stats = rows.filter(r => r.effect === 'stage-stats');
   assert.deepEqual(rows, dump(lines, { variant: 'unpruned' }), 'span pruning preserves every placement and protection receipt across 1000 seeds');
@@ -209,7 +212,10 @@ test('1000 placement seeds with wide-window fixtures have zero protected interse
     assert.ok(p, 'visible seed must expose its drawn box');
     if (['edge-hang', 'floor-stand'].includes(p.seat.kind)) edgeSeats++;
     for (const r of [expandWindow(f.target), f.person, ...f.above, [f.pointer[0] - 40, f.pointer[1] - 40, 80, 80],
-      [f.aim[0] - 48, f.aim[1] - 48, 96, 96], ...f.aimRect ? [expandWindow(f.aimRect)] : []]) if (overlap(p.box, r)) intersections++;
+      [f.aim[0] - 48, f.aim[1] - 48, 96, 96], ...f.aimRect ? [expandWindow(f.aimRect)] : []]) if (overlap(p.box, r)) {
+      intersections++;
+      if (intersections === 1) t.diagnostic(JSON.stringify({ i, seat: p.seat, box: p.box, panel: p.panel, forbidden: r, fixture: f }));
+    }
   }
   assert.equal(intersections, 0); assert.ok(visible > 500 && edgeSeats > 500, JSON.stringify({ visible, hidden, edgeSeats }));
   t.diagnostic(JSON.stringify({ seeds: 1000, visible, hidden, edgeSeats, intersections }));

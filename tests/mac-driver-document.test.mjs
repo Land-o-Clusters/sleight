@@ -1,3 +1,4 @@
+import { escapeTreeValue } from '../plugins/sleight/lib/repl/tree-value.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, rm, readdir, stat, realpath } from 'node:fs/promises';
@@ -9,7 +10,7 @@ import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { recordedFixture } from './fixtures/mac-driver-recorded-tree.mjs';
 import { structuralKey } from '../plugins/sleight/lib/compact-reads.mjs';
 import { documentReadText } from '../plugins/sleight/lib/repl/document-read.mjs';
-import { compareMacElement, createMacReadState, classifyConsequentialLabel } from '../plugins/sleight/lib/mac-driver/diff.mjs';
+import { compareMacElement, classifyConsequentialLabel } from '../plugins/sleight/lib/mac-driver/diff.mjs';
 import { enginePayment } from '../plugins/sleight/lib/payment-gate.mjs';
 import { differentFocusTarget, isPaymentTarget, elementLines } from '../plugins/sleight/lib/document-scope.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
@@ -94,11 +95,11 @@ test('native structured reads preserve rti1 trees and keep additional structure 
       }
     `;
     const oracle = await readFile(new URL('./fixtures/rti1-document-tree.swift', import.meta.url), 'utf8');
-    const attributeSignature = 'func attributes(_ names: [String], request: DriverRequest, strict: Bool = false) throws -> DriverObject {';
+    const attributeSignature = /func attributes\(_ names: \[String\], request: DriverRequest,\s*[^{}]*\) throws -> DriverObject \{/g;
     const productionSource = macDriverSource();
-    assert.equal(productionSource.split(attributeSignature).length, 2, 'document read counter injection must match exactly once');
+    assert.equal([...productionSource.matchAll(attributeSignature)].length, 1, 'document read counter injection must match exactly once');
     const countedSource = productionSource.replace('final class DriverNode {', 'var dt1DocumentReadCounts = [String: Int]()\nfinal class DriverNode {')
-      .replace(attributeSignature, attributeSignature + '\nfor name in names { dt1DocumentReadCounts[name, default: 0] += 1 }');
+      .replace(attributeSignature, '$&\nfor name in names { dt1DocumentReadCounts[name, default: 0] += 1 }');
     await writeFile(source, countedSource.replace('func driverMain() {', oracle + '\nfunc driverMain() {').replace('func driverMain() {', backend + '\nfunc driverMain() {')
       .replace('DispatchQueue.global().async { runtime.serve() }', additions + '\nDispatchQueue.global().async { runtime.serve() }'));
     const compiling = promisify(execFile)('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-Xfrontend', '-warn-long-expression-type-checking=2000', '-Xfrontend', '-warn-long-function-bodies=10000', '-D', 'SLEIGHT_DRIVER_FIXTURES',
@@ -125,7 +126,7 @@ test('native structured reads preserve rti1 trees and keep additional structure 
     const document = read => read.document.sections.map(section => section.text).join('\n');
     await t.test('DT1E the 4000-unit budget stops text metadata AX reads on all later nodes', async () => {
       for (const tail of [1, 24]) {
-        const data = fixture('Safari', [node('AXWebArea', { children: [
+      const data = fixture('TextEdit', [node('AXTextArea', { children: [
           node('AXStaticText', { AXValue: 'x'.repeat(4000) }),
           ...Array.from({ length: tail }, () => node('AXStaticText', { AXValue: 'late' })),
         ] })]);
@@ -167,7 +168,16 @@ test('native structured reads preserve rti1 trees and keep additional structure 
       assert.doesNotMatch(document(result.rows[0].result), /DT1_PRIVATE_DOCUMENT_759b|Body paragraph|Last line|"Memo"|Copper shipped|Shipping|The copper order/);
       assert.equal(result.rows[0].result.document.needsPixels, false);
       const parity = await run(data, [['getAXState', binding], ['fixtureRti1Tree', binding]]);
-      assert.equal(parity.rows[0].result.text, parity.rows[1].result.text, 'rti1 tree is byte-identical');
+      let expectedTree = parity.rows[1].result.text;
+      const values = node => {
+        if (typeof node.AXValue === 'string') {
+          const oldValue = node.AXValue.replace(/[\n\r\t]/g, ' ');
+          expectedTree = expectedTree.replaceAll('Value: ' + oldValue, 'Value: ' + escapeTreeValue(node.AXValue));
+        }
+        for (const child of node.children ?? []) values(child);
+      };
+      values(data.trees['7']);
+      assert.equal(parity.rows[0].result.text, expectedTree, 'only Value escapes differ from the frozen rti1 tree');
       const block = documentReadText(result.rows[0].result);
       t.diagnostic(`${name}: tree ${Buffer.byteLength(parity.rows[1].result.text)} bytes, added block ${Buffer.byteLength(block)} bytes, content item ${Buffer.byteLength(JSON.stringify({ type: 'text', text: block }))} JSON bytes`);
       assert.doesNotMatch(result.stderr + result.events, /DT1_PRIVATE_DOCUMENT_759b/);
@@ -231,9 +241,20 @@ test('native structured reads preserve rti1 trees and keep additional structure 
       ];
       for (const [name, tree] of records) {
         const data = recordedFixture(tree);
-        const result = await run(data, [['fixtureDocumentRead', binding], ['fixtureRti1Tree', binding]]);
-        assert.equal(result.rows[0].ok, true); assert.equal(result.rows[1].ok, true);
-        assert.equal(result.rows[0].result.text, result.rows[1].result.text, name);
+        const result = await run(data, [['fixtureDocumentRead', binding], ['fixtureRti1Tree', binding], ['getAXState', binding]]);
+        assert.equal(result.rows[0].ok, true); assert.equal(result.rows[1].ok, true); assert.equal(result.rows[2].ok, true);
+        if (name === 'Safari page') {
+          // Tree-parity decision rd1 (2026-12-15): web text that only repeats its link, button or heading prints no row.
+          // The document read still adds nothing to the ordinary read, and the rti1 rows differ only by those text rows.
+          assert.equal(result.rows[0].result.text, result.rows[2].result.text, name);
+          const bodies = text => [...text.matchAll(/^\t*\d+ (.*)$/gm)].map(row => row[1]);
+          const native = bodies(result.rows[0].result.text), oracleRows = bodies(result.rows[1].result.text);
+          const missing = [];
+          let matched = 0;
+          for (const body of oracleRows) { if (native[matched] === body) matched++; else missing.push(body); }
+          assert.equal(matched, native.length, 'every printed row is an rti1 row, in order');
+          assert.ok(missing.length > 0 && missing.every(body => body.startsWith('text ')), JSON.stringify(missing));
+        } else assert.equal(result.rows[0].result.text, result.rows[1].result.text, name);
         const block = documentReadText(result.rows[0].result);
         assert.equal(block, '', 'recordings without styles or caret add no duplicate block');
         assert.equal(result.rows[0].result.screenshot, undefined);
@@ -283,10 +304,6 @@ test('native structured reads preserve rti1 trees and keep additional structure 
       const gated = enginePayment('click', [6], fresh.text, payment);
       assert.equal(gated.why, 'over'); assert.equal(gated.shown, '$20.00');
       assert.deepEqual(gated, enginePayment('click', [6], after.rows[1].result.text, payment));
-      const reads = createMacReadState(), snapshot = reads.read(old);
-      reads.endCell([{ type: 'text', text: old.text }], [snapshot]);
-      reads.read({ ...fresh, readId: old.readId + 1 });
-      assert.throws(() => reads.assertCurrent('click', { ...fresh.window, readId: old.readId + 1, args: [6] }), { code: 'STALE_READ' });
     });
     await t.test('empty groups outside a document consume no content budget or pixels', async () => {
       const result = await run(fixture('TextEdit', [...Array.from({ length: 160 }, () => node('AXGroup')),
@@ -357,6 +374,50 @@ test('native structured reads preserve rti1 trees and keep additional structure 
       assert.doesNotMatch(JSON.stringify(result), new RegExp(marker));
       assert.equal(result.rows[0].result.document.needsPixels, false);
     });
+    for (const role of ['AXWebArea', 'AXHTMLContent']) await t.test(`${role} and its text editors use only canonical rows`, async () => {
+      const forbidReads = ['AXNumberOfCharacters', 'AXSelectedTextRange', 'AXAttributedStringForRange'];
+      const data = fixture('Firefox', [node(role, { forbidReads, children: [
+        node('AXTextArea', { AXValue: 'Editable web text', forbidReads }),
+        node('AXHeading', { AXTitle: 'Heading in tree', forbidReads }),
+      ] })]);
+      const result = await run(data);
+      assert.equal(result.rows[0].ok, true);
+      const read = result.rows[0].result;
+      assert.equal(read.truncated, false);
+      assert.match(read.text, /Editable web text/);
+      assert.match(read.text, /Heading in tree/);
+      assert.deepEqual(read.document.sections, []);
+      assert.equal(read.document.protected, false);
+    });
+    await t.test('web metadata batches shapes and samples only the focused editable range', async () => {
+      const noAggregate = ['AXAttributedStringForRange'];
+      const data = fixture('Firefox', [node('AXWebArea', { forbidReads: noAggregate, children: [
+        node('AXHeading', { AXTitle: 'Shipping', AXHeadingLevel: 2, forbidReads: noAggregate }),
+        node('AXTable', { AXRows: [{}, {}], AXColumns: [{}, {}, {}] }),
+        node('AXTextField', { AXValue: 'address', forbidReads: [...noAggregate, 'AXSelectedTextRange'] }),
+        node('AXTextArea', { AXValue: 'A😀BC', AXFocused: true, AXSelectedTextRange: { location: 1, length: 2 },
+          forbidReads: noAggregate }),
+      ] })]);
+      const result = await run(data, [['getAXState', binding], ['fixtureDocumentReadCounts', {}]]);
+      assert.equal(result.rows[0].ok, true);
+      assert.equal(document(result.rows[0].result),
+        'element 5 cursor offset 1\nelement 5 selection offset 1 length 2\nelement 2 heading H2\nelement 3 table 2x3');
+      assert.equal(result.rows[1].result.AXSelectedTextRange, 1);
+      assert.equal(result.rows[1].result.AXAttributedStringForRange ?? 0, 0);
+    });
+    await t.test('incomplete web trees cannot produce automatic canvas capture', async () => {
+      const data = fixture('Firefox', [node('AXWebArea', { children: [
+        node('AXCanvas'), node('AXTextField', { pid: 99, AXValue: marker, forbidReads: ['AXRole', 'AXValue'] }),
+      ] })]);
+      const result = await run(data, [['fixtureDocumentRead', binding]]);
+      assert.equal(result.rows[0].ok, true);
+      const read = result.rows[0].result;
+      assert.equal(read.truncated, true);
+      assert.equal(read.document.protected, true);
+      assert.equal(read.document.needsPixels, false);
+      assert.equal(read.screenshot, undefined);
+      assert.doesNotMatch(JSON.stringify(read), new RegExp(marker));
+    });
     await t.test('a foreign-PID descendant cannot supply document text or trigger optional capture', async () => {
       const data = fixture('TextEdit', [node('AXTextArea', { attributed: { string: marker },
         forbidReads: ['AXNumberOfCharacters', 'AXAttributedStringForRange'], children: [
@@ -377,6 +438,11 @@ test('native structured reads preserve rti1 trees and keep additional structure 
       ['plain attributed text view', node('AXTextArea', { attributed: { string: 'Plain text' } }), false],
       ['plain view with a default font', node('AXTextArea', { attributed: { string: 'Plain text', runs: [{ location: 0, length: 10, attributes: { AXFont: { AXFontName: 'Helvetica' } } }] } }), false],
       ['empty web area', node('AXWebArea'), true], ['empty group outside a document', node('AXGroup'), false],
+      ['empty text area inside web area', node('AXWebArea', { children: [node('AXTextArea')] }), true],
+      ['empty layout area inside web area', node('AXWebArea', { children: [node('AXLayoutArea')] }), true],
+      ['attributed-only editor inside web area', node('AXWebArea', { children: [
+        node('AXTextArea', { attributed: { string: 'text' } }),
+      ] }), false],
       ['zero size group', node('AXGroup', { frame: { ...frame, width: 0 } }), false],
       ['zero size web area', node('AXWebArea', { frame: { ...frame, width: 0 } }), false],
       ['canvas', node('AXCanvas'), true],

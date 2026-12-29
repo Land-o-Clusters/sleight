@@ -3,7 +3,7 @@ const MAC_TMP = ['', 'private', 'tmp'].join('/');
 const MAC_USERS = ['', 'Users', ''].join('/');
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -12,10 +12,12 @@ import { BENCH_APPS, REAL_APPS, getTasks } from '../bench/tasks.mjs';
 import { selectSuiteTasks, assertShopSmokeRuns } from '../bench/shop.mjs';
 import { privateMailResult, publicPrivateMailRow, publicPrivateMailRows } from '../bench/private-mail.mjs';
 import { privateDriverEnvironment } from '../bench/driver.mjs';
+import { nativePreparation } from '../bench/h2h/computer.mjs';
 import { waitForBenchmark, runTaskWithHold, benchmarkStopCode } from '../bench/hold.mjs';
 import { guardGenericOperation } from '../bench/generic-approval.mjs';
 import { genericSettings } from '../bench/plugin-arm.mjs';
 import { sleightPluginLaunch } from '../bench/sleight-plugin-launch.mjs';
+import { benchmarkApprovalServer } from '../bench/approval-plan.mjs';
 import { mcpCatalogProblems } from '../bench/mcp-catalog.mjs';
 import { cpuSplit } from '../bench/footprint.mjs';
 import { webBrowsers } from '../bench/tasks-web.mjs';
@@ -33,9 +35,91 @@ import { benchHand } from '../bench/hand/bench-hand.mjs';
 import { evidenceRoots } from '../bench/evidence.mjs';
 import { routeRuntimeArms } from '../bench/runtime-arm.mjs';
 import { loadReceipt, loadWarnings } from '../bench/load.mjs';
+import { runtimeChildReceipt } from '../bench/timing.mjs';
+import { startStateConfig } from '../bench/glf5-start-state.mjs';
+import { glidePreparationSummary } from '../bench/glide-preflight.mjs';
 import { loadCheck4Bench, check4BenchDescriptor, delegatedCheck4Lock, writeCheck4BenchResult } from '../bench/hand/check4-bench.mjs';
+import { loadHandBench, handBenchDescriptor } from '../bench/hand/glide-ab-config.mjs';
+import { makeHandConfig, ringPlan } from '../bench/hand/glide-ab.mjs';
 const parserSkip = packageSkip('typescript');
 const { dragMethodAudit } = parserSkip ? {} : await import('../bench/world/method-check.mjs');
+
+test('ring A/B uses the private Glide descriptor through the world benchmark', async t => {
+  const root = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-ring-route-'))));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const row = ringPlan().find(row => row.task === 'calculator-menu');
+  const path = makeHandConfig(root, row);
+  const task = { id: row.task, app: 'Calculator', fixtureLifecycle: true, prompt: () => 'fixture', check: () => true };
+  const result = await runner({ suite: 'world', tasks: [task], rounds: 1, drive: true,
+    extraArgs: ['--owner-away', '--auth', 'login', '--tasks', row.task, '--hand-config', path],
+    auth: { mode: 'login', env: {}, unset: [] }, base: { SLEIGHT_RUNTIME: 'own', SLEIGHT_BENCH_HAND: '1' } });
+  assert.equal(result.error, undefined);
+  const descriptor = [...result.files.values()].find(value => value.mcpServers?.['plugin:sleight:computer'])?.mcpServers['plugin:sleight:computer'];
+  assert.equal(descriptor.args[0], '/fixture/bench/hand/glide-ab-server.mjs');
+  assert.equal(descriptor.args[1], path); assert.equal(descriptor.env.SLEIGHT_RUNTIME, 'own');
+});
+
+test('GLF5 start state resets inside the live lock before fixture setup and pins focus before driving', async () => {
+  const task = { id: 'word-edit', app: 'Microsoft Word', fixtureLifecycle: true };
+  const result = await runner({ suite: 'world', tasks: [task], rounds: 1, drive: true, extraArgs: ['--owner-away'],
+    base: { SLEIGHT_BENCH_START_STATE: JSON.stringify({ task: 'word-edit', mode: 'background' }) } });
+  assert.equal(result.error, undefined);
+  const index = name => result.calls.indexOf(name);
+  assert.ok(index('start state reset') > index('lock'));
+  assert.ok(index('start state reset') < index('real run'));
+  assert.ok(index('start state drive') > index('real run'));
+  assert.ok(index('start state hook') > index('start state drive'));
+  assert.ok(result.calls.findIndex(call => Array.isArray(call) && call[0] === 'driver') > index('start state hook'));
+  const dry = await runner({ suite: 'world', tasks: [task], dryRun: true, extraArgs: ['--owner-away'],
+    base: { SLEIGHT_BENCH_START_STATE: JSON.stringify({ task: 'word-edit', mode: 'background' }) } });
+  assert.equal(dry.calls.includes('start state reset'), false);
+});
+
+test('Glide preflight completes before MCP discovery and both child row paths keep serving receipts', async () => {
+  const receipt = { driverVersion: '2', driverSourceBuild: 'a'.repeat(64), driverBuild: 'b'.repeat(64),
+    ping: { protocol: 'sleight.driver/1', apiVersion: 2, build: 'a'.repeat(64) } };
+  for (const suite of ['real', 'default']) {
+    const result = await runner({ suite, drive: true, outcome: { passed: true },
+      base: { SLEIGHT_RUNTIME: 'own' }, servingReceipts: [receipt],
+      glidePreparation: { status: 'ready', build: 'a'.repeat(64), binarySha256: 'b'.repeat(64) } });
+    assert.equal(result.error, undefined);
+    assert.equal(result.calls.filter(call => call === 'Glide prewarm').length, 1);
+    assert.ok(result.calls.indexOf('Glide prewarm') < result.calls.indexOf('arm discovery'));
+    assert.equal(result.saved.at(-1).results.length, 3);
+    for (const row of result.saved.at(-1).results) {
+      assert.deepEqual(row.runtimeReceipt, receipt);
+      assert.equal(row.runtimeReceiptStatus.status, 'verified');
+      assert.equal(row.glideBuildCheck.status, 'match');
+    }
+  }
+});
+
+test('Glide mismatch stops later attempts after the first child row is saved', async () => {
+  const receipt = { driverVersion: '2', driverSourceBuild: 'a'.repeat(64), driverBuild: 'c'.repeat(64),
+    ping: { protocol: 'sleight.driver/1', apiVersion: 2, build: 'a'.repeat(64) } };
+  for (const suite of ['real', 'default']) {
+    const result = await runner({ suite, drive: true, outcome: { passed: true }, base: { SLEIGHT_RUNTIME: 'own' },
+      servingReceipts: [receipt], glidePreparation: { status: 'ready', build: 'a'.repeat(64), binarySha256: 'b'.repeat(64) } });
+    assert.equal(result.saved.at(-1).results.length, 1);
+    assert.equal(result.saved.at(-1).results[0].passed, false);
+    assert.equal(result.saved.at(-1).results[0].reason, 'GLIDE_SERVING_BUILD_MISMATCH');
+    assert.equal(result.exitCode, 1);
+  }
+});
+
+test('Glide unavailable preflight stops before discovery and engine and dry paths do no prewarm', async () => {
+  const unavailable = await runner({ base: { SLEIGHT_RUNTIME: 'own' }, glidePreparation: { status: 'unavailable' } });
+  assert.equal(unavailable.error, undefined);
+  assert.equal(unavailable.exitCode, 1);
+  assert.equal(unavailable.saved.at(-1).results[0].reason, 'GLIDE_PREPARATION_UNAVAILABLE');
+  assert.equal(unavailable.calls.includes('arm discovery'), false);
+  for (const options of [{}, { base: { SLEIGHT_RUNTIME: 'own' }, dryRun: true },
+    { base: { SLEIGHT_RUNTIME: 'own' }, setupOnly: true }]) {
+    const result = await runner(options);
+    assert.equal(result.error, undefined);
+    assert.equal(result.calls.includes('Glide prewarm'), false);
+  }
+});
 
 test('result rows retain driver spawn/exit load and the summary identifies overloaded attempts', async () => {
   for (const suite of ['real', 'default']) {
@@ -62,6 +146,24 @@ test('Codex and interactive result rows preserve the same process load receipt',
     }
     assert.equal(result.logs.filter(line => line.startsWith('LOAD: ')).length, 3);
   }
+});
+
+test('the Freefall arm runs world tasks on the pass model with no Claude login, and refuses other suites', async () => {
+  const result = await runner({ suite: 'world', arm: 'freefall', drive: true, extraArgs: ['--owner-away'], outcome: { passed: true },
+    auth: { mode: 'login', env: {}, unset: [] } });
+  assert.equal(result.error, undefined);
+  assert.ok(result.freefallRuns.length > 0);
+  for (const { options } of result.freefallRuns) {
+    assert.equal(options.model, 'claude-haiku-5-5');
+    assert.equal(options.dir, '/owner/Library/Caches/sleight-bench/freefall-arm');
+    assert.equal(typeof options.taskApp, 'string');
+  }
+  assert.equal(result.versionEnvs.length, 0, 'no Claude CLI check for a Freefall-only pass');
+  assert.ok(result.saved.at(-1).results.every(row => row.arm === 'freefall' && row.agentSeconds === 1.5));
+  const dry = await runner({ suite: 'world', arm: 'freefall', dryRun: true, auth: { mode: 'login', env: {}, unset: [] } });
+  assert.ok(dry.logs.join('\n').includes('runFreefall'));
+  const refused = await runner({ suite: 'real', arm: 'freefall' });
+  assert.match(String(refused.error?.message ?? refused.error), /world tasks only/);
 });
 
 test('Check 4 bench runs use their private descriptor, config, evidence, PIDs and final cleanup receipt', async () => {
@@ -186,23 +288,41 @@ test('a refused dry run prints one JSON document with its configuration errors',
 
 // Execute the actual runner body with inert dependencies. Runner filesystem and
 // process operations stay fake; the harness owns only its temporary path bank.
-async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygieneError, hygieneReceiptsOnly = false, hygieneBoundaryError, hygieneTracking, extraArgs = [], check4Config, rounds = 3, suite = 'real', arm = 'sleight', outcome = {}, taps = [], throws = false, base = {}, drive = false, leases = [], fixtureStates = [], unlockError, setupOnly = false, privateMail = false, fixtureLifecycle = false, ownerName = '', auth, keySource = 'none', spend = () => 0, holdAfterPreflight = false, holdDuringTask = false, holdOptions = {}, boundaryStopAt = 0, boundaryStopCode = 130, dryRun = false, preparationError, extraServer, driverOut = {}, calculatorGate = false, calculatorFailureAt, cleanArms = false, footprint = { cpuSeconds: 0, group: {}, outside: {} }, codexServers, tasks, worldVersion = '2.1.289', loginError, socketError, daemonError, daemonStopError, declinedPrompts = [], sleightHomeServers = ['plugin_sleight_computer'], codexResult = {}, engineReads = ['26.1013.40934'] } = {}) {
+async function runner({ glidePreparation = { status: 'ready' }, servingReceipts, hygieneResult = { leftWindows: [], errors: [] }, hygieneError, hygieneReceiptsOnly = false, hygieneBoundaryError, hygieneTracking, extraArgs = [], check4Config, rounds = 3, suite = 'real', arm = 'sleight', outcome = {}, taps = [], throws = false, base = {}, drive = false, leases = [], fixtureStates = [], unlockError, setupOnly = false, privateMail = false, fixtureLifecycle = false, ownerName = '', auth, keySource = 'none', spend = () => 0, holdAfterPreflight = false, holdDuringTask = false, holdOptions = {}, boundaryStopAt = 0, boundaryStopCode = 130, dryRun = false, preparationError, extraServer, driverOut = {}, calculatorGate = false, calculatorFailureAt, cleanArms = false, footprint = { cpuSeconds: 0, group: {}, outside: {} }, codexServers, tasks, worldVersion = '2.1.289', loginError, socketError, daemonError, daemonStopError, declinedPrompts = [], sleightHomeServers = ['plugin_sleight_computer'], codexResult = {}, engineReads = ['26.1013.40934'] } = {}) {
   if (!auth) {
     auth = { mode: suite === 'world' ? 'api' : 'login', env: {}, unset: [], spent: 0, capUsd: 200 };
     if (suite === 'world') keySource = 'ANTHROPIC_API_KEY';
   }
   const calls = [], saved = [], envs = [], tailScopes = [], directories = [], hubRefreshes = [];
   const check4Receipts = [], versionEnvs = [];
-  const logs = [], driverOptions = [], codexRuns = [], files = new Map(), commands = [], codexConfigs = [], contexts = [];
+  const logs = [], driverOptions = [], codexRuns = [], freefallRuns = [], files = new Map(), commands = [], codexConfigs = [], contexts = [];
   const temp = trackTemp(mkdtempSync(join(tmpdir(), 'bench-run-test-')));
+  if (servingReceipts) writeFileSync(join(temp, 'trace-1.jsonl'), servingReceipts.flatMap((runtimeReceipt, id) => [
+    { direction: 'call-received', msg: { id, params: { name: 'js' } } },
+    { direction: 'to-client', msg: { id, result: { runtimeReceipt } } },
+  ]).map(JSON.stringify).join('\n'));
   const lockPath = join(temp, 'live.lock'), holdPath = join(temp, 'sleight-hold');
   let holdCleared = false, taskHold = false;
   let preflightDone = false, calculatorObservations = 0, engineReadCount = 0, boundaryCalls = 0;
-  const source = readFileSync(new URL('../bench/run.mjs', import.meta.url), 'utf8')
+  let source = readFileSync(new URL('../bench/run.mjs', import.meta.url), 'utf8')
     .replace(/^#!.*\n/, '').replace(/^import .*;\n/gm, '').replaceAll('import.meta.url', '"file:///fixture/bench/run.mjs"')
     // Give the pass and each lifecycle context an isolated path before execution.
     .replaceAll('/tmp/sleight-live.lock', lockPath).replaceAll('/tmp/sleight-hold', holdPath)
     .replace('const ctx = { dir, nonce,', 'const ctx = { lockPath, dir, nonce,');
+  if (process.env.GINT10_DIALOG_MUTANT === 'attempt-marker') {
+    const marker = ' || item.dialogCancelAttempts?.length';
+    assert.ok(source.includes(marker), 'unconfirmed attempt marker mutation anchor');
+    source = source.replace(marker, '');
+  }
+  if (process.env.GPM6_BENCH_MUTANT) {
+    const variants = {
+      prewarm: ['glidePreparation = await prepareGlide({ signal: controller.signal });', "glidePreparation = { status: 'ready' };"],
+      receipt: ['runtimeChildReceipt(', '((_row) => _row)('],
+      stop: ["=== 'GLIDE_SERVING_BUILD_MISMATCH'", "=== 'MUTANT_NEVER_STOP'"],
+    };
+    const [before, after] = variants[process.env.GPM6_BENCH_MUTANT];
+    assert.ok(source.includes(before), 'GPM6 mutation anchor'); source = source.replaceAll(before, after);
+  }
   const task = { id: 'fixture', app: 'Safari', setup() {}, prompt: () => 'task', check: () => true, cleanup: () => calls.push('task cleanup') };
   if (fixtureLifecycle) Object.assign(task, { id: 'simulator-form', app: 'Simulator', fixtureLifecycle: true });
   if (calculatorGate) Object.assign(task, { id: 'calculator-click', app: 'Calculator' });
@@ -211,7 +331,15 @@ async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygiene
   const sandbox = {
     process: { argv: ['node', 'run', '--suite', suite, '--arm', arm, '--runs', String(rounds), ...(setupOnly ? ['--setup-only'] : []), ...(dryRun ? ['--dry-run'] : []), ...(calculatorGate ? ['--calculator-gate'] : []), ...(cleanArms ? ['--clean-arms'] : []), ...extraArgs], env: base, on() {}, once() {} },
     console: { log: text => logs.push(text), error: text => logs.push(text) }, AbortController, AbortSignal, setTimeout, clearTimeout, setInterval, clearInterval,
+    h2hPins: { axline: {}, freefall: {}, sleight: {} }, h2hPath: name => '/cache/' + name, readyH2H: () => true,
+    nativePreparation: (name, task, ctx, signal) => nativePreparation(name, task, ctx, signal,
+      async (call, app, signal, pid) => { calls.push([call.name, app, pid]); }),
+    driveH2H: async (name, prompt, options) => {
+      calls.push(['h2h drive', name, prompt, options.app]);
+      return { code: 0, groupClean: true, h2h: { name, usd: 0.03, source: 'stream' }, out: undefined };
+    },
     lockPath, benchmarkStopCode, routeRuntimeArms, check4BenchDescriptor, loadReceipt, loadWarnings,
+    loadHandBench, handBenchDescriptor,
     loadCheck4Bench: (path, options) => check4Config ? check4Config : loadCheck4Bench(path, options),
     delegatedCheck4Lock: () => { calls.push('delegated lock'); return async () => calls.push('delegated release'); },
     writeCheck4BenchResult: (config, value) => { if (config) check4Receipts.push(structuredClone(value)); },
@@ -236,6 +364,8 @@ async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygiene
     privateMailResult, publicPrivateMailRow, publicPrivateMailRows,
     readEngine: () => { engineReadCount++; return { version: engineReads.length > 1 ? engineReads.shift() : engineReads[0], at: 'fixture' }; }, engineSpan,
     privateDriverEnvironment, assertPrivateClaudePolicy: () => calls.push('policy audit'),
+    startStateConfig: () => startStateConfig(base), startStateHookArgs: args => { calls.push('start state hook'); return args; },
+    startStateSession: () => ({ beforeTask: async () => calls.push('start state reset'), beforeDrive: async ctx => { assert.ok(ctx && typeof ctx.dir === 'string', 'fixture launch leases travel with the task context'); calls.push('start state drive'); } }),
     DEFAULT_CAP_USD: 200, runCost: out => out?.total_cost_usd, archiveOldRuns: () => [], benchAuth: options => { calls.push(['auth mode', options.mode]); return auth; }, addSpend: usd => { calls.push(['spend', usd]); return spend(usd); },
     CONFIG_DIR: '/isolated/claude',
     sweepTemp: options => calls.push(['temp sweep', options]),
@@ -252,7 +382,7 @@ async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygiene
       if (preparationError) throw new Error(preparationError);
       return { generic: true, cwd: `${MAC_TMP}/own-arm`, args: ['--strict-mcp-config', '--setting-sources', '', '--tools', '', '--disable-slash-commands', '--permission-prompts', 'none', '--no-session-persistence'], env: {}, identity: {}, servers: ['rival'] };
     },
-    genericSettings, sleightPluginLaunch, mcpCatalogProblems, acceptGenericCatalog() {}, worldCLI, worldArm, worldSettings, assertWorldCLI,
+    genericSettings, sleightPluginLaunch, benchmarkApprovalServer, mcpCatalogProblems, acceptGenericCatalog() {}, worldCLI, worldArm, worldSettings, assertWorldCLI,
     isNativeArm, nativeArmPlan,
     ensureCuaDaemon: async dir => {
       calls.push(['cua daemon', dir]);
@@ -299,9 +429,16 @@ async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygiene
     cpuSplit, benchHand,
     startFootprint: options => { calls.push(['footprint apps', options.apps]); return async () => footprint; },
     runCodex: async (prompt, options) => { codexRuns.push({ prompt, options }); options.onSpawn?.(4321); return { code: 0, out: {}, forbidden: [], ...codexResult }; },
+    freefallArmDir: home => `${home}/freefall-arm`, freefallReady: () => true,
+    freefallDryPlan: options => ({ runner: 'runFreefall', ...options }),
+    runFreefall: async (prompt, options) => { freefallRuns.push({ prompt, options }); options.onSpawn?.(4322); return { code: 0, out: { result: '' }, groupClean: true, agentSeconds: 1.5 }; },
     watchAppWindows: app => { calls.push(['watch app', app]); return async () => ({ samples: 1, onScreen: app === 'Mail' ? 0 : 1, offScreenOnly: app === 'Mail' ? 1 : 0, none: 0 }); },
     acquireLiveLock: async () => { calls.push('lock'); return async () => { calls.push('unlock'); if (unlockError) throw new Error(unlockError); }; },
-    runTiming: () => ({}), traceTiming: () => ({}), withStamps: timing => timing, observePermission: () => { if (dryRun) assert.fail('no host permission observation in initialization-only discovery'); return false; },
+    runTiming: () => ({}), traceTiming: () => ({}), withStamps: timing => timing,
+    runtimeChildReceipt: (row, _dir, options) => runtimeChildReceipt(row, temp, options),
+    glidePreparationSummary,
+    prepareGlide: async ({ signal }) => { signal.throwIfAborted(); calls.push('Glide prewarm'); return glidePreparation; },
+    observePermission: () => { if (dryRun) assert.fail('no host permission observation in initialization-only discovery'); return false; },
     assertCalculatorReady: async options => {
       assert.equal(options.held(), false, 'hold overlap belongs to the task sampler');
       assert.ok(calls.includes('lock'), 'Calculator observation requires the shared lock');
@@ -320,6 +457,7 @@ async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygiene
     cleanupContained: realCleanupContained,
     releaseFixtureLock,
     mergeArmHooks: realMergeArmHooks,
+    windowCover: async () => ({}),
     executeRealTask: async (_task, ctx, options) => {
       assert.equal(ctx.lockPath, lockPath);
       Object.assign(ctx, fixtureStates[contexts.length]);
@@ -331,7 +469,7 @@ async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygiene
       if (holdAfterPreflight) {
         try { await options.permissionCheck(); } catch (error) { options.stop(); return { passed: false, observerError: error.message, reason: error.message }; }
       }
-      const response = drive ? await options.drive('task', ctx, {}) : {};
+      const response = drive ? await options.drive('task', ctx, { setupFault: await options.prepareDrive?.() }) : {};
       if (holdDuringTask) assert.equal(await options.permissionCheck(), false);
       return { passed: false, groupClean: true, ...response, ...outcome };
     },
@@ -340,8 +478,29 @@ async function runner({ hygieneResult = { leftWindows: [], errors: [] }, hygiene
   try { await runInNewContext(`(async () => { ${source}\n})()`, sandbox); } catch (caught) { error = caught; }
   finally { rmSync(temp, { recursive: true, force: true }); }
   const plan = logs.filter(text => typeof text === 'string' && text.startsWith('{')).map(text => JSON.parse(text)).at(-1);
-  return { check4Receipts, versionEnvs, hubRefreshes, calls, saved, plan, envs, tailScopes, directories, error, logs, driverOptions, codexRuns, codexConfigs, files, commands, contexts, lockPath, exitCode: sandbox.process.exitCode, engineReadCount };
+  return { check4Receipts, versionEnvs, hubRefreshes, calls, saved, plan, envs, tailScopes, directories, error, logs, driverOptions, codexRuns, freefallRuns, codexConfigs, files, commands, contexts, lockPath, exitCode: sandbox.process.exitCode, engineReadCount };
 }
+
+test('h2h native trials use the scoped API arm in the world lifecycle with no login', async () => {
+  for (const [id, app] of [['textedit-edit', 'TextEdit'], ['finder-rename', 'Finder'], ['cc-new-tab-safari', 'Safari']]) {
+    const options = { suite: 'world', rounds: 1, tasks: [{ id, app }], arm: 'h2h-axline', drive: true, cleanArms: true, leases: [{ pid: 42 }],
+      extraArgs: ['--tasks', id, '--model', 'claude-haiku-5-5', '--effort', 'high', '--owner-away'] };
+    const result = await runner({ ...options, extraArgs: [...options.extraArgs, '--auth', 'api'] });
+    assert.equal(result.error, undefined);
+    assert.deepEqual(result.calls.find(c => c[0] === 'h2h drive'), ['h2h drive', 'axline', 'task', app]);
+    for (const name of ['axline', 'freefall', 'sleight']) {
+      const trial = name === 'axline' ? result : await runner({ ...options, arm: 'h2h-' + name,
+        extraArgs: [...options.extraArgs, '--auth', 'api'] });
+      assert.equal(trial.error, undefined);
+      assert.deepEqual(trial.calls.filter(c => ['activate', 'h2h drive'].includes(c[0])),
+        [['activate', app, 42], ['h2h drive', name, 'task', app]]);
+    }
+    assert.ok(!result.calls.some(c => c[0] === 'login preflight'));
+    assert.equal(result.saved.at(-1).results[0].costUsd, 0.03);
+    assert.deepEqual(result.calls.filter(c => c[0] === 'spend'), [['spend', 0.03]]);
+    assert.match((await runner(options)).error.message, /H2H_NATIVE_SCOPE/);
+  }
+});
 
 test('confirmed fixtures release the outer lock exactly once after cleanup tails and daemon stop', async () => {
   const result = await runner({ arm: 'cua', drive: true, outcome: { passed: true },
@@ -1827,6 +1986,33 @@ test('blocked pass sends exact cold-launch receipts to native gentle cleanup and
   assert.ok(options.touchedApps.includes('org.fixture'));
 });
 
+
+test('cancelled fixture dialogs persist in both the slot and pass hygiene receipts', async () => {
+  const cancelledDialog = { app: 'Microsoft Word', window: 'Style' };
+  const fixtureDiagnostics = [{ cancelledDialogs: [cancelledDialog] }];
+  const result = await runner({ rounds: 1, outcome: { fixtureDiagnostics }, fixtureStates: [{ fixtureDiagnostics }] });
+  assert.deepEqual(result.saved.at(-1).results[0].fixtureDiagnostics[0].cancelledDialogs, [cancelledDialog]);
+  assert.deepEqual(result.saved.at(-1).hygiene.cancelledDialogs, [cancelledDialog]);
+  assert.equal(result.saved.at(-1).results[0].dialogCancelledAtCleanup, true);
+  assert.ok(result.logs.some(line => line.includes('CANCELLED_DIALOG')));
+});
+
+test('an unconfirmed Cancel attempt marks the slot without a confirmed cancellation', async () => {
+  // Same recorded E5 Word Style dialog as the fixture-client receipt tests.
+  // confirmed=false is client receipt state, not an invented AX attribute.
+  const attempt = { app: 'Microsoft Word', window: 'Style', category: 'application-result',
+    buttons: ['Delete', 'New...', 'Modify...', 'Organizer...', 'Apply', 'Cancel'], confirmed: false };
+  const fixtureDiagnostics = [{ dialogCancelAttempts: [attempt] }];
+  const result = await runner({ rounds: 1, outcome: { passed: false, taskPassed: true,
+    cleanupError: 'Fixture dialog cancellation unconfirmed', fixtureDiagnostics }, fixtureStates: [{ fixtureDiagnostics }] });
+  assert.equal(result.error, undefined);
+  const row = result.saved.at(-1).results[0];
+  assert.equal(row.passed, false);
+  assert.equal(row.dialogCancelledAtCleanup, true);
+  assert.deepEqual(row.fixtureDiagnostics[0].dialogCancelAttempts, [attempt]);
+  assert.equal(row.fixtureDiagnostics[0].cancelledDialogs, undefined);
+  assert.ok(result.logs.some(line => line.includes('CANCELLED_DIALOG')));
+});
 
 test('published hygiene errors count every failure once and log final snapshot failures', async () => {
   const errors = Array(20).fill('tracking unavailable');

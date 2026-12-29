@@ -38,9 +38,9 @@ test('traceEnv forwards SLEIGHT_BROWSER_CORE=1 only, and abFlags records each A/
   assert.deepEqual(traceEnv({ SLEIGHT_BROWSER_CORE: '1', HOME: '/h' }), { SLEIGHT_BROWSER_CORE: '1' });
   assert.deepEqual(traceEnv({ SLEIGHT_BROWSER_CORE: '0' }), {});
   assert.deepEqual(traceEnv({ SLEIGHT_BROWSER_CORE: 'true' }), {});
-  assert.deepEqual(traceEnv({ SLEIGHT_TRACE: '/t', SLEIGHT_FS: '1', SLEIGHT_BROWSER_CORE: '1' }), { SLEIGHT_TRACE: '/t', SLEIGHT_FS: '1', SLEIGHT_BROWSER_CORE: '1' });
-  assert.deepEqual(abFlags({ SLEIGHT_BROWSER_CORE: '1' }), { SLEIGHT_TS3: false, SLEIGHT_FS: false, SLEIGHT_SF4: false, SLEIGHT_BROWSER_CORE: true, SLEIGHT_RS: true, SLEIGHT_MC1: true });
-  assert.deepEqual(abFlags({}), { SLEIGHT_TS3: false, SLEIGHT_FS: false, SLEIGHT_SF4: false, SLEIGHT_BROWSER_CORE: false, SLEIGHT_RS: true, SLEIGHT_MC1: true });
+  assert.deepEqual(traceEnv({ SLEIGHT_TRACE: '/t', SLEIGHT_BROWSER_CORE: '1' }), { SLEIGHT_TRACE: '/t', SLEIGHT_BROWSER_CORE: '1' });
+  assert.deepEqual(abFlags({ SLEIGHT_BROWSER_CORE: '1' }), { SLEIGHT_BROWSER_CORE: true, SLEIGHT_RS: true });
+  assert.deepEqual(abFlags({}), { SLEIGHT_BROWSER_CORE: false, SLEIGHT_RS: true });
   assert.ok(!engineAllowed({}).includes('browser_open'));
   assert.ok(!engineAllowed({ SLEIGHT_BROWSER_CORE: '0' }).includes('browser_open'));
   assert.equal(engineAllowed({ SLEIGHT_BROWSER_CORE: '1' }), engineAllowed({}) + ',' + OPEN);
@@ -82,7 +82,9 @@ test('a turbo arm is left as it was: browser_open there is turbo\'s own tool, no
 test('rounds.sh carries SLEIGHT_BROWSER_CORE through its real-browser env -i branch', () => {
   const script = read('bench/fowl/rounds.sh');
   const branch = script.slice(script.indexOf('if [ -n "$REAL" ]; then'), script.indexOf('fi\n', script.indexOf('if [ -n "$REAL" ]; then')));
-  assert.match(branch, /env -i[\s\S]*\$\{SLEIGHT_BROWSER_CORE:\+SLEIGHT_BROWSER_CORE="\$SLEIGHT_BROWSER_CORE"\}[\s\S]*node tools\/rounds\.mjs/);
+  // clean_run passes each switch in forwarded-flags.txt through env -i (tests/gfw1-forwarded-flags.test.mjs runs it).
+  assert.match(branch, /clean_run [\s\S]*node tools\/rounds\.mjs/);
+  assert.match(read('bench/fowl/forwarded-flags.txt'), /^SLEIGHT_BROWSER_CORE\s/m);
   assert.ok(!/SLEIGHT_PROMPT|ANTHROPIC_API_KEY|CLAUDE_/.test(branch));
 });
 
@@ -234,6 +236,8 @@ for (const missing of ['core', 'forwarded prompt', 'recorded prompt']) test(`the
     const setup = read('bench/fowl/real-gate-setup.mjs');
     writeFileSync(join(copy, 'rounds.sh'), missing === 'core' ? rounds.replaceAll('SLEIGHT_BROWSER_CORE', 'MISSING_CORE')
       : missing === 'forwarded prompt' ? rounds.replaceAll('AS3_WINDOW_PROMPT', 'MISSING_PROMPT') : rounds);
+    const flags = read('bench/fowl/forwarded-flags.txt'); // gfw1: rounds.sh forwards SLEIGHT_BROWSER_CORE from this list
+    writeFileSync(join(copy, 'forwarded-flags.txt'), missing === 'core' ? flags.replaceAll('SLEIGHT_BROWSER_CORE', 'MISSING_CORE') : flags);
     writeFileSync(join(copy, 'real-gate-setup.mjs'), missing === 'recorded prompt' ? setup.replaceAll('AS3_WINDOW_PROMPT', 'MISSING_PROMPT') : setup);
     const result = spawnSync('/bin/sh', [join(copy, 'as3-ab.command')], { env: runner(dir), encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
     assertChildStatus(result, 1);
@@ -286,7 +290,7 @@ function fakeRound(root, name, { browser = 'safari', core, seconds, failed = [],
     const ok = !failed.includes(task);
     return { task: { name: task, browser }, surface: 'sleight', wallMs: s * 1000, successfulBrowserCalls: 1,
       outcome: { ok, cell: ok ? 'ok' : 'FAIL: x', problems: ok ? [] : ['x'] }, run: { started, finished: started + s * 1000, result: { result: 'done' } },
-      agentConfig: core === undefined ? { surface: 'sleight' } : { surface: 'sleight', abFlags: { SLEIGHT_TS3: false, SLEIGHT_FS: false, SLEIGHT_BROWSER_CORE: core } } };
+      agentConfig: core === undefined ? { surface: 'sleight' } : { surface: 'sleight', abFlags: { SLEIGHT_BROWSER_CORE: core } } };
   });
   writeFileSync(join(dir, 'results.json'), JSON.stringify(rows));
   return dir;

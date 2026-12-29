@@ -1,0 +1,89 @@
+diff --git a/bench/release-ab/v200/driver-probe.mjs b/bench/release-ab/v200/driver-probe.mjs
+--- a/bench/release-ab/v200/driver-probe.mjs
++++ b/bench/release-ab/v200/driver-probe.mjs
+@@ -28,2 +28,8 @@
+ ];
++export const openPlan = [
++  ...plan.filter(row => row.id.includes('-open-')),
++  { id: 'firefox-open-smoke-red', n: 3 },
++  { id: 'firefox-open-handoff', n: 3 },
++  { id: 'firefox-open-survey', n: 3 },
++];
+
+@@ -120,5 +126,8 @@
+ export async function main(args, print = console.log, loadLive = () => import('./driver-probe-live.mjs')) {
++  const openOnly = args[0] === '--open-only';
++  if (openOnly) args = args.slice(1);
++  const selected = openOnly ? openPlan : plan;
+   if (args.length === 1 && args[0] === '--dry-run') {
+-    print(`Glide driver probe · ${plan.reduce((sum, row) => sum + row.n, 0)} samples · at most ${MAX_MS / 60_000} minutes\n` +
+-      plan.map(row => `  ${row.id} × ${row.n}`).join('\n') + '\n' +
++    print(`Glide driver probe · ${selected.reduce((sum, row) => sum + row.n, 0)} samples · at most ${MAX_MS / 60_000} minutes\n` +
++      selected.map(row => `  ${row.id} × ${row.n}`).join('\n') + '\n' +
+       'Pages: ' + Object.values(pages).join(', ') + '\n' +
+@@ -129,3 +138,4 @@
+     throw Error('Use --dry-run or --live --owner-away-file /absolute/path/to/the/canary/owner-away');
+-  return (await loadLive()).runLive(args[2], print);
++  const live = await loadLive();
++  return openOnly ? live.runLive(args[2], print, { openOnly }) : live.runLive(args[2], print);
+ }
+diff --git a/bench/release-ab/v200/driver-probe-live.mjs b/bench/release-ab/v200/driver-probe-live.mjs
+--- a/bench/release-ab/v200/driver-probe-live.mjs
++++ b/bench/release-ab/v200/driver-probe-live.mjs
+@@ -18,3 +18,3 @@
+ import { prepareOwnRuntimeHost, runOwnRuntime } from '../../../plugins/sleight/lib/runtime-select.mjs';
+-import { completionSample, describeRun, focusSample, MAX_LOAD, MAX_MS, measure, oneScreen, ownsWindow, pages, plan,
++import { completionSample, describeRun, focusSample, MAX_LOAD, MAX_MS, measure, oneScreen, openPlan, ownsWindow, pages, plan,
+   readSample, revealSample, settleSample } from './driver-probe.mjs';
+@@ -426,3 +426,3 @@
+
+-async function collect(glide, { check, dir, owned, samples, setup }) {
++async function collect(glide, { check, dir, owned, samples, setup, openOnly }) {
+   const js = (code, diagnostics) => glide.tool('js', { code, timeout_ms: 30_000 }, diagnostics);
+@@ -538,3 +538,7 @@
+         (/dialog or alert/.test(joined(result)) ? ' modals ' + json(wire.filter(row => row.method === 'appModals').map(row => row.answer ?? row.error?.code)).slice(0, 900) : ''));
++    const axWalks = wire.filter(({ method, params, answer }) =>
++      typeof answer?.text === 'string' && answer.reused !== true &&
++      (method === 'getAXState' || DRIVER_ACTION_METHODS.includes(method) && answer.readId > params.readId)).length;
+     return { ms, done: landed && rungs.length > 0, alreadyLoaded: landed && rungs.length === 0, rungs,
++      axWalks, nativeRequests: wire.length,
+       d38CompletionList: completionSample(censuses),
+@@ -676,2 +680,23 @@
+
++  if (openOnly) {
++    const phases = [
++      { app: apps.firefox, cleanup: 'FIREFOX_CLEANUP_UNCONFIRMED', slots: [
++        ['firefox-open-mdn', pages.mdn], ['firefox-open-checkout', pages.checkout],
++        ['firefox-open-smoke-red', pages.smokeRed], ['firefox-open-handoff', pages.handoff],
++        ['firefox-open-survey', pages.survey],
++      ] },
++      { app: apps.safari, cleanup: 'SAFARI_CLEANUP_UNCONFIRMED', slots: [
++        ['safari-open-smoke-red', pages.smokeRed], ['safari-open-shipping', pages.shipping],
++      ] },
++    ];
++    for (const { app, cleanup, slots } of phases) {
++      const window = await startBrowser(app);
++      for (let round = 0; round < 3; round++) {
++        for (const [id, url] of slots) { check(); add(id, await open(url)); }
++      }
++      requireThat(await quitPhaseBrowser(window), cleanup);
++    }
++    return;
++  }
++
+   const firefox = await startBrowser(apps.firefox);
+@@ -769,3 +794,3 @@
+
+-export async function runLive(marker, print) {
++export async function runLive(marker, print, { openOnly = false } = {}) {
+   const started = performance.now(), timestamp = new Date().toISOString();
+@@ -799,3 +824,3 @@
+       startState: { browserInFront: true, firefoxProfile: 'fresh-bank-prefs' }, fixtureFallbackLands: setup.fallbackLands ?? 0,
+-      mechanisms: describeRun(plan, samples) };
++      mechanisms: describeRun(openOnly ? openPlan : plan, samples) };
+     if (reportFd !== undefined) {
+@@ -832,3 +857,3 @@
+     } });
+-    await collect(glide, { check, dir, samples, owned, setup });
++    await collect(glide, { check, dir, samples, owned, setup, openOnly });
+   } catch (error) {

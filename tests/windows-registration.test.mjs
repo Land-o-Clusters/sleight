@@ -14,14 +14,14 @@ test('macOS keeps its existing launcher and mod module registration', async () =
 });
 for (const root of ['C:\\Users\\Some Person\\Plugin Cache\\sleight', 'D:/plugins/sleight']) test(`Windows MCP resolution uses one real executable for ${root}`, () => {
   const before = structuredClone(manifest), node = 'C:\\Program Files\\nodejs\\node.exe';
-  const after = windowsManifest(manifest, { root, node, version: '24.3.0' });
+  const after = windowsManifest(manifest, { root, node, version: '25.3.0' });
   assert.deepEqual(after.mcpServers.computer, { command: node, args: [win32.join(root, 'lib', 'launch.mjs')], env: { NODE_OPTIONS: '', NODE_PATH: '' } });
   assert.deepEqual(manifest, before); assert.equal(after.types, before.types);
   assert.doesNotMatch(after.mcpServers.computer.command, /\.cmd$|\$\{/);
 });
 test('invalid executable, version or root cannot be registered', () => {
-  for (const change of [{ version: '22.0.0' }, { version: 'x' }, { root: 'relative/plugin' }, { node: 'node' }, { node: 'C:\\bin\\node.cmd' }, { node: '\\\\server\\node.exe' }]) {
-    assert.throws(() => windowsManifest(manifest, { root: 'C:\\plugins\\sleight', node: 'C:\\Program Files\\nodejs\\node.exe', version: '24.0.0', ...change }));
+  for (const change of [{ version: '24.9.0' }, { version: 'x' }, { root: 'relative/plugin' }, { node: 'node' }, { node: 'C:\\bin\\node.cmd' }, { node: '\\\\server\\node.exe' }]) {
+    assert.throws(() => windowsManifest(manifest, { root: 'C:\\plugins\\sleight', node: 'C:\\Program Files\\nodejs\\node.exe', version: '25.0.0', ...change }));
   }
 });
 test('CMD launcher quotes its installed path and invokes only an absolute selected Node', () => {
@@ -30,7 +30,7 @@ test('CMD launcher quotes its installed path and invokes only an absolute select
   assert.match(source, /"%SLEIGHT_NODE%" "%~dp0\.\.\\lib\\launch\.mjs" %\*/);
   assert.match(source, /set "NODE_OPTIONS="/); assert.match(source, /set "NODE_PATH="/);
   assert.match(source, /C:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe/);
-  assert.match(source, /windows-node\.ps1/); assert.match(source, /Node 24 or later/);
+  assert.match(source, /windows-node\.ps1/); assert.match(source, /Node 25 or later/);
   assert.doesNotMatch(source, /^node |npx|where node/im);
 });
 test('register refuses before inspecting Node or touching the manifest when its person gate refuses', async () => {
@@ -75,13 +75,13 @@ test('parsed discovery decisions reject links and projects, skip old Node and ac
   const model = discoveryModel(source);
   const home = 'C:\\Users\\Menéndez', userBin = home + '\\tools';
   const regular = 'C:\\Program Files\\nodejs\\node.exe', other = userBin + '\\node.exe';
-  const files = new Map([[regular.toLowerCase(), { file: true, major: 22 }], [other.toLowerCase(), { file: true, major: 24 }], [home.toLowerCase(), { package: true }]]);
+  const files = new Map([[regular.toLowerCase(), { file: true, major: 24 }], [other.toLowerCase(), { file: true, major: 25 }], [home.toLowerCase(), { package: true }]]);
   const options = { knownFolders: ['C:\\Program Files'], entries: ['relative', userBin], home, files };
   assert.equal(model(options), other);
   files.set(userBin.toLowerCase(), { reparse: true }); assert.equal(model(options), undefined);
   files.set(userBin.toLowerCase(), { package: true }); assert.equal(model(options), undefined);
   files.set(userBin.toLowerCase(), { git: true }); assert.equal(model(options), undefined);
-  files.delete(userBin.toLowerCase()); files.set(regular.toLowerCase(), { file: true, major: 24 });
+  files.delete(userBin.toLowerCase()); files.set(regular.toLowerCase(), { file: true, major: 25 });
   assert.equal(model(options), regular);
   const cmd = readFileSync(new URL('../plugins/sleight/bin/sleight-mcp.cmd', import.meta.url), 'utf8');
   assert.deepEqual(cmdModel(cmd), { exit: 1 }); assert.equal(cmdModel(cmd, regular).node, regular);
@@ -114,13 +114,13 @@ test('discovery model observes inverted project, reparse and version branches', 
   const source = readFileSync(new URL('../plugins/sleight/lib/windows-node.ps1', import.meta.url), 'utf8');
   const node = 'C:\\tools\\node.exe';
   const fixture = parent => ({ entries: ['C:\\tools'], home: 'C:\\Users\\Person',
-    files: new Map([[node.toLowerCase(), { file: true, major: 24 }], ['c:\\tools', parent]]) });
+    files: new Map([[node.toLowerCase(), { file: true, major: 25 }], ['c:\\tools', parent]]) });
   assert.equal(discoveryModel(source)(fixture({ git: true })), undefined);
   const and = source.replace("'.git'))) -or", "'.git'))) -and");
   assert.equal(discoveryModel(and)(fixture({ git: true })), node);
   const reparse = source.replace(/(ReparsePoint\)[^\n]+return )\$false/, '$1$true');
   assert.equal(discoveryModel(reparse)(fixture({ reparse: true })), node);
-  const old = fixture({}); old.files.get(node.toLowerCase()).major = 22;
+  const old = fixture({}); old.files.get(node.toLowerCase()).major = 24;
   assert.equal(discoveryModel(source)(old), undefined);
-  assert.equal(discoveryModel(source.replace('$Matches[1] -lt 24', '$Matches[1] -gt 24'))(old), node);
+  assert.equal(discoveryModel(source.replace('$Matches[1] -lt 25', '$Matches[1] -gt 25'))(old), node);
 });

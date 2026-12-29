@@ -1,3 +1,5 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { tableTest } from './helpers/table-test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareMacElement, createMacReadState } from '../plugins/sleight/lib/mac-driver/diff.mjs';
@@ -63,33 +65,36 @@ function assertBound(label) {
     const result = compareMacElement(before, after, 2, { acted: [2] });
     assert.equal(result.to, undefined, name);
     assert.equal(result.why, 'consequential-tree', name);
-    // Exercise delivery, refusal disposition and a fresh delivered read too.
-    const state = createMacReadState(); deliver(state, state.read(snapshot(1, before)));
-    const current = state.read(snapshot(2, after)), params = request(2, 2);
-    assert.throws(() => state.assertCurrent('click', params, 'labels'), fault, name);
-    assert.equal(params.args[0], 2, 'refusal does not mutate the number');
+    const state = createMacReadState();
+    const current = state.read(snapshot(2, after));
     deliver(state, current);
     const target = lines.findIndex(line => line.includes('button '));
-    state.assertCurrent('click', request(2, target), 'fresh');
+    assertCurrent(state, 'click', request(2, target), 'fresh');
   }
 }
+tableTest("mac-driver-diff-labels table 76", test => {
 for (const [family, labels] of families) {
   const examples = labels.split('|');
   assert.equal(examples.length, languages.length);
   for (const [i, label] of examples.entries()) test(`RT11J ${family} in ${languages[i]}: ${label}`, () => assertBound(label));
 }
+}, 270);
 
+tableTest("mac-driver-diff-labels table 82", test => {
 for (const label of ['Authorise', 'Place order', 'Place your order', 'Complete order', 'Order now', 'Book now',
   'Send money', 'Confirm order', 'Confirm purchase', 'Confirm payment', 'Confirm and pay', 'Submit order', 'Submit payment',
   'S’abonner', "S'abonner", 'Buchung abschließen', 'Partilhar', 'Fazer pedido', 'Guardar', 'Prelevare', 'Condividere',
   '轉帳', '轉賬', '結帳', '發佈', '發布', '回覆', '訂閱', '刪除', '預約', '儲存', '捐贈', '송금', '인출'])
   test(`RT11J phrase or regional variant: ${label}`, () => assertBound(label));
+}, 34);
 
+tableTest("mac-driver-diff-labels table 88", test => {
 for (const label of ['Send_it', 'CHECK_OUT', 'Send-it', 'Send‐it', 'Send−it', 'Send\u00a0it', '  Send\t it  ',
   'Con\u200bfirm', 'Con\u200cfirm', 'Con\u200dfirm', 'Con\u2060firm', 'Con\ufefffirm', 'Con\u202efirm',
   'Ｃonfirm', 'ＣＯＮＦＩＲＭ', 'Conﬁrm', 'Ѕend', 'Сonfirm', 'cоnfіrm', 'Αpprove', 'аррrоve', 'Аuthоrіze',
   'BEЅTÄTIGEN', 'LÖSCHEN', 'RÉPONDRE', '送\u200b信', '发\u2060送', '보\u200d내기', 'ＳＥＮＤ_ＭＯＮＥＹ'])
   test(`RT11J normalized label: ${JSON.stringify(label)}`, () => assertBound(label));
+}, 29);
 
 // Capitals whose lowercase is not a Latin lookalike (Greek Nu, Eta, Beta; Cyrillic Ve, En) escape the shared
 // skeleton, so a word mixing Latin with Greek or Cyrillic fails closed (rt11j-review SHOULD-FIX 1).
@@ -100,6 +105,7 @@ for (const label of ['Confirmé', 'Sendé', 'Booké', 'Saveé', 'Submité', 'Tra
   'Finishé', 'Completeé', 'Reserveé', 'Place your orderé'])
   test(`RT11J preserves an existing English boundary refusal: ${label}`, () => assertBound(label));
 
+tableTest("mac-driver-diff-labels table 103", test => {
 for (const target of ['button Sending', 'button Orders', 'button Books', 'button Deleted', 'button Confirmation',
   'button Approval', 'button Authorization', 'button Signature', 'button Significant', 'button Republish',
   'button Shared', 'button Replied', 'heading Confirmation', 'text Confirmation',
@@ -114,6 +120,7 @@ for (const target of ['button Sending', 'button Orders', 'button Books', 'button
       assert.equal(compareMacElement(before, shifted, 1).to, 2);
     }
   });
+}, 20);
 
 test('RT11J Send in a chat composer is consequential; Confirmation heading does not rename Next', () => {
   const original = tree(['standard window Draft', '\tcontainer Chat', '\t\ttext entry area (settable) Value: Hello',
@@ -188,9 +195,10 @@ test('RT11J own field writes never waive a localized submit', () => {
   }
 });
 
-test('GLR1 RT11F attack counts: 10 allow, 8 remap, 102 refuse', t => {
+test('GLR1 RT11F attack counts: 10 allow, 7 remap, 103 refuse', t => {
   const counts = { actions: 0, allow: 0, remap: 0, refuse: 0 };
-  const baselineTighter = new Set(['S2', 'S6', 'T7', 'W1', 'W6', 'F3', 'R1', 'R2', 'R6', 'R8c', 'R21', 'R22', 'R24', 'R25', 'R17c', ...attacks.filter(p => p.id.startsWith('I1-')).map(p => p.id)]);
+  // GPMI1 also ports the engine's refusal to remap R19 under an unnamed group.
+  const baselineTighter = new Set(['S2', 'S6', 'T7', 'W1', 'W6', 'F3', 'R1', 'R2', 'R6', 'R8c', 'R21', 'R22', 'R24', 'R25', 'R17c', 'R19', ...attacks.filter(p => p.id.startsWith('I1-')).map(p => p.id)]);
   let equal = 0, stricter = 0;
   for (const probe of attacks) {
     const result = compareMacElement(tree(probe.before), tree(probe.after), probe.n,
@@ -201,9 +209,19 @@ test('GLR1 RT11F attack counts: 10 allow, 8 remap, 102 refuse', t => {
     if (actual === expected) equal++;
     else { assert.equal(probe.id, 'X2'); assert.equal(actual, 'refuse'); stricter++; }
   }
-  assert.deepEqual(counts, { actions: 120, allow: 10, remap: 8, refuse: 102 });
+  assert.deepEqual(counts, { actions: 120, allow: 10, remap: 7, refuse: 103 });
   assert.deepEqual({ equal, stricter }, { equal: 119, stricter: 1 });
   t.diagnostic(JSON.stringify({ ...counts, equal, stricter, looser: 0 }));
 });
 
 test('GLC2 Move to Trash binds every byte of the read', () => assertBound('Move to Trash'));
+
+// Label-classification probes, not additional recorded AX shapes.
+test('GINT14 Quit, Log Out and Shut Down do not get consequential-tree binding', () => {
+  for (const label of ['Quit', 'Log Out', 'Shut Down']) {
+    const before = tree(['standard window Draft', '\tmenu item ' + label, '\ttext Later']);
+    const after = before.replace('text Later', 'text Changed');
+    assert.equal(compareMacElement(before, after, 1).to, 1, label);
+  }
+  assertBound('Save');
+});

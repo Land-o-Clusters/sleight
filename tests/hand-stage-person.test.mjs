@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
@@ -23,7 +24,7 @@ test('stage and model fixtures own a separate person window without replacing in
 });
 
 test('a front app without an on-screen window still yields a stage world with no person window', () => {
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   const world = source.slice(source.indexOf('func stageWorld('), source.indexOf('func stageCallQuery('));
   assert.doesNotMatch(world, /guard let person = stagePersonWindow/);
   assert.match(world, /let person = stagePersonWindow\(/);
@@ -32,7 +33,7 @@ test('a front app without an on-screen window still yields a stage world with no
 });
 
 test('headless person selection returns no person without a front window and protects the exact fixture stand-in', { skip: process.platform !== 'darwin' }, t => {
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   assert.match(source, /func stagePersonWindow\(/);
   const helper = source.slice(source.indexOf('func stagePersonWindow('), source.indexOf('func stageCallApply('));
   const root = realpathSync(registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-stage-person-'))));
@@ -58,7 +59,7 @@ precondition(stagePersonWindow([row(own, 9, rect, layer: 3)], frontPID: 99, ownP
 precondition(stagePersonWindow(windows, frontPID: 99, ownPID: own) == CGRect(x: 0, y: 0, width: 1512, height: 982))
 print(#"{"cases":7,"windowsCreated":0}"#)
 `);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compile, 0, compile.stderr);
   const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });

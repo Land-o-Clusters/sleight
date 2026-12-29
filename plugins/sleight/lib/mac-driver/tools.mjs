@@ -35,8 +35,8 @@ export function createMacDriverToolFallback({ run = runScript, exec = promisify(
     beforeDispatch?.();
     if (script === 'open-file-window.js' && request.op === 'open') {
       const result = await openDocument({ app: request.appId, path: request.path }, { bundleId: request.appId,
-        current: beforeDispatch, exec: (file, argv) => exec(file, argv, { timeout: 15000 }) });
-      return result.isError ? { ok: false, error: result.content[0].text } : { ok: true };
+        glide: true, current: beforeDispatch, exec: (file, argv) => exec(file, argv, { timeout: 15000 }) });
+      return result.isError ? { ok: false, error: result.content[0].text, whole: true } : { ok: true };
     }
     return run(script, request, options);
   };
@@ -130,7 +130,8 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
       const { beforeDispatch, ...wire } = options;
       const result = await dispatch(MAC_LOCAL_TOOL_METHOD, () => ({ args: [script, payload] }), {
         timeoutMs: budget(script, payload), ...wire, beforeDispatch: () => beforeDispatch?.(payload),
-        ...fallback && !payload.driverIdentity ? { onUnavailable: guard => fallback(script, payload, { ...wire, beforeDispatch: guard }) } : {},
+        ...fallback && !payload.driverIdentity && !payload.boundProcess
+          ? { onUnavailable: guard => fallback(script, payload, { ...wire, beforeDispatch: guard }) } : {},
       });
       if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Invalid local tool reply');
       return result;
@@ -150,16 +151,24 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
       throw error;
     }
   }
-  const resolveId = resolve ?? (async selector => {
-    try { return (await dispatch('resolveApp', { selector })).app?.id ?? ''; }
-    catch (error) { return fallback && unavailable(error) ? prepareOpenFile({ app: selector }, () => false).bundleId : ''; }
+  const lookUp = resolve ?? (async selector => {
+    try { return (await dispatch('resolveApp', { selector, appsOnly: true })).app?.id ?? ''; }
+    catch (error) {
+      if (fallback && unavailable(error)) return prepareOpenFile({ app: selector }, () => false).bundleId;
+      // '' means that macOS has no such app. A lookup that failed can't say that.
+      if (error?.code === 'APP_NOT_FOUND') return '';
+      throw error;
+    }
   });
+  const resolveId = resolve ?? (selector => lookUp(selector).catch(() => ''));
   const execOpen = async (_file, argv, options) => {
     const result = await run('open-file-window.js', { op: 'open', appId: argv[2], path: argv[3] }, options);
-    if (!result.ok) throw new Error(result.error ?? 'Background open failed');
+    if (!result.ok) throw Object.assign(new Error(result.error ?? 'Background open failed'),
+      { whole: result.whole, delivery: result.delivery, documentSent: result.documentSent });
+    return result;
   };
   async function open(args, options = {}) {
-    let recovery;
+    let recovery, selection, beforeOpen;
     const current = options.current ?? documentOptions.current;
     const blocked = options.blocked ?? documentOptions.blocked;
     const check = appId => {
@@ -168,7 +177,7 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
       const refusal = blocked?.(appId, args.app);
       if (refusal) throw new Error(refusal);
     };
-    const result = await openDocument(args, { ...documentOptions, ...options, resolve: resolveId,
+    const result = await openDocument(args, { ...documentOptions, ...options, glide: true, resolve: lookUp,
       hasDocument: async (appId, path) => {
         try {
           const reply = await run('open-file-window.js', { appId, path }, { beforeDispatch: () => check(appId) });
@@ -178,11 +187,17 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
           throw error;
         }
       },
-      exec: (file, argv) => execOpen(file, argv, { beforeDispatch: () => check(argv[2]) }),
+      exec: async (file, argv) => {
+        const opened = await execOpen(file, argv, { beforeDispatch: () => check(argv[2]) });
+        if (opened.target && opened.identity) selection = opened;
+        beforeOpen = opened.beforeOpen;
+      },
     });
     // The launcher's optional document probe catches read errors. Preserve the
     // binding-expiry notice when it proceeds to a separately admitted open.
     if (recovery) result.content.push({ type: 'text', text: recovery });
+    if (selection && !result.isError) result._meta['sleight/openedFile'].selection = selection;
+    if (beforeOpen && !result.isError) result._meta['sleight/openedFile'].beforeOpen = beforeOpen;
     return result;
   }
   return Object.freeze({ run, openDocument: open,
@@ -214,10 +229,10 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
             try {
               if (!Number.isFinite(since)) return { posted: false, reason: 'result time unknown' };
               const bound = await verified(target), { window } = bound;
-              const health = await dispatch('health', {}, { beforeDispatch: current });
+              const person = await dispatch('personState', { windowId: window.windowId, processStart: window.processStart }, { beforeDispatch: current });
               current();
               const elapsed = clock() - since;
-              if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(health?.hidIdleSeconds) || health.hidIdleSeconds < elapsed / 1000)
+              if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(person?.escapeQuietSeconds) || person.escapeQuietSeconds < elapsed / 1000)
                 return { posted: false, reason: 'user input since the result' };
               const request = { ...payload(window), lease: structuredClone(bound.lease ?? grant), quietSeconds: 0.5, waitSeconds: 1.5 };
               const result = await run('stuck-escape.js', request, { beforeDispatch: value => {
@@ -246,7 +261,7 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
         async send(target, grant, { since, clock } = {}) {
           let uncertain = false, recovery;
           const now = clock ?? (() => performance.now());
-          const result = await sendStuckEscape(target, grant, { identity, since, clock: now,
+          const result = await sendStuckEscape(target, grant, { identity, since, clock: now, nativeBinding: true,
             run: async (script, request) => {
               const r = await run(script, request, { beforeDispatch: payload => {
                 payload.resultAt = Date.now() - Math.max(0, now() - since);
@@ -258,21 +273,21 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
           // Keep the episode spent and disclose possible input in result text.
           return uncertain ? { ...result, posted: 'unknown', text: [MAC_LOCAL_TOOL_NOTICES.escapeUnknown, recovery].filter(Boolean).join('\n') } : result;
         },
-        check: target => checkStuckMenu(target, { identity, run }),
+        check: target => checkStuckMenu(target, { identity, run, nativeBinding: true }),
       };
     },
     async call(name, args, approve, resolved, prepared, options = {}) {
       if (!toolNames.has(name)) throw new Error(`Unsupported driver local tool: ${name}`);
       try { validateLocalToolArguments(name, args, options); }
       catch (error) { return failure(error.message); }
-      let policy = localTargetPolicy(name, args, resolved, options.allowForbidden);
+      let policy = localTargetPolicy(name, args, resolved, options.allowForbidden, { glide: true });
       if (policy.refusal) return failure(policy.refusal);
       // Menubar apps may have no ordinary windows. Resolve their bundle rather
       // than borrowing a window target from an earlier call.
       if ((name === 'select_window' || name === 'menu_bar' && args.op !== 'apps') && !resolved) {
         try { resolved = { app: args.app, appId: await resolveId(args.app) }; }
         catch (error) { return failure(String(error?.message ?? error)); }
-        policy = localTargetPolicy(name, args, resolved, options.allowForbidden);
+        policy = localTargetPolicy(name, args, resolved, options.allowForbidden, { glide: true });
         if (policy.refusal) return failure(policy.refusal);
       }
       if (name !== 'open_file') return callLocalTool(name, args, approve, (script, request, runOptions) =>
@@ -280,21 +295,21 @@ export function createMacDriverTools({ driver, fallback = createMacDriverToolFal
           options.current?.();
           const refusal = resolved?.appId && options.blocked?.(resolved.appId, args.app);
           if (refusal) throw new Error(refusal);
-        } }), resolved, prepared, options);
+        } }), resolved, prepared, { ...options, glide: true });
       options.current?.();
       // Reuse the launcher's approval and blocked-app ordering, supplying a
       // prepared document implementation instead of its default spawn path.
-      let bundleId = prepared?.bundleId;
+      let bundleId = options.bundleId ?? prepared?.bundleId;
       if (options.blocked) {
-        bundleId ??= resolveId(String(args.app ?? '').trim()).catch(() => '');
-        const id = await bundleId;
+        bundleId ??= lookUp(String(args.app ?? '').trim());
+        const id = await Promise.resolve(bundleId).catch(() => ''); // openDocument says what went wrong, and opens nothing
         const refusal = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(id) && options.blocked(id, args.app);
         if (refusal) return failure(refusal);
       }
       options.current?.();
       if (!await approve(['open_file', args.app], `Allow Claude to open files in ${args.app}? They open in the background.`,
         policy.warning ? { appWarning: policy.warning, noPreapproved: true } : undefined)) {
-        return failure(`The user didn't allow opening files in ${args.app}. Stop and tell them; don't work around it.`);
+        return failure(`The user didn't allow opening files in ${args.app}. Stop and tell them; don't work around it. Their next message lets you ask again.`);
       }
       return open(args, { ...prepared, ...bundleId ? { bundleId } : {}, ...options,
         ...prepared ? { fast: true, target: resolved } : {} });

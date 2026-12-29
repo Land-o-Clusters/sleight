@@ -1,0 +1,145 @@
+# ID SIDE KIND [TASKS]
+# Each group alternates AB, BA, AB (ABBA); Chrome continues BA, AB.
+# All groups run fresh on both sides under one harness.
+
+# Cycle 1
+chrome-A-r1 A chrome-haiku
+chrome-B-r1 B chrome-haiku
+opus-A-r1 A chrome-opus
+opus-B-r1 B chrome-opus
+native-A-r1 A native-haiku
+native-B-r1 B native-haiku
+race-safari-A-r1 A safari-haiku
+race-safari-B-r1 B safari-haiku
+race-firefox-A-r1 A firefox-haiku
+race-firefox-B-r1 B firefox-haiku
+as3-safari-A-r1 A as3-safari
+as3-safari-B-r1 B as3-safari
+as3-firefox-A-r1 A as3-firefox
+as3-firefox-B-r1 B as3-firefox
+cc-list-firefox-A-r1 A cc-haiku cc-list-firefox
+cc-list-firefox-B-r1 B cc-haiku cc-list-firefox
+cc-list-safari-A-r1 A cc-haiku cc-list-safari
+cc-list-safari-B-r1 B cc-haiku cc-list-safari
+cc-list-pop-up-firefox-A-r1 A cc-haiku cc-list-pop-up-firefox
+cc-list-pop-up-firefox-B-r1 B cc-haiku cc-list-pop-up-firefox
+cc-list-pop-up-safari-A-r1 A cc-haiku cc-list-pop-up-safari
+cc-list-pop-up-safari-B-r1 B cc-haiku cc-list-pop-up-safari
+cc-calendar-firefox-A-r1 A cc-haiku cc-calendar-firefox
+cc-calendar-firefox-B-r1 B cc-haiku cc-calendar-firefox
+cc-calendar-safari-A-r1 A cc-haiku cc-calendar-safari
+cc-calendar-safari-B-r1 B cc-haiku cc-calendar-safari
+cc-calendar-ambiguous-firefox-A-r1 A cc-haiku cc-calendar-ambiguous-firefox
+cc-calendar-ambiguous-firefox-B-r1 B cc-haiku cc-calendar-ambiguous-firefox
+cc-calendar-ambiguous-safari-A-r1 A cc-haiku cc-calendar-ambiguous-safari
+cc-calendar-ambiguous-safari-B-r1 B cc-haiku cc-calendar-ambiguous-safari
+cc-dropdown-firefox-A-r1 A cc-haiku cc-dropdown-firefox
+cc-dropdown-firefox-B-r1 B cc-haiku cc-dropdown-firefox
+cc-dropdown-safari-A-r1 A cc-haiku cc-dropdown-safari
+cc-dropdown-safari-B-r1 B cc-haiku cc-dropdown-safari
+cc-dropdown-slow-firefox-A-r1 A cc-haiku cc-dropdown-slow-firefox
+cc-dropdown-slow-firefox-B-r1 B cc-haiku cc-dropdown-slow-firefox
+cc-dropdown-slow-safari-A-r1 A cc-haiku cc-dropdown-slow-safari
+cc-dropdown-slow-safari-B-r1 B cc-haiku cc-dropdown-slow-safari
+cc-new-tab-firefox-A-r1 A cc-haiku cc-new-tab-firefox
+cc-new-tab-firefox-B-r1 B cc-haiku cc-new-tab-firefox
+cc-new-tab-safari-A-r1 A cc-haiku cc-new-tab-safari
+cc-new-tab-safari-B-r1 B cc-haiku cc-new-tab-safari
+cc-list-native-A-r1 A cc-haiku cc-list-native
+cc-list-native-B-r1 B cc-haiku cc-list-native
+
+# Cycle 2
+chrome-B-r2 B chrome-haiku
+chrome-A-r2 A chrome-haiku
+native-B-r2 B native-haiku
+native-A-r2 A native-haiku
+race-safari-B-r2 B safari-haiku
+race-safari-A-r2 A safari-haiku
+race-firefox-B-r2 B firefox-haiku
+race-firefox-A-r2 A firefox-haiku
+as3-safari-B-r2 B as3-safari
+as3-safari-A-r2 A as3-safari
+as3-firefox-B-r2 B as3-firefox
+as3-firefox-A-r2 A as3-firefox
+cc-list-firefox-B-r2 B cc-haiku cc-list-firefox
+cc-list-firefox-A-r2 A cc-haiku cc-list-firefox
+cc-list-safari-B-r2 B cc-haiku cc-list-safari
+cc-list-safari-A-r2 A cc-haiku cc-list-safari
+cc-list-pop-up-firefox-B-r2 B cc-haiku cc-list-pop-up-firefox
+cc-list-pop-up-firefox-A-r2 A cc-haiku cc-list-pop-up-firefox
+cc-list-pop-up-safari-B-r2 B cc-haiku cc-list-pop-up-safari
+cc-list-pop-up-safari-A-r2 A cc-haiku cc-list-pop-up-safari
+cc-calendar-firefox-B-r2 B cc-haiku cc-calendar-firefox
+cc-calendar-firefox-A-r2 A cc-haiku cc-calendar-firefox
+cc-calendar-safari-B-r2 B cc-haiku cc-calendar-safari
+cc-calendar-safari-A-r2 A cc-haiku cc-calendar-safari
+cc-calendar-ambiguous-firefox-B-r2 B cc-haiku cc-calendar-ambiguous-firefox
+cc-calendar-ambiguous-firefox-A-r2 A cc-haiku cc-calendar-ambiguous-firefox
+cc-calendar-ambiguous-safari-B-r2 B cc-haiku cc-calendar-ambiguous-safari
+cc-calendar-ambiguous-safari-A-r2 A cc-haiku cc-calendar-ambiguous-safari
+cc-dropdown-firefox-B-r2 B cc-haiku cc-dropdown-firefox
+cc-dropdown-firefox-A-r2 A cc-haiku cc-dropdown-firefox
+cc-dropdown-safari-B-r2 B cc-haiku cc-dropdown-safari
+cc-dropdown-safari-A-r2 A cc-haiku cc-dropdown-safari
+cc-dropdown-slow-firefox-B-r2 B cc-haiku cc-dropdown-slow-firefox
+cc-dropdown-slow-firefox-A-r2 A cc-haiku cc-dropdown-slow-firefox
+cc-dropdown-slow-safari-B-r2 B cc-haiku cc-dropdown-slow-safari
+cc-dropdown-slow-safari-A-r2 A cc-haiku cc-dropdown-slow-safari
+cc-new-tab-firefox-B-r2 B cc-haiku cc-new-tab-firefox
+cc-new-tab-firefox-A-r2 A cc-haiku cc-new-tab-firefox
+cc-new-tab-safari-B-r2 B cc-haiku cc-new-tab-safari
+cc-new-tab-safari-A-r2 A cc-haiku cc-new-tab-safari
+cc-list-native-B-r2 B cc-haiku cc-list-native
+cc-list-native-A-r2 A cc-haiku cc-list-native
+
+# Cycle 3
+chrome-A-r3 A chrome-haiku
+chrome-B-r3 B chrome-haiku
+native-A-r3 A native-haiku
+native-B-r3 B native-haiku
+race-safari-A-r3 A safari-haiku
+race-safari-B-r3 B safari-haiku
+race-firefox-A-r3 A firefox-haiku
+race-firefox-B-r3 B firefox-haiku
+as3-safari-A-r3 A as3-safari
+as3-safari-B-r3 B as3-safari
+as3-firefox-A-r3 A as3-firefox
+as3-firefox-B-r3 B as3-firefox
+cc-list-firefox-A-r3 A cc-haiku cc-list-firefox
+cc-list-firefox-B-r3 B cc-haiku cc-list-firefox
+cc-list-safari-A-r3 A cc-haiku cc-list-safari
+cc-list-safari-B-r3 B cc-haiku cc-list-safari
+cc-list-pop-up-firefox-A-r3 A cc-haiku cc-list-pop-up-firefox
+cc-list-pop-up-firefox-B-r3 B cc-haiku cc-list-pop-up-firefox
+cc-list-pop-up-safari-A-r3 A cc-haiku cc-list-pop-up-safari
+cc-list-pop-up-safari-B-r3 B cc-haiku cc-list-pop-up-safari
+cc-calendar-firefox-A-r3 A cc-haiku cc-calendar-firefox
+cc-calendar-firefox-B-r3 B cc-haiku cc-calendar-firefox
+cc-calendar-safari-A-r3 A cc-haiku cc-calendar-safari
+cc-calendar-safari-B-r3 B cc-haiku cc-calendar-safari
+cc-calendar-ambiguous-firefox-A-r3 A cc-haiku cc-calendar-ambiguous-firefox
+cc-calendar-ambiguous-firefox-B-r3 B cc-haiku cc-calendar-ambiguous-firefox
+cc-calendar-ambiguous-safari-A-r3 A cc-haiku cc-calendar-ambiguous-safari
+cc-calendar-ambiguous-safari-B-r3 B cc-haiku cc-calendar-ambiguous-safari
+cc-dropdown-firefox-A-r3 A cc-haiku cc-dropdown-firefox
+cc-dropdown-firefox-B-r3 B cc-haiku cc-dropdown-firefox
+cc-dropdown-safari-A-r3 A cc-haiku cc-dropdown-safari
+cc-dropdown-safari-B-r3 B cc-haiku cc-dropdown-safari
+cc-dropdown-slow-firefox-A-r3 A cc-haiku cc-dropdown-slow-firefox
+cc-dropdown-slow-firefox-B-r3 B cc-haiku cc-dropdown-slow-firefox
+cc-dropdown-slow-safari-A-r3 A cc-haiku cc-dropdown-slow-safari
+cc-dropdown-slow-safari-B-r3 B cc-haiku cc-dropdown-slow-safari
+cc-new-tab-firefox-A-r3 A cc-haiku cc-new-tab-firefox
+cc-new-tab-firefox-B-r3 B cc-haiku cc-new-tab-firefox
+cc-new-tab-safari-A-r3 A cc-haiku cc-new-tab-safari
+cc-new-tab-safari-B-r3 B cc-haiku cc-new-tab-safari
+cc-list-native-A-r3 A cc-haiku cc-list-native
+cc-list-native-B-r3 B cc-haiku cc-list-native
+
+# Cycle 4
+chrome-B-r4 B chrome-haiku
+chrome-A-r4 A chrome-haiku
+
+# Cycle 5
+chrome-A-r5 A chrome-haiku
+chrome-B-r5 B chrome-haiku

@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+  "dirty": false,
+  "testFile": "tests/glide-install.test.mjs",
+  "testSha256": "69ddb4ef659a29bec568270ba99b0010fd3e9c850377503c24bfe035326213d4",
+  "exitCode": 0,
+  "output": "glide-install.test.mjs.tap",
+  "outputSha256": "35680502784d423c60bfe8f8d891f07d7b150f84843e0abb2b011d2458d6a4ff",
+  "rawOutputSha256": "35680502784d423c60bfe8f8d891f07d7b150f84843e0abb2b011d2458d6a4ff",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

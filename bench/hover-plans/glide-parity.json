@@ -1,0 +1,11 @@
+{
+  "schema": "sleight.glide-hover-plan/1",
+  "dwellMs": 1500,
+  "trials": 3,
+  "stopTrials": 1,
+  "stopLimitMs": 500,
+  "surfaces": ["appkit", "webkit", "electron"],
+  "capture": "window-only",
+  "realPointer": false,
+  "foreground": "owned-fixture"
+}

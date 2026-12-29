@@ -8,7 +8,38 @@ import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import { forbiddenTargetsAllowed, forbiddenTargetWarning, isForbiddenSettingsWindow } from '../plugins/sleight/lib/blocked-apps.mjs';
 import { removeTemp } from '../scripts/temp-leftovers.mjs';
+import { fixture } from './fixtures/gls2-runtime.mjs';
+import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
+import { localTargetPolicy } from '../plugins/sleight/lib/local-tool-policy.mjs';
 
+test('Glide local tools only lift the terminal block with explicit user opt-in', () => {
+  const check = setting => localTargetPolicy('select_window', { app: 'Terminal' }, undefined, setting, { glide: true });
+  assert.ok(check(false).refusal);
+  assert.ok(check(() => false).refusal);
+  assert.match(check(() => true).warning, /run commands/);
+  assert.match(check(true).warning, /run commands/);
+});
+
+for (const appId of ['com.apple.Passwords', 'com.apple.keychainaccess', 'com.apple.systempreferences',
+  'com.apple.SecurityAgent', 'com.apple.LocalAuthentication.UIAgent', 'com.apple.UserNotificationCenter',
+  'com.apple.loginwindow', 'com.apple.coreservices.uiagent', 'com.apple.UniversalAccessControl']) {
+  test(`Glide local tools keep ${appId} refused with terminals on`, () => {
+    assert.ok(localTargetPolicy('select_window', { app: 'Alias' }, { appId }, true, { glide: true }).refusal);
+  });
+}
+
+for (const bundleId of ['com.apple.SecurityAgent', 'com.apple.systempreferences']) {
+  test('input cannot move to ' + bundleId + ' from an approved app', { skip: replWorkerSkip }, async t => {
+    const f = await fixture(t, { realPolicy: true, onRequest(method, params, ctx) {
+      if (method === 'personState') return { token: 'fixture', targetActive: false, personTookOver: false,
+        window: { ...ctx.window, bundleId } };
+    } });
+    const result = await f.js('let app = await cua.getApp("Calculator"); await app.click(1);');
+    assert.equal(result.isError, true);
+    assert.match(result.content.map(row => row.text).join('\n'), /IDENTITY_CHANGED/);
+    assert.ok(!f.calls.some(row => row.method === 'click'));
+  });
+}
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 
 function harness(t, options = {}) {

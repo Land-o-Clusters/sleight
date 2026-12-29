@@ -153,7 +153,7 @@ internal static class DriverInput
         long started = counters == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
         try {
             uint pid; uint thread = GetWindowThreadProcessId(hwnd, out pid);
-            Check(window, hwnd, thread == 0 ? 0 : pid, IsChild, handle => DriverInventory.Observe(handle));
+            Check(window, hwnd, thread == 0 ? 0 : pid, IsChild, DriverInventory.Bindings.Bound);
         } finally { if (counters != null) counters.IdentityCheck(started); }
     }
     internal static void Check(WindowRecord window, IntPtr hwnd, uint pid, Func<IntPtr, IntPtr, bool> child, Func<IntPtr, WindowRecord> observe)
@@ -161,8 +161,8 @@ internal static class DriverInput
         RequireOwned(window, hwnd, pid, hwnd != window.InputRoot && child(window.InputRoot, hwnd));
         var current = observe(window.Handle);
         if (current == null) throw new DriverFault("IDENTITY_CHANGED");
-        current.RequireReadable();
-        if (!window.SameIdentity(current)) throw new DriverFault("IDENTITY_CHANGED");
+        if (current.Refused != null) throw new DriverFault(current.Refused);
+        if (window.BindingId != current.BindingId || window.ProcessStart != current.ProcessStart) throw new DriverFault("IDENTITY_CHANGED");
     }
     internal static IntPtr Focus(WindowRecord window)
     {
@@ -446,11 +446,9 @@ internal static class DriverInput
             IntPtr data = message == 0x100 || message == 0x101 ? KeyData(13, cleanup, cleanup, false, layout) : new IntPtr(1);
             Post(window, hwnd, message, code, data, cleanup, !cleanup, true);
         }, check, () => {
-            check(); EnsureBudget(); UIntPtr ignored;
-            // Sent WM_NULL checks responsiveness. It does not drain the posted queue;
-            // quota errors are handled by bounded retries of the failed post above.
-            if (SendMessageTimeoutW(hwnd, 0, UIntPtr.Zero, IntPtr.Zero, 0x22, 500, out ignored) == IntPtr.Zero)
-                throw new DriverFault("TEXT_UNCONFIRMED");
+            check(); EnsureBudget();
+            // WM_NULL can overtake queued text. Backpressure is handled by
+            // RetryPost on quota errors, without inferring delivery here.
         });
         return unicode ? "WM_UNICHAR" : "WM_CHAR";
     }

@@ -1,3 +1,7 @@
+import { parityRuntime, plain } from './fixtures/gpm7-runtime.mjs';
+import { beforeGpay6 } from './fixtures/gpay6-guard.mjs';
+import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
+import { DRIVER_CODES } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
 import { MOD_META } from './fixtures/mod-attribution.mjs';
 // Constructed macOS paths are synthetic validation and redaction data, never allocation roots.
 const MAC_USERS = ['', 'Users', ''].join('/');
@@ -21,6 +25,23 @@ import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import { outcomeOptions } from '../plugins/sleight/lib/launch.mjs';
 import { promptNotice } from '../plugins/sleight/lib/prompt-notice.mjs';
 import { nativeArgumentError } from '../plugins/sleight/lib/native-arguments.mjs';
+
+test('a Glide recovery tree cannot classify the action refusal as a payment stop', () => {
+  const log = new ActionLog();
+  const fault = { type: 'text', text: 'sleight: TARGET_CHANGED: No target click was posted. delivery=not-sent; retry=read-first;' };
+  const tree = { type: 'text', text: 'Window: "Checkout", App: Test.\n0 standard window Checkout\n\t1 button Make payment' };
+  const reply = (id, content) => {
+    log.request({ id, method: 'tools/call', params: { name: 'js' } });
+    return log.reply({ id, result: { isError: true, content,
+      _meta: { 'codex/toolSurface': { kind: 'computer', window: { windowId: '42' } } } } }).rows[0];
+  };
+  const before = reply(1, [fault]), recovered = reply(2, [fault, tree]);
+  assert.equal(before.result, 'failed');
+  assert.equal(recovered.result, before.result);
+  assert.equal(recovered.reason, before.reason);
+  const payment = reply(3, [{ type: 'text', text: 'sleight: payment confirmation required.' }]);
+  assert.equal(payment.reason, 'payment confirmation');
+});
 
 const dir = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-outcomes-')));
 after(() => removeTemp(dir));
@@ -252,7 +273,7 @@ function relayHarness(t, options = {}) {
   const sent = [], received = [];
   serverIn.on('data', data => data.toString().trim().split('\n').forEach(line => sent.push(JSON.parse(line))));
   clientOut.on('data', data => data.toString().trim().split('\n').forEach(line => received.push(JSON.parse(line))));
-  const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview: false, outcomes: true, completeness: true,
+  const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview: false, outcomes: true,
     inputLease: new InputLease({ directory: mkdtempSync(join(dir, 'lease-')), holder: 'outcomes-test' }), ...options });
   t.after(() => relay.dispose());
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -271,7 +292,7 @@ function relayHarness(t, options = {}) {
 }
 
 test('outcomes and the action log stay opt-in', () => {
-  assert.deepEqual(outcomeOptions({}), { completeness: false, outcomes: false, actionLog: undefined });
+  assert.deepEqual(outcomeOptions({}), { outcomes: false, actionLog: undefined });
   const options = outcomeOptions({ SLEIGHT_OUTCOMES: '1', SLEIGHT_ACTION_LOG: 'env.jsonl' });
   assert.equal(options.outcomes, true);
   assert.ok(options.actionLog instanceof ActionLog);
@@ -362,20 +383,6 @@ test('opt-in uncertainty reaches the model in action results and resets on the n
   await h.call(6, '', 'turn_ended', { hook_event_name: 'Stop' });
   assert.doesNotMatch((await h.reply(6, 'ended')).content.map(c => c.text).join('\n'), /sleight turn:/);
   assert.doesNotMatch(next.content.map(c => c.text).join('\n'), /secure field/);
-});
-
-test('tree reads retain completeness while failed reads without trees get none', async t => {
-  const h = relayHarness(t);
-  await h.call(1, 'let app = await cua.getApp("TextEdit")');
-  const acquired = await h.reply(1, form());
-  assert.match(acquired.content.at(-1).text, /^# complete \(returned engine view/);
-  await h.call(2, 'nodeRepl.write((await app.getAXState()).slice(0, 100));');
-  assert.match((await h.reply(2, form().slice(0, 100))).content.at(-1).text, /^# incomplete read/);
-  await h.call(3, 'await app.getAXState()');
-  assert.doesNotMatch((await h.reply(3, 'read failed', true)).content.at(-1).text, /# (?:incomplete|complete)/);
-  await h.call(4, 'await app.getAXState()');
-  const delta = await h.reply(4, 'The following is a diff from the previous accessibility tree for Window: "notes.txt"\n+ \t9 button New');
-  assert.match(delta.content.at(-1).text, /changes only/);
 });
 
 test('getState inventories and scalar results receive no completeness line', async t => {
@@ -625,7 +632,7 @@ async function continued(t, options) {
   const sent = [], received = [];
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview: false, runningProbe: () => ({ status: 'responding' }),
     inputLease: new InputLease({ directory: mkdtempSync(join(dir, 'lease-')), holder: 'outcomes continuation' }),
-    windowIdentity: async expected => ({ ...expected, windowNumber: 22, hidIdleSeconds: 1000, status: 'ok', matches: 1, epoch: 'helper', window: 1, pid: 123, processStart: 1 }),
+    windowIdentity: async expected => ({ ...expected, windowNumber: 22, targetQuietSeconds: 1000, status: 'ok', matches: 1, epoch: 'helper', window: 1, pid: 123, processStart: 1 }),
     ...options });
   t.after(() => { relay.dispose(); for (const stream of streams) stream.destroy(); });
   clientOut.on('data', data => received.push(...data.toString().trim().split('\n').map(JSON.parse)));
@@ -760,8 +767,8 @@ test('past the 30-record cap the guard counts what it dropped, and the log says 
   assert.deepEqual([rows[30].kind, rows[30].count, rows[30].result, rows[30].reason], ['rest', 3, 'not logged', 'record cap']);
 });
 
-test('with both switches off the guard code is the base build\'s, byte for byte', () => {
-  const hash = code => createHash('sha256').update(code).digest('hex').slice(0, 16);
+test('with both switches off the guard code matches the reviewed shared setup bytes', () => {
+  const hash = code => createHash('sha256').update(code.includes('const basePayment =') ? beforeGpay6(code) : code).digest('hex').slice(0, 16);
   // sha256 prefixes of the same calls on the 1.3.0 release line plus PG2 (b8020ea5), which has no outcome code. The pins moved when
   // 1.3.1 took in the release line's payment gate and Codex kernel epochs; the merged off path matched b8020ea5 byte for byte.
   // PG3's suggestion pick and its review fixes changed the gate the guard and the REPL setup embed, so those pins moved again.
@@ -800,6 +807,10 @@ test('with both switches off the guard code is the base build\'s, byte for byte'
   // SCR1's page-count scroll form, and SCR1B's refusal of every object distance, are restored here so the older pins stay the pre-SCR1 setup.
   // SA2M accepts ascending cookie rows per window section and checks observed wall closure.
   // SA2Q recognizes selected-row echoes and stops ambiguous ancestry and label reads.
+  // C2 adds Glide URL format recognition to the shared payment gate.
+  // The giv1 AX field parser and its compatibility fixes change full setup bytes.
+  // GTV1 treats values beginning with mask characters as unknown focus in full setups.
+  // GTV1 also requires a field boundary before consuming ambiguous compound engine roles.
   const current = nativeArgumentError.toString();
   // Restore SF6's validator wording before checking the AS2 variant. SF6H through SF6M re-pin its embedded focus guard.
   const priorRecovery = current
@@ -824,8 +835,20 @@ test('with both switches off the guard code is the base build\'s, byte for byte'
   // INT27 merges gl4's Glide identity steps (gl8 to gl9b) with int27's payment and site checks; both changed these bytes.
   // CW1B restores modal rereads and confines consent evidence to modal rows.
   // CW1C retains marker evidence, skips window headers without ending a dialog scope and narrows unavailable-read fallback.
+  // GPM1 propagates structured safety failures from the serialized loading wait.
   // lin160g's early-timer top-up in the list helper moved them again.
-  }, { guarded: 'fd0b69a99082cf53', guardedLean: '23867984a3bbd012', read: 'd2a1e2c45da45118', repl: 'd2a1e2c45da45118' });
+  // NL1B restores comma-only splitting in the shared consent and payment parsers.
+  // GPG1 moves the checkout-link rule into the shared payment gate for both runtimes.
+  // GIV1H makes payment, consent and document binding share the AX field parser.
+  // GTV1B keeps every leading mask character except a closed bold or italic pair (Word prints bold as **text**).
+  // GPAY3 embeds the scoped payment authorizer and associated AX label field.
+  // GPAY3C keeps an authorizer when a preparatory noun is followed by more words.
+  // gint32 treats a preparatory payment noun as inert only before known inert words (sleight-arch, 2026-12-06).
+  // GSPD7B keeps payment tails with numbers or symbols guarded, except for the recognized card-last-four shapes.
+  // GSFX4 embeds the shared Return and Space classifier for payment and consent.
+  // GSFX5 uses the same typed activation check in admission, payment and consent.
+  // strip2 F5 (D157) deleted the field-name half of the embedded native-argument and secure-field checks.
+  }, { guarded: '91a07c8edd77a734', guardedLean: 'a4294b042f393910', read: '2bcd987f5e8a04ca', repl: '2bcd987f5e8a04ca' });
   // NF2 adds picker phase diagnostics and bounded final-frame settling.
   // INT12 recomputes every pin from p171 plus SF6, preserving TQ1G and NF2 setup changes.
   // SF6 and SF6H changed the serialized guard bytes: validator wording, then the bounded root-focus exception
@@ -851,6 +874,10 @@ test('with both switches off the guard code is the base build\'s, byte for byte'
   // Warm reuse stays b824edb3aa6dc2c4. The validator is in the shared setup, not the warm-call payload.
   // INT27S combines PQ1 with INT28 header URL checks. PQ1 embeds the never-mode quote ambiguity check in full setups; warm reuse stays unchanged.
   // CW1B scopes native consent evidence and restores modal rereads. Warm reuse stays unchanged.
+  // GIV1G embeds the exact AX field boundaries in full setups.
+  // GPAY2 updates the full payment gate; the warm-call digest stays pinned.
+  // GPAY3C updates the preparatory noun boundary in the shared payment gate.
+  // GPAY4 refreshes bound payment refusals and recognizes punctuation before a payment verb.
   assert.deepEqual({
     guarded: hash(guardedCode('await app.click(1);', window)),
     guardedLean: hash(guardedCode('await app.click(1);', window, undefined, undefined, { prompt: 'lean' })),
@@ -858,14 +885,23 @@ test('with both switches off the guard code is the base build\'s, byte for byte'
     read: hash(readCode('void 0;', { acknowledge: true })),
     repl: hash(replSetupCode()),
   // CW1C updates the shared consent code; warm reuse stays unchanged.
-  }, { guarded: '56137d5e1fec4dcd', guardedLean: '889742ff3147bf5f', reuse: 'b824edb3aa6dc2c4', read: '02c7c6cd34736829', repl: '02c7c6cd34736829' });
+  // PCARD1 embeds observation-only payment facts and their allowance binding.
+  // PCARD1B binds selection observations and bounded control metadata in that setup.
+  // GPMI1B restores glint5's embedded loading wait and every released engine pin.
+  // NL1 embeds the shared Value decoder in payment and consent checks; warm reuse is unchanged.
+  // NL1B restores comma-only attribute splitting in the embedded safety parsers.
+  // GPG1 moves the checkout-link rule into the embedded payment gate; warm reuse is unchanged.
+  // GTV1B exempts only closed bold or italic pairs from the embedded mask rule; warm reuse is unchanged.
+  // gint32 keeps a preparatory payment noun inert only before known inert words; warm reuse is unchanged.
+  // strip2 F5 (D157) deleted the embedded field-name checks; warm reuse is unchanged.
+  }, { guarded: "ebb660e876c284f0", guardedLean: "52c22d414bfe01e1", reuse: "b824edb3aa6dc2c4", read: "c503af5074e86643", repl: "c503af5074e86643" });
 });
 
 test('DP1 off pins the current guard, read and REPL bytes without close tracking', () => {
   const prior = process.env.SLEIGHT_DP1;
   process.env.SLEIGHT_DP1 = '0';
   try {
-    const hash = code => createHash('sha256').update(code).digest('hex').slice(0, 16);
+    const hash = code => createHash('sha256').update(code.includes('const basePayment =') ? beforeGpay6(code) : code).digest('hex').slice(0, 16);
     const codes = {
       guarded: guardedCode('await app.click(1);', window, undefined, undefined, { dp1: false }),
       guardedLean: guardedCode('await app.click(1);', window, undefined, undefined, { dp1: false, prompt: 'lean' }),
@@ -873,11 +909,15 @@ test('DP1 off pins the current guard, read and REPL bytes without close tracking
       read: readCode('void 0;', { acknowledge: true, dp1: false }),
       repl: replSetupCode(),
     };
-    // SA1X re-pins the serialized payment figures and yen page check; reuse bytes are unchanged.
-    // The list helper's early-timer top-up (lin160g) moved guarded, lean, read and REPL bytes; reuse is unchanged.
+    // PCARD2 re-pins the serialized Glide safety checks; reuse bytes are unchanged.
+    // NL1 embeds the shared Value decoder in payment and consent checks; warm reuse is unchanged.
+    // GPG1 moves the checkout-link rule into the embedded payment gate; warm reuse is unchanged.
+    // GPAY3C scopes the preparatory exclusion to punctuation and the end of the label.
+    // gint32 keeps a preparatory noun inert only before known inert words; warm reuse is unchanged.
     assert.deepEqual(Object.fromEntries(Object.entries(codes).map(([key, code]) => [key, hash(code)])), {
-      guarded: '56137d5e1fec4dcd', guardedLean: '889742ff3147bf5f', reuse: 'b824edb3aa6dc2c4',
-      read: 'aaaa23daf1458b54', repl: 'aaaa23daf1458b54',
+      // strip2 F5 (D157) deleted the embedded field-name checks; warm reuse is unchanged.
+      guarded: "ebb660e876c284f0", guardedLean: "52c22d414bfe01e1", reuse: "b824edb3aa6dc2c4",
+      read: "9166cee6521c2082", repl: "9166cee6521c2082",
     });
     for (const code of Object.values(codes)) assert.doesNotMatch(code, /closedLast|beforeRead|state\.dp1|state\.closeRead|\[sleight:dp1\]/);
   } finally {
@@ -1296,4 +1336,121 @@ test('a lock or recovery claim another session removes meanwhile is a lost race,
       assert.ok(readFileSync(path, 'utf8').includes(JSON.stringify({ call: vanish }).slice(1, -1)), vanish);
     } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
   }
+});
+
+const actionReadOptions = { skip: replWorkerSkip, timeout: 20000 };
+// Reduced, renumbered AX rows from gint34 r3's checkout calls 16 and 27.
+const actionReadCheckout = [
+  'Window: "Checkout · Northbound Supply", App: Firefox.',
+  '0 standard window Checkout · Northbound Supply, Secondary Actions: raise',
+  '\t1 web area Description: Checkout · Northbound Supply, URL: http://127.0.0.1:5413/checkout',
+  '\t\t2 combo box (focused, expanded, settable) Address, Value: 47 Juni, Placeholder: Start typing your street address',
+  '\t\t\t3 text (selectable) 47 Juniper Court, Asheville, NC 28801',
+  'The focused UI element is 2 combo box (focused, expanded, settable) Address, Value: 47 Juni, Placeholder: Start typing your street address',
+].join('\n');
+const actionReadEditor = [
+  'Window: "Draft", App: TextEdit.',
+  '0 standard window Draft, ID: _NS:31, URL: file:///tmp/grd1-draft.txt',
+  '\t1 scroll area',
+  '\t\t2 text entry area (settable, focused) Value: A saved draft., ID: First Text View',
+  'The focused UI element is 2 text entry area (settable, focused) Value: A saved draft., ID: First Text View',
+].join('\n');
+
+async function actionReadFixture(t, { tree = actionReadEditor, firefox = false, repeatRead = false, person = () => false } = {}) {
+  let readId = 0;
+  const posts = [];
+  const runtime = await parityRuntime(t, {
+    nativeError(method) {
+      if (method === 'pressKey' && person()) return { code: 'PERSON_TOOK_OVER', message: 'Person took over.',
+        personTookOver: true, delivery: 'not-sent', retry: 'safe', next: DRIVER_CODES.PERSON_TOOK_OVER.next, unhealthy: false };
+    },
+    nativeRequest(method, params, window) {
+      if (method === 'personState') return { token: 'fixture', personTookOver: person() };
+      if (method === 'getAXState') {
+        const id = ++readId;
+        return { window, readId: repeatRead && params.read === 'full' ? id - 1 : id, text: tree, truncated: false };
+      }
+      if (method === 'pressKey') {
+        posts.push(params.args[0]);
+        return { window, readId: params.readId, keysDelivered: 1, delivery: 'sent-unverified' };
+      }
+      if (method === 'click') {
+        posts.push(params.args[0]);
+        return { window, readId: params.readId, delivery: 'sent-unverified', requiresRead: true };
+      }
+      if (method === 'typeText') {
+        posts.push(method);
+        return { window, readId: params.readId, delivery: 'sent-unverified' };
+      }
+    },
+  });
+  if (firefox) runtime.patch({ bundleId: 'org.mozilla.firefox', app: 'Firefox', title: 'Checkout · Northbound Supply' });
+  const js = async code => (await runtime.call('js', { code })).result;
+  const acquired = await js('var app = await cua.getApp({windowId: "101"});');
+  assert.equal(acquired.isError, false, plain(acquired));
+  return { js, posts };
+}
+
+// gint34 r3, trace-363.jsonl:22–46. Save sends one key and its final AX
+// observation is byte-identical to admission. The close and read-only retry
+// should collapse to one close call. The native close proof has its own tests.
+// An ordinary key can leave the AX text unchanged. Keep the post-input read
+// visible in the result and verify the next ordinary key can run.
+test('a key whose AX text is unchanged still gets a delivered post-input read that admits the next key', actionReadOptions, async t => {
+  const f = await actionReadFixture(t);
+  const first = await f.js('await app.pressKey("Right"); await app.getAXState();');
+  assert.match(plain(first), /Window: "Draft"/);
+  assert.deepEqual(f.posts, ['Right']);
+  const next = await f.js('await app.pressKey("Left"); await app.getAXState();');
+  assert.deepEqual(f.posts, ['Right', 'Left'], plain(next));
+});
+
+test('the parent forwards Close after Save and leaves the close decision to the gate', actionReadOptions, async t => {
+  const f = await actionReadFixture(t);
+  await f.js('await app.pressKey("super+s"); await app.getAXState();');
+  const close = await f.js('await app.pressKey("super+w");');
+  assert.deepEqual(f.posts, ['super+s', 'super+w'], plain(close));
+});
+
+// gint34 r3, trace-2569.jsonl:152–159 and 213–220. Both prior cells showed
+// a complete read. The replay substitutes a raw click for the first fill's
+// fallback click and keeps the exact combo-selection and Down action shapes.
+test('Firefox checkout admits the next address click and Down after displayed reads', actionReadOptions, async t => {
+  const f = await actionReadFixture(t, { tree: actionReadCheckout, firefox: true });
+  const click = index => `await app.click(${index}); await app.getAXState({disableDiffing: true});`;
+  await f.js(click(2));
+  const address = await f.js(click(2));
+  assert.deepEqual(f.posts, [2, 2], plain(address));
+  const selected = await f.js(click(3));
+  assert.match(plain(selected), /3 text \(selectable\) 47 Juniper Court/);
+  const down = await f.js('await app.pressKey("Down"); await app.getAXState({disableDiffing: true});');
+  assert.deepEqual(f.posts, [2, 2, 3, 'Down'], plain(down));
+});
+
+// D114 Q9 leaves the live receiver check to the native gate.
+test('Firefox checkout forwards address typing after its focus click in the same cell', actionReadOptions, async t => {
+  const f = await actionReadFixture(t, { tree: actionReadCheckout, firefox: true });
+  const reply = await f.js('await app.click(2); await app.typeText("47 Juniper Court");');
+  assert.deepEqual(f.posts, [2, 'typeText'], plain(reply));
+});
+
+test('a Close with no fresh tree reports unverified delivery once', actionReadOptions, async t => {
+  const f = await actionReadFixture(t, { repeatRead: true });
+  await f.js('await app.pressKey("super+s"); await app.getAXState();');
+  const before = [...f.posts];
+  const close = await f.js('await app.pressKey("super+w");');
+  assert.match(plain(close), /sent, unverified/);
+  // slp1: the one-row line says the read after it already waited, so the model needn't sleep.
+  assert.ok(plain(close).split('\n').includes('pressKey("super+w") sent, unverified. Reads after it wait for the app; don\'t sleep.'), plain(close));
+  assert.deepEqual(f.posts, [...before, 'super+w']);
+});
+
+test('a complete delivered read leaves the next person check in force', actionReadOptions, async t => {
+  let person = false;
+  const f = await actionReadFixture(t, { person: () => person });
+  await f.js('await app.pressKey("Right"); await app.getAXState();');
+  person = true;
+  const next = await f.js('await app.pressKey("Left");');
+  assert.match(plain(next), /PERSON_TOOK_OVER/);
+  assert.deepEqual(f.posts, ['Right']);
 });

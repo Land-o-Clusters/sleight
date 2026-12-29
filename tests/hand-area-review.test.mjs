@@ -1,7 +1,9 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import test, { after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from './helpers/native-launch.mjs';
+import { mkdtempSync, realpathSync, writeFileSync, rmSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
@@ -12,37 +14,51 @@ import { runStageObligationFuzz } from './fixtures/stage-stateful-fuzz.mjs';
 
 const root = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-area-review-'))));
 after(() => rmSync(root, { recursive: true, force: true }));
-const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const source = readConsentHostSource();
 const binaries = new Map();
+// Compile the eight independent edits together. Each launch selects just
+// one by executable name and starts a fresh stage. Product stays unmodified.
 const mutations = {
-  'missing-wide-frame': ['out += wideFrames(world)', '// missing wide frames'],
-  'wide-forgets-old-boxes': ['world.base.above + world.cards + activeTargets', 'world.base.above + world.cards + (wideWindows.isEmpty ? activeTargets : [])'],
-  'stale-hides-nothing': ['retainWide(key, box: measured.union(observed).insetBy(dx: -48, dy: -48))', '// stale frame ignored'],
-  'drag-destination-ignored': ['if let destination = world.orderedWindows.first', 'if false, let destination = world.orderedWindows.first'],
-  'capacity-drops-oldest': ['if !box.isNull { retainWide(key, box: box) }', 'wideRecords[key] = windowBook.current[key]!.bounds.insetBy(dx: -48, dy: -48)'],
-  'pending-destination-dropped': ['pendingDrops.append(ev.at)', '// pending destination dropped'],
+  'missing-wide-frame': ['out += wideFrames(world)', ''],
+  'wide-forgets-old-boxes': ['world.base.above + world.cards + activeTargets',
+    'world.base.above + world.cards + (areaMutation == "wide-forgets-old-boxes" && !wideWindows.isEmpty ? [] : activeTargets)'],
+  'stale-hides-nothing': ['retainWide(key, box: measured.union(observed).insetBy(dx: -48, dy: -48))', ''],
+  'drag-destination-ignored': ['if let destination = world.orderedWindows.first',
+    'if areaMutation != "drag-destination-ignored", let destination = world.orderedWindows.first'],
+  'capacity-drops-oldest': ['if !box.isNull { retainWide(key, box: box) }',
+    'if areaMutation == "capacity-drops-oldest" { wideRecords[key] = windowBook.current[key]!.bounds.insetBy(dx: -48, dy: -48) } else if !box.isNull { retainWide(key, box: box) }'],
+  'pending-destination-dropped': ['pendingDrops.append(ev.at)', ''],
 };
 const pendingHide = 'if !pendingDrops.isEmpty { return hide("drag-destination-pending", immediate: true) }';
 const pendingMutations = { 'pending-pause-hide-deleted': 0, 'pending-update-hide-deleted': 1 };
+function mutantSource() {
+  const parts = source.split(pendingHide);
+  assert.equal(parts.length, 3, 'exactly two production pending-hide sites');
+  for (const [name, site] of Object.entries(pendingMutations))
+    parts[site] += `if areaMutation != "${name}" { ${pendingHide} }`;
+  let text = parts.join('');
+  for (const [name, [before, replacement]] of Object.entries(mutations)) {
+    assert.equal(text.split(before).length, 2, name + ' one production mutation site');
+    text = text.replace(before, replacement || `if areaMutation != "${name}" { ${before} }`);
+  }
+  return 'let areaMutation = (CommandLine.arguments[0] as NSString).lastPathComponent\n' + text;
+}
 function host(variant = 'product') {
   if (binaries.has(variant)) return binaries.get(variant);
-  let text = source;
-  if (variant in pendingMutations) {
-    const parts = text.split(pendingHide);
-    assert.equal(parts.length, 3, 'exactly two production pending-hide sites');
-    const site = pendingMutations[variant];
-    parts[site] += '// pending hide deleted';
-    text = parts[0] + (site === 0 ? '' : pendingHide) + parts[1] + (site === 1 ? '' : pendingHide) + parts[2];
-  } else if (variant !== 'product') {
-    const [before, after] = mutations[variant];
-    assert.equal(text.split(before).length - 1, 1, variant + ' one production mutation site');
-    text = text.replace(before, after);
-  }
-  const file = join(root, variant + '.swift'), binary = join(root, variant);
-  writeFileSync(file, text);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
+  const product = variant === 'product';
+  const stem = product ? 'product' : 'mutants';
+  const file = join(root, stem + '.swift'), binary = join(root, stem);
+  writeFileSync(file, product ? source : mutantSource());
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
-  assertChildStatus(built, 0, built.stderr); binaries.set(variant, binary); return binary;
+  assertChildStatus(built, 0, built.stderr);
+  if (product) binaries.set(variant, binary);
+  else for (const name of [...Object.keys(mutations), ...Object.keys(pendingMutations)]) {
+    const path = join(root, name);
+    linkSync(binary, path);
+    binaries.set(name, path);
+  }
+  return binaries.get(variant);
 }
 const nonce = 'a'.repeat(64);
 const entry = { sheet: 'sheet', row: 0, frames: [0, 1], ms: [200, 200], loop: true, flip: false, hotspot: [96, 104], size: [1536, 208], scale: 0.5 };

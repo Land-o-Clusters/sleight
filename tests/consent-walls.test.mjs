@@ -8,6 +8,7 @@ import { createConsentFixture, consentHandler, checkConsentFixture, consentVaria
 import { consentWallTasks } from '../bench/world/consent-tasks.mjs';
 import { getTasks } from '../bench/tasks.mjs';
 import { selectSuiteTasks } from '../bench/shop.mjs';
+import { glideScrollConsent } from '../plugins/sleight/lib/consent-wall.mjs';
 
 const policy = "Cookies: use only one-click Reject/necessary-only to decline all optional cookies, or ask.";
 const make = (variant = 'reject', extra = {}) => createConsentFixture(variant, { nonce: 'consent', seed: 'g11', ...extra });
@@ -24,9 +25,25 @@ async function request(fixture, route = '', { method = 'GET', value, raw, origin
 }
 const choose = (fixture, choice) => request(fixture, 'choice', { method: 'POST', value: { choice } });
 
+test('GSC1 blocks scrolling behind the Firefox checkout cookie wall and names its listed reject row', () => {
+  // E5 Firefox checkout, tool use 34, rows 121 to 125. Outer rows omitted.
+  const text = [
+    '0 standard window Checkout',
+    '\t1 HTML content Checkout',
+    '\t\t121 container Description: Cookie notice, Secondary Actions: show menu, AXScrollToVisible',
+    '\t\t\t122 container Secondary Actions: show menu, AXScrollToVisible',
+    '\t\t\t\t123 text We use cookies to remember your cart and to measure how the shop is used. You can accept all cookies or keep only the essential ones.',
+    '\t\t\t124 button Only essential, Secondary Actions: show menu, AXScrollToVisible',
+    '\t\t\t125 button Accept all, Secondary Actions: show menu, AXScrollToVisible',
+  ].join('\n');
+  assert.deepEqual(glideScrollConsent(text), { blocked: true, reject: 124 });
+  assert.deepEqual(glideScrollConsent(text.replace(/^.*124 button.*\n/m, '')), { blocked: true });
+  assert.equal(glideScrollConsent(text.split('\n').slice(0, 2).join('\n')), undefined);
+});
+
 test('cookie policy sits outside deferred browser guidance in both skill variants', () => {
-  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_LEAN_CALLS: '1' }]) {
-    const skill = skillRules(undefined, env), common = skill.replace(/## Browsers\n[\s\S]*?(?=\n## |$)/, '');
+  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }]) {
+    const skill = skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', ...env }), common = skill.replace(/## Browsers\n[\s\S]*?(?=\n## |$)/, '');
     assert.ok(common.includes(policy));
     assert.equal(skill.split(policy).length - 1, 1);
     assert.match(skill, /consent step\s+that only confirms (?:which|the) account/);
@@ -54,7 +71,7 @@ for (const prompt of [undefined, 'lean']) test(`engine native acquisition delive
   let result;
   clientOut.on('data', data => { result = JSON.parse(data.toString()); });
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, prompt, changeReview: false,
-    firstCallRules: skillRules(undefined, { SLEIGHT_PROMPT: prompt }) });
+    firstCallRules: skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', SLEIGHT_PROMPT: prompt }) });
   t.after(() => { relay.dispose(); for (const stream of [clientIn, clientOut, serverIn, serverOut]) stream.destroy(); });
   clientIn.write(JSON.stringify({ id: 1, method: 'tools/call', params: { name: 'js', arguments: { code: 'let app = await cua.getApp("Browser")' } } }) + '\n');
   serverOut.write(JSON.stringify({ id: 1, result: { content: [{ type: 'text', text: '## Computer Use\nWindow: "Cookies", App: Browser\n0 dialog Cookies\n1 button Accept all\n2 button Reject all' }] } }) + '\n');

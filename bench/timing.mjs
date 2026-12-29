@@ -12,15 +12,71 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { glideBuildCheck } from './glide-preflight.mjs';
 
 const TOOLS = new Set(['js', 'drag', 'hover', 'menu_bar', 'notifications', 'select_window', 'js_reset', 'open_file']);
 // sleight's own tools run inside the relay process and never reach the engine. open_file then reads
 // the opened window through the engine, which counts as its engine time.
 const LOCAL = new Set(['drag', 'hover', 'menu_bar', 'notifications', 'select_window', 'open_file']);
 
+// Only the trusted parent's top-level reply carries the serving identity. Never
+// recover it from model text, engine replies, or preparation's expected hashes.
+export function runtimeChildReceipt(row, dir, { runtime = 'engine', preparation } = {}) {
+  if (runtime !== 'own') return row;
+  const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  const observed = [], calls = new Set(), sources = new Set(), binaries = new Set();
+  let observations = 0;
+  let files = [], malformed = false, traceMalformed = false;
+  try { files = readdirSync(dir).filter(file => /^trace-\d+\.jsonl$/.test(file)).sort(); } catch {}
+  for (const file of files) {
+    let lines;
+    try { lines = readFileSync(join(dir, file), 'utf8').split('\n'); }
+    catch { malformed = true; traceMalformed = true; continue; }
+    for (const line of lines) {
+      if (!line) continue;
+      let event;
+      try { event = JSON.parse(line); } catch { malformed = true; traceMalformed = true; continue; }
+      const msg = event?.msg, key = `${file}:${msg?.id}`;
+      if (msg?.id === undefined) continue;
+      if (event.direction === 'call-received' && TOOLS.has(msg.params?.name)) calls.add(key);
+      if (event.direction !== 'to-client' || msg.method !== undefined || !calls.has(key) ||
+          !Object.hasOwn(msg.result ?? {}, 'runtimeReceipt')) continue;
+      const r = msg.result.runtimeReceipt;
+      observations++;
+      for (const source of [r?.driverSourceBuild, r?.ping?.build]) if (hash(source)) sources.add(source);
+      if (hash(r?.driverBuild)) binaries.add(r.driverBuild);
+      if (!r || !hash(r.driverBuild) || !hash(r.driverSourceBuild) || !hash(r.ping?.build) ||
+          r.ping.protocol !== 'sleight.driver/1' || !Number.isSafeInteger(r.ping.apiVersion) || r.ping.apiVersion < 2 ||
+          r.driverVersion !== String(r.ping.apiVersion)) { malformed = true; continue; }
+      observed.push({ driverVersion: r.driverVersion, driverSourceBuild: r.driverSourceBuild, driverBuild: r.driverBuild,
+        ping: { protocol: r.ping.protocol, apiVersion: r.ping.apiVersion, build: r.ping.build } });
+    }
+  }
+  const first = observed[0];
+  const mismatch = sources.size > 1 || binaries.size > 1 || observed.some(r => r.ping.build !== r.driverSourceBuild ||
+    r.driverSourceBuild !== first.driverSourceBuild || r.driverBuild !== first.driverBuild || r.driverVersion !== first.driverVersion);
+  const status = mismatch ? 'mismatch' : malformed || !first ? 'unverified' : 'verified';
+  // Discard any row identity passed by another consumer. Only the trace can
+  // supply this row's receipt, including on a failed or read-only attempt.
+  const { runtimeReceipt: _old, ...rest } = row;
+  const result = { ...rest, runtimeReceiptStatus: { status, observations, ...(traceMalformed ? { traceMalformed: true } : {}) },
+    ...(status === 'verified' ? { runtimeReceipt: first } : {}) };
+  if (preparation) {
+    result.glideBuildCheck = glideBuildCheck(preparation, result);
+    // Even incomplete evidence can prove a mismatch, although it cannot prove a
+    // match. Never let one malformed receipt hide a different serving binary.
+    if ([...sources].some(source => hash(preparation.build) && source !== preparation.build) ||
+        [...binaries].some(binary => hash(preparation.binarySha256) && binary !== preparation.binarySha256))
+      result.glideBuildCheck.status = 'mismatch';
+  }
+  if (mismatch || result.glideBuildCheck?.status === 'mismatch') Object.assign(result,
+    { passed: false, reason: 'GLIDE_SERVING_BUILD_MISMATCH' });
+  return result;
+}
+
 // Optional parent receipts add diagnostics without changing the additive split.
 // Preparation is cumulative per server, so repeated cells use a maximum within
-// one trace file. Only numeric fields leave the trace reader.
+// one trace file. Settle reasons are counted from a fixed vocabulary.
 function glideTiming(calls) {
   const keys = ['admissionMs', 'admissionReadMs', 'personMs', 'policyMs', 'sendMs', 'settleMs',
     'postReadMs', 'driverMs', 'observeMs', 'totalMs'];
@@ -31,8 +87,12 @@ function glideTiming(calls) {
     const receipt = call.glideTiming;
     if (!receipt || typeof receipt !== 'object') continue;
     if ((Array.isArray(receipt.actions) && receipt.actions.length === 0) || valid(receipt.cellMs)) hasGlideReceipt = true;
+    // D157 (strip1b) deleted the parent's admission, person and policy phases, so a post-strip action carries only
+    // the native send, settle and post-read phases. A phase the receipt omits counts as zero.
     if (Array.isArray(receipt.actions)) actions.push(...receipt.actions.slice(0, 1024)
-      .filter(row => row && keys.every(key => valid(row[key]))));
+      .filter(row => row && ['sendMs', 'settleMs', 'postReadMs'].every(key => valid(row[key])) &&
+        keys.every(key => row[key] === undefined || valid(row[key])))
+      .map(row => ({ ...row, ...Object.fromEntries(keys.filter(key => row[key] === undefined).map(key => [key, 0])) })));
     if (valid(receipt.cellMs)) cells.push(receipt.cellMs);
     const p = receipt.preparation;
     if (!['preparing', 'ready', 'unavailable'].includes(p?.status) ||
@@ -44,11 +104,37 @@ function glideTiming(calls) {
     waitMs += p.waitMs;
     if (p.status === 'preparing') preparingCalls++;
   }
+  const reasons = new Set(['quiet', 'matching-captures', 'cap', 'busy-cap', 'person-took-over',
+    'person-active', 'skipped-budget', 'skipped-surface', 'window-changed']);
+  const bases = new Set(['digest', 'stable-digest', 'notification', 'notification-none', 'captures']);
+  const nativeReasons = {}, quietBases = {};
+  const postReadKeys = ['elapsedMs', 'nativeSettleMs', 'loadingPollMs', 'typingPollMs', 'fullReadMs', 'finalReadMs', 'overheadMs'];
+  const postReads = Object.fromEntries(postReadKeys.map(key => [key, 0]));
+  let nativeCount = 0, postReadCount = 0;
+  const count = observation => {
+    if (!reasons.has(observation?.reason)) return;
+    nativeCount++;
+    nativeReasons[observation.reason] = (nativeReasons[observation.reason] ?? 0) + 1;
+    if (bases.has(observation.quietBasis))
+      quietBases[observation.quietBasis] = (quietBases[observation.quietBasis] ?? 0) + 1;
+  };
+  for (const action of actions) {
+    count(action.nativeSettle);
+    if (!Array.isArray(action.postReads)) continue;
+    for (const read of action.postReads.slice(0, 1024)) {
+      if (!read || !postReadKeys.every(key => valid(read[key]))) continue;
+      postReadCount++;
+      for (const key of postReadKeys) postReads[key] += read[key];
+      count(read.nativeSettle);
+    }
+  }
   const sum = values => values.reduce((total, n) => total + n, 0);
   return {
     ...(hasGlideReceipt || actions.length) ? { glideCells: cells.length, glideActions: actions.length, glideActionFailures: actions.filter(row => row.failed === true).length,
       glideNativeTimingMissingActions: actions.filter(row => row.nativeTimingAvailable !== true).length,
       glideActionPhases: Object.fromEntries(keys.map(key => [key, sum(actions.map(row => row[key]))])) } : {},
+    ...nativeCount ? { glideNativeSettle: { count: nativeCount, reasons: nativeReasons, quietBases } } : {},
+    ...postReadCount ? { glidePostRead: { count: postReadCount, ...postReads } } : {},
     ...cells.length ? { glideCellMs: sum(cells) } : {},
     ...preparations.size ? { glidePreparation: { compileMs: sum([...preparations.values()].map(row => row.compileMs)),
       elapsedMs: sum([...preparations.values()].map(row => row.elapsedMs)), waitMs, preparingCalls } } : {},

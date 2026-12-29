@@ -113,8 +113,8 @@ function nativeBoundary(source) {
   const run = source.slice(source.indexOf('    object RunAction('));
   const start = run.indexOf('plan.Chord.Key == null && plan.Chord.Modifiers.Contains(18)');
   const unresolved = run.indexOf('plan.Chord.Modifiers.Contains(18) && accessTargets.Count == 0');
-  assert.ok(start >= 0 && start < run.indexOf('settle.Begin()'));
-  assert.ok(unresolved > start && unresolved < run.indexOf('settle.Begin()'));
+  assert.ok(start >= 0 && start < run.indexOf('if (plan.Method == "performSecondaryAction")'));
+  assert.ok(unresolved > start && unresolved < run.indexOf('if (plan.Method == "performSecondaryAction")'));
   assert.match(run.slice(unresolved), /throw DriverClipboardRule.Refusal\("key-tip-target-unresolved"\)/);
   assert.match(run, /foreach \(var item in accessTargets\)[\s\S]*?GetCurrentPropertyValueEx\(AccessKey, true\)[\s\S]*?RefuseClipboardTarget\(item, plan\)/);
 }

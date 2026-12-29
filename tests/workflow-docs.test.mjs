@@ -223,5 +223,7 @@ test('the race carries SLEIGHT_WORKFLOW_DOCS=0 to the sleight arm for the A/B ba
   assert.deepEqual(traceEnv({ SLEIGHT_WORKFLOW_DOCS: '1' }), {});
   const script = readFileSync(new URL('../bench/fowl/rounds.sh', import.meta.url), 'utf8');
   const branch = script.slice(script.indexOf('if [ -n "$REAL" ]; then'), script.indexOf('fi\n', script.indexOf('if [ -n "$REAL" ]; then')));
-  assert.match(branch, /env -i[\s\S]*\$\{SLEIGHT_WORKFLOW_DOCS:\+SLEIGHT_WORKFLOW_DOCS="\$SLEIGHT_WORKFLOW_DOCS"\}[\s\S]*node tools\/rounds\.mjs/);
+  // clean_run passes each switch in forwarded-flags.txt through env -i (tests/gfw1-forwarded-flags.test.mjs runs it).
+  assert.match(branch, /clean_run [\s\S]*node tools\/rounds\.mjs/);
+  assert.match(readFileSync(new URL('../bench/fowl/forwarded-flags.txt', import.meta.url), 'utf8'), /^SLEIGHT_WORKFLOW_DOCS\s+0$/m);
 });

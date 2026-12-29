@@ -1,3 +1,5 @@
+import { consentHostInputs } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +21,7 @@ function build(t) {
   const bank = trackTemp(fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'sleight-sharing-native-')))); binary = join(bank, 'host');
   const source = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
   assert.match(fs.readFileSync(source, 'utf8'), /if arguments.first == "--check-character"/);
-  const result = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'module-cache'), source.pathname, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const result = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'module-cache'), ...consentHostInputs(bank, source), '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr); t.diagnostic(`binaryBytes=${fs.statSync(binary).size}`); return binary;
 }
 const mac = { skip: process.platform !== 'darwin' && 'requires macOS sandboxed image decoder' };

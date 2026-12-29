@@ -584,6 +584,40 @@ for source in [(Int64(7), CGEventSourceStateID.hidSystemState, Int64(0)),
 }
 
 let deadline = Date().timeIntervalSince1970 * 1000 + 60000
+do {
+    let frame = ["kind": "glide-app", "host": "Claude", "question": "Allow Claude to use TextEdit?",
+        "bundleId": "com.apple.TextEdit", "team": "apple"]
+    if let model = automaticCard(frame, ["session", "always", "cancel"]) {
+        for (index, choice) in [(1, "session"), (2, "always")] {
+            var answers: [String] = []
+            let panel = AskCardPanel(model, deadline: deadline) { answers.append($0) }
+            defer { panel.close() }
+            let button = panel.buttons[index]
+            check(panel.buttons[0].target === panel, "Glide Cancel remains unguarded")
+            guard let view = panel.typing else { check(false, "missing Glide input field"); continue }
+            prepare(panel.panel, view.field)
+            check(!button.accessibilityPerformPress() && answers.isEmpty, "Glide \(choice) refuses AX")
+            let posted = mouse(view, trusted: false, type: .leftMouseUp)
+            fixtureCurrentEvent = posted
+            _ = button.sendAction(button.action, to: button.target)
+            fixtureCurrentEvent = nil
+            check(answers.isEmpty, "Glide \(choice) refuses posted action")
+            guard let action = button.target as? ConsentInputAction, action.button === button else {
+                check(false, "missing Glide \(choice) guard"); continue
+            }
+            check(!click(action, button, posted) && answers.isEmpty, "Glide \(choice) refuses posted pointer")
+            let other = mouse(view, type: .leftMouseUp)
+            fixtureSourcePID = 7
+            check(!click(action, button, other) && answers.isEmpty, "Glide \(choice) refuses another process")
+            fixtureSourcePID = 0
+            trustedEvents.remove(ObjectIdentifier(other))
+            type(word(view, button.title), view); enter(view, trusted: false)
+            check(answers.isEmpty, "Glide \(choice) refuses posted Return")
+            type(word(view, button.title), view); enter(view)
+            check(answers == [choice] && panel.finished, "Glide \(choice) accepts a physical word once")
+        }
+    } else { check(false, "missing Glide app card") }
+}
 for route in Route.allCases {
     for code: UInt16 in [36, 76] {
         var answers: [String] = []

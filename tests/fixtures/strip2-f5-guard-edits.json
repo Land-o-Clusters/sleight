@@ -1,0 +1,6 @@
+[
+  {
+    "before": "  // Password names and values beginning with a mask leave focus unknown. Reread before any paste.\n  if (descriptions.some(line => {\n    const { prefix, fields } = parsed(line);\n    const nonValue = [prefix, ...fields.filter(([key]) => key !== 'Value' && key !== 'Selected text').map(([, value]) => value)];\n    return /\\b(?:password|passcode|passwd|pin|secret)\\b/i.test(nonValue.join(' ')) ||\n      fields.some(([key, value]) => key === 'Value' && /^\\s*(?:[•●·]|\\*(?!\\*?[^*\\s][^*]*?\\*))/.test(value));\n  })) return;",
+    "after": "  // Values beginning with a mask leave focus unknown. Reread before any paste.\n  if (descriptions.some(line => parsed(line).fields.some(([key, value]) =>\n    key === 'Value' && /^\\s*(?:[•●·]|\\*(?!\\*?[^*\\s][^*]*?\\*))/.test(value)))) return;"
+  }
+]

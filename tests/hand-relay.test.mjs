@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { performance } from 'node:perf_hooks';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import { existsSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -301,9 +301,9 @@ test('CH-1 single-quoted acquisition protects the named app before its reply', a
   assert.ok(protectedApps.some(value => value?.app === 'Preview'));
 });
 
-test('CHV2-A local admission delivers an app-only wide frame through the real hand before target resolution', async t => {
+for (const size of ['stage', 'small']) test('CHV2-A perched ' + size + ' admits the app area before target resolution', async t => {
   const sent = [];
-  const hand = createRelayHand({ env: {}, setting: () => ({ enabled: true, style: 'sprite', size: 'stage' }),
+  const hand = createRelayHand({ env: {}, setting: () => ({ enabled: true, style: 'sprite', size, perch: size === 'small' }),
     client: { enabled: true, send: value => sent.push(value), hide() {}, close() {} },
     locate: async () => { assert.fail('wide admission needs no geometry helper'); } });
   t.after(() => hand.close());

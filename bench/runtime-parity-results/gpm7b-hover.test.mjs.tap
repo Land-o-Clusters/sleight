@@ -1,0 +1,26 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: unqualified Glide hover refuses with a next step through the real tool client
+ok 1 - unqualified Glide hover refuses with a next step through the real tool client
+  ---
+  duration_ms: 112.705375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: unqualified Glide hover refuses with a next step through the real handle client
+ok 2 - unqualified Glide hover refuses with a next step through the real handle client
+  ---
+  duration_ms: 82.433542
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 435.741625

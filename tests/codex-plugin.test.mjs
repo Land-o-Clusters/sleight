@@ -54,13 +54,19 @@ test('one launcher serves both hosts, under the server key that gives the same t
   assert.equal(server.env, undefined);
   // Codex hands a stdio server only a short env list; a documented setting the user exports reaches sleight as under Claude.
   // Every documented setting is forwarded, so a tightening one such as SLEIGHT_GUARD=careful isn't dropped. The only
-  // exceptions: the benchmark and test switches.
+  // exceptions: the benchmark and test switches, and three Glide switches 2.0 keeps out of Codex (gap-2's review finding
+  // 6: two loosen read gating and one has no reader; sleight-arch, gint27 batch 2). docs/settings.md says so.
   const NOT_FORWARDED = { SLEIGHT_ARM_DIR: 'benchmark arms only',
-    SLEIGHT_BENCH_API_CAP_USD: 'benchmark arms only', SLEIGHT_STUB_OSASCRIPT: 'tests only' };
+    SLEIGHT_BENCH_API_CAP_USD: 'benchmark arms only', SLEIGHT_STUB_OSASCRIPT: 'tests only',
+    SLEIGHT_GLIDE_BIND: 'not forwarded to Codex in 2.0', SLEIGHT_GLIDE_READ_REUSE: 'not forwarded to Codex in 2.0',
+    SLEIGHT_GLIDE_VERIFY_AFTER: 'not forwarded to Codex in 2.0', SLEIGHT_GLIDE_DIRECT: 'removed in 2.1' };
   const documented = [...new Set(readFileSync(join(repo, 'docs/settings.md'), 'utf8').match(/SLEIGHT_[A-Z0-9_]+/g))]
     .filter(name => !Object.hasOwn(NOT_FORWARDED, name));
-  // SF4 is an opt-in lane experiment; its settings doc line is proposed in the lane report.
-  const forwarded = [...new Set([...documented, 'SLEIGHT_SF4'])].toSorted();
+  const forwarded = [...new Set(documented)].toSorted();
+  // g2pm1-gap-2b finding 6: only the documented runtime choice is forwarded, never the off-by-default Glide experiments.
+  assert.ok(forwarded.includes('SLEIGHT_RUNTIME'));
+  for (const name of ['SLEIGHT_GLIDE_BIND', 'SLEIGHT_GLIDE_DIRECT', 'SLEIGHT_GLIDE_VERIFY_AFTER'])
+    assert.equal(server.env_vars.includes(name), false, name);
   assert.deepEqual(server.env_vars.filter(name => name.startsWith('SLEIGHT_')).toSorted(), forwarded);
   assert.deepEqual(server.env_vars.filter(name => !name.startsWith('SLEIGHT_')), ['CODEX_HOME']);
   // A plugin-root .mcp.json would be read by Claude Code as a second server beside the manifest's.
@@ -241,7 +247,7 @@ test('only a positive Claude Code signal counts as the mod\'s host, and every ot
   ]) assert.equal(hostWording(info, env).claudeCode, want, JSON.stringify([info, env]));
 });
 
-test('Always counts only from the user: no reviewer marker, or the marker user', async t => {
+test('Codex form approvals are session only for every reviewer', async t => {
   const added = [];
   const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();
   const toServer = [], toClient = [];
@@ -257,17 +263,18 @@ test('Always counts only from the user: no reviewer marker, or the marker user',
     requestedSchema: { type: 'object', properties: {} }, _meta: { connector_id: 'computer-use', persist: ['session', 'always'], riskLevel: 'low', tool_params: { app } } } });
   ask('a1', 'TextEdit'); await tick();
   const form = toClient.find(m => m.id === 'a1');
-  assert.ok(form.params.requestedSchema.properties.remember, 'the user\'s form offers Always');
-  // Always counts only when Codex says nothing about a reviewer or says the user answered; any other marker is a session allow.
-  const cases = [['TextEdit', { approvals_reviewer: 'auto_review' }, false], ['Notes', undefined, true], ['Mail', { approvals_reviewer: 'user' }, true],
-    ['Maps', { approvals_reviewer: 'guardian_subagent' }, false], ['Music', { approvals_reviewer: null }, false]];
-  for (const [n, [app, meta, written]] of cases.entries()) {
+  assert.equal(form.params.requestedSchema.properties.remember, undefined);
+  assert.deepEqual(form.params._meta.persist, ['session']);
+  const cases = [['TextEdit', { approvals_reviewer: 'auto_review' }], ['Notes', undefined], ['Mail', { approvals_reviewer: 'user' }],
+    ['Maps', { approvals_reviewer: 'guardian_subagent' }], ['Music', { approvals_reviewer: null }]];
+  for (const [n, [app, meta]] of cases.entries()) {
     if (n) { ask('a' + (n + 1), app); await tick(); }
-    send(clientIn, { id: 'a' + (n + 1), result: { action: 'accept', content: { remember: 'Always' }, ...(meta ? { _meta: meta } : {}) } }); await tick();
-    assert.equal(added.some(([name]) => name === app), written, JSON.stringify(meta));
+    send(clientIn, { id: 'a' + (n + 1), result: { action: 'accept', content: { remember: 'Always', scope: 'always', always: true }, ...(meta ? { _meta: meta } : {}) } }); await tick();
+    assert.deepEqual(added, [], JSON.stringify(meta));
     const answer = toServer.find(m => m.id === 'a' + (n + 1));
     assert.equal(answer.result.action, 'accept', 'still allowed for the session');
-    assert.equal('remember' in answer.result.content, false);
+    assert.deepEqual(answer.result.content, {});
+    assert.equal(answer.result._meta.persist, 'session');
   }
 });
 

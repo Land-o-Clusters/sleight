@@ -1,0 +1,99 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running ad hoc bundle with a claimed saved id gets a card before any read
+ok 1 - running ad hoc bundle with a claimed saved id gets a card before any read
+  ---
+  duration_ms: 86.1435
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running unsigned bundle gets a card before any read
+ok 2 - running unsigned bundle gets a card before any read
+  ---
+  duration_ms: 65.273333
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running untrusted signer gets a card before any read
+ok 3 - running untrusted signer gets a card before any read
+  ---
+  duration_ms: 53.205958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running different team gets a card before any read
+ok 4 - running different team gets a card before any read
+  ---
+  duration_ms: 51.217708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running missing signature gets a card before any read
+ok 5 - running missing signature gets a card before any read
+  ---
+  duration_ms: 53.771292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running process changed during inspection gets a card before any read
+ok 6 - running process changed during inspection gets a card before any read
+  ---
+  duration_ms: 53.387792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running legacy unbound grant gets a card before any read
+ok 7 - running legacy unbound grant gets a card before any read
+  ---
+  duration_ms: 52.6735
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running app with the recorded verified team reuses Always through the real client
+ok 8 - running app with the recorded verified team reuses Always through the real client
+  ---
+  duration_ms: 60.063917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: running legacy grant gets one card and records the team on Always
+ok 9 - running legacy grant gets one card and records the team on Always
+  ---
+  duration_ms: 56.490958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# Subtest: a new process claiming the same id cannot reuse a session decision
+ok 10 - a new process claiming the same id cannot reuse a session decision
+  ---
+  duration_ms: 58.602125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: repeated applyTyped cannot overwrite the team captured at the typed grant
+ok 11 - repeated applyTyped cannot overwrite the team captured at the typed grant
+  ---
+  duration_ms: 65.776458
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 788.030833

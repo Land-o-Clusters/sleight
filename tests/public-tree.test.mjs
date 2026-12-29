@@ -19,6 +19,12 @@ test('private identity checks use literal home and username values and exempt ge
     assert.deepEqual(privateMatches('/home/fixture/file', { home: '/home/fixture', username }), ['home path']);
   }
   assert.deepEqual(privateMatches('~/fixture', identity), []);
+  const username = 'volume'.slice(2);
+  const short = { username, home: MAC_USERS + username };
+  assert.deepEqual(privateMatches('volume Volumes nightly-lume-v0.7.1', short), []);
+  assert.deepEqual(privateMatches(`volume @${short.username}`, short), ['username']);
+  assert.deepEqual(privateMatches(`${short.home}/file`, short), ['home path', 'username']);
+  assert.deepEqual(privateMatches('prefixfixture.userSuffix', identity), ['username']);
 });
 
 test('the account name is found as whole words, and a one-word account label is no name', () => {
@@ -48,4 +54,24 @@ test('every tracked file is safe for the public tree', () => {
     }
   }
   assert.deepEqual(hits, [], `Public tree contains private material:\n${hits.join('\n')}`);
+});
+test('recorded escapes separate account names from the preceding word', () => {
+  const identity = { name: 'Quill Bramblewick' };
+  for (const escape of ['\\t', '\\n', '\\r', '\\u00A0']) {
+    assert.deepEqual(privateMatches('label' + escape + 'Bramblewick', identity), ['full name']);
+  }
+  assert.deepEqual(privateMatches('labelBramblewick', identity), []);
+});
+
+test('literal path separators do not create a surname boundary', () => {
+  const identity = { name: 'Quill Racks' };
+  for (const path of ['C:\\Tracks', JSON.stringify('C:\\tracks')])
+    assert.deepEqual(privateMatches(path, identity), []);
+  assert.deepEqual(privateMatches('\\'.repeat(3) + 'trAcKs', identity), ['full name']);
+});
+
+test('a Mac without an account name cannot certify the public tree', () => {
+  for (const read of [() => '  ', () => { throw Error('lookup failed'); }])
+    assert.throws(() => privateIdentity('darwin', read), /macOS account name/);
+  assert.equal(privateIdentity('darwin', () => 'Quill Bramblewick\n').name, 'Quill Bramblewick');
 });

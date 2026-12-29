@@ -24,7 +24,8 @@ export function options(argv) {
   const values = new Set(['task', 'arm', 'run', 'evidence', 'env', 'compare', 'old-worktree', 'new-worktree', 'repeat', 'out', 'check', 'deadline-ms', 'owner-away-file']);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (['--owner-away', '--plan', '--help', '--record-window-frames', '--hand-on'].includes(arg)) out[arg.slice(2)] = true;
+    if (arg === '--dry-run') out.plan = true;
+    else if (['--owner-away', '--plan', '--help', '--record-window-frames', '--hand-on'].includes(arg)) out[arg.slice(2)] = true;
     else if (arg.startsWith('--') && values.has(arg.slice(2))) {
       if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw Error(`Missing value for ${arg}`);
       if (out[arg.slice(2)] !== undefined && !['--repeat', '--deadline-ms'].includes(arg)) throw Error(`Repeated ${arg}`);
@@ -239,6 +240,8 @@ export async function main(argv = process.argv.slice(2), {
   const { observePermission } = await import('../real-permission.mjs');
   const { assertCheck } = await import('./checks.mjs');
   const controller = replayControl({ hold }), abort = () => controller.abort(Error('Replay interrupted'));
+  const delegate = process.env.SLEIGHT_DELEGATED_LIVE_LOCK;
+  delete process.env.SLEIGHT_DELEGATED_LIVE_LOCK;
   let out, unlock, outputReady = false, active = false;
   let cleanupConfirmed = true, monitor, observing, failure, handSides;
   const runs = []; let assessment;
@@ -248,7 +251,7 @@ export async function main(argv = process.argv.slice(2), {
     out = opts.out ? resolve(opts.out) : mkdtempSync(join(tmpdir(), 'sleight-replay-'));
     if (opts.out) mkdirSync(out, { mode: 0o700 });
     out = realpathSync(out); outputReady = true;
-    unlock = await (acquireLock ?? acquireLiveLock)(undefined, { signal: controller.signal });
+    unlock = await (acquireLock ?? acquireLiveLock)(undefined, { signal: controller.signal, delegate });
     writeFileSync(join(out, 'plan.json'), JSON.stringify(plan, null, 2), { mode: 0o600 });
     if (opts['hand-on']) handSides = await prepareHandSides(variants, out, controller.signal, { ownerAwayFile });
     const observe = async () => {
@@ -312,7 +315,10 @@ export async function main(argv = process.argv.slice(2), {
       console.log(JSON.stringify(summary, null, 2)); console.log(`Campaign: ${assessment.verdict}`); console.log(`Evidence: ${out}`);
     }
     if (unlock && cleanupConfirmed) await unlock();
-    else if (unlock) console.error('Cleanup unproved. Retained /tmp/sleight-live.lock and fixture evidence.');
+    else if (unlock) {
+      await unlock.keep?.('replay fixture cleanup unconfirmed');
+      console.error('Cleanup unproved. Retained /tmp/sleight-live.lock and fixture evidence.');
+    }
   }
   if (assessment.verdict !== 'pass') process.exitCode = 1;
   return runs;

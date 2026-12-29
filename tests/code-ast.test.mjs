@@ -56,6 +56,14 @@ for (const [code, line, column] of [['await app.click(', 1, 'await app.click('.l
     assert.equal(parsed.ast, null);
   });
 
+for (const [code, line, column] of [['foo(); }', 1, 7], ['foo();\n}\n', 2, 0],
+  ['if (a) {\n foo();\n}}', 3, 1], ['await x\n}', 2, 0], ['await x\n}\n', 2, 0]])
+  test('GPM2 stray closing brace reports its real position: ' + JSON.stringify(code), () => {
+    const parsed = withCellCache(() => parseCell(code), { script: true });
+    assert.equal(parsed.ast, null);
+    assert.deepEqual(parsed.error, { line, column, reason: "Unexpected token: '}'" });
+  });
+
 test('GLINT3 script guards see original ranges and calls without changing the cached engine parse', () => {
   for (const code of ['if (1) function f(){}; app.typeText("PAYLOAD")',
     'label: function f(){}; await app.typeText("PAYLOAD")',

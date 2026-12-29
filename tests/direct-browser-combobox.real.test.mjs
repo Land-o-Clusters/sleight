@@ -102,6 +102,13 @@ test('browser_fill on a virtual listbox refuses a missing option with the closes
   assert.deepEqual(h.logs, []);
 });
 
+test('browser_fill refuses a virtual list that remounts its bound option and posts no choice', { skip, timeout: 60000 }, async () => {
+  const h = await harness(), { tab } = await h.open('/?remount'), ref = await h.ref(tab, 'Departing from', 'listbox');
+  const result = await h.fill(tab, [{ ref, value: label(AIRPORTS[222]) }]);
+  assert.match(result.text, new RegExp(ref + ': failed:'), result.text);
+  assert.deepEqual(h.logs, []);
+});
+
 test('keys reach the combobox input while aria-activedescendant names the option, and Enter chooses it', { skip, timeout: 60000 }, async () => {
   const h = await harness(), { tab } = await h.open(), ref = await h.ref(tab, 'Airport', 'combobox');
   const result = await h.act(tab, [{ do: 'type', ref, text: OTHER.name }, { do: 'wait' }, { do: 'press', ref, key: 'ArrowDown' }, { do: 'press', ref, key: 'Enter' }]);
@@ -139,7 +146,7 @@ test('a scroll step past the 10000 limit is clamped, and a long list is reached 
   assert.match(clamped.text, /clamped to 10000/, clamped.text);
   await h.act(tab, [{ do: 'scroll', ref, dy: -20000 }], 'none'); // back to the top: until scrolls one way
   // The row a scroll finds can be clicked at once, even when the call asked for no observation.
-  const found = await h.act(tab, [{ do: 'scroll', ref, until: label(AIRPORTS[150]), dy: 300 }], 'none');
+  const found = await h.act(tab, [{ do: 'scroll', ref, until: label(AIRPORTS[150]) }], 'none');
   const row = /found[^\n]*option "[^"]*"[^\n]*\[ref=(e\d+)\]/.exec(found.text);
   assert.ok(row, found.text);
   const clicked = await h.act(tab, [{ do: 'click', ref: row[1] }], 'none');

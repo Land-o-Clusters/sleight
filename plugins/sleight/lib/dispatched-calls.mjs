@@ -1,9 +1,9 @@
-import { parseCell, walk, memberCall, literalValue, UNKNOWN, callInventory } from './code-ast.mjs';
+import { parseCell, memberCall, literalValue, UNKNOWN, callInventory } from './code-ast.mjs';
 
 // Native acquisitions determine flow destinations. Browser discovery factories
 // are read-only helpers; createBrowserTab remains guarded as navigation.
 const guarded = new Set(['getApp', 'click', 'doubleClick', 'rightClick', 'setValue', 'typeText', 'pressKey', 'paste',
-  'scroll', 'selectText', 'performSecondaryAction', 'performAction', 'drag', 'fill', 'type', 'pressSequentially',
+  'scroll', 'selectText', 'performSecondaryAction', 'performAction', 'drag', 'fill', 'fillBatch', 'run', 'type', 'pressSequentially',
   'press', 'goto', 'createBrowserTab', 'back', 'forward', 'reload']);
 
 function shape(node) {

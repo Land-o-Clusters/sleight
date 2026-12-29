@@ -57,7 +57,7 @@ function fixture() {
   return { sandbox, invoke, run: source => runInContext(source, sandbox) };
 }
 
-function inputFixture({ native = true, width = 0, clipboardIO } = {}) {
+function inputFixture({ native = true, width = 0, clipboardIO, strictText } = {}) {
   const f = fixture(), events = [], page = new EventEmitter(), state = { snapshotNo: 1, submitUnconfirmed: false };
   f.run(`elements.get(el).rect.width = ${width}; ${native ? '' : 'elements.get(el).context = null;'}
     elements.get(el).localName = '${native ? 'div' : 'input'}';`);
@@ -104,7 +104,7 @@ function inputFixture({ native = true, width = 0, clipboardIO } = {}) {
     },
   };
   const binding = v3.createV3TurnBinding({ source: 'user', session: 'session', turn: 'turn', id: 'request', text: 'Replace the editor text' }, () => live);
-  const ctx = v3.createV3Context({ binding, browser: 'fixture', clipboardIO });
+  const ctx = v3.createV3Context({ binding, browser: 'fixture', clipboardIO, strictText });
   const target = { page, state, locator: { elementHandle: async () => handle }, ref: 'e1', do: 'type' };
   return { ...f, events, page, frame, ctx, target, risk: f.risk = {},
     afterSelect: callback => { afterSelect = callback; }, beforeRead: callback => { beforeRead = callback; },
@@ -342,7 +342,7 @@ function pasteFixture({ onStage, ...options } = {}) {
     }
     return { count: board.count };
   };
-  const f = inputFixture({ width: 20, ...options, clipboardIO });
+  const f = inputFixture({ width: 20, strictText: false, ...options, clipboardIO });
   f.target.do = 'paste';
   return { ...f, clipboardEvents: events, board: () => board,
     copy() { board = { count: board.count + 1, items: [[{ type: 'external', data: '' }]] }; } };

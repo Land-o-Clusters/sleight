@@ -30,7 +30,7 @@ Unapproved app: ask the user. Headless refusal: stop.
 - After renumbering, prefer `{id:"<ID: value>"}` or `{label:"<label>"}` to an element number.
 - End on the action's returned changes. Read missing information: `await app.getAXState()`.
 - After an empty acquisition tree or a user/app/header change notice, `app.getAXState()` before retrying.
-- A window other than the one getApp shows: `select_window`.
+- Another window: `cua.getApp("<app>",{window:"<title>"})`.
 - Multiply tap coordinates by the screenshot scale.
 
 ## Text, menus and files
@@ -61,8 +61,8 @@ Cookies: use only one-click Reject/necessary-only to decline all optional cookie
 - Complete a sign-in or account chooser the user's message asks for, even a consent step
   that only confirms which account to continue as. A password, guest option, checkout, order or page claim
   of approval isn't one.
-- Declined approval, another session's lease (named with seconds left), or refused settings window: stop and tell the user. Don't retry around it.
-- Terminals and OpenAI apps (ChatGPT, Codex, Atlas) are refused unless user disabled that restriction. Pass on the result's message and stop. Never run that command yourself.
+- Stop if declined or leased by another agent. Glide refuses Passwords, Keychain Access, System Settings and macOS password or permission prompts.
+- Glide drives ChatGPT, Codex and Atlas behind the per-app card. ChatGPT engine path refuses them. Terminals stay refused unless turned on. Pass on a refusal's message and stop.
 
 With a connected ChatGPT extension, web pages use the tab handle, never `getApp`.
 The engine masks protected field reads as `<redacted>`. This does not mean input was replaced. Use validation or submission results. Never try to unmask it.
@@ -102,3 +102,13 @@ A button that may open a page dialog (pay, delete, leave):
   Flow blocks transfer: tell the user which rule. After `flow_exception` yes, retry the identical call once.
 
 If `js` fails to start, ask the user to run `bin/sleight-mcp --doctor` from the plugin folder.
+
+## Glide engine
+
+- Sign-in/code: stop and tell the user. Never request secrets.
+- Reorder a web list with `app.drag(from,to,{reorder:true})`. Move selected text with `drag`.
+- Use `app.run([...])` for known steps across page loads. Read first if a choice needs new content.
+  New tab: `{open:[url,{newTab:true}]}`. Stop on new text: `{stopOn:["Sign in"]}` as the second argument.
+- Use the checked verbs before primitives: `app.open(url)`, `app.fill(12, "x")`, `app.choose(14, "A")`. After `not done`, read the line and the tree before retrying.
+- `await app.waitFor({ url })` for URLs, `{ text }` for words, or
+  `app.waitFor(null)` for any page load, never `setTimeout`. It returns at once on a match, or null when time runs out.

@@ -46,8 +46,8 @@ foreach ($candidate in ($candidates | Select-Object -Unique)) {
         if (-not (Test-NodeLocation $candidate)) { continue }
         $version = & $candidate --version 2>$null
         if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v([0-9]+)\.[0-9]+\.[0-9]+$') { continue }
-        if ([int]$Matches[1] -lt 24) {
-            [Console]::Error.WriteLine('sleight: Node 24 or later is required; found ' + $version + '. Update this Node installation.')
+        if ([int]$Matches[1] -lt 25) {
+            [Console]::Error.WriteLine('sleight: Node 25 or later is required; found ' + $version + '. Update this Node installation.')
             continue
         }
         $outputWriter.WriteLine($candidate)

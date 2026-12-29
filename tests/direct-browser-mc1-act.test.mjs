@@ -54,6 +54,9 @@ function fixture(t, { classification = () => ({}), text = 'Select overnight deli
         assert.equal(options.isFunction, true);
         const match = /^\(\[el, arg\]\) => (?:\{ return )?\(([\s\S]*?)\)\(el, arg, \(function nativeReader\(/.exec(source);
         assert.ok(match, 'only the trusted reader template is supported');
+        // A reader with helpers carries them as declarations after its call (trusted-dom.mjs expression). Declare them here too.
+        const helpers = /^\(\[el, arg\]\) => \{ return [\s\S]*?\n\}\)\); (function [\s\S]+) \}$/.exec(source);
+        if (helpers) f.run(helpers[1]);
         return read(f.run('(' + match[1] + ')'), args[1]);
       },
       evaluateExpressionHandle: async source => { assert.match(source, /function ownDocument/); return document; },

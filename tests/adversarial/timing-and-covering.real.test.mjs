@@ -296,7 +296,7 @@ for (const [name, page] of Object.entries(falseCancels))
       } else {
         // A removed node cannot arm the guard. That capability refusal deliberately sends the model to the
         // engine path instead of promising a safe retry. Both outcomes must have delivered no click input.
-        assert.match(line, /^1 click \S+: not run: (?:page changed during the click; read again\. The page received no press, release or click, so a fresh read and one retry is safe\.|click guard unavailable; use the engine browser path)$/);
+        assert.match(line, /^1 click \S+: not run: (?:page changed during the click; read again\. The page received no press, release or click, so a fresh read and one retry is safe\.|click guard unavailable; js: await cua\.getApp\("app"\))$/);
         assert.deepEqual(await f.page.evaluate(() => window.__clickInputs), [], 'a cancelled click must deliver no press, release or click');
       }
       const text = await f.read();

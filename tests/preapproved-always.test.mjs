@@ -10,6 +10,29 @@ import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 const home = t => trackTemp(registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'sleight-always-')))));
 const now = new Date('2026-10-10T15:00:00Z');
 
+test('Always upgrades a legacy launch team at the same ceiling and never lowers risk', t => {
+  const h = home(t), app = 'org.test.Editor';
+  addPreapproved(app, 'high', { home: h, now });
+  assert.equal(new PreapprovedApps({ version: 1, apps: listPreapproved({ home: h }) }).launchTeam(app), undefined);
+  assert.equal(addPreapproved(app, 'low', { home: h, now, launchTeam: 'FIXTURE123' }), true);
+  let list = listPreapproved({ home: h });
+  assert.equal(list[0].riskLevel, 'high'); assert.equal(list[0].launchTeam, 'FIXTURE123');
+  assert.equal(new PreapprovedApps({ version: 1, apps: list }).launchTeam(app), 'FIXTURE123');
+  assert.equal(addPreapproved(app, 'low', { home: h, now, launchTeam: 'OTHERTEAM1' }), true);
+  list = listPreapproved({ home: h }); assert.equal(list[0].launchTeam, 'OTHERTEAM1');
+  assert.throws(() => addPreapproved(app, 'low', { home: h, now, launchTeam: 'unverified' }));
+});
+test('duplicate grants with conflicting or missing teams have no launch binding', () => {
+  for (const launchTeam of [undefined, 'OTHERTEAM1']) {
+    const list = new PreapprovedApps({ version: 1, apps: [
+      { app: 'Editor', riskLevel: 'high', launchTeam: 'FIXTURE123' },
+      { app: 'Editor', riskLevel: 'low', ...launchTeam ? { launchTeam } : {} },
+      { app: 'Editor', riskLevel: 'high', launchTeam: 'FIXTURE123' },
+    ] });
+    assert.equal(list.launchTeam('Editor'), undefined); assert.equal(list.allows('Editor', 'high'), false);
+  }
+});
+
 test('Always allow creates a private list with the date, keeps hand entries, and raises but never lowers a level', t => {
   const h = home(t);
   assert.equal(addPreapproved('com.apple.TextEdit', 'medium', { home: h, now }), true);
@@ -48,7 +71,7 @@ test('sleight-mcp allow lists and removes', () => {
   assert.equal(allowCommand(['allow'], { out: t => out.push(t) }), 2);
 });
 
-// FA6 (owner, 2026-11-10): a 2.0 build records `launchTeam`. This version reads the list as if the field were absent.
+// FA6: launchTeam does not change risk ceilings. The 2.0 path separately enforces the recorded signer.
 const teamless = [{ app: 'com.apple.TextEdit', riskLevel: 'medium', source: 'always-allow', added: '2026-11-10' },
   { app: 'com.example.Tool', riskLevel: 'low' }, { app: 'com.example.Tool', riskLevel: 'high' }];
 const teamed = teamless.map((entry, i) => ({ ...entry, launchTeam: ['apple', 'FIXTURE123', 'FIXTURE123'][i] }));
@@ -75,9 +98,13 @@ test('launchTeam entries grant exactly what the same entries grant without it', 
   assert.deepEqual(listPreapproved({ home: h }).map(a => a.app), ['com.example.Tool', 'Chess']);
 });
 test('duplicates that disagree on launchTeam rewrite without one', () => {
-  for (const [second, kept] of [['FIXTURE123', 'FIXTURE123'], ['OTHERTEAM1', undefined], [undefined, undefined]]) {
-    const apps = [{ app: 'A', riskLevel: 'high', launchTeam: 'FIXTURE123' }, { app: 'A', riskLevel: 'low', ...(second && { launchTeam: second }) }];
-    assert.deepEqual(cleanPreapproved({ version: 1, apps }).apps.map(a => a.launchTeam), [kept]);
+  for (const [firstRisk, secondRisk] of [['high', 'low'], ['low', 'high']]) {
+    for (const [second, kept] of [['FIXTURE123', 'FIXTURE123'], ['OTHERTEAM1', undefined], [undefined, undefined]]) {
+      const apps = [{ app: 'A', riskLevel: firstRisk, launchTeam: 'FIXTURE123' }, { app: 'A', riskLevel: secondRisk, ...(second && { launchTeam: second }) }];
+      assert.deepEqual(cleanPreapproved({ version: 1, apps }).apps.map(a => [a.riskLevel, a.launchTeam]), [['low', kept]]);
+      apps.push({ app: 'A', riskLevel: 'medium', launchTeam: 'FIXTURE123' });
+      assert.deepEqual(cleanPreapproved({ version: 1, apps }).apps.map(a => [a.riskLevel, a.launchTeam]), [['low', kept]]);
+    }
   }
 });
 test('a malformed launchTeam still rejects the whole list, like any unknown shape', () => {

@@ -1,16 +1,67 @@
 import AppKit
 import ApplicationServices
+import Darwin
 
 // /Applications/Safari.app is a symlink into the Safari cryptex on current macOS, and a running Safari reports the
 // cryptex path, so the identity checks compare against the resolved path (2026-10-18: every launch failed identity).
 let executable = URL(fileURLWithPath: "/Applications/Safari.app/Contents/MacOS/Safari").resolvingSymlinksInPath().path
 let profileName = "sleight benchmark"
+let cloudPrivate = CommandLine.arguments.dropFirst() == ["--cloud-private"]
+let cloudDisplay = cloudPrivate || CommandLine.arguments.dropFirst() == ["--cloud-seeded"]
+func newWindowTitle(_ disposable: Bool) -> String {
+    disposable ? "New Private Window" : "New \(profileName) Window"
+}
 struct Refusal: Error { let message: String }
 func refuse(_ message: String) -> Refusal { Refusal(message: message) }
+
+// A grading snapshot runs synchronously on the command loop. Its budget
+// covers every descendant read, even when AX returns a different element.
+final class GradingAXBudget {
+    private let now: () -> Double
+    private let deadline: Double
+    private(set) var failure: [String: String]?
+
+    init(now: @escaping () -> Double) {
+        self.now = now
+        deadline = now() + 5
+    }
+
+    func read(_ name: String, setTimeout: (Float) -> AXError, copy: () -> (AXError, CFTypeRef?)) -> CFTypeRef? {
+        guard failure == nil else { return nil }
+        let remaining = deadline - now()
+        guard remaining > 0 else {
+            failure = ["reason": "BENCH_SAFARI_SNAPSHOT_DEADLINE", "attribute": name]
+            return nil
+        }
+        guard setTimeout(Float(min(0.25, remaining))) == .success else {
+            failure = ["reason": "BENCH_SAFARI_SNAPSHOT_TIMEOUT_UNAVAILABLE", "attribute": name]
+            return nil
+        }
+        let (status, value) = copy()
+        switch status {
+        case .cannotComplete:
+            failure = ["reason": "BENCH_SAFARI_SNAPSHOT_AX_CANNOT_COMPLETE", "attribute": name]
+        case .success, .noValue, .attributeUnsupported:
+            if now() >= deadline { failure = ["reason": "BENCH_SAFARI_SNAPSHOT_DEADLINE", "attribute": name] }
+        default:
+            failure = ["reason": "BENCH_SAFARI_SNAPSHOT_AX_UNOBSERVED", "attribute": name]
+        }
+        return status == .success && failure == nil ? value : nil
+    }
+}
+
+private var gradingAXBudget: GradingAXBudget?
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-    var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
-    return value
+    func copy() -> (AXError, CFTypeRef?) {
+        var value: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        return (status, value)
+    }
+    if let budget = gradingAXBudget {
+        return budget.read(name, setTimeout: { AXUIElementSetMessagingTimeout(element, $0) }, copy: copy)
+    }
+    let (status, value) = copy()
+    return status == .success ? value : nil
 }
 func string(_ element: AXUIElement, _ name: String) -> String {
     if let url = attribute(element, name) as? URL { return url.absoluteString }
@@ -72,6 +123,12 @@ func profileButtonAttribute(_ identifier: String, labels: [String: String]) -> S
     return ["AXTitle", "AXDescription", "AXValue"].first { labels[$0] == profileName }
 }
 func profileEvidence(_ window: AXUIElement) throws -> [String: Any]? {
+    // Only the single new window observed after pressing the exact private
+    // menu item from an empty census. Never accept a restored or second window.
+    if cloudPrivate {
+        guard let created = frameWindow, CFEqual(created, window) else { return nil }
+        return ["attribute": "AXMenuItem", "value": newWindowTitle(true), "element": identifier(window)]
+    }
     let toolbar = try chrome(window).filter { string($0, "AXRole") == "AXToolbar" }.flatMap { try chrome($0) }
     var matches: [[String: Any]] = []
     for element in toolbar where ["AXMenuButton", "AXPopUpButton", "AXButton"].contains(string(element, "AXRole")) {
@@ -167,6 +224,17 @@ func snapshot(_ application: AXUIElement) throws -> [String: Any] {
     }
     return ["windows": result]
 }
+func gradingSnapshot(_ inventory: () throws -> [String: Any],
+                     now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) throws -> [String: Any] {
+    let budget = GradingAXBudget(now: now)
+    gradingAXBudget = budget
+    defer { gradingAXBudget = nil }
+    // The traversal can have already read some tabs. None can stand in for a
+    // complete census, and a read failure must survive optional AX fallbacks.
+    let result = Result { try inventory() }
+    if let failure = budget.failure { return ["windows": [] as [[String: Any]], "incomplete": failure] }
+    return try result.get()
+}
 func probeSnapshot(_ application: AXUIElement) throws -> [String: Any] {
     let windows = try elements(application, "AXWindows").map { window -> [String: Any] in
         let evidence = try profileEvidence(window)
@@ -184,10 +252,10 @@ func probeSnapshot(_ application: AXUIElement) throws -> [String: Any] {
 var owned: NSRunningApplication?, birth: Date?, launchPending = false, launchRequested = false, profileRequested = false
 var frameWindow: AXUIElement?
 
-func standardFrame(visible: CGRect) throws -> CGRect {
+func standardFrame(visible: CGRect, cloud: Bool = false) throws -> CGRect {
     guard [visible.minX, visible.minY, visible.width, visible.height].allSatisfy({ $0.isFinite }),
-          visible.width >= 1280, visible.height >= 900 else { throw refuse("BENCH_SAFARI_DISPLAY_TOO_SMALL") }
-    return CGRect(x: visible.minX, y: visible.minY, width: 1280, height: 900)
+          visible.width >= (cloud ? 1024 : 1280), visible.height >= (cloud ? 640 : 900) else { throw refuse("BENCH_SAFARI_DISPLAY_TOO_SMALL") }
+    return CGRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(900, visible.height))
 }
 func frameMatches(_ actual: [String: Double], _ wanted: CGRect) -> Bool {
     let expected = ["x": Double(wanted.minX), "y": Double(wanted.minY), "width": Double(wanted.width), "height": Double(wanted.height)]
@@ -202,7 +270,7 @@ func setStandardFrame(_ id: String) throws -> [String: Any] {
     guard let primary = NSScreen.screens.first else { throw refuse("BENCH_SAFARI_DISPLAY_UNOBSERVED") }
     let visible = primary.visibleFrame
     let wanted = try standardFrame(visible: CGRect(x: visible.minX, y: primary.frame.maxY - visible.maxY,
-                                                  width: visible.width, height: visible.height))
+                                                  width: visible.width, height: visible.height), cloud: cloudDisplay)
     var point = wanted.origin, size = wanted.size
     // Position first: macOS clamps a size request to the space right of the window's current origin, so a remembered
     // 600 pt window at x 912 couldn't grow to 1280 before it moved (05:28Z take). Size is set again once it has moved.
@@ -389,7 +457,7 @@ func newProfile() throws -> [String: Any] {
         let menuBar = menuBarValue as! AXUIElement
         let files = elements(menuBar).filter { string($0, "AXTitle") == "File" }
         guard files.count == 1 else { throw refuse("BENCH_SAFARI_FILE_MENU_UNAVAILABLE") }
-        let file = files[0], title = "New \(profileName) Window"
+        let file = files[0], title = newWindowTitle(cloudPrivate)
         func target() throws -> AXUIElement? {
             let matches = try chrome(file).filter { string($0, "AXTitle") == title && string($0, "AXRole") == "AXMenuItem" }
             guard matches.count <= 1 else { throw refuse("BENCH_SAFARI_PROFILE_MENU_AMBIGUOUS") }
@@ -398,6 +466,7 @@ func newProfile() throws -> [String: Any] {
         if try target() == nil {
             try press(file); pump(0.1)
             if try target() == nil {
+                guard !cloudPrivate else { throw refuse("BENCH_SAFARI_PRIVATE_MENU_UNAVAILABLE") }
                 let menus = try chrome(file).filter { string($0, "AXTitle") == "New Window" && string($0, "AXRole") == "AXMenuItem" }
                 guard menus.count == 1 else { throw refuse("BENCH_SAFARI_PROFILE_MENU_UNAVAILABLE") }
                 try press(menus[0]); pump(0.1)
@@ -508,7 +577,8 @@ func quit(_ seconds: Double) throws -> [String: Any] {
     var receipt: [String: Any] = ["browserClosed": true, "unsubmittedFormQuitConfirmed": false, "forceTerminated": false, "menuCleanup": [:] as [String: Any]]
     if let app = owned, !app.isTerminated {
         receipt = try collectSafari(seconds, release: releaseProfileMenus, validate: { _ = try ownedApplication() },
-            terminated: { app.isTerminated }, terminate: { app.terminate() }, forceTerminate: { app.forceTerminate() },
+            terminated: { app.isTerminated }, terminate: { cloudDisplay ? kill(app.processIdentifier, SIGTERM) == 0 : app.terminate() },
+            forceTerminate: { cloudDisplay ? kill(app.processIdentifier, SIGKILL) == 0 : app.forceTerminate() },
             confirm: confirmUnsubmittedFormQuit, pump: pump)
     }
     // The process is gone. The next launch starts a new menu episode.
@@ -516,6 +586,60 @@ func quit(_ seconds: Double) throws -> [String: Any] {
     menuEscapeUsed = false
     return receipt
 }
+
+// The read-only exit probe runs after the AX transport is collected. A
+// missing AppKit object is insufficient while the kernel still has the PID.
+enum SafariExitProcess {
+    case absent, present, identified(launchDate: Double, safari: Bool)
+}
+func safariExitProcess(_ pid: Int32) throws -> SafariExitProcess {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else {
+        throw refuse("BENCH_SAFARI_EXIT_PROCESS_UNOBSERVED")
+    }
+    if size == 0 { return .absent }
+    guard size == MemoryLayout<kinfo_proc>.stride, info.kp_proc.p_pid == pid else {
+        throw refuse("BENCH_SAFARI_EXIT_PROCESS_UNOBSERVED")
+    }
+    guard let app = NSRunningApplication(processIdentifier: pid), let launchDate = app.launchDate,
+          let url = app.executableURL else { return .present }
+    return .identified(launchDate: launchDate.timeIntervalSince1970,
+        safari: app.bundleIdentifier == "com.apple.Safari" && url.resolvingSymlinksInPath().path == executable)
+}
+func safariExitHasWindows(_ pid: Int32) throws -> Bool {
+    // Inspect all spaces and minimized windows. Only compare owner PIDs.
+    guard let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        throw refuse("BENCH_SAFARI_EXIT_WINDOWS_UNOBSERVED")
+    }
+    let owners = rows.compactMap { $0[kCGWindowOwnerPID as String] as? Int32 }
+    guard owners.count == rows.count else { throw refuse("BENCH_SAFARI_EXIT_WINDOWS_UNOBSERVED") }
+    return owners.contains(pid)
+}
+func waitForSafariExit(_ pid: Int32, _ launchDate: Double, readProcess: () throws -> SafariExitProcess,
+    hasWindows: () throws -> Bool, now: () -> Double, wait: (Double) -> Void) throws -> [String: Any] {
+    let deadline = now() + 30
+    while true {
+        let process = try readProcess()
+        if case let .identified(observed, safari) = process, observed != launchDate || !safari {
+            throw refuse("BENCH_SAFARI_EXIT_IDENTITY_CHANGED")
+        }
+        let failure: String
+        if case .absent = process {
+            if try !hasWindows(), now() <= deadline {
+                return ["pid": pid, "launchDate": launchDate, "processExited": true, "windowsGone": true]
+            }
+            failure = "BENCH_SAFARI_EXIT_WINDOWS_UNPROVED"
+        } else {
+            failure = "BENCH_SAFARI_EXIT_PROCESS_UNPROVED"
+        }
+        let left = deadline - now()
+        guard left > 0 else { throw refuse(failure) }
+        wait(min(0.1, left))
+    }
+}
+
 func command(_ input: [String: Any]) throws -> [String: Any] {
     switch input["op"] as? String {
     case "fixture-plan":
@@ -523,7 +647,10 @@ func command(_ input: [String: Any]) throws -> [String: Any] {
         fixtureURL = try validatedFixtureURL(input["url"] as? String)
         return [:]
     case "launch": return try launch()
-    case "snapshot": return try snapshot(ownedAX())
+    case "snapshot":
+        let app = try ownedAX()
+        if input["grading"] as? Bool == true { return try gradingSnapshot { try snapshot(app) } }
+        return try snapshot(app)
     case "new-profile": return try newProfile()
     case "frame":
         guard let id = input["window"] as? String else { throw refuse("BENCH_SAFARI_WINDOW_UNPROVED") }
@@ -562,6 +689,16 @@ func emit(_ value: [String: Any]) throws {
     print(String(decoding: data, as: UTF8.self)); fflush(stdout)
 }
 
+if CommandLine.arguments.dropFirst() == ["--self-test-cloud"] {
+    for visible in [CGRect(x: 0, y: 0, width: 1280, height: 800), CGRect(x: 0, y: 33, width: 1280, height: 696)] {
+        let frame = try standardFrame(visible: visible, cloud: true)
+        guard frame == visible, (try? standardFrame(visible: visible)) == nil else { throw refuse("SELF_TEST_CLOUD_FRAME") }
+    }
+    guard newWindowTitle(true) == "New Private Window", newWindowTitle(false) == "New sleight benchmark Window",
+          (try? standardFrame(visible: CGRect(x: 0, y: 0, width: 640, height: 480), cloud: true)) == nil
+    else { throw refuse("SELF_TEST_CLOUD_PROFILE") }
+    try emit(["passed": true]); exit(0)
+}
 if CommandLine.arguments.dropFirst() == ["--self-test-window-setup"] {
     // Pure fixtures. No application lookup, window creation, AX calls or event posting.
     for visible in [CGRect(x: 0, y: 33, width: 1512, height: 949), CGRect(x: -1512, y: 233, width: 1440, height: 900)] {
@@ -617,6 +754,93 @@ if CommandLine.arguments.dropFirst() == ["--self-test-identity-retry"] {
         } catch { result[name] = ["attempts": attempts, "waits": waits, "error": (error as? Refusal)?.message ?? "UNKNOWN"] }
     }
     try emit(result); exit(0)
+}
+if CommandLine.arguments.dropFirst() == ["--self-test-snapshot-budget"] {
+    // Fake AX messaging and a monotonic clock. No app lookup or native reads.
+    var clock = 0.0, limits: [Float] = [], copies = 0
+    let recordedFailure = try gradingSnapshot({
+        let budget = gradingAXBudget!
+        let setTimeout: (Float) -> AXError = { limits.append($0); return .success }
+        _ = budget.read("AXWindows", setTimeout: setTimeout) { copies += 1; return (.success, kCFBooleanTrue) }
+        _ = budget.read("AXChildren", setTimeout: setTimeout) {
+            copies += 1; clock += Double(limits.last ?? 40)
+            return (.cannotComplete, nil)
+        }
+        _ = budget.read("AXRole", setTimeout: setTimeout) { copies += 1; return (.success, kCFBooleanTrue) }
+        return ["windows": [["id": "plausible-but-partial"]]]
+    }, now: { clock })
+    guard limits == [0.25, 0.25], copies == 2, clock == 0.25,
+          gradingAXBudget == nil else { throw refuse("TEST_SAFARI_SNAPSHOT_CALL_NOT_BOUNDED") }
+
+    clock = 0; copies = 0
+    let deadline = try gradingSnapshot({
+        clock = 4.875
+        let budget = gradingAXBudget!
+        _ = budget.read("AXTitle", setTimeout: { limits.append($0); return .success }) {
+            copies += 1; clock += 0.125
+            return (.success, kCFBooleanTrue)
+        }
+        _ = budget.read("AXURL", setTimeout: { limits.append($0); return .success }) { copies += 1; return (.noValue, nil) }
+        return ["windows": [["id": "late-value"]]]
+    }, now: { clock })
+    guard limits.last == 0.125, copies == 1,
+          gradingAXBudget == nil else { throw refuse("TEST_SAFARI_SNAPSHOT_TOTAL_NOT_BOUNDED") }
+
+    let unavailable = try gradingSnapshot({
+        _ = gradingAXBudget!.read("AXWindows", setTimeout: { _ in .invalidUIElement }) { copies += 1; return (.success, kCFBooleanTrue) }
+        return ["windows": [["id": "unbounded"]]]
+    })
+    guard copies == 1 else { throw refuse("TEST_SAFARI_SNAPSHOT_UNBOUNDED_READ") }
+    let complete = try gradingSnapshot({
+        let budget = gradingAXBudget!
+        _ = budget.read("AXURL", setTimeout: { _ in .success }) { (.attributeUnsupported, nil) }
+        _ = budget.read("AXDocument", setTimeout: { _ in .success }) { (.noValue, nil) }
+        return ["windows": [["id": "observed"]]]
+    })
+    try emit(["unresponsive": recordedFailure, "deadline": deadline, "unavailable": unavailable, "complete": complete])
+    exit(0)
+}
+if CommandLine.arguments.dropFirst() == ["--self-test-exit-proof"] {
+    let pid: Int32 = 84304, birth = 1796482763.499126
+    var clock = 0.0, probes = 0, windows = 0
+    let result = try waitForSafariExit(pid, birth, readProcess: {
+        probes += 1
+        return probes == 1 ? .identified(launchDate: birth, safari: true) : .absent
+    }, hasWindows: {
+        windows += 1
+        return windows == 1
+    }, now: { clock }, wait: { clock += $0 })
+    guard result["pid"] as? Int32 == pid, result["launchDate"] as? Double == birth,
+          probes == 3, windows == 2, clock == 0.2 else { throw refuse("TEST_SAFARI_EXIT_PROOF_EARLY") }
+    // The gint29v receipt still had this PID when the 5 s probe expired.
+    // The exact exit time was unrecorded; 12 s and 13 s here exercise the extended process/window wait.
+    let slowPID: Int32 = 66001, slowBirth = 1796494008.4952579
+    clock = 0
+    let slow = try waitForSafariExit(slowPID, slowBirth, readProcess: {
+        clock < 12 ? .identified(launchDate: slowBirth, safari: true) : .absent
+    }, hasWindows: { clock < 13 }, now: { clock }, wait: { clock += $0 })
+    guard slow["pid"] as? Int32 == slowPID, slow["launchDate"] as? Double == slowBirth,
+          clock >= 13, clock <= 13.1 else { throw refuse("TEST_SAFARI_EXIT_PROOF_SLOW") }
+    for (state, windowsRemain, expected) in [
+        (SafariExitProcess.present, false, "BENCH_SAFARI_EXIT_PROCESS_UNPROVED"),
+        (.identified(launchDate: birth, safari: true), false, "BENCH_SAFARI_EXIT_PROCESS_UNPROVED"),
+        (.identified(launchDate: birth + 1, safari: true), false, "BENCH_SAFARI_EXIT_IDENTITY_CHANGED"),
+        (.identified(launchDate: birth, safari: false), false, "BENCH_SAFARI_EXIT_IDENTITY_CHANGED"),
+        (.absent, true, "BENCH_SAFARI_EXIT_WINDOWS_UNPROVED"),
+    ] {
+        clock = 0; windows = 0
+        var error: String?
+        do {
+            _ = try waitForSafariExit(pid, birth, readProcess: { state }, hasWindows: {
+                windows += 1; return windowsRemain
+            }, now: { clock }, wait: { clock += $0 })
+        } catch let refusal as Refusal { error = refusal.message }
+        let changed = expected == "BENCH_SAFARI_EXIT_IDENTITY_CHANGED"
+        guard error == expected, clock == (changed ? 0 : 30), (windows > 0) == windowsRemain else {
+            throw refuse("TEST_SAFARI_EXIT_PROOF_UNSAFE")
+        }
+    }
+    try emit(["passed": true]); exit(0)
 }
 if CommandLine.arguments.dropFirst() == ["--self-test-quit-safety"] {
     // No application lookup, AX read, input or process signal in these fixtures.
@@ -725,12 +949,22 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--probe", let 
           app.executableURL?.resolvingSymlinksInPath().path == executable else { throw refuse("BENCH_SAFARI_PROBE_IDENTITY") }
     try emit(probeSnapshot(AXUIElementCreateApplication(pid))); exit(0)
 }
-guard CommandLine.arguments.count == 1 else { exit(64) }
+if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--wait-for-exit",
+   let pid = Int32(CommandLine.arguments[2]), pid > 0,
+   let launchDate = Double(CommandLine.arguments[3]), launchDate.isFinite, launchDate > 0 {
+    do {
+        try emit(waitForSafariExit(pid, launchDate, readProcess: { try safariExitProcess(pid) },
+            hasWindows: { try safariExitHasWindows(pid) }, now: { ProcessInfo.processInfo.systemUptime },
+            wait: { Thread.sleep(forTimeInterval: $0) }))
+    } catch { try emit(["error": (error as? Refusal)?.message ?? "BENCH_SAFARI_EXIT_PROBE_FAILED"]) }
+    exit(0)
+}
+guard CommandLine.arguments.count == 1 || cloudDisplay else { exit(64) }
 while let line = readLine() {
     do {
         guard let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { throw refuse("BENCH_SAFARI_COMMAND_INVALID") }
         try emit(command(input))
     } catch { try emit(["error": (error as? Refusal)?.message ?? error.localizedDescription]) }
 }
-// EOF collects only the recorded owned launch and never force-quits or answers a dialog.
+// EOF uses the same identity-checked collection for the recorded launch.
 do { _ = try quit(25) } catch { fputs("BENCH_BROWSER_CLEANUP_UNPROVED\n", stderr); exit(1) }

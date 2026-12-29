@@ -11,8 +11,8 @@ import { measureTextDelivery, restartTextProbeFixture } from '../bench/runtime-p
 
 const evidence = cell => ({ observed: true, background: true, posted: true, caretConfirmed: true,
   textMatches: true, exactText: true, characters: [...cell.text].length, elapsedMs: 4000,
-  delivery: 'sent-verified', textBeliefFallback: false });
-const report = () => ({ textBelief: 'fallback', cleanupConfirmed: true, cells: textProbePlan().map(cell => ({ ...cell,
+  delivery: 'sent-unverified' });
+const report = () => ({ textBelief: 'always', cleanupConfirmed: true, cells: textProbePlan().map(cell => ({ ...cell,
   attempted: 10, passes: 10, trialsData: Array.from({ length: 10 }, () => ({ passed: true, evidence: evidence(cell) })) })) });
 test('UC2F cells contain 2000 ASCII characters and exact café 日本 🙂, ten trials each', () => {
   const plan = textProbePlan(); assert.equal(plan.length, 2);
@@ -20,17 +20,8 @@ test('UC2F cells contain 2000 ASCII characters and exact café 日本 🙂, ten 
   assert.equal(plan[1].text, 'café 日本 🙂');
   for (const cell of plan) { assert.equal(cell.trials, 10); assert.equal(cell.requiredPasses, 10); assert.equal(cell.app, 'textedit'); }
 });
-test('the fallback-switch score requires verified delivery from the new route in every trial', () => {
-  for (const patch of [{ delivery: 'sent-unverified' }, { delivery: 'unknown' }, { delivery: 'not-sent' },
-    { delivery: undefined }, { textBeliefFallback: true }, { textBeliefFallback: undefined }]) {
-    const value = report(); Object.assign(value.cells[0].trialsData[0].evidence, patch);
-    const score = scoreTextProbe(value);
-    assert.equal(score.passed, false, JSON.stringify(patch)); assert.equal(score.cells[0].passes, 9);
-  }
-  const baseline = report(); baseline.textBelief = 'always';
-  for (const cell of baseline.cells) for (const trial of cell.trialsData) {
-    trial.evidence.delivery = 'sent-unverified'; trial.evidence.textBeliefFallback = null;
-  }
+test('the baseline score requires the measured route', () => {
+  const baseline = report();
   assert.equal(scoreTextProbe(baseline).passed, true);
   delete baseline.textBelief; assert.equal(scoreTextProbe(baseline).passed, false);
 });
@@ -48,32 +39,23 @@ test('text dry run never consults a backend and cannot qualify the full runtime 
   assert.equal(result.dryRun, true); assert.equal(result.totalTrials, 20); assert.equal(result.plan.length, 2);
   assert.equal(result.runtime, 'own'); assert.equal(result.qualifiesRuntime, false);
 });
-test('publication records the selected switch before scoring synthetic delivery receipts', async t => {
+test('publication records the baseline route before scoring synthetic delivery receipts', async t => {
   const root = trackTemp(await mkdtemp(join(await realpath(tmpdir()), 'sleight-text-score-')));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const previous = process.env.SLEIGHT_DRIVER_TEXT_BELIEF;
-  t.after(() => {
-    if (previous === undefined) delete process.env.SLEIGHT_DRIVER_TEXT_BELIEF;
-    else process.env.SLEIGHT_DRIVER_TEXT_BELIEF = previous;
+  let publications = 0;
+  const result = await runTextProbe({ ownerAway: true, out: join(root, 'baseline') }, {
+    platform: 'darwin', held: () => false, load: () => [0, 0, 0], log: () => {},
+    takeLock: async () => async () => {},
+    backend: { metadata: async () => metadata(), inventory: async () => [], prepare: async () => ({}),
+      trial: async (cell, _, __, run) => ({ ...evidence(cell),
+        runtimeReceipt: receipt(run.runNonce), processEvidence: processEvidence() }),
+      closeFixture: async () => ({ confirmed: true }), close: async () => ({ confirmed: true }) },
+    publish: (_, value) => { publications++; assert.equal(value.textBelief, 'always');
+      assert.equal(value.textProbe.passed, true); },
   });
-  for (const mode of ['always', 'fallback']) for (const fallback of [false, true]) {
-    process.env.SLEIGHT_DRIVER_TEXT_BELIEF = mode;
-    let publications = 0;
-    const result = await runTextProbe({ ownerAway: true, out: join(root, `${mode}-${fallback}`) }, {
-      platform: 'darwin', held: () => false, load: () => [0, 0, 0], log: () => {},
-      takeLock: async () => async () => {},
-      backend: { metadata: async () => metadata(), inventory: async () => [], prepare: async () => ({}),
-        trial: async (cell, _, __, run) => ({ ...evidence(cell), textBeliefFallback: fallback,
-          delivery: fallback ? 'sent-unverified' : 'sent-verified',
-          runtimeReceipt: receipt(run.runNonce), processEvidence: processEvidence() }),
-        closeFixture: async () => ({ confirmed: true }), close: async () => ({ confirmed: true }) },
-      publish: (_, value) => { publications++; assert.equal(value.textBelief, mode);
-        assert.equal(value.textProbe.passed, mode === 'always' || !fallback); },
-    });
-    assert.equal(publications, 1); assert.equal(result.cells.length, 2);
-    assert.ok(result.cells.every(cell => cell.passes === 10));
-    assert.equal(result.textProbe.qualifiesRuntime, false);
-  }
+  assert.equal(publications, 1); assert.equal(result.cells.length, 2);
+  assert.ok(result.cells.every(cell => cell.passes === 10));
+  assert.equal(result.textProbe.qualifiesRuntime, false);
 });
 test('text probe CLI dry run emits its cells without a live helper', () => {
   const result = spawnSync(process.execPath, ['bench/runtime-text-probe.mjs', '--dry-run'], {

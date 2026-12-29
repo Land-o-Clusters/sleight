@@ -59,12 +59,12 @@ function assertSites(source) {
   const apply = actions.slice(actions.indexOf('void EffectBoundary('), actions.indexOf('DriverNode ResolveTarget'));
   assert.match(apply, /DriverInput.EnsureBudget\(\);/);
   assert.match(apply, /\}, \(\) => DriverPerson.Require\(window\), DriverInput.MarkInput\);/);
-  assert.match(apply, /Live\(node, window\);\s*DriverIdentity.Verify\(window, DriverInventory.Observe\(window.Handle\)\);/);
-  assert.match(actions, /clipboardAdmission = clipboardWatch.Admit\(\);\s*DriverPerson.Require\(window\);\s*settle.Begin\(\);/);
+  assert.match(apply, /Live\(node, window\);\s*DriverInventory.RequireProcess\(window\);/);
+  assert.match(actions, /WaitForQuiet\(\(\) => DriverPerson.Require\(window\), DriverInput.Pause\);\s*DriverNode node[^]*?FocusedTarget\([^]*?RefuseClipboardTarget\(node, plan\);[^]*?clipboardAdmission = clipboardWatch.Admit\(\);/);
   assert.match(actions, /Effect\(\(\) => EffectBoundary\(node, window\), found.Select\)/);
   assert.match(actions, /Effect\(\(\) => EffectBoundary\(node, window\), \(\) => p.SetValue\(plan.Text\)\)/);
   assert.match(actions, /Effect\(\(\) => EffectBoundary\(node, window\), \(\) => \(\(IScroll\)scroll\).Scroll/);
-  assert.match(actions, /DriverSession.Require\(\); DriverOperationCounters.Mark\(DriverOperationCounters.Kind.FinalRead\); result = Json.Object\(Read\(window, DriverInventory.Windows\(\), deadline\)\)/);
+  assert.match(actions, /DriverSession.Require\(\);\s*var result = plan.StuckEscape/);
   assert.match(source['Driver.cs'], /DriverSession.Require\(\);\s*DriverIdentity.BeginRequest\(\);/);
   assert.match(source['Driver.cs'], /Driver deadline exceeded[^]*?DriverSession.DeadlineHint\(\)/);
   assert.match(source['DriverUia.cs'], /object Read\([^]*?new DriverSession.ReadProbe\(\)/);
@@ -96,15 +96,14 @@ test('Expand/Collapse observes state before its last checkpoint and posts no mut
   assert.match(applyBody, /ExpandCollapse\(expand.State, checkpoint, expand.Expand, expand.Collapse\)/);
   assert.ok(applyBody.indexOf('if (name == "Expand/Collapse")') < applyBody.indexOf('\n        Effect(checkpoint,'));
 });
-test('reads and settle snapshots memoize fetch probes but sample fresh before returning', () => {
+test('explicit reads memoize fetch probes but sample fresh before returning', () => {
   const actions = native('DriverActions.cs');
-  const snapshot = actions.slice(actions.indexOf('string Snapshot('));
-  for (const region of [snapshot, native('DriverUia.cs').slice(native('DriverUia.cs').indexOf('internal object Read('))]) {
+  for (const region of [native('DriverUia.cs').slice(native('DriverUia.cs').indexOf('internal object Read('))]) {
     assert.match(region, /new DriverSession.ReadProbe\(\)/);
     assert.match(region, /\(\) => \{ session.Require\(\); return nodes.Count/);
     assert.match(region, /session.Finish\(\);\s*return /);
   }
-  assert.match(actions, /DriverSession.IsSafety\(e\)\) throw;/);
+  assert.match(actions, /DriverSession.IsSafety\(typedFault\)\) throw;/);
 });
 // As with Decide above, evaluate the small production C# body with only scalar
 // syntax and the unavailable clock/native calls adapted. No Windows APIs run.
@@ -191,7 +190,7 @@ test('twelve broken UC3F variants each fail the table or boundary contract', () 
     ['DriverInput.cs', 'for (int i = 1; i <= steps; i++) {\n                DriverPerson.Require(window);', 'for (int i = 1; i <= steps; i++) {'],
     ['DriverActions.cs', '}, () => DriverPerson.Require(window), DriverInput.MarkInput);', '}, () => { }, DriverInput.MarkInput);'],
     ['DriverInput.cs', 'Check(window, hwnd); DriverPerson.Require(window); MarkInput();', 'Check(window, hwnd); MarkInput();'],
-    ['DriverActions.cs', 'DriverSession.Require(); DriverOperationCounters.Mark(DriverOperationCounters.Kind.FinalRead); result = Json.Object(Read', 'DriverOperationCounters.Mark(DriverOperationCounters.Kind.FinalRead); result = Json.Object(Read'],
+    ['DriverActions.cs', 'DriverSession.Require();\n        var result = plan.StuckEscape', 'var result = plan.StuckEscape'],
     ['DriverSettle.cs', 'if (mode == "cap" || mode == "budget") DriverSession.AddHint(result);', 'if (mode == "budget") DriverSession.AddHint(result);'],
     ['DriverSettle.cs', 'DriverSession.Require();\n                string current = snapshot();', 'string current = snapshot();'],
   ];
@@ -282,32 +281,22 @@ test('Entry preserves the six refusal fields without replacing its error identit
     { code: 'UIA_UNAVAILABLE', message: 'Windows automation is unavailable.', unhealthy: false });
   assert.match(driver, /else response.Add\("error", ErrorValue\(job.Error\)\);/);
 });
-test('settle hints are merged into top-level limits after route-specific limits', () => {
+test('ordinary inputs return unverified without polling a provider or the desktop', () => {
   const actions = native('DriverActions.cs');
-  const scroll = actions.indexOf('if (plan.Method == "scroll") limits =');
-  const merge = actions.indexOf('limits = limits.Concat((string[])settleResult["limits"]).Distinct().ToArray();');
-  assert.ok(scroll >= 0 && merge > scroll && merge < actions.indexOf('result.Add("limits", limits)'));
-});
-test('unconfirmed errors retain the cause code and budget secure-desktop diagnostics', () => {
-  const actions = native('DriverActions.cs');
-  const matches = [...actions.matchAll(/new DriverFault\("ACTION_UNCONFIRMED", (e.Code == "ACTION_BUDGET" \? e.Message : e.Code)\)/g)];
-  assert.equal(matches.length, 2, 'both settle and final-read errors retain the cause code');
-  for (const [Code, Message, expected] of [['BACKGROUND_UNAVAILABLE', 'detail', 'BACKGROUND_UNAVAILABLE'],
-    ['ACTION_BUDGET', 'ACTION_BUDGET limits=[secure-desktop-seen].', 'ACTION_BUDGET limits=[secure-desktop-seen].']]) {
-    const detail = runInNewContext(`e => ${matches[0][1]}`)({ Code, Message });
-    assert.equal(detail, expected);
-  }
+  assert.doesNotMatch(actions, /settle\.Wait|DriverInventory\.Windows\(/);
+  assert.match(actions, /"delivery", DriverInput.InputAttempted \? "sent-unverified" : "not-sent"/);
+  assert.match(actions, /"limits", limits/);
 });
 
 
-test('ReadProbe exists only as a local in Read and Snapshot, never at an input site', () => {
+test('ReadProbe exists only as a local in Read, never at an input site', () => {
   const source = sources();
   const uses = Object.entries(source).flatMap(([name, text]) => [...text.matchAll(/new DriverSession\.ReadProbe\(\)/g)].map(match => ({ name, index: match.index, text })));
-  assert.equal(uses.length, 2);
+  assert.equal(uses.length, 1);
   for (const { name, index, text } of uses) {
-    assert.ok(['DriverUia.cs', 'DriverActions.cs'].includes(name));
+    assert.equal(name, 'DriverUia.cs');
     assert.match(text.slice(index - 14, index), /var session = $/);
-    const method = name === 'DriverUia.cs' ? 'object Read(' : 'string Snapshot(';
+    const method = 'object Read(';
     const masked = text.replace(/\/\/[^\n]*|\/\*[^]*?\*\/|"(?:\\.|[^"\\])*"/g, token => ' '.repeat(token.length));
     const start = masked.indexOf('{', masked.indexOf(method));
     let end = start + 1, depth = 1;

@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -46,6 +47,7 @@ const refused = [
   '(app.typeText === undefined ? other : app.typeText)("SECRET")',
   'app.typeText.toString.call(app.typeText)',
 ];
+tableTest("ca2r2-review table 49", test => {
 for (const code of refused) test('unsafe constructs refuse all consumers: ' + code, () => {
   const reason = nativeArgumentsProblem(code);
   assert.match(reason, /cannot inspect JavaScript/);
@@ -54,6 +56,7 @@ for (const code of refused) test('unsafe constructs refuse all consumers: ' + co
   assert.throws(() => clipboardActions(code), /cannot inspect JavaScript/);
   assert.equal(rules().analyze('js', { code }, { app: 'Notes' }).violations.length, 2);
 });
+}, 76);
 
 test('the unsafe refusal names the construct beside the existing recovery', () => {
   assert.equal(nativeArgumentsProblem('other.typeText.call(null, "SECRET")'),

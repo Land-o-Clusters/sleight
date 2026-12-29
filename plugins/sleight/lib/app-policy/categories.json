@@ -11,24 +11,8 @@
   },
   "authentication-agents": {
     "code": "FORBIDDEN_TARGET",
-    "sentence": "sleight refuses authentication dialogs. The user must answer the authentication request.",
+    "sentence": "sleight refuses System Settings and macOS permission and password prompts. Claude must ask the user.",
     "cardRisk": "Claude could approve authentication or change who has access."
-  },
-  "protected-system-surfaces": {
-    "code": "FORBIDDEN_TARGET",
-    "sentence": "sleight refuses this system app because it controls the desktop, accessibility or login session. The user must operate it.",
-    "cardRisk": "Claude could control the desktop and session or change accessibility access."
-  },
-  "agent-hosts": {
-    "code": "FORBIDDEN_TARGET",
-    "sentence": "sleight refuses agent hosts because Claude could approve another agent's actions or its own requests. The user must operate this app.",
-    "cardRisk": "Claude could approve another agent's actions or its own requests in this app.",
-    "overrideSentence": "sleight refuses this OpenAI app because Claude could approve another agent's actions. Only the user may lift this restriction with ComputerUseAllowForbiddenTargets."
-  },
-  "settings-windows": {
-    "code": "FORBIDDEN_TARGET",
-    "sentence": "sleight refuses this settings window so Claude cannot change approval or safety settings. Claude must ask the user.",
-    "cardRisk": "Claude could change approval or safety settings in this window."
   },
   "secure-input": {
     "code": "SECURE_INPUT_ACTIVE",

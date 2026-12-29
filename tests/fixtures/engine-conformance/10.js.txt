@@ -1,0 +1,3 @@
+await app.click(49, { key: "cmd" });
+await app.setValue(31, "37");
+await app.getAXState();

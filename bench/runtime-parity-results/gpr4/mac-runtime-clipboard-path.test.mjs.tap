@@ -1,0 +1,156 @@
+TAP version 13
+# Subtest: runtime app handles refuse Command Copy, Cut and Paste before any input event
+ok 1 - runtime app handles refuse Command Copy, Cut and Paste before any input event
+  ---
+  duration_ms: 1.934916
+  type: 'test'
+  ...
+# Subtest: CB1Q wrapper refuses clipboard text even when the planner wrongly admits Command+C
+ok 2 - CB1Q wrapper refuses clipboard text even when the planner wrongly admits Command+C
+  ---
+  duration_ms: 0.253209
+  type: 'test'
+  ...
+# Subtest: runtime explicit paste reaches the bound native dispatcher once and preserves unknown delivery
+ok 3 - runtime explicit paste reaches the bound native dispatcher once and preserves unknown delivery
+  ---
+  duration_ms: 0.173292
+  type: 'test'
+  ...
+# Subtest: createCua refuses browser-only chord spellings by text or native grammar without input
+ok 4 - createCua refuses browser-only chord spellings by text or native grammar without input
+  ---
+  duration_ms: 58.241625
+  type: 'test'
+  ...
+# Subtest: CB1Q text refusal precedes native validation of browser clipboard aliases
+ok 5 - CB1Q text refusal precedes native validation of browser clipboard aliases
+  ---
+  duration_ms: 0.24025
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: CB1Q runtime reports a caught stop and only turn_ended reopens input
+ok 6 - CB1Q runtime reports a caught stop and only turn_ended reopens input
+  ---
+  duration_ms: 146.295917
+  type: 'test'
+  ...
+# Subtest: createCua preserves synchronous inspect.custom on a Mac handle
+ok 7 - createCua preserves synchronous inspect.custom on a Mac handle
+  ---
+  duration_ms: 0.278
+  type: 'test'
+  ...
+# Subtest: createCua applies the Mac policy to clipboard entries accepted by the native grammar
+ok 8 - createCua applies the Mac policy to clipboard entries accepted by the native grammar
+  ---
+  duration_ms: 39.859708
+  type: 'test'
+  ...
+# nativeGrammarClipboardChords=4057 allowed=252 refused=3805 unionChords=9350
+# Subtest: createCua applies the Mac policy to clipboard entries accepted by the browser grammar
+ok 9 - createCua applies the Mac policy to clipboard entries accepted by the browser grammar
+  ---
+  duration_ms: 7.630417
+  type: 'test'
+  ...
+# browserGrammarClipboardChords=602 allowed=24 refused=578 unionChords=9350
+# Subtest: real Mac action path refuses clipboard writes: en
+ok 10 - real Mac action path refuses clipboard writes: en
+  ---
+  duration_ms: 40.768041
+  type: 'test'
+  ...
+# refused=162 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: es
+ok 11 - real Mac action path refuses clipboard writes: es
+  ---
+  duration_ms: 3.981125
+  type: 'test'
+  ...
+# refused=72 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: fr
+ok 12 - real Mac action path refuses clipboard writes: fr
+  ---
+  duration_ms: 202.178375
+  type: 'test'
+  ...
+# refused=72 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: de
+ok 13 - real Mac action path refuses clipboard writes: de
+  ---
+  duration_ms: 5.702041
+  type: 'test'
+  ...
+# refused=72 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: pt
+ok 14 - real Mac action path refuses clipboard writes: pt
+  ---
+  duration_ms: 5.56925
+  type: 'test'
+  ...
+# refused=90 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: it
+ok 15 - real Mac action path refuses clipboard writes: it
+  ---
+  duration_ms: 6.97925
+  type: 'test'
+  ...
+# refused=108 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: ja
+ok 16 - real Mac action path refuses clipboard writes: ja
+  ---
+  duration_ms: 7.800625
+  type: 'test'
+  ...
+# refused=90 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: zh
+ok 17 - real Mac action path refuses clipboard writes: zh
+  ---
+  duration_ms: 7.644125
+  type: 'test'
+  ...
+# refused=144 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: ko
+ok 18 - real Mac action path refuses clipboard writes: ko
+  ---
+  duration_ms: 4.223291
+  type: 'test'
+  ...
+# refused=72 driverActions=0
+# Subtest: real Mac action path refuses clipboard writes: variants
+ok 19 - real Mac action path refuses clipboard writes: variants
+  ---
+  duration_ms: 17.76425
+  type: 'test'
+  ...
+# refused=324 driverActions=0
+# Subtest: menu Paste reads the clipboard and neutral labels retain their action path
+ok 20 - menu Paste reads the clipboard and neutral labels retain their action path
+  ---
+  duration_ms: 4.006125
+  type: 'test'
+  ...
+# allowed=64
+# Subtest: clipboard guard uses current labels, descriptions and values but ignores unrelated metadata
+ok 21 - clipboard guard uses current labels, descriptions and values but ignores unrelated metadata
+  ---
+  duration_ms: 0.701041
+  type: 'test'
+  ...
+# Subtest: clipboard refusal has a conditional wording pin
+ok 22 - clipboard refusal has a conditional wording pin
+  ---
+  duration_ms: 0.3715
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 783.154417

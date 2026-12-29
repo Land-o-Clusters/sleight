@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+  "dirty": false,
+  "testFile": "tests/gpmi1-integration.test.mjs",
+  "testSha256": "7b357a614289c6aa16b1b98dd7f8e26d0383081a5b478ba732186913974c0ac9",
+  "exitCode": 0,
+  "output": "gpmi1-integration.test.mjs.tap",
+  "outputSha256": "39bc0c0fa76f7e8a14f0e785ba8cc64e6e946af5af0d52a1200a7e7a513c0e0f",
+  "rawOutputSha256": "39bc0c0fa76f7e8a14f0e785ba8cc64e6e946af5af0d52a1200a7e7a513c0e0f",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

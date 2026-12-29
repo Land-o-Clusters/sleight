@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { createMcpSession, runGuestTasks, taskCode, gradeTask } from '../bench/windows/real-tasks-guest.mjs';
+import { createMcpSession, runGuestTasks, taskCode, taskCells, gradeTask } from '../bench/windows/real-tasks-guest.mjs';
 
 const reply = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
 const fixture = { line: 'WRT1 known line', filename: 'wrt1-known-file.txt', folder: 'wrt1-files',
@@ -15,7 +15,11 @@ test('model cells use documented cua calls and do not bypass admission or perfor
     assert.doesNotMatch(code, /child_process|SendInput|SendKeys|fetch\(|process\.|require\(|import\(/);
   }
   assert.match(taskCode('notepad', fixture), /typeText/);
-  assert.match(taskCode('notepad', fixture), /performSecondaryAction\(\{ id: "File" \}, "Expand"\)/);
+  const cells = taskCells('notepad', fixture);
+  assert.equal(cells.length, 4);
+  assert.equal(cells.join('\n'), taskCode('notepad', fixture));
+  assert.match(cells[1], /^await note\.typeText/);
+  assert.match(cells[2], /^await note\.performSecondaryAction\(fileMenu, "Expand"\)/);
   assert.doesNotMatch(taskCode('notepad', fixture), /pressKey/);
   assert.doesNotMatch(taskCode('blocked-app', fixture), /\.typeText|\.pressKey|\.click/);
 });
@@ -24,7 +28,8 @@ test('Notepad acquisition works before inventory titles and images become approv
   const calls = [];
   let expanded = false;
   const app = { getAXState: async () => `Window: "${fixture.notepad} - Notepad", App: notepad.exe.\n\t2 text entry area Text Editor (focused)` +
-      (expanded ? '\n\t40 menu item Save as\n\t41 menu item Save, Secondary Actions: Invoke' : ''),
+      '\n\t7 menu item File (collapsed), Secondary Actions: Expand/Collapse' +
+      (expanded ? '\n\t\t24 menu item Save\n39 menu File\n\t40 menu item Save as\n\t41 menu item Save, Secondary Actions: Invoke' : ''),
     click: async n => calls.push(['click', n]), typeText: async text => calls.push(['typeText', text]),
     performSecondaryAction: async (target, action) => { calls.push(['action', target, action]); if (action === 'Expand') expanded = true; },
     pressKey: async key => calls.push(['pressKey', key]) };
@@ -32,7 +37,12 @@ test('Notepad acquisition works before inventory titles and images become approv
     getApp: async selector => { assert.equal(selector, 'Notepad'); return app; } };
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   await new AsyncFunction('cua', taskCode('notepad', fixture))(cua);
-  assert.deepEqual(calls, [['typeText', fixture.line], ['action', { id: 'File' }, 'Expand'], ['action', 41, 'Invoke']]);
+  assert.deepEqual(calls, [['typeText', fixture.line], ['action', 7, 'Expand'], ['action', 41, 'Invoke']]);
+  for (const menu of ['', '\n7 menu item File\n8 menu item File, ID: File']) {
+    const ambiguous = { getAXState: async () => fixture.notepad + '\n2 text field (focused)' + menu,
+      typeText: () => assert.fail('edited before resolving File') };
+    await assert.rejects(new AsyncFunction('cua', taskCode('notepad', fixture))({ getApp: async () => ambiguous }), /NOTE_FILE_AMBIGUOUS/);
+  }
 });
 
 test('Notepad types only into an editor the tree shows as focused', async () => {
@@ -182,13 +192,15 @@ test('Explorer rows may hide the known extension, but a longer name does not cou
   assert.equal(gradeTask('explorer', reply('Window: "wrt1-files", App: explorer.\n\t41 list item wrt1-known-file-old, ID: 0'), ctx).status, 'fail');
 });
 
-test('an identity refusal repeats that step once, as the API text tells a model', async () => {
+test('only the read-only Explorer step repeats on identity refusal, never an uncertain edit', async () => {
   const calls = [];
   let first = true;
   const session = { approvals: [], setTask() {}, async close() {},
     async request(method, params) {
       calls.push([method, params]);
       if (method !== 'tools/call' || params.name !== 'js') return {};
+      if (/getApp\("Notepad"\)/.test(params.arguments.code)) return reply('read');
+      if (/note\.typeText/.test(params.arguments.code)) return reply('IDENTITY_CHANGED: IDENTITY_CHANGED', true);
       if (/explorer\.exe/.test(params.arguments.code) && first) { first = false; return reply('IDENTITY_CHANGED: IDENTITY_CHANGED', true); }
       return reply('not verified', true);
     } };
@@ -196,4 +208,5 @@ test('an identity refusal repeats that step once, as the API text tells a model'
     { session, now: () => 1, readSaved: () => '' });
   const explorer = calls.filter(c => c[0] === 'tools/call' && /explorer\.exe/.test(c[1]?.arguments?.code ?? ''));
   assert.equal(explorer.length, 2);
+  assert.equal(calls.filter(([, p]) => /note\.typeText/.test(p?.arguments?.code ?? '')).length, 1);
 });

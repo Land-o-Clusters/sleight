@@ -1,0 +1,10 @@
+{
+  "recording": "bench/results/2026-11-11T18-27-22-727Z.json",
+  "sourceCommit": "86f24f8fa06adf0f55c9b70ff187e88f40a52c79",
+  "task": "textedit-drag",
+  "seconds": 31.7,
+  "passed": true,
+  "toolUseId": "toolu_01QvRK1EqRbPatZtCyYfphmV",
+  "tool": "mcp__plugin_sleight_computer__drag",
+  "input": { "app": "TextEdit", "from": "the current text selection", "to": "end of line 1" }
+}

@@ -8,7 +8,12 @@ const source = ts.createSourceFile('labels.mjs', readFileSync(new URL('../mac-dr
 const literals = node => ts.isArrayLiteralExpression(node) ? node.elements.filter(ts.isStringLiteralLike).map(s => s.text) : [];
 export const sharedTableLabels = Object.values(consequentialLabels).flatMap(words => words.split('|'));
 export const rt11jLabels = [];
-for (const statement of source.statements) {
+function visit(statement) {
+  if (ts.isExpressionStatement(statement) && ts.isCallExpression(statement.expression) &&
+      statement.expression.expression.getText(source) === 'tableTest') {
+    const define = statement.expression.arguments.find(ts.isArrowFunction);
+    if (define && ts.isBlock(define.body)) define.body.statements.forEach(visit);
+  }
   if (ts.isVariableStatement(statement)) for (const declaration of statement.declarationList.declarations) {
     if (declaration.name.getText(source) === 'families') for (const pair of declaration.initializer.elements)
       rt11jLabels.push(...pair.elements[1].text.split('|'));
@@ -24,4 +29,5 @@ for (const statement of source.statements) {
     }
   }
 }
+source.statements.forEach(visit);
 export const compoundParityLabels = [...sharedTableLabels, ...rt11jLabels];

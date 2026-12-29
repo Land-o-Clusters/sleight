@@ -4,12 +4,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, sy
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { selectSurfaces } from '../plugins/sleight/lib/launch.mjs';
+import { selectSurfaces } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 test('client reply refresh ignores initialize and can be disposed before fallback', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { firstClientCallRefresh } = await import('../plugins/sleight/lib/surface-cache.mjs');
+  const { firstClientCallRefresh } = await import('../plugins/sleight/lib/legacy-engine/surface-cache.mjs');
   let refreshes = 0;
   const observe = firstClientCallRefresh({ refresh() { refreshes++; } });
   observe.reply({ id: 1, result: { capabilities: {} } });

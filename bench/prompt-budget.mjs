@@ -8,12 +8,11 @@ const require = createRequire(import.meta.url);
 import { skillRules, localToolDefinitions } from '../plugins/sleight/lib/launch.mjs';
 import { batchingDescription, createRelay, promptNotice, promptTool } from '../plugins/sleight/lib/relay.mjs';
 import { NATIVE_HANDOFF_TOOL } from '../plugins/sleight/lib/native-handoff.mjs';
+import { MAC_ACTION_RECOVERY_NOTICES } from '../plugins/sleight/lib/mac-safety.mjs';
 import { FLOW_TOOL } from '../plugins/sleight/lib/flow-rules.mjs';
 import { engineBrowserOpen, engineOpenTool, withBrowserOpenFirst } from '../plugins/sleight/lib/engine-browser-open.mjs';
 import { turboFirstRules } from '../plugins/sleight/lib/turbo-first-rules.mjs';
 import { browserTools } from '../plugins/sleight/lib/direct-browser/tools.mjs';
-import { compactText } from '../plugins/sleight/lib/tool-description.mjs';
-import { FIRST_WINDOW_RULE, FIRST_WINDOW_LEAN_RULE } from '../plugins/sleight/lib/engine-app-docs.mjs';
 import { WINDOWS_REPL_DOCS, windowsReplTools } from '../plugins/sleight/lib/windows-repl/docs.mjs';
 import { WINDOWS_SAFETY_UNAVAILABLE, WINDOWS_REPL_NODE_UNSUPPORTED } from '../plugins/sleight/lib/windows-repl/client.mjs';
 import { WINDOWS_FORBIDDEN_NOTICES } from '../plugins/sleight/lib/blocked-apps-windows.mjs';
@@ -67,7 +66,8 @@ function renderer(ast, prompt) {
 
 // Each authored result template is counted once, including inactive safety paths.
 // Interpolated UI data is represented by <value>. Engine docs, screenshots and UI trees vary by run.
-export function noticeInventory(prompt, source = readFileSync(new URL('../plugins/sleight/lib/relay.mjs', import.meta.url), 'utf8')) {
+export function noticeInventory(prompt, source) {
+  source ??= readFileSync(new URL('../plugins/sleight/lib/relay.mjs', import.meta.url), 'utf8');
   const ts = require('typescript');
   const ast = ts.createSourceFile('relay.mjs', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const entries = [], render = renderer(ast, prompt);
@@ -132,7 +132,7 @@ export function sharedNoticeInventory(prompt) {
     function visit(node, selected = false) {
       if (ts.isFunctionDeclaration(node)) selected = functions[file]?.includes(node.name?.text);
       if (selected && ts.isReturnStatement(node) && node.expression) add(node.expression);
-      if (ts.isVariableDeclaration(node) && node.initializer && selected && ['recovery', 'reason', 'kind'].includes(node.name.getText(ast))) add(node.initializer);
+      if (ts.isVariableDeclaration(node) && node.initializer && selected && ['recovery', 'reason', 'kind', 'engine'].includes(node.name.getText(ast))) add(node.initializer);
       if (file === 'clipboard.mjs' && ts.isCallExpression(node) && node.expression.getText(ast) === 'notice') add(node.arguments[0]);
       ts.forEachChild(node, child => visit(child, selected));
     }
@@ -169,7 +169,7 @@ const VALUE = '__sleightBudgetValue__';
 export function taggedNoticeInventory(prompt, { windowsOnly = false } = {}) {
   const ts = require('typescript');
   const entries = [], seen = new Set();
-  for (const file of [...readdirSync(libDir).filter(name => /\.m?js$/.test(name) && /^windows-/.test(name) === windowsOnly).sort(), ...windowsOnly ? [] : [writeGuardNotices, 'direct-browser/tools.mjs']]) {
+  for (const file of [...readdirSync(libDir).filter(name => /\.m?js$/.test(name) && /^windows-/.test(name) === windowsOnly).sort(), ...windowsOnly ? [] : [writeGuardNotices, 'direct-browser/tools.mjs', 'mac-driver/number-drag.mjs', 'mac-driver/errors.mjs', 'mac-driver/pointer-result.mjs']]) {
     const source = readFileSync(new URL(file, libDir), 'utf8');
     if (!/\/\* (?:lean )?notice \*\/|\/\* generated code \*\//.test(source)) continue;
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS), render = renderer(ast, prompt);
@@ -210,10 +210,9 @@ export function budget(env = process.env) {
   const details = {}, turboFirst = {};
   for (const variant of variants) {
     const prompt = variant === 'lean' ? 'lean' : undefined;
-    // Always inventory both skills. Delivery-only settings such as SKILL=none
+    // Always inventory both ChatGPT engine skills. Delivery-only settings such as SKILL=none
     // must not suppress a source; forward only the wording experiments.
-    const skillEnv = { SLEIGHT_PROMPT: prompt, SLEIGHT_SF3: env.SLEIGHT_SF3,
-      SLEIGHT_LEAN_CALLS: env.SLEIGHT_LEAN_CALLS, SLEIGHT_SCREENSHOT_READS: env.SLEIGHT_SCREENSHOT_READS };
+    const skillEnv = { SLEIGHT_RUNTIME: 'engine', SLEIGHT_PROMPT: prompt, SLEIGHT_SCREENSHOT_READS: env.SLEIGHT_SCREENSHOT_READS };
     const toolEntries = [...tools(prompt), ...(browserCore ? [engineOpenTool(prompt)] : [])].flatMap(tool => descriptions(tool, tool.name));
     const notices = noticeInventory(prompt), shared = sharedNoticeInventory(prompt), marked = taggedNoticeInventory(prompt);
     const metadata = readFileSync(skillPath, 'utf8').match(/^---\n[\s\S]*?\n---\n+/)[0];
@@ -232,11 +231,11 @@ export function budget(env = process.env) {
   }
   const total = Object.fromEntries(variants.map(variant => [variant, { characters: rows.reduce((sum, row) => sum + row[variant].characters, 0), lines: rows.reduce((sum, row) => sum + row[variant].lines, 0) }]));
   const upfront = upfrontAsk([{ name: 'Mail' }, { name: 'Word' }]), refusal = remoteApprovalNotice('TextEdit');
-  const sf4 = { rule: size(FIRST_WINDOW_RULE), leanRule: size(FIRST_WINDOW_LEAN_RULE), descriptions: ['computer', 'browser'].flatMap(variant =>
-    [true, 'merge', 'nosavestop'].flatMap(batch => [false, true].map(lean => ({ variant, batch, lean,
-      off: size(compactText({ variant, dot: variant === 'browser' }, batch, lean)),
-      on: size(compactText({ variant, dot: variant === 'browser' }, batch, lean, false, { firstWindow: true })) })))) };
-  const conditional = { turboFirst, sf4, windowsRepl: { ordinary: size(''), startup: size(taggedNoticeInventory(undefined, { windowsOnly: true }).map(e => e.text).join('\n')), documentation: size(WINDOWS_REPL_DOCS), skill: size(skillRules(undefined, {}, 'win32') ?? ''),
+  const pointer = taggedNoticeInventory().filter(row => row.path.startsWith('mac-driver/pointer-result.mjs:'));
+  const conditional = { turboFirst,
+    glidePointer: { ordinary: size(''), results: size(pointer.map(row => row.text).join('\n')) },
+    glideActionRecovery: { ordinary: size(''), refusals: size(Object.values(MAC_ACTION_RECOVERY_NOTICES).join('\n')) },
+    glideDrag: { ordinary: size(''), refusals: size(taggedNoticeInventory().filter(row => row.path.startsWith('mac-driver/number-drag.mjs:')).map(row => row.text).join('\n')) }, windowsRepl: { ordinary: size(''), startup: size(taggedNoticeInventory(undefined, { windowsOnly: true }).map(e => e.text).join('\n')), documentation: size(WINDOWS_REPL_DOCS), skill: size(skillRules(undefined, {}, 'win32') ?? ''),
     tools: size(JSON.stringify(windowsReplTools())), safety: size(WINDOWS_SAFETY_UNAVAILABLE), runtime: size(WINDOWS_REPL_NODE_UNSUPPORTED),
     admission: size([...Object.values(WINDOWS_FORBIDDEN_NOTICES), WINDOWS_STUCK_ESCAPE_NOTE].join('\n')) }, remoteApprovals: { ordinary: size(''),
     upfront: { text: upfront, ...size(upfront) }, refusal: { text: refusal, ...size(refusal) }, physical: { text: physicalApprovalNotice, ...size(physicalApprovalNotice) } } };

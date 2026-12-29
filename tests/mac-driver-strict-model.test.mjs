@@ -1,13 +1,14 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import { mkdtemp, writeFile, readFile, rm, stat } from 'node:fs/promises';
 import { writeFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import assert from 'node:assert/strict';
 import { MicroBoard, ConditionalBoard } from './fixtures/strict-text-model.mjs';
+import { batchChild } from './helpers/batch-child.mjs';
 
 test('CB1 A specification: a copy inside the final check/clear boundary is unrecoverable by a legacy journal', () => {
   for (const phase of ['stage', 'restore']) {
@@ -105,12 +106,16 @@ test('production strict dispatcher and metadata lifecycle resist the CB1 schedul
   assert.ok(at > 0);
   const entry = await readFile(new URL('./fixtures/strict-text-runtime.swift', import.meta.url), 'utf8');
   await writeFile(source, composed.slice(0, at) + '\n' + entry);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary],
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary],
     { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 480000, maxBuffer: 65536 });
   assert.equal(compile.status, 0, JSON.stringify({ stderr: compile.stderr, signal: compile.signal, error: compile.error?.code }));
   t.diagnostic(`strictRuntimeBinaryBytes=${(await stat(binary)).size}`);
-  const run = (plan, executable = binary) => {
-    const child = spawnSync(executable, [], { input: JSON.stringify(plan) + '\n', killSignal: 'SIGKILL', encoding: 'utf8', timeout: 120000, maxBuffer: 65536 });
+  // One process runs every plan of a binary and mutation (tests/helpers/batch-child.mjs): the clean binary's plans share
+  // one, and each mutation's plans share one of their own, closed when that mutation is done.
+  const cleanProcess = batchChild(binary);
+  t.after(() => cleanProcess.close());
+  const run = (plan, fixture = cleanProcess) => {
+    const child = fixture.run([], JSON.stringify(plan) + '\n', { timeout: 120000, maxBuffer: 65536 });
     assert.equal(child.status, 0, child.stderr); assert.equal(child.stderr, ''); return JSON.parse(child.stdout);
   };
   const verify = (row, plan) => {
@@ -151,15 +156,16 @@ test('production strict dispatcher and metadata lifecycle resist the CB1 schedul
     }
     const brokenSource = join(root, 'broken.swift'), brokenBinary = join(root, 'broken');
     writeFileSync(brokenSource, broken + '\n' + entry);
-    const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), brokenSource, '-o', brokenBinary],
+    const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), brokenSource, '-o', brokenBinary],
       { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 480000, maxBuffer: 65536 });
     assert.equal(compile.status, 0, compile.stderr);
     t.diagnostic(`mutantRuntimeBinaryBytes=${statSync(brokenBinary).size}`);
     for (const [stage] of seams) {
+      const mutant = batchChild(brokenBinary);
       const detected = { factory: 0, check: 0, clear: 0, write: 0, provider: 0 };
       let hits = 0, clean = 0;
       for (const plan of attacks) {
-        const row = run({ ...plan, mutation: stage }, brokenBinary);
+        const row = run({ ...plan, mutation: stage }, mutant);
         if (row.mutationHits[stage] > 0) {
           hits++;
           assert.ok(row.operations[plan.micro] > 0, `${stage}: ${JSON.stringify(row)}`);
@@ -169,17 +175,18 @@ test('production strict dispatcher and metadata lifecycle resist the CB1 schedul
         } else { verify(row, plan); clean++; }
       }
       assert.ok(hits > 0, `${stage} must be reachable in attack plans`);
-      const explored = run({ explore: 2, mutation: stage }, brokenBinary);
+      const explored = run({ explore: 2, mutation: stage }, mutant);
       assert.ok(explored.violations > 0, stage);
       assert.equal(explored.violationStages[stage], explored.violations);
       assert.ok(explored.counterexamples.every(trace => trace.includes(`mutation:${stage}`)));
       if (stage === 'after-copy') {
         assert.ok(explored.counterexamples.every(trace => trace.some(op => op.includes('copy:'))));
-        const noCopy = run({ ops: ['startup', 'dispatch', 'shutdown'], mutation: stage }, brokenBinary);
+        const noCopy = run({ ops: ['startup', 'dispatch', 'shutdown'], mutation: stage }, mutant);
         assert.deepEqual(noCopy.mutationHits, {});
         assert.deepEqual(noCopy.operations, { factory: 0, check: 0, clear: 0, write: 0, provider: 0 });
       }
       t.diagnostic(`mutation=${stage} attacksDetected=${hits}/28 unaffected=${clean} micro=${JSON.stringify(detected)} explorer=${JSON.stringify(explored)}`);
+      mutant.close();
     }
   });
 });

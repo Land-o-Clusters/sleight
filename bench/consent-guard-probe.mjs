@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { readConsentHostSource } from './consent-host-source.mjs';
+import { cachedSwiftc } from './swift-cache.mjs';
 // Live, operator-run probe. Lane validation uses --compile-only and never opens its card.
 // Run: CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) node bench/consent-guard-probe.mjs
 // JSONL stdout is the receipt. Redirect it to an evidence file if it must outlive temporary-state cleanup.
@@ -10,8 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 
-const hostUrl = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
-export function probeHostSource(source = readFileSync(hostUrl, 'utf8')) {
+export function probeHostSource(source = readConsentHostSource()) {
   const entry = '// No arguments: the consent host.';
   const refusal = 'func refuseConsentInput(_ button: NSButton? = nil, tooSoon: Bool = false) {';
   if (source.split(entry).length !== 2 || source.split(refusal).length !== 2) throw new Error('CONSENT_PROBE_SOURCE_DRIFT');
@@ -20,7 +21,7 @@ export function probeHostSource(source = readFileSync(hostUrl, 'utf8')) {
   return source.slice(0, source.indexOf(entry)).replace(refusal, refusal + '\n    probeReceipt("refused", ["reason": tooSoon ? "timing" : "provenance"])') +
     readFileSync(new URL('./consent-guard-card.swift', import.meta.url), 'utf8');
 }
-export function compileProbe(directory, run = spawnSync) {
+export function compileProbe(directory, run = cachedSwiftc) {
   const swift = join(directory, 'main.swift'), host = join(directory, 'consent-host'), poster = join(directory, 'poster');
   writeFileSync(swift, probeHostSource(), { flag: 'wx', mode: 0o600 });
   for (const [source, binary] of [[swift, host], [fileURLToPath(new URL('./consent-guard-poster.swift', import.meta.url)), poster]]) {

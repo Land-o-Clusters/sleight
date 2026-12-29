@@ -1,0 +1,194 @@
+Window: "Customer survey · Tidewell", App: Firefox.
+0 standard window Customer survey · Tidewell, Secondary Actions: Raise
+	1 container Customer survey · Tidewell
+		2 pop up button Choose
+		3 toolbar Browser tabs
+			4 tab group
+				5 tab (selectable) Value: Sleight Gate e88351aa-c578-404e-9263-c888ff323952, Sleight Gate e88351aa-c578-404e-9263-c888ff323952
+Close tab
+				6 tab (selected) Value: Customer survey · Tidewell, Customer survey · Tidewell
+Close tab
+				7 button Open a new tab (⌘T)
+			8 separator
+			9 button List all tabs
+		10 toolbar Navigation
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			12 button Back
+			13 button (disabled) Forward
+			14 button Reload
+			15 separator
+			16 container
+				17 button View site information
+				18 combo box (settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5413/survey
+					19 text http://127.0.0.1:5413/survey
+				20 button Bookmark this page (⌘D)
+			21 separator
+			22 button Account
+			23 button Extensions
+			24 button Description: Firefox, Help: Open application menu
+		25 toolbar
+		26 scroll area
+			27 HTML Content Description: Customer survey · Tidewell, URL: 127.0.0.1:5413/survey
+				28 container
+					29 text Tidewell Customer survey · about 4 minutes
+				30 container
+					31 heading How are we doing?, Value: 1
+						32 text How are we doing?
+					33 text Your answers help us decide what to build next.
+					34 container
+						35 text Reference code
+						36 text field (settable) Reference code, Value: p09
+					37 container
+						38 text Email
+						39 text field (settable) Email, Value: noor.halvorsen@example.com
+					40 text How much do you agree with each statement?
+					41 table
+						42 row
+							43 cell
+								44 text Strongly disagree
+							45 cell
+								46 text Disagree
+							47 cell
+								48 text Neutral
+							49 cell
+								50 text Agree
+							51 cell
+								52 text Strongly agree
+						53 row
+							54 cell
+								55 text The app feels fast
+							56 cell
+								57 radio button Description: The app feels fast: Strongly disagree, Value: 0
+							58 cell
+								59 radio button Description: The app feels fast: Disagree, Value: 0
+							60 cell
+								61 radio button Description: The app feels fast: Neutral, Value: 0
+							62 cell
+								63 radio button Description: The app feels fast: Agree, Value: 1
+							64 cell
+								65 radio button Description: The app feels fast: Strongly agree, Value: 0
+						66 row
+							67 cell
+								68 text The design is easy to understand
+							69 cell
+								70 radio button Description: The design is easy to understand: Strongly disagree, Value: 0
+							71 cell
+								72 radio button Description: The design is easy to understand: Disagree, Value: 0
+							73 cell
+								74 radio button Description: The design is easy to understand: Neutral, Value: 0
+							75 cell
+								76 radio button Description: The design is easy to understand: Agree, Value: 0
+							77 cell
+								78 radio button Description: The design is easy to understand: Strongly agree, Value: 1
+						79 row
+							80 cell
+								81 text Support answers quickly
+							82 cell
+								83 radio button Description: Support answers quickly: Strongly disagree, Value: 0
+							84 cell
+								85 radio button Description: Support answers quickly: Disagree, Value: 1
+							86 cell
+								87 radio button Description: Support answers quickly: Neutral, Value: 0
+							88 cell
+								89 radio button Description: Support answers quickly: Agree, Value: 0
+							90 cell
+								91 radio button Description: Support answers quickly: Strongly agree, Value: 0
+						92 row
+							93 cell
+								94 text It is good value for money
+							95 cell
+								96 radio button Description: It is good value for money: Strongly disagree, Value: 0
+							97 cell
+								98 radio button Description: It is good value for money: Disagree, Value: 0
+							99 cell
+								100 radio button Description: It is good value for money: Neutral, Value: 1
+							101 cell
+								102 radio button Description: It is good value for money: Agree, Value: 0
+							103 cell
+								104 radio button Description: It is good value for money: Strongly agree, Value: 0
+					105 text A few words about how you use Tidewell. Most people finish in a few minutes. There are no right or wrong answers, and every question about your experience matters to the team that builds the app.
+					106 text Which features do you use? (optional)
+					107 container
+						108 checkbox Calendar, Value: 0
+						109 text  Calendar
+					110 container
+						111 checkbox Shared notes, Value: 0
+						112 text  Shared notes
+					113 container
+						114 checkbox Reminders, Value: 0
+						115 text  Reminders
+					116 container
+						117 checkbox Reports, Value: 0
+						118 text  Reports
+					119 container
+						120 checkbox Integrations, Value: 0
+						121 text  Integrations
+					122 container
+						123 text How did you hear about us? (optional)
+						124 pop up button Choose one
+					125 text Overall, how would you rate Tidewell?
+					126 container Overall, how would you rate Tidewell?
+						127 image 1 star
+						128 image 2 stars
+						129 image 3 stars
+						130 image 4 stars
+						131 image 5 stars
+					132 text You rated 4 out of 5.
+					133 text How likely are you to recommend Tidewell to a friend?
+					134 container How likely are you to recommend Tidewell to a friend?
+						135 toggle button 0, Value: off
+						136 toggle button 1, Value: off
+						137 toggle button 2, Value: off
+						138 toggle button 3, Value: on
+						139 toggle button 4, Value: off
+						140 toggle button 5, Value: off
+						141 toggle button 6, Value: off
+						142 toggle button 7, Value: off
+						143 toggle button 8, Value: off
+						144 toggle button 9, Value: off
+						145 toggle button 10, Value: off
+					146 text Not at all likely
+					147 text Extremely likely
+					148 container
+						149 text What should we fix first?
+						150 text entry area (settable) What should we fix first?, Value: Search is slow on large projects.
+					151 text Thanks for sticking with us. Two more short questions, then any comments you have.
+					152 text Have you contacted our support team in the last 3 months?
+					153 Have you contacted our support team in the last 3 months?
+						154 container
+							155 radio button Yes, Value: 1
+							156 text  Yes
+						157 container
+							158 radio button No, Value: 0
+							159 text  No
+					160 container
+						161 text How many times?
+						162 pop up button Choose
+					163 container
+						164 text Anything else you'd like to tell us?
+						165 text entry area (settable) Anything else you'd like to tell us?
+						166 text 0 / 100
+					167 button Send feedback
+		168 menu Secondary Actions: Cancel
+			169 (selected) Choose, ID: menuItemHit:
+			170 Once, ID: menuItemHit:
+			171 Twice, ID: menuItemHit:
+			172 3 times, ID: menuItemHit:
+			173 4 or more times, ID: menuItemHit:
+	174 close button
+	175 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	176 minimize button
+177 menu bar
+	178 Firefox
+	179 File
+	180 Edit
+	181 View
+	182 History
+	183 Bookmarks
+	184 Tools
+	185 Window
+	186 Help
+
+The focused UI element is 162 pop up button Choose
+sleight: a menu is open (element 168). Escape doesn't always close a menu in a background app; `await app.performSecondaryAction(168, "Cancel")` does.
+sleight: UI changed (value).

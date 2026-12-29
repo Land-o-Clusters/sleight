@@ -1,9 +1,11 @@
 #!/usr/bin/env node
+import { readConsentHostSource } from './consent-host-source.mjs';
+import { cachedSwiftc } from './swift-cache.mjs';
 // Fixture-only owner checks. Importing this module does nothing; --dry-run has no side effects.
 import { spawn, spawnSync } from 'node:child_process';
 import { helperCompileArgs } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +16,6 @@ import { createHandoffWaiter } from '../plugins/sleight/lib/direct-browser/hando
 import { acquireLiveLock } from './live-lock.mjs';
 import { scrubText } from './release-pass.mjs';
 
-const hostSource = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
 const posterSource = new URL('./person-checks-1-5-poster.swift', import.meta.url);
 const resultsRoot = fileURLToPath(new URL('../docs/benchmarks/', import.meta.url));
 const HOLD = '/tmp/sleight-hold';
@@ -48,7 +49,7 @@ export function plan() {
 
 // Receipt-only additions to a private build, as in consent-guard-probe. Keep the entire production entry point,
 // receive parser, AskCardPanel, provenance checks and dispatch intact. No test authority or event seam is added.
-export function instrumentHost(source = readFileSync(hostSource, 'utf8')) {
+export function instrumentHost(source = readConsentHostSource()) {
   const insert = (needle, replacement) => {
     if (source.split(needle).length !== 2) throw Error('PERSON_CHECK_SOURCE_DRIFT');
     source = source.replace(needle, replacement);
@@ -93,11 +94,11 @@ func pc1MouseDownReceipt(_ event: NSEvent, insideButton: Bool) {
   return source;
 }
 
-export function compileOnly(directory, run = spawnSync) {
+export function compileOnly(directory, run = cachedSwiftc) {
   const source = instrumentHost(), swift = join(directory, 'main.swift');
   writeFileSync(swift, source, { flag: 'wx', mode: 0o600 });
   const binaries = { host: join(directory, 'consent-host'), poster: join(directory, 'poster'),
-    sourceSha256: createHash('sha256').update(readFileSync(hostSource)).digest('hex'),
+    sourceSha256: createHash('sha256').update(readConsentHostSource()).digest('hex'),
     instrumentedSha256: createHash('sha256').update(source).digest('hex') };
   for (const [input, output] of [[swift, binaries.host], [fileURLToPath(posterSource), binaries.poster]]) {
     const result = run('/usr/bin/xcrun', helperCompileArgs(output === binaries.host ? 'consent-host' : 'probe-poster', { sources: [input], binary: output, moduleCache: join(directory, 'cache') }),

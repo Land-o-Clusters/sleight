@@ -354,7 +354,8 @@ public static class BrowserGate
         cases["broad"] = !StrictPrivateAcl(new RawSecurityDescriptor(good + "(A;;FR;;;WD)"), user);
         cases["unprotected"] = !StrictPrivateAcl(new RawSecurityDescriptor(good.Replace("D:P", "D:")), user);
         cases["owner"] = !StrictPrivateAcl(new RawSecurityDescriptor(good.Replace("O:" + user, "O:BA")), user);
-        cases["parent-delete"] = !ParentAcl(new RawSecurityDescriptor("O:SYD:(A;;FA;;;SY)(A;;DC;;;WD)"), user);
+        // SDDL DC is 0x2. Exercise the filesystem DELETE_CHILD right (0x40).
+        cases["parent-delete"] = !ParentAcl(new RawSecurityDescriptor("O:SYD:(A;;FA;;;SY)(A;;0x40;;;WD)"), user);
         cases["null-dacl"] = !StrictPrivateAcl(new RawSecurityDescriptor("O:" + user), user);
         cases["inherited"] = !StrictPrivateAcl(new RawSecurityDescriptor(good.Replace("(A;;FA", "(A;ID;FA")), user);
         string inherited = good.Replace("D:P", "D:").Replace("(A;;FA", "(A;ID;FA") + "(A;ID;FA;;;BA)(A;ID;FR;;;WD)";
@@ -421,6 +422,7 @@ public static class BrowserGate
             Directory.SetAccessControl(root, directoryAcl);
             try { PrivateFile(file, "file", false); cases["parent-acl-edit"] = false; } catch { cases["parent-acl-edit"] = true; }
         } finally { Directory.Delete(root, true); }
+        foreach (var pair in cases) if (!pair.Value) Console.Error.WriteLine("SELFTEST_FAILED " + pair.Key);
         Need(cases.Values.All(x => x)); Program.Write(J.Map("ok", true, "cases", cases));
     }
 }

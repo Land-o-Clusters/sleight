@@ -1,0 +1,174 @@
+TAP version 13
+# Subtest: Mac session installs all helpers, preserves them between cells and after reset
+ok 1 - Mac session installs all helpers, preserves them between cells and after reset
+  ---
+  duration_ms: 91.428666
+  type: 'test'
+  ...
+# Subtest: fillForm matches the engine helper on text, checkbox, radio, select, slider and switch
+ok 2 - fillForm matches the engine helper on text, checkbox, radio, select, slider and switch
+  ---
+  duration_ms: 57.347042
+  type: 'test'
+  ...
+# Subtest: fillForm stops at a refused field without fallback input or filling later fields
+ok 3 - fillForm stops at a refused field without fallback input or filling later fields
+  ---
+  duration_ms: 52.191833
+  type: 'test'
+  ...
+# Subtest: facade validation refusal is terminal even before a helper request reaches the parent
+ok 4 - facade validation refusal is terminal even before a helper request reaches the parent
+  ---
+  duration_ms: 50.218167
+  type: 'test'
+  ...
+# Subtest: dragTo matches engine geometry and result from 320,420
+ok 5 - dragTo matches engine geometry and result from 320,420
+  ---
+  duration_ms: 52.18375
+  type: 'test'
+  ...
+# Subtest: dragTo matches engine geometry and result from 320,20
+ok 6 - dragTo matches engine geometry and result from 320,20
+  ---
+  duration_ms: 52.051709
+  type: 'test'
+  ...
+# Subtest: dragTo matches engine geometry and result from 600,220
+ok 7 - dragTo matches engine geometry and result from 600,220
+  ---
+  duration_ms: 52.325916
+  type: 'test'
+  ...
+# Subtest: dragTo matches engine geometry and result from 20,220
+ok 8 - dragTo matches engine geometry and result from 20,220
+  ---
+  duration_ms: 51.311
+  type: 'test'
+  ...
+# Subtest: dragTo matches engine geometry and result from 600,420
+ok 9 - dragTo matches engine geometry and result from 600,420
+  ---
+  duration_ms: 51.433458
+  type: 'test'
+  ...
+# Subtest: dragTo matches engine geometry and result from 20,20
+ok 10 - dragTo matches engine geometry and result from 20,20
+  ---
+  duration_ms: 50.323875
+  type: 'test'
+  ...
+# Subtest: dragTo stops at refused drag after its endpoint reads, with no readback or later input
+ok 11 - dragTo stops at refused drag after its endpoint reads, with no readback or later input
+  ---
+  duration_ms: 50.522333
+  type: 'test'
+  ...
+# Subtest: browser pickFromList matches engine selection and result
+ok 12 - browser pickFromList matches engine selection and result
+  ---
+  duration_ms: 59.694375
+  type: 'test'
+  ...
+# Subtest: browser picker cannot turn a refused canonical click into an unverified selection result
+ok 13 - browser picker cannot turn a refused canonical click into an unverified selection result
+  ---
+  duration_ms: 57.124542
+  type: 'test'
+  ...
+# Subtest: native pickFromList matches engine picker inputs and results through the real session
+ok 14 - native pickFromList matches engine picker inputs and results through the real session
+  ---
+  duration_ms: 56.208209
+  type: 'test'
+  ...
+# Subtest: native picker stops after one admitted key when its final click is refused
+ok 15 - native picker stops after one admitted key when its final click is refused
+  ---
+  duration_ms: 54.430292
+  type: 'test'
+  ...
+# Subtest: missing inspection refuses helper input, without weakening ordinary calls
+ok 16 - missing inspection refuses helper input, without weakening ordinary calls
+  ---
+  duration_ms: 54.085541
+  type: 'test'
+  ...
+# Subtest: every native paging key is separately inspected with its current read, and a refusal ends the burst
+ok 17 - every native paging key is separately inspected with its current read, and a refusal ends the burst
+  ---
+  duration_ms: 54.895916
+  type: 'test'
+  ...
+# Subtest: inspected canonical calls have exactly the arguments dispatched to the driver
+ok 18 - inspected canonical calls have exactly the arguments dispatched to the driver
+  ---
+  duration_ms: 51.520208
+  type: 'test'
+  ...
+# Subtest: reset during helper inspection prevents dispatch of the old action
+ok 19 - reset during helper inspection prevents dispatch of the old action
+  ---
+  duration_ms: 98.062583
+  type: 'test'
+  ...
+# Subtest: parent inspection sees exact typed values through the usual flow analyzer
+ok 20 - parent inspection sees exact typed values through the usual flow analyzer
+  ---
+  duration_ms: 51.246083
+  type: 'test'
+  ...
+# Subtest: helper inspection does not replace direct admission, read ids or driver refusals
+ok 21 - helper inspection does not replace direct admission, read ids or driver refusals
+  ---
+  duration_ms: 51.451292
+  type: 'test'
+  ...
+# Subtest: parent STALE_READ refusal stops fillForm after the same first successful field
+ok 22 - parent STALE_READ refusal stops fillForm after the same first successful field
+  ---
+  duration_ms: 50.897166
+  type: 'test'
+  ...
+# Subtest: parent PAYMENT_REQUIRED refusal stops fillForm after the same first successful field
+ok 23 - parent PAYMENT_REQUIRED refusal stops fillForm after the same first successful field
+  ---
+  duration_ms: 50.198625
+  type: 'test'
+  ...
+# Subtest: parent APP_DECLINED refusal stops fillForm after the same first successful field
+ok 24 - parent APP_DECLINED refusal stops fillForm after the same first successful field
+  ---
+  duration_ms: 50.451708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: production relay owns helper inspection and refuses input without a registrar
+ok 25 - production relay owns helper inspection and refuses input without a registrar
+  ---
+  duration_ms: 79.74
+  type: 'test'
+  ...
+# Subtest: helper preflight keeps canonical calls and helper source stays out of the inspected cell
+ok 26 - helper preflight keeps canonical calls and helper source stays out of the inspected cell
+  ---
+  duration_ms: 0.178792
+  type: 'test'
+  ...
+# helper setup 81552 UTF-8 bytes, once per Mac worker
+# Subtest: Windows evaluator has no Mac helper setup
+ok 27 - Windows evaluator has no Mac helper setup
+  ---
+  duration_ms: 9.139333
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1582.59325

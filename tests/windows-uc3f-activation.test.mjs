@@ -104,7 +104,9 @@ test('UC3GFIX8 native mapping keeps frame geometry, app input root and rechecked
   assert.match(inventory, /admitted.Handle = frame.Handle/);
   assert.match(inventory, /CoreHandle == other.CoreHandle && FramePid == other.FramePid && FrameStart == other.FrameStart/);
   assert.match(input, /hwnd != window\.InputRoot && !child/);
-  assert.match(input, /Check\(window, hwnd, thread == 0 \? 0 : pid, IsChild, handle => DriverInventory\.Observe\(handle\)\)/);
+  assert.match(input, /Check\(window, hwnd, thread == 0 \? 0 : pid, IsChild, DriverInventory\.Bindings\.Bound\)/);
+  assert.match(input, /RequireOwned\(window, hwnd, pid,[^;]+;\s*var current = observe\(window.Handle\)/);
+  assert.match(input, /window.BindingId != current.BindingId \|\| window.ProcessStart != current.ProcessStart/);
   assert.match(input, /hwnd != window\.InputRoot && child\(window\.InputRoot, hwnd\)/);
   assert.match(input, /GetWindowThreadProcessId\(window.InputRoot, out pid\)/);
   assert.match(uia, /automation.ElementFromHandleBuildCache\(window.InputRoot, cache\)/);

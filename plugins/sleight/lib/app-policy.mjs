@@ -7,86 +7,83 @@ import { readFileSync } from 'node:fs';
 const read = name => JSON.parse(readFileSync(new URL(`./app-policy/${name}.json`, import.meta.url), 'utf8'));
 const categories = read('categories'), rules = read('rules');
 const normalize = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
-// Public build/Store/cask identities, verified in FT1. Keep every heuristic below
-// as a fallback for other versions, helpers and repackaged apps.
-const bundles = new Map([
-  ...read('bundles').apps.map(app => [normalize(app.bundleId), app.category]),
-  ['com.1password.1password', 'password-managers'],
-  ['com.bitwarden.desktop', 'password-managers'],
-  ['com.dashlane.dashlanephonefinal', 'password-managers'],
-  ['com.lastpass.lastpassforsafari', 'password-managers'],
-  ['org.keepassxc.keepassxc', 'password-managers'],
-  ['in.sinew.enpass-desktop', 'password-managers'],
-  ['me.proton.pass.electron', 'password-managers'],
-  ['dev.warp.warp-stable', 'terminals'],
-  ['com.github.wez.wezterm', 'terminals'],
-  ['net.kovidgoyal.kitty', 'terminals'],
-  ['org.alacritty', 'terminals'],
-  ['co.zeit.hyper', 'terminals'],
-  ['org.tabby', 'terminals'],
-]);
+const inventory = read('bundles');
+const bundles = new Map(inventory.apps.map(app => [normalize(app.bundleId), app.category]));
+// Third-party password managers show revealed passwords as plain text, which the secure-field check can't see (D165).
+for (const id of Object.keys(inventory.additionalPasswordManagers)) bundles.set(normalize(id), 'password-managers');
+const terminals = new Map(inventory.apps.filter(app => app.category === 'terminals')
+  .map(app => [normalize(app.bundleId), app.name]));
+for (const [id, name] of Object.entries(inventory.additionalTerminals)) terminals.set(normalize(id), name);
+const terminalExecutables = new Set([...terminals.values()].map(normalize));
+for (const helper of ['hyper', 'kitty']) {
+  terminalExecutables.add(helper + ' helper');
+  for (const role of ['renderer', 'gpu', 'plugin']) terminalExecutables.add(`${helper} helper (${role})`);
+}
+
+export function protectedAppRefusal(bundleId) {
+  const category = bundles.get(normalize(bundleId));
+  return category && category !== 'terminals' ? categories[category].sentence : undefined;
+}
+
+export const terminalWarning = name =>
+  `This app could be dangerous: ${name} is a terminal, and Claude could type and run commands in it.`;
+
+export function terminalName(bundleId) {
+  const id = normalize(bundleId);
+  const helper = rules.terminalHelperPrefixes.find(prefix => id === prefix || id.startsWith(prefix + '.'));
+  return terminals.get(helper ? helper.slice(0, -'.helper'.length) : id);
+}
+
+// A known selector can refuse before a window probe. It never grants access.
+// The resolved process still passes the full policy even after an opt-in.
+export function terminalSelector(selector) {
+  const name = normalize(selector).split('/').at(-1).replace(/\.app$/, '');
+  if (name === 'iterm') return 'iTerm2';
+  return terminalName(selector) ?? (terminalExecutables.has(name) ? name : undefined);
+}
+
 const safeMethods = new Set([...rules.readMethods, ...rules.pointerMethods]);
 const keyInput = new Set(rules.keyInputMethods);
 const confusables = new Map(Object.entries(rules.titleConfusables)
   .flatMap(([latin, variants]) => [...variants].map(character => [character, latin])));
-const skeleton = value => [...value.normalize('NFKD').toLowerCase()
-  .replace(/[\p{M}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')]
+export const stripAppPolicyIgnorables = value => value
+  .replace(/[\p{M}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
+const skeleton = value => [...stripAppPolicyIgnorables(value.normalize('NFKD').toLowerCase())]
   .map(character => confusables.get(character) ?? character).join('');
 export { skeleton as appPolicySkeleton };
 const identityKey = value => skeleton(value).replace(/[^\p{L}\p{N}]/gu, '');
-// Keep ambiguous l glyphs as ɫ until matching, so each can read as i or l.
-// Plain l in a title stays l, including in ordinary Vietnamese document titles.
-const settingsTitleKey = value => identityKey(value.toLowerCase().replace(/[łƚƛɫɬɭʟⅼ]/gu, 'ɫ'));
-// Character classes cover every word-side i/l subset without folding the title.
-// Short words keep the existing rule: caidat -> caldat would match medicaldata.
-const settingsWords = rules.settingsTitleWords.map(identityKey)
-  .map(word => new RegExp(word.replace(/[il]/gu, letter =>
-    [...word].length >= 7 ? '[ilɫ]' : letter === 'l' ? '[liɫ]' : '[iɫ]'), 'u'));
-const terminalSettingsTitle = new RegExp(rules.terminalSettingsTitlePattern, 'i');
-const settingsIdentifier = new RegExp(rules.settingsIdentifierPattern, 'i');
 const invalid = cause => ({ allow: false, category: null, code: 'APP_POLICY_INVALID_METADATA', cause,
   sentence: null, cardRisk: null, overridden: false });
 
 function decision(category, allow = false, overrideEligible = false) {
   if (!category) return { allow: true, category: null, code: null, sentence: null, cardRisk: null, overridden: false };
   const row = categories[category];
-  const sentence = overrideEligible ? (row.overrideSentence ?? row.sentence) : row.sentence;
-  return { allow, category, code: allow ? null : row.code, sentence: allow ? null : sentence,
+  return { allow, category, code: allow ? null : row.code, sentence: allow ? null : row.sentence,
     cardRisk: row.cardRisk, overridden: allow && overrideEligible };
 }
 
-function shapeCategories(bundleId, executableName) {
-  // Match components and executable basenames conservatively, including helper
-  // suffixes and separators. A utilities/developer-tools LS category is no grant.
-  const identities = [identityKey(bundleId), identityKey(executableName.split(/[\\/]/u).at(-1))];
-  return Object.entries(rules.identityShapes).filter(([, shapes]) =>
-    identities.some(identity => shapes.some(shape => identity.includes(shape)))).map(([category]) => category);
-}
-
-function exactCategories(bundleId, executableName) {
+// A terminal executable can replace an approved process during a card wait.
+function classify(id, executableName) {
+  const category = bundles.get(id);
+  if (category) return category;
   const executable = normalize(executableName.split(/[\\/]/u).at(-1));
-  return Object.entries(rules.exactIdentities).filter(([, identities]) =>
-    identities.bundleIds.includes(bundleId) ||
-    identities.helperBundlePrefixes?.some(prefix => bundleId === prefix || bundleId.startsWith(`${prefix}.`)) ||
-    identities.executableNames.some(name => executable === name || executable.startsWith(`${name}-`) ||
-      executable === `${name} helper` || executable.startsWith(`${name} helper `) ||
-      executable.startsWith(`${name} helper(`)))
-    .map(([category]) => category);
+  if (terminalName(id) || terminalExecutables.has(executable)) return 'terminals';
+  return null;
 }
 
 /**
  * RT8 repeats this at acquisition and before input. Metadata is trusted runtime
  * evidence, never model text. Malformed metadata returns a refusal with a cause.
  * Only { kind: 'non-app' } describes a known non-app ancestor; unavailable
- * ancestry is null/undefined and refuses. Optional executablePath is the trusted
- * full binary path, required for a bare or relative dotted-version name (optional v). Without it,
- * executableName may itself contain the full path. Optional windowSubrole/windowIdentifier
- * are AX strings when exposed; an unavailable optional attribute is omitted.
- * secureInput is a fresh DriverSession public-API sample. Missing/malformed flags
- * refuse input. focusedSecureField comes from the current leased window's tree.
+ * ancestry is null/undefined and refuses.
+ * secureInput is true only when the approved app's own process holds secure event
+ * input (DriverSession.secureInputHeld, strip2 F1); another app's secure input is
+ * false. Pointer and semantic writes never refuse on it; keys, text and unknown
+ * operations do. Missing/malformed flags refuse input.
+ * focusedSecureField comes from the current leased window's tree.
  * allowForbiddenTargets is read freshly from the user-only setting, never cached.
- * The helper must also repeat secure-input checking immediately before each post
- * (DriverFocusBelief.guardInput); a JS decision cannot close the sampling race.
+ * The helper repeats the secure-input check before each key post (the input
+ * ticket); a JS decision cannot close the sampling race.
  * An allow still requires RT8's identity, approval and lease checks.
  */
 export function evaluateAppPolicy(metadata = {}, settings = {}) {
@@ -99,7 +96,7 @@ function evaluate(metadata, settings) {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return invalid('metadata');
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return invalid('settings');
   const { bundleId, executableName, executablePath, processAncestry, windowTitle, operation,
-    secureInput, focusedSecureField, windowSubrole = '', windowIdentifier = '' } = metadata;
+    secureInput, focusedSecureField } = metadata;
   const { allowForbiddenTargets = false } = settings;
   const id = normalize(bundleId);
   if (!id) return invalid('bundleId');
@@ -109,11 +106,6 @@ function evaluate(metadata, settings) {
     return invalid('executableName');
   if (executablePath !== undefined && (typeof executablePath !== 'string' || !executablePath.trim()))
     return invalid('executablePath');
-  if (executablePath === undefined && !executableName.trim().startsWith('/') &&
-      /^v?\d+(?:\.\d+)+$/u.test(normalize(executableName.split(/[\\/]/u).at(-1))))
-    return invalid('executablePath');
-  if (typeof windowSubrole !== 'string') return invalid('windowSubrole');
-  if (typeof windowIdentifier !== 'string') return invalid('windowIdentifier');
   if (operation !== undefined && typeof operation !== 'string') return invalid('operation');
   for (const [index, process] of processAncestry.entries()) {
     if (process && typeof process === 'object' && !Array.isArray(process) &&
@@ -123,33 +115,23 @@ function evaluate(metadata, settings) {
       return invalid(`processAncestry[${index}]`);
     }
   }
-  const ancestor = processAncestry.some(process => normalize(process?.bundleId) === id);
-  const openai = rules.openaiBundlePrefixes.some(prefix => id.startsWith(prefix));
-  const host = rules.agentHostBundlePrefixes.some(prefix => id === prefix || id.startsWith(`${prefix}.`));
-  const matches = new Set([bundles.get(id), ...shapeCategories(id, executableName),
-    ...exactCategories(id, executableName), (openai || host ||
-      [executableName, executablePath ?? ''].some(path =>
-        /\/claude\/versions\/[^/]+$/iu.test(path.replace(/\\/gu, '/')))) && 'agent-hosts']);
-  // A conflicting identity cannot turn a password/system/host refusal into an
-  // overridable terminal refusal. Exact protected categories outrank heuristics.
-  const category = rules.categoryPriority.find(name => matches.has(name)) ?? null;
+  const category = classify(id, executableName);
   const terminal = category === 'terminals';
-  const restricted = category !== null || ancestor;
-  const title = skeleton(windowTitle).trim();
-  const titleKey = settingsTitleKey(windowTitle);
-  const settingsIdentity = category === 'settings-windows' || rules.settingsWindowSubroles.includes(windowSubrole) ||
-    settingsIdentifier.test(skeleton(windowIdentifier));
-  if (settingsIdentity || (restricted && (settingsWords.some(word => word.test(titleKey)) ||
-    (terminal && terminalSettingsTitle.test(title))))) return decision('settings-windows');
 
   // Unknown and missing operations are input, never an exemption from a guard.
+  // Pointer input stays allowed beside a focused secure field (clicking Sign in while the password field has focus);
+  // it never reads or types into that field.
   if (!safeMethods.has(operation)) {
     if (typeof secureInput !== 'boolean' || (secureInput && (keyInput.has(operation) ||
         !rules.semanticWriteMethods.includes(operation)))) return decision('secure-input');
-    if (focusedSecureField !== false) return decision('secure-field');
+    if (focusedSecureField === true) return decision('secure-field');
+    if (focusedSecureField === 'unknown') return decision('secure-field');
+    // An absent responder or ancestry that never reached the bound root stays
+    // allowed for background input. Reached single-line fields with unreadable
+    // names or values report unknown and refuse above. AX targets also repeat
+    // their secure checks in DriverSemantic and before keyboard posts.
+    if (![true, false, undefined, 'unavailable'].includes(focusedSecureField)) return { ...decision(null), allow: false,
+      code: 'KEY_FOCUS_UNAVAILABLE', sentence: 'KEY_FOCUS_UNAVAILABLE step=target-responder.', step: 'focus' };
   }
-  if (ancestor) return decision(category ?? 'agent-hosts');
-  const overrideEligible = terminal || (openai && category === 'agent-hosts' && !host);
-  if (allowForbiddenTargets === true && overrideEligible) return decision(category, true, true);
-  return decision(category, false, overrideEligible);
+  return decision(category, terminal && allowForbiddenTargets === true, terminal);
 }

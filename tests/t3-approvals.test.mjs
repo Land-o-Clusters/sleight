@@ -1,13 +1,15 @@
-// 1.6.7: approvals in T3 Code, which runs Claude Code and shows its forms in its own window and phone app.
+// Approvals in T3 Code, which runs Claude Code and shows its forms in its own window and phone app. From 1.6.7.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { PassThrough } from 'node:stream';
 import { spawnSync } from 'node:child_process';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
-import { allowCommand, approvalOptions } from '../plugins/sleight/lib/launch.mjs';
-import { physicalApprovalNotice, notOfferedNotice, noPromptNotice, resolveApp } from '../plugins/sleight/lib/remote-approvals.mjs';
+import { allowCommand, approvalOptions, settingsChangeRefusal } from '../plugins/sleight/lib/launch.mjs';
+import { measuredSigner } from '../plugins/sleight/lib/app-signer.mjs';
+import { savedLaunchAllowed, silentEnrollmentAllowed } from '../plugins/sleight/lib/mac-driver/launch-approval.mjs';
+import { physicalApprovalNotice, noPromptNotice, notOfferedNotice, resolveApp } from '../plugins/sleight/lib/remote-approvals.mjs';
 import { highStakesChange } from '../plugins/sleight/lib/person-confirm.mjs';
 import { settingsCommand, settingsRefusal } from '../plugins/sleight/lib/person-gate.mjs';
 
@@ -32,9 +34,7 @@ function session(t, { capabilities = FORMS, catalog = apps, idleSeconds = 600, .
 const card = (id, riskLevel = 'low') => ({ id, method: 'elicitation/create', params: { message: 'Allow Computer Use to use "Safari"?', mode: 'form',
   requestedSchema: { type: 'object', properties: {} },
   _meta: { connector_id: 'computer-use', tool_params: { app: 'com.apple.Safari' }, persist: ['session', 'always'], riskLevel } } });
-// Wired as the launcher does it. sleight's own panel stays open here, since nobody is at the Mac.
-const { hostShowsForms, panelAsk, answersForms } = approvalOptions({ CLAUDE_CODE_ENTRYPOINT: 't3-code' }, () => new Promise(() => {}));
-const t3 = { hostShowsForms, panelAsk, answersForms };
+const t3 = { hostShowsForms: true };
 const form = (h, id) => h.client.find(row => row.id === id && row.method === 'elicitation/create');
 const engineAnswer = (h, id) => h.server.find(row => row.id === id && row.result);
 
@@ -59,7 +59,7 @@ test("a no in T3 is a no, and T3's cancel grants nothing", async t => {
     h.call({ id: action, result: { action } }); await tick();
     assert.notEqual(engineAnswer(h, action)?.result.action, 'accept');
     h.engine(card('again')); await tick();
-    assert.ok(form(h, 'again'), 'the next request asks again');
+    assert.equal(!!form(h, 'again'), action === 'cancel', 'a no holds, and after a cancel the next request asks again');
   }
 });
 
@@ -80,35 +80,43 @@ const consent = args => ({ tools: [{ name: 'fixture', inputSchema: { type: 'obje
 test('in T3, away, only session access to an app waits for the form', async t => {
   for (const [name, args, waits] of [
     ['open a file in an app, this session', [['open_file', 'com.apple.Safari'], 'Allow Claude to open files in Safari?', {}], true],
-    ['the same, asked every time', [['open_file', 'com.apple.Safari'], 'Open this file?', { once: true }], false],
-    ['the same, with a warning', [['open_file', 'com.apple.Safari'], 'Allow it?', { appWarning: 'This app could be dangerous.' }], false],
-    ['a one-time confirmation', [['fixture'], 'Confirm this action?', { once: true }], false],
+    ['the same, asked every time', [['open_file', 'com.apple.Safari'], 'Open this file?', { once: true }], 'not offered'],
+    ['the same, with a warning', [['open_file', 'com.apple.Safari'], 'Allow it?', { appWarning: 'This app could be dangerous.' }], 'not offered'],
+    ['a one-time confirmation', [['fixture'], 'Confirm this action?', { once: true }], 'not offered'],
   ]) {
     const h = session(t, { ...t3, localTools: consent(args) });
     h.call({ id: 10, method: 'tools/call', params: { name: 'fixture', arguments: {} } }); await tick();
     const asked = h.client.find(row => row.method === 'elicitation/create');
-    assert.equal(!!asked, waits, `${name}: only access to an app is a form`);
-    if (!waits) assert.match(h.client.find(row => row.id === 10)?.result.content[0].text ?? '', /needs the user at the Mac/, name);
-    else assert.equal(h.client.some(row => row.id === 10), false, name);
-    if (asked) h.call({ id: asked.id, result: { action: 'accept', content: {} } });
-    await tick();
+    if (waits === 'not offered') {
+      assert.equal(asked, undefined, name); assert.equal(h.client.find(row => row.id === 10)?.result.content[0].text, notOfferedNotice); continue;
+    }
+    assert.ok(asked, name);
+    assert.equal(h.client.some(row => row.id === 10), false, name);
+    h.call({ id: asked.id, result: { action: 'accept', content: {} } }); await tick();
     const reply = h.client.filter(row => row.id === 10);
     assert.equal(reply.length, 1, name);
     assert.equal(reply[0].result.content[0].text === 'sent', waits, name);
   }
 });
 
+test("in T3 with sleight's own panel chosen, nobody waits for a form that isn't sent", async t => {
+  const h = session(t, { ...t3, ask: () => new Promise(() => {}), localTools: consent([['drag', 'com.apple.Safari'], 'Allow drag?', {}]) });
+  h.call({ id: 10, method: 'tools/call', params: { name: 'fixture', arguments: {} } }); await tick();
+  assert.equal(h.client.find(row => row.id === 10)?.result.content[0].text, physicalApprovalNotice);
+});
 test("in T3, away, every card but the plain question about an app keeps the away rule", async t => {
   const asks = message => c => { c.params.message = message; };
-  for (const [name, change] of [['payment', asks('payment: confirm?')], ['action', asks('action: confirm?')], ['consent', asks('consent: confirm?')],
+  // The last three ask about an app, but a yes from a host could not count for them, so no form is offered.
+  for (const [name, change, notice = physicalApprovalNotice] of [['payment', asks('payment: confirm?')], ['action', asks('action: confirm?')], ['consent', asks('consent: confirm?')],
     ['more than the question', asks('Allow Computer Use to use "Safari"? Pay $20.')], ['two lines', asks('Allow Computer Use to use "Safari"?\nPay $20.')],
-    ['always only', c => { c.params._meta.persist = ['always']; }],
-    ['a terminal by ID', c => { c.params._meta.tool_params.app = 'com.apple.Terminal'; }],
     ['connector', c => { c.params._meta.connector_id = 'other'; }],
-    ['terminal', c => { c.params._meta.tool_params.app = 'com.apple.Terminal'; c.params.message = 'Allow Computer Use to use "Terminal"? This app could be dangerous.'; }]]) {
+    ['always only', c => { c.params._meta.persist = ['always']; }, notOfferedNotice],
+    ['a terminal by ID', c => { c.params._meta.tool_params.app = 'com.apple.Terminal'; }, notOfferedNotice],
+    ['terminal', c => { c.params._meta.tool_params.app = 'com.apple.Terminal'; c.params.message = 'Allow Computer Use to use "Terminal"? This app could be dangerous.'; }, notOfferedNotice]]) {
     const h = session(t, t3), c = card('other');
     change(c); h.js(10); await tick(); h.engine(c); await tick();
-    assert.equal(h.client.find(row => row.id === 10)?.result.content[0].text, notOfferedNotice, name);
+    assert.equal(h.client.find(row => row.id === 10)?.result.content[0].text, notice, name);
+    assert.equal(h.client.some(row => row.method === 'elicitation/create'), notice === physicalApprovalNotice, name);
     assert.equal(engineAnswer(h, 'other')?.result.action, 'decline', name);
   }
 });
@@ -147,28 +155,94 @@ test('a saved Always allow for Safari answers its card once the app list knows S
   assert.ok(form(without, 'unknown'), 'the 1.6.6 behavior: an unlisted Safari asks every time');
 });
 
-test('the app list holds Safari, which macOS keeps in its app Cryptex', { skip: process.platform !== 'darwin' }, () => {
+test('the app list holds Safari and Finder, and none of the helpers beside Finder', { skip: process.platform !== 'darwin' }, () => {
   const script = new URL('../plugins/sleight/lib/remote-approvals.js', import.meta.url).pathname;
   const run = spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', script, '{"operation":"catalog"}'], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' });
   assert.equal(run.status, 0, run.stderr);
-  assert.equal(resolveApp('Safari', JSON.parse(run.stdout).apps)?.id, 'com.apple.Safari');
+  const { apps: listed } = JSON.parse(run.stdout);
+  assert.equal(resolveApp('Safari', listed)?.id, 'com.apple.Safari');
+  assert.equal(resolveApp('Finder', listed)?.id, 'com.apple.finder');
+  const services = listed.filter(app => app.path.startsWith('/System/Library/CoreServices/'));
+  assert.ok(services.every(app => app.path.split('/').length === 5), 'only the folder\'s own apps');
+  assert.equal(services.some(app => app.id === 'com.apple.dock' || app.id === 'com.apple.Siri'), false, 'no agent that runs unseen');
 });
 
-test('allow add saves each named app, all or none, and never one that is asked about every session', async () => {
-  const run = async (...names) => {
-    const saved = [], lines = [];
-    const code = await allowCommand(['allow', 'add', ...names], { add: (...entry) => saved.push(entry), catalog: async () => ({ apps }), out: text => lines.push(text) });
-    return { code, saved, text: lines.join('') };
-  };
-  assert.deepEqual((await run('Safari', 'firefox')).saved, [['com.apple.Safari', 'high'], ['org.mozilla.firefox', 'high']]);
-  assert.match((await run('Safari')).text, /Always allowed: Safari \(com\.apple\.Safari\)\. Payments still ask\./);
-  assert.deepEqual((await run('com.apple.safari')).saved, [['com.apple.Safari', 'high']]);
-  for (const names of [['Safari', 'Missing'], ['Twin'], ['Safari', 'Terminal'], Array(10).fill('Safari')]) {
-    const refused = await run(...names);
-    assert.equal(refused.code, 2);
-    assert.deepEqual(refused.saved, [], names.join());
-    assert.match(refused.text, /Nothing changed\./);
+// Safari's real folder on macOS 27. The owner allowed exactly this one more, for Apple's own signature (2026-12-23).
+const SEALED = '/System/Volumes/Preboot/Cryptexes/App/System/Applications/';
+const signed = (path, signingAuthority = 'apple', teamIdentifier = '') => ({ app: 'com.apple.Safari', path, identity: { path, signingAuthority, teamIdentifier } });
+test('Always allow takes Safari in its sealed folder, signed by Apple, and nothing near it', () => {
+  assert.equal(savedLaunchAllowed(signed(SEALED + 'Safari.app')), true);
+  assert.equal(silentEnrollmentAllowed('com.apple.Safari', SEALED + 'Safari.app', 'apple'), true, 'an entry saved by 1.6.7 gets its signer on first use');
+  for (const [authority, team] of [['developer-id', 'FIXTURE123'], ['app-store', 'FIXTURE123'], ['apple', 'FIXTURE123'], ['ad-hoc', ''], ['untrusted', '']])
+    assert.equal(savedLaunchAllowed(signed(SEALED + 'Safari.app', authority, team)), false, authority + team);
+  assert.equal(silentEnrollmentAllowed('com.fixture.App', SEALED + 'App.app', 'FIXTURE123'), false);
+  for (const path of ['/System/Volumes/Preboot/Cryptexes/OS/System/Applications/Safari.app', '/System/Volumes/Preboot/Cryptexes/App/System/Library/Safari.app',
+    '/System/Volumes/Preboot/Cryptexes/App/System/Applications-x/Safari.app', '/System/Volumes/Preboot/Cryptexes/Incoming/Safari.app',
+    '/System/Volumes/Preboot/Safari.app', '/System/Cryptexes/App/System/Applications/Safari.app', SEALED + '../../Safari.app', SEALED + 'Safari'])
+    assert.equal(savedLaunchAllowed(signed(path)), false, path);
+});
+
+// Answers codesign as macOS does for an app with these fields.
+const codesign = ({ id = 'com.apple.Safari', team = 'not set', anchor = 'anchor apple', valid = true } = {}) => args =>
+  args[0] === '-dvvv' ? { status: 0, stderr: `Executable=/x\nIdentifier=${id}\nTeamIdentifier=${team}\n` }
+    : { status: args[1]?.startsWith('-R=') ? args[1] === '-R=' + anchor ? 0 : 3 : valid && ['--strict', '--deep', '--all-architectures'].every(flag => args.includes(flag)) ? 0 : 1 };
+const DEVELOPER = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
+test('allow add measures the signer as Glide does, or gives none', { skip: process.platform !== 'darwin' && 'macOS paths' }, async () => {
+  const safari = { id: 'com.apple.Safari', path: SEALED + 'Safari.app' }, firefox = { id: 'org.mozilla.firefox', path: '/Applications/Firefox.app' };
+  const signer = (app, facts) => measuredSigner(app, { run: codesign({ id: app.id, ...facts }) });
+  assert.equal(await signer(safari), 'apple');
+  assert.equal(await signer(firefox, { team: '43AQ936H96', anchor: DEVELOPER }), '43AQ936H96');
+  for (const [name, app, facts] of [['a broken signature', safari, { valid: false }], ['another identifier', safari, { id: 'com.fixture.Fake' }],
+    ['ad hoc', firefox, { anchor: 'none' }], ['no team', firefox, { anchor: DEVELOPER }], ['a developer in the sealed folder', safari, { team: '43AQ936H96', anchor: DEVELOPER }],
+    ['another folder', { ...firefox, path: '/Volumes/Backup/Firefox.app' }, { team: '43AQ936H96', anchor: DEVELOPER }]]) assert.equal(await signer(app, facts), undefined, name);
+  if (existsSync(safari.path)) assert.equal(await measuredSigner(safari), 'apple', 'the real Safari on this Mac');
+});
+
+const signers = { 'com.apple.Safari': 'apple', 'org.mozilla.firefox': '43AQ936H96' };
+// The whole command after the terminal check: names to bundle IDs, the sheets, then what is saved.
+const said = [];
+async function addApps(names, { answer = () => 'ok', gate = () => undefined, signer = app => signers[app.id], catalog = apps, enforce = false } = {}) {
+  const sheets = [], saved = [], lines = [], args = ['allow', 'add', ...names];
+  let confirmed;
+  const refusal = await settingsChangeRefusal(args, { gate, onConfirmed: value => { confirmed = value; },
+    allow: { catalog: async () => ({ apps: catalog }), signer, enforce, notice: text => said.push(text) },
+    confirmation: { presence: async () => true, notice() {}, confirm: async found => { sheets.push(found); return answer(sheets.length); } } });
+  const code = refusal === undefined ? await allowCommand(args, { confirmed, add: (...entry) => saved.push(entry), out: text => lines.push(text) }) : 3;
+  return { sheets, saved, code, text: refusal ?? lines.join('') };
+}
+test('allow add: the sheet names the bundle IDs, and they are saved with their signers', async () => {
+  said.length = 0;
+  const both = await addApps(['Safari', 'firefox', 'com.apple.safari'], { answer: () => { said.push('SHEET'); return 'ok'; } });
+  assert.deepEqual(said, ['sleight: Safari (com.apple.Safari) is signed by Apple.\nsleight: Firefox (org.mozilla.firefox) is signed by team 43AQ936H96.\n', 'SHEET'], 'the signers show before the sheet');
+  assert.deepEqual(both.sheets, [{ key: 'allow-add', subject: 'com.apple.Safari, org.mozilla.firefox' }], 'one sheet when the list fits');
+  assert.deepEqual(both.saved, [['com.apple.Safari', 'high', { launchTeam: 'apple' }], ['org.mozilla.firefox', 'high', { launchTeam: '43AQ936H96' }]]);
+  assert.equal(both.code, 0);
+  assert.match(both.text, /Always allowed: Safari \(com\.apple\.Safari\), signed by Apple\. Payments still ask\./);
+});
+test('allow add: all names resolve and verify before any sheet, or nothing changes', async () => {
+  const odd = [...apps, { id: 'com.apple.Passwords', name: 'Passwords' }, { id: 'com.apple.systempreferences', name: 'System Settings' },
+    { id: 'net.kovidgoyal.kitty', name: 'kitty' }, { id: 'com.openai.codex', name: 'ChatGPT' }, { id: 'com.' + 'x'.repeat(110), name: 'Under' }, { id: 'one.same', name: 'A' }, { id: 'one.same', name: 'B' }];
+  for (const names of [['Safari', 'Missing'], ['Twin'], ['Safari', 'Terminal'], ['Passwords'], ['System Settings'], ['kitty'], ['ChatGPT'], ['one.same'], Array(10).fill('Safari'), ['x'.repeat(101)]]) {
+    const refused = await addApps(names, { catalog: odd, signer: () => 'apple' });
+    assert.deepEqual([refused.sheets, refused.saved, refused.code], [[], [], 3], names.join());
+    assert.match(refused.text, /Nothing changed\./, names.join());
   }
+  assert.match((await addApps(['Safari'], { signer: () => undefined })).text, /couldn't verify who signed Safari/);
+  assert.match((await addApps(['Under'], { catalog: odd, signer: () => 'apple' })).text, /can't show the bundle ID of Under/, 'never a sheet that names nothing');
+  const posing = await addApps(['Safari'], { signer: () => 'FIXTURE123' });
+  assert.match(posing.text, /Safari has an Apple bundle ID, but macOS didn't sign it/); assert.deepEqual([posing.sheets, posing.saved], [[], []]);
+  assert.match((await addApps(['Safari'], { enforce: true })).text, /only sleight's own card/);
+  assert.equal((await addApps(['Safari'], { gate: () => 'refused by the terminal check' })).text, 'refused by the terminal check');
+  assert.equal(await allowCommand(['allow', 'add', 'Safari'], { add: () => assert.fail('nothing was confirmed'), out() {} }), 3);
+});
+test('allow add: a list too long for one sheet gets one each, and only the confirmed apps are saved', async () => {
+  const long = ['a', 'b', 'c'].map(name => ({ id: `com.fixture.${name.repeat(40)}`, name })), signer = () => 'FIXTURE123';
+  const run = answer => addApps(['a', 'b', 'c'], { catalog: long, signer, answer });
+  assert.deepEqual((await run(() => 'ok')).sheets.map(sheet => sheet.subject), long.map(app => app.id));
+  const second = await run(n => n === 2 ? 'cancelled' : 'ok');
+  assert.deepEqual([second.saved.map(([id]) => id), second.sheets.length, second.code], [[long[0].id], 2, 3]);
+  assert.match(second.text, /Not added: b and c\./);
+  for (const answer of ['cancelled', 'failed', 'timeout', 'unavailable']) assert.deepEqual((await run(() => answer)).saved, [], answer);
 });
 
 test('allow add needs a person in a terminal and their confirmation', () => {

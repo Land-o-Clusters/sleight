@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
-import { resolveServer } from '../../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { replayServers } from './run.mjs';
 import { createReplayRecorder } from './evidence.mjs';
 

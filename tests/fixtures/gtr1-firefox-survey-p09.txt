@@ -1,0 +1,208 @@
+Window: "Customer survey · Tidewell", App: Firefox.
+0 standard window Customer survey · Tidewell, Secondary Actions: raise
+	1 container (collapsed) Description: Customer survey · Tidewell, Secondary Actions: show menu, AXScrollToVisible
+		2 toolbar Description: Browser tabs, Secondary Actions: show menu, AXScrollToVisible
+			3 tab group Secondary Actions: show menu, AXScrollToVisible
+				4 tab (selected, checked, boolean) Customer survey · Tidewell, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+					5 text Customer survey · Tidewell, Secondary Actions: show menu, AXScrollToVisible
+					6 button Close tab, Secondary Actions: show menu, AXScrollToVisible
+				7 button Description: Open a new tab (⌘T), Secondary Actions: show menu, AXScrollToVisible
+			8 splitter Secondary Actions: show menu, AXScrollToVisible
+			9 button Description: List all tabs, Secondary Actions: show menu, AXScrollToVisible
+		10 toolbar Description: Navigation, Secondary Actions: show menu, AXScrollToVisible
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z), Secondary Actions: show menu, AXScrollToVisible
+			12 button Description: Back, Secondary Actions: show menu, AXScrollToVisible
+			13 button (disabled) Description: Forward, Secondary Actions: show menu, AXScrollToVisible
+			14 button Description: Reload, Secondary Actions: show menu, AXScrollToVisible
+			15 splitter Secondary Actions: show menu, AXScrollToVisible
+			16 container Secondary Actions: show menu, AXScrollToVisible
+				17 button Description: View site information, Secondary Actions: show menu, AXScrollToVisible
+				18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5413/survey, Secondary Actions: show menu, AXScrollToVisible
+					19 text http://127.0.0.1:5413/survey, Secondary Actions: show menu, AXScrollToVisible
+				20 button Bookmark this page (⌘D), Secondary Actions: show menu, AXScrollToVisible
+			21 splitter Secondary Actions: show menu, AXScrollToVisible
+			22 button Description: Account, Secondary Actions: show menu, AXScrollToVisible
+			23 button Description: Extensions, Secondary Actions: show menu, AXScrollToVisible
+			24 button Description: Firefox, Help: Open application menu, Secondary Actions: show menu, AXScrollToVisible
+		25 toolbar Secondary Actions: show menu, AXScrollToVisible
+		26 container Secondary Actions: show menu, AXScrollToVisible
+			27 container Secondary Actions: show menu, AXScrollToVisible
+				28 scroll area Secondary Actions: show menu, AXScrollToVisible
+					29 web area (focused) Description: Customer survey · Tidewell, URL: http://127.0.0.1:5413/survey, Secondary Actions: show menu, AXScrollToVisible
+						30 container Secondary Actions: show menu, AXScrollToVisible
+							31 container Secondary Actions: show menu, AXScrollToVisible
+								32 text Tidewell, Secondary Actions: show menu, AXScrollToVisible
+							33 container Secondary Actions: show menu, AXScrollToVisible
+								34 text Customer survey · about 4 minutes, Secondary Actions: show menu, AXScrollToVisible
+						35 container Secondary Actions: show menu, AXScrollToVisible
+							36 heading How are we doing?, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+								37 text How are we doing?, Secondary Actions: show menu, AXScrollToVisible
+							38 container Secondary Actions: show menu, AXScrollToVisible
+								39 text Your answers help us decide what to build next., Secondary Actions: show menu, AXScrollToVisible
+							40 container Secondary Actions: show menu, AXScrollToVisible
+								41 container Secondary Actions: show menu, AXScrollToVisible
+									42 container Secondary Actions: show menu, AXScrollToVisible
+										43 text Reference code, Secondary Actions: show menu, AXScrollToVisible
+									44 text field (settable) Reference code, Secondary Actions: show menu, AXScrollToVisible
+								45 container Secondary Actions: show menu, AXScrollToVisible
+									46 container Secondary Actions: show menu, AXScrollToVisible
+										47 text Email, Secondary Actions: show menu, AXScrollToVisible
+									48 text field (settable) Email, Secondary Actions: show menu, AXScrollToVisible
+								49 container Secondary Actions: show menu, AXScrollToVisible
+									50 text How much do you agree with each statement?, Secondary Actions: show menu, AXScrollToVisible
+								51 table Secondary Actions: show menu, AXScrollToVisible
+									52 row Secondary Actions: show menu, AXScrollToVisible
+										53 cell Secondary Actions: show menu, AXScrollToVisible
+										54 cell Secondary Actions: show menu, AXScrollToVisible
+											55 text Strongly disagree, Secondary Actions: show menu, AXScrollToVisible
+										56 cell Secondary Actions: show menu, AXScrollToVisible
+											57 text Disagree, Secondary Actions: show menu, AXScrollToVisible
+										58 cell Secondary Actions: show menu, AXScrollToVisible
+											59 text Neutral, Secondary Actions: show menu, AXScrollToVisible
+										60 cell Secondary Actions: show menu, AXScrollToVisible
+											61 text Agree, Secondary Actions: show menu, AXScrollToVisible
+										62 cell Secondary Actions: show menu, AXScrollToVisible
+											63 text Strongly agree, Secondary Actions: show menu, AXScrollToVisible
+									64 row Secondary Actions: show menu, AXScrollToVisible
+										65 cell Secondary Actions: show menu, AXScrollToVisible
+											66 text The app feels fast, Secondary Actions: show menu, AXScrollToVisible
+										67 cell Secondary Actions: show menu, AXScrollToVisible
+											68 radio button Description: The app feels fast: Strongly disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										69 cell Secondary Actions: show menu, AXScrollToVisible
+											70 radio button Description: The app feels fast: Disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										71 cell Secondary Actions: show menu, AXScrollToVisible
+											72 radio button Description: The app feels fast: Neutral, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										73 cell Secondary Actions: show menu, AXScrollToVisible
+											74 radio button Description: The app feels fast: Agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										75 cell Secondary Actions: show menu, AXScrollToVisible
+											76 radio button Description: The app feels fast: Strongly agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									77 row Secondary Actions: show menu, AXScrollToVisible
+										78 cell Secondary Actions: show menu, AXScrollToVisible
+											79 text The design is easy to understand, Secondary Actions: show menu, AXScrollToVisible
+										80 cell Secondary Actions: show menu, AXScrollToVisible
+											81 radio button Description: The design is easy to understand: Strongly disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										82 cell Secondary Actions: show menu, AXScrollToVisible
+											83 radio button Description: The design is easy to understand: Disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										84 cell Secondary Actions: show menu, AXScrollToVisible
+											85 radio button Description: The design is easy to understand: Neutral, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										86 cell Secondary Actions: show menu, AXScrollToVisible
+											87 radio button Description: The design is easy to understand: Agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										88 cell Secondary Actions: show menu, AXScrollToVisible
+											89 radio button Description: The design is easy to understand: Strongly agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									90 row Secondary Actions: show menu, AXScrollToVisible
+										91 cell Secondary Actions: show menu, AXScrollToVisible
+											92 text Support answers quickly, Secondary Actions: show menu, AXScrollToVisible
+										93 cell Secondary Actions: show menu, AXScrollToVisible
+											94 radio button Description: Support answers quickly: Strongly disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										95 cell Secondary Actions: show menu, AXScrollToVisible
+											96 radio button Description: Support answers quickly: Disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										97 cell Secondary Actions: show menu, AXScrollToVisible
+											98 radio button Description: Support answers quickly: Neutral, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										99 cell Secondary Actions: show menu, AXScrollToVisible
+											100 radio button Description: Support answers quickly: Agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										101 cell Secondary Actions: show menu, AXScrollToVisible
+											102 radio button Description: Support answers quickly: Strongly agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									103 row Secondary Actions: show menu, AXScrollToVisible
+										104 cell Secondary Actions: show menu, AXScrollToVisible
+											105 text It is good value for money, Secondary Actions: show menu, AXScrollToVisible
+										106 cell Secondary Actions: show menu, AXScrollToVisible
+											107 radio button Description: It is good value for money: Strongly disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										108 cell Secondary Actions: show menu, AXScrollToVisible
+											109 radio button Description: It is good value for money: Disagree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										110 cell Secondary Actions: show menu, AXScrollToVisible
+											111 radio button Description: It is good value for money: Neutral, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										112 cell Secondary Actions: show menu, AXScrollToVisible
+											113 radio button Description: It is good value for money: Agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										114 cell Secondary Actions: show menu, AXScrollToVisible
+											115 radio button Description: It is good value for money: Strongly agree, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									116 column
+									117 column
+									118 column
+									119 column
+									120 column
+									121 column
+								122 container Secondary Actions: show menu, AXScrollToVisible
+									123 text A few words about how you use Tidewell. Most people finish in a few minutes. There are no right or wrong answers, and every question about your experience matters to the team that builds the app., Secondary Actions: show menu, AXScrollToVisible
+								124 container Secondary Actions: show menu, AXScrollToVisible
+									125 text Which features do you use? (optional), Secondary Actions: show menu, AXScrollToVisible
+								126 container Secondary Actions: show menu, AXScrollToVisible
+									127 checkbox Calendar, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									128 text  Calendar, Secondary Actions: show menu, AXScrollToVisible
+								129 container Secondary Actions: show menu, AXScrollToVisible
+									130 checkbox Shared notes, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									131 text  Shared notes, Secondary Actions: show menu, AXScrollToVisible
+								132 container Secondary Actions: show menu, AXScrollToVisible
+									133 checkbox Reminders, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									134 text  Reminders, Secondary Actions: show menu, AXScrollToVisible
+								135 container Secondary Actions: show menu, AXScrollToVisible
+									136 checkbox Reports, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									137 text  Reports, Secondary Actions: show menu, AXScrollToVisible
+								138 container Secondary Actions: show menu, AXScrollToVisible
+									139 checkbox Integrations, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									140 text  Integrations, Secondary Actions: show menu, AXScrollToVisible
+								141 container Secondary Actions: show menu, AXScrollToVisible
+									142 container Secondary Actions: show menu, AXScrollToVisible
+										143 text How did you hear about us? (optional), Secondary Actions: show menu, AXScrollToVisible
+									144 pop up button (collapsed) Value: Choose one, Secondary Actions: show menu, AXScrollToVisible
+								145 container Secondary Actions: show menu, AXScrollToVisible
+									146 text Overall, how would you rate Tidewell?, Secondary Actions: show menu, AXScrollToVisible
+								147 container Overall, how would you rate Tidewell?, Secondary Actions: show menu, AXScrollToVisible
+									148 image Description: 1 star, Secondary Actions: show menu, AXScrollToVisible
+									149 image Description: 2 stars, Secondary Actions: show menu, AXScrollToVisible
+									150 image Description: 3 stars, Secondary Actions: show menu, AXScrollToVisible
+									151 image Description: 4 stars, Secondary Actions: show menu, AXScrollToVisible
+									152 image Description: 5 stars, Secondary Actions: show menu, AXScrollToVisible
+								153 container Secondary Actions: show menu, AXScrollToVisible
+									154 text No rating yet., Secondary Actions: show menu, AXScrollToVisible
+								155 container Secondary Actions: show menu, AXScrollToVisible
+									156 text How likely are you to recommend Tidewell to a friend?, Secondary Actions: show menu, AXScrollToVisible
+								157 container Description: How likely are you to recommend Tidewell to a friend?, Secondary Actions: show menu, AXScrollToVisible
+									158 button 0, Secondary Actions: show menu, AXScrollToVisible
+									159 button 1, Secondary Actions: show menu, AXScrollToVisible
+									160 button 2, Secondary Actions: show menu, AXScrollToVisible
+									161 button 3, Secondary Actions: show menu, AXScrollToVisible
+									162 button 4, Secondary Actions: show menu, AXScrollToVisible
+									163 button 5, Secondary Actions: show menu, AXScrollToVisible
+									164 button 6, Secondary Actions: show menu, AXScrollToVisible
+									165 button 7, Secondary Actions: show menu, AXScrollToVisible
+									166 button 8, Secondary Actions: show menu, AXScrollToVisible
+									167 button 9, Secondary Actions: show menu, AXScrollToVisible
+									168 button 10, Secondary Actions: show menu, AXScrollToVisible
+								169 container Secondary Actions: show menu, AXScrollToVisible
+									170 text Not at all likely, Secondary Actions: show menu, AXScrollToVisible
+								171 container Secondary Actions: show menu, AXScrollToVisible
+									172 text Extremely likely, Secondary Actions: show menu, AXScrollToVisible
+								173 container Secondary Actions: show menu, AXScrollToVisible
+									174 text Thanks for sticking with us. Two more short questions, then any comments you have., Secondary Actions: show menu, AXScrollToVisible
+								175 container Secondary Actions: show menu, AXScrollToVisible
+									176 text Have you contacted our support team in the last 3 months?, Secondary Actions: show menu, AXScrollToVisible
+								177 container Description: Have you contacted our support team in the last 3 months?, Secondary Actions: show menu, AXScrollToVisible
+									178 container Secondary Actions: show menu, AXScrollToVisible
+										179 radio button Yes, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										180 text  Yes, Secondary Actions: show menu, AXScrollToVisible
+									181 container Secondary Actions: show menu, AXScrollToVisible
+										182 radio button No, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+										183 text  No, Secondary Actions: show menu, AXScrollToVisible
+								184 container Secondary Actions: show menu, AXScrollToVisible
+									185 container Secondary Actions: show menu, AXScrollToVisible
+										186 text Anything else you'd like to tell us?, Secondary Actions: show menu, AXScrollToVisible
+									187 text entry area (settable) Anything else you'd like to tell us?, Secondary Actions: show menu, AXScrollToVisible
+									188 container Secondary Actions: show menu, AXScrollToVisible
+										189 text 0 / 100, Secondary Actions: show menu, AXScrollToVisible
+								190 button Send feedback, Secondary Actions: show menu, AXScrollToVisible
+		191 container Secondary Actions: show menu, AXScrollToVisible
+	192 close button
+	193 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	194 minimize button
+195 menu bar (collapsed) Secondary Actions: cancel
+	196 Apple
+	197 Firefox, ID: _NS:15
+	198 File
+	199 Edit
+	200 View
+	201 History
+	202 Bookmarks
+	203 Tools
+	204 Window
+	205 Help
+The focused UI element is 29 web area (focused) Description: Customer survey · Tidewell, URL: http://127.0.0.1:5413/survey, Secondary Actions: show menu, AXScrollToVisible

@@ -20,6 +20,11 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { SAFE_VERSION, analyzeBundle, engineDocs, findApp } from './compat/static.mjs';
 import { FEED_URL, download, fetchText, latestItem, parseAppcast, unpack, verifySignature } from './compat/feed.mjs';
+// The feed probe must still work when this Node release cannot load the launcher graph.
+// In particular, early Node 22 needs a flag for node:sqlite. A bundle check reports an error instead.
+let checkServerResolution;
+try { ({ checkServerResolution } = await import('./compat/server-resolution.mjs')); }
+catch {}
 
 const execute = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,7 +36,7 @@ export function verdictOf(steps) {
 
 // The sleight commit whose contract was checked.
 export function sleightCommit(root = ROOT) {
-  try { return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+  try { return execFileSync('/usr/bin/git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000, killSignal: 'SIGKILL' }).trim(); }
   catch { return undefined; }
 }
 
@@ -47,8 +52,11 @@ const writeJson = (path, value) => {
   renameSync(temp, path);
 };
 
-export function checkApp(app, { now = () => new Date() } = {}) {
+export function checkApp(app, { now = () => new Date(), resolver } = {}) {
   const analysis = analyzeBundle(app);
+  analysis.results.push(...(checkServerResolution ? checkServerResolution(app, { resolver }) : [
+    { id: 'server-resolution', status: 'error', reason: 'launcher compatibility check is unavailable on this Node runtime' },
+  ]));
   return { checkedAt: now().toISOString(), source: 'static', appVersion: analysis.appVersion, engineVersion: analysis.engineVersion,
     sleight: sleightCommit(), verdict: verdictOf(analysis.results), steps: analysis.results, fingerprint: analysis.fingerprint };
 }

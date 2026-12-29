@@ -9,11 +9,12 @@ import { runInNewContext } from 'node:vm';
 import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { createMacDriverClient } from '../plugins/sleight/lib/mac-driver/client.mjs';
 import { createOwnRuntime } from '../plugins/sleight/lib/runtime-select.mjs';
-import { createRelay, screenshotFrame } from '../plugins/sleight/lib/relay.mjs';
+import { createRelay, screenshotFrame, imageSize } from '../plugins/sleight/lib/relay.mjs';
 import { InputLease, leaseKey } from '../plugins/sleight/lib/input-lease.mjs';
 import { macLeaseTarget } from '../plugins/sleight/lib/mac-safety.mjs';
 import { REPL_NODE_UNSUPPORTED } from '../plugins/sleight/lib/repl/client.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
+import { boundedPhase, paritySession } from './helpers/parity-session.mjs';
 import { PassThrough } from 'node:stream';
 
 const text = result => result.content.filter(row => row.type === 'text').map(row => row.text).join('\n');
@@ -25,7 +26,13 @@ const windowFor = index => ({ ...binding, windowId: String(101 + index), pid: 32
 const permissions = { app() {}, page() {}, sitesLimited: () => false };
 
 async function build(t, root) {
-  const source = macDriverSource(), entry = source.indexOf('// Source: DriverMain.swift\n');
+  const captureGuard = 'guard core.inventory.fixture == nil else { throw DriverFault("SCREEN_RECORDING_REQUIRED", site: .settleScreenRecordingRequired) }';
+  const installed = macDriverSource();
+  assert.equal(installed.split(captureGuard).length, 2, 'one settle capture boundary');
+  // Preserve the real settle and person rules. This synthetic pixel digest
+  // replaces only the fixture's unavailable screen provider after quiet input.
+  const source = installed.replace(captureGuard, 'if core.inventory.fixture != nil { return "parity-unchanged-pixels" }');
+  const entry = source.indexOf('// Source: DriverMain.swift\n');
   assert.ok(entry > 0, 'exclude the production entry point before compiling');
   const harness = await readFile(new URL('./fixtures/runtime-parity-driver.swift', import.meta.url), 'utf8');
   const path = join(root, 'parity.swift'), binary = join(root, 'parity-driver');
@@ -64,7 +71,7 @@ async function session(t, bank, { index = 0, directory, inputSeam = false, relay
     inventory = join(await mkdtemp(join(bank.root, 'frame-')), 'inventory.json');
     await writeFile(inventory, JSON.stringify(fixture));
   }
-  const helpers = [], workers = [], pending = new Map(), errors = [], actions = [];
+  const helpers = [], workers = [], errors = [], actions = [];
   const lease = new InputLease({ directory, holder: `rt19b-${index}` });
   const driver = createMacDriverClient({ platform: 'darwin', prepare: async () => ({ status: 'ready', spawn({ nonce }) {
     const child = spawn('/usr/bin/nice', ['-n', '20', bank.binary, inventory], {
@@ -99,22 +106,16 @@ async function session(t, bank, { index = 0, directory, inputSeam = false, relay
         call: async (_name, args) => { localCalls.push(args); return { content: [] }; } },
     });
   }
-  let next = 0, buffer = '';
-  clientOut.setEncoding('utf8').on('data', bytes => {
-    buffer += bytes;
-    for (let end; (end = buffer.indexOf('\n')) >= 0;) {
-      const message = JSON.parse(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
+  const { call, close } = paritySession({
+    label: `${t.name} session ${index}`, signal: t.signal, runtime, bridge, clientIn, clientOut,
+    children: () => [...helpers, ...workers],
+    deliver(message) {
       if (!relay) runtime.safety.guardResult(message);
       const result = relay ? message.result : runtime.safety.displayResult(message.id, message.result);
       if (!relay) runtime.safety.recordDelivery(result);
-      pending.get(message.id)?.(result); pending.delete(message.id);
-    }
+      return result;
+    },
   });
-  const call = (name, args = {}) => new Promise(resolve => {
-    const id = ++next; pending.set(id, resolve);
-    clientIn.write(JSON.stringify({ id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-  });
-  const close = async () => { await bridge?.close(); await runtime.close(); if (relay) { clientIn.destroy(); clientOut.destroy(); } };
   t.after(close);
   return { runtime, driver, lease, helpers, workers, errors, actions, localCalls, close, call,
     js: code => call('js', { code }),
@@ -130,84 +131,100 @@ test('RT19B runtime parity with fake desktop providers', {
 }, async t => {
   const root = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-rt19b-')));
   t.after(() => rm(root, { recursive: true, force: true }));
+  console.error('RT19B compiling fake driver');
   const bank = { ...await build(t, root), root };
 
   // Removing DriverPersonWatch's input check or splitting copied request state
-  // must fail these cases. A new read is required before another numeric click.
-  for (const disturbance of ['key', 'pointer', 'agent-foreground']) for (const phase of ['before', 'after-down', 'after-up']) {
-    await t.test(`row 32: ${disturbance} takeover ${phase} admission stops the cell and requires reread`, async t => {
-      const beforeAdmission = phase === 'before', delivered = beforeAdmission ? 0 : phase === 'after-down' ? 1 : 2;
+  // must fail these cases. The paused result delivers a fresh map for a new call.
+  for (const disturbance of ['key', 'pointer']) for (const phase of ['before', 'after-down', 'after-up']) {
+    await t.test(`row 32: ${disturbance} held input ${phase} admission returns a plain pause and permits a fresh call after quiet`, async t => {
+      const beforeAdmission = phase === 'before', delivered = beforeAdmission ? 0 : 2;
       const f = await session(t, bank, { inputSeam: true });
       assert.equal((await f.acquire()).isError, false);
       await f.control({ disturbance, beforeAdmission, afterRelease: phase === 'after-up', targetWasFront: disturbance === 'agent-foreground' });
       const result = await f.js('await app.click(1); nodeRepl.write("UNREACHED"); await app.click(1);');
-      assert.equal(result.isError, true, text(result));
-      assert.match(text(result), /PERSON_TOOK_OVER/); assert.match(text(result), /Stop this call/);
-      assert.doesNotMatch(text(result), /UNREACHED/);
+      assert.equal(result.isError, false, text(result));
+      assert.match(text(result), /Still paused/);
+      assert.doesNotMatch(text(result), /UNREACHED|PERSON_TOOK_OVER/);
       assert.equal(f.actions.length, 1);
-      assert.equal(f.errors.length, 1);
-      assert.equal(f.errors[0].personTookOver, true);
-      assert.equal(f.errors[0].delivery, beforeAdmission ? 'not-sent' : 'unknown');
-      assert.equal(f.errors[0].retry, beforeAdmission ? 'safe' : 'read-first');
+      assert.equal(f.errors.length, 0);
       const stats = await f.control({ disturbance: 'none', quiet: true });
-      assert.equal(stats.attempts, 1); assert.equal(stats.posts, delivered);
+      // strip1a (b111add42): a person between the down and the up yields the unit and waits for quiet before the up
+      // (DriverPerson checkPersonBeforeInput). Whether the up is posted before the wait ends or is posted as the unit's
+      // cleanup after the pause depends on timing (both occurred across runs H5 and H6). Either way the button is released
+      // exactly once.
+      const midUnit = phase === 'after-down';
+      const cleanups = stats.pointerEvents.filter(event => event.cleanup).length;
+      const sent = stats.posts;
+      assert.equal(stats.attempts, 1);
+      if (midUnit) assert.ok([1, 2].includes(sent) && sent + cleanups === 2, JSON.stringify(stats));
+      else { assert.equal(sent, delivered, JSON.stringify(stats)); assert.equal(cleanups, 0, JSON.stringify(stats.pointerEvents)); }
       assert.equal(stats.copiesSharedWatch, true);
       if (!beforeAdmission) assert.equal(stats.copiesSharedAdmission, true);
       const events = stats.pointerEvents.filter(event => !event.cleanup);
       assert.deepEqual(events.map(event => [event.pid, event.windowID, event.x, event.y, event.type]),
-        [[321, 101, -1380, -160, 1], [321, 101, -1380, -160, 2]].slice(0, delivered));
-      assert.equal(stats.pointerEvents.filter(event => event.cleanup).length, phase === 'after-down' ? 1 : 0);
-      const stale = await f.js('await app.click(1);');
-      assert.equal(stale.isError, true); assert.match(text(stale), /read/i);
-      assert.equal(f.actions.length, 1, 'stale map must refuse before the fake input seam');
-      // The parent must observe the completed takeover before a recovery read.
-      // UC2B retains that historical refusal even after the person goes quiet.
+        [[321, 101, -1380, -160, 1], [321, 101, -1380, -160, 2]].slice(0, sent));
+      const continued = await f.js('await app.click(1);');
+      assert.equal(continued.isError, false, text(continued));
+      assert.equal(f.actions.length, 2, 'the fresh map in the pause result permits a new call');
+      assert.equal((await f.control({})).posts, sent + 2);
       const quiet = await f.driver.request('personState', binding);
-      assert.equal(quiet.personTookOver, disturbance === 'agent-foreground');
-      assert.equal(quiet.reason, disturbance === 'agent-foreground' ? 'person-took-over' : 'quiet');
+      // GPX2: quiet between calls comes from the HID ages, with no tap needed.
+      assert.equal(quiet.personTookOver, false);
+      assert.equal(quiet.reason, 'quiet');
+      assert.equal(typeof quiet.quietSeconds, 'number');
       assert.equal((await f.js('await app.getAXState();')).isError, false);
       const resumed = await f.js('await app.click(1);');
       assert.equal(resumed.isError, false, text(resumed));
-      assert.equal((await f.control({})).posts, delivered + 2);
+      assert.equal((await f.control({})).posts, sent + 4);
     });
   }
   for (const disturbance of ['front-only', 'unrelated']) await t.test(`row 32: ${disturbance} does not claim target takeover`, async t => {
     const f = await session(t, bank, { inputSeam: true }); await f.acquire();
-    await f.control({ disturbance });
+    await f.control({ disturbance, targetWasFront: disturbance === 'agent-foreground' });
     const result = await f.js('await app.click(1);');
     assert.equal(result.isError, false, text(result)); assert.equal((await f.control({})).posts, 2);
   });
+  await t.test('row 32: current input in another app is ignored even when the target was previously frontmost', async t => {
+    const f = await session(t, bank, { inputSeam: true }); await f.acquire();
+    await f.control({ disturbance: 'agent-foreground', targetWasFront: true, beforeAdmission: true });
+    const result = await f.js('await app.click(1);');
+    assert.equal(result.isError, false, text(result));
+    assert.doesNotMatch(text(result), /PERSON_TOOK_OVER/);
+    const stats = await f.control({ disturbance: 'none', quiet: true });
+    assert.equal(stats.posts, 2);
+  });
 
   // This is a cross-module assertion, not a hand-authored frame note: real Swift
-  // encoding -> runtime evidence -> relay association -> real drag conversion.
+  // encoding -> runtime evidence -> guarded Glide refusal and engine conversion.
   const largeBounds = { ...bounds, width: 1280, height: 800 };
   for (const [name, scale, option, width, height, from, to, frameBounds = bounds, resizedWidth = 0] of [
     ['non-Retina', 1, 'pixel', 120, 80, [30, 20], [90, 60]],
     ['Retina', 2, 'pixel', 240, 160, [60, 40], [180, 120]],
     ['Retina normalized to points', 2, 'point', 120, 80, [30, 20], [90, 60]],
+    ['default JPEG at points from Retina', 2, '', 120, 80, [30, 20], [90, 60]],
     ['oversized Retina original', 2, 'pixel', 2560, 1600, [60, 40], [180, 120], largeBounds],
     ['Retina resized from 2560 to 2000 pixels', 2, 'pixel', 2000, 1250,
       [46.875, 31.25], [140.625, 93.75], largeBounds, 2000],
-  ]) await t.test(`row 36: ${name} frame and relay drag agree on a negative-origin display`, async t => {
+  ]) await t.test(`row 36: ${name} frame and engine conversion agree while Glide refuses unregistered input`, async t => {
     const f = await session(t, bank, { relay: true, frameBounds });
     const acquired = await f.acquire();
     assert.equal(acquired.isError, false, text(acquired));
     await f.control({ scale, resizedWidth });
-    const capture = await f.js(`await app.getScreenshot({scale:"${option}"});`);
+    const capture = await f.js(`await app.getScreenshot(${option ? `{format:"png", scale:"${option}"}` : ''});`);
     assert.equal(capture.isError, false, text(capture));
     const geometry = screenshotFrame(capture.content);
     assert.deepEqual(geometry, { windowBounds: frameBounds, pixelWidth: width, pixelHeight: height,
       scaleX: width / frameBounds.width, scaleY: height / frameBounds.height });
     const image = capture.content.find(row => row.type === 'image');
-    const bytes = Buffer.from(image.data, 'base64');
-    assert.equal(bytes.readUInt32BE(16), width); assert.equal(bytes.readUInt32BE(20), height);
+    assert.equal(image.mimeType, option ? 'image/png' : 'image/jpeg');
+    assert.deepEqual(imageSize(image.data), { width, height });
     const dragged = await f.call('drag', { app: 'Editor', from, to });
-    assert.notEqual(dragged.isError, true, text(dragged));
-    assert.equal(f.localCalls.length, 1);
-    const request = f.localCalls[0];
-    assert.deepEqual(request.screenshotFrame, geometry);
-    assert.deepEqual(request.screenshotFrames, { 'Draft 101': geometry });
-    assert.deepEqual(request.screenshot, [width, height]);
+    assert.equal(dragged.isError, true, text(dragged));
+    assert.match(text(dragged), /METHOD_NOT_FOUND/);
+    assert.equal(f.localCalls.length, 0, 'Glide never falls through to the legacy helper');
+    const request = { from, to, screenshotFrame: geometry,
+      screenshotFrames: { 'Draft 101': geometry }, screenshot: [width, height] };
     const context = { ObjC: { import() {} }, request,
       bounds: { X: frameBounds.x, Y: frameBounds.y, Width: frameBounds.width, Height: frameBounds.height }, title: 'Draft 101' };
     runInNewContext(await readFile(new URL('../plugins/sleight/lib/drag.js', import.meta.url), 'utf8'), context);
@@ -222,7 +239,12 @@ test('RT19B runtime parity with fake desktop providers', {
 
   await t.test('row 37: four sessions survive one helper crash with exclusive leases', async t => {
     const directory = join(root, 'cohort-leases'), sessions = [];
-    for (let index = 0; index < 4; index++) sessions.push(await session(t, bank, { index, directory }));
+    for (let index = 0; index < 4; index++) {
+      const peer = await session(t, bank, { index, directory });
+      // Each helper holds its own connection before the four simultaneous lease requests.
+      await peer.driver.ping();
+      sessions.push(peer);
+    }
     for (const result of await Promise.all(sessions.map(f => f.acquire()))) assert.equal(result.isError, false, text(result));
     const keys = sessions.map((_, i) => leaseKey(macLeaseTarget(windowFor(i))));
     const tokens = sessions.map((f, i) => f.lease.owned.get(keys[i]));
@@ -243,11 +265,14 @@ test('RT19B runtime parity with fake desktop providers', {
     };
     for (let i = 0; i < 30; i++) await round(sessions);
     const before = await Promise.all(keys.slice(1).map(key => readFile(join(directory, key + '.json'), 'utf8')));
+    t.diagnostic('row 37: arming crash and awaiting the failed read and helper exit');
     await sessions[0].control({ crashNextRead: true });
-    const crashed = once(sessions[0].helpers[0], 'close');
-    const result = await sessions[0].js('await app.getAXState();');
+    const [exit, result] = await Promise.all([
+      boundedPhase('row 37 crashed helper exit', once(sessions[0].helpers[0], 'close'), 30000),
+      sessions[0].js('await app.getAXState();'),
+    ]);
     assert.equal(result.isError, true); assert.match(text(result), /DRIVER_EXIT|DRIVER_IO/);
-    assert.deepEqual(await crashed, [86, null]);
+    assert.deepEqual(exit, [86, null]);
     for (let i = 1; i < 4; i++) assert.equal(await readFile(join(directory, keys[i] + '.json'), 'utf8'), before[i - 1]);
     for (let i = 0; i < 10; i++) await round(sessions.slice(1));
     for (const f of sessions.slice(1)) {
@@ -255,6 +280,7 @@ test('RT19B runtime parity with fake desktop providers', {
       assert.equal(refused.isError, true); assert.match(text(refused), /Input lease: held by rt19b-0/);
       assert.doesNotMatch(text(refused), /standard window Draft 101/);
     }
+    t.diagnostic('row 37: closing crashed session, checking survivor leases and closing survivors');
     await sessions[0].close();
     assert.deepEqual((await readdir(directory)).filter(name => name.endsWith('.json')).sort(), keys.slice(1).map(key => key + '.json').sort());
     await round(sessions.slice(1));

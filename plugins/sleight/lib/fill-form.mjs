@@ -1,3 +1,5 @@
+import { unescapeTreeValue } from './repl/tree-value.mjs';
+import { treeRowFields, treeRowFieldsCode } from './tree-fields.mjs';
 // Role dispatch and per-field reporting adapt FowlBrowser's MIT fill_form tool
 // (mcp/src/tools.mjs:1250-1285). Actions use the engine's documented locator API.
 export async function fillForm(tab, fields) {
@@ -29,8 +31,8 @@ export async function fillForm(tab, fields) {
         if (!Number.isInteger(field.index) || field.index < 0) throw new Error('index must be a nonnegative integer');
         const line = tree?.split('\n').find(line => new RegExp('^\\t*' + field.index + ' ').test(line));
         if (!line) throw new Error('index is missing from the current tree');
-        const id = /\bID: (.*?)(?=, (?:Value|Help|Description):|$)/.exec(line)?.[1];
-        const label = /\bDescription: (.*?)(?=, (?:Value|Help|ID):|$)/.exec(line)?.[1];
+        const attributes = new Map(treeRowFields(line.replace(/^\t*\d+ /, '')).fields);
+        const id = attributes.get('ID'), label = attributes.get('Description');
         if (id) loc = tab.playwright.locator('[id=' + attribute(id) + ']');
         else if (label) loc = tab.playwright.getByLabel(label, { exact: true });
         else throw new Error('index has no stable ID or label; use a locator');
@@ -63,15 +65,17 @@ export async function fillForm(tab, fields) {
             ax = await Promise.race([tab.getAXState({ disableDiffing: true, emit: false }),
               new Promise(resolve => { timer = setTimeout(resolve, 1000); })]);
           } catch {} finally { clearTimeout(timer); }
-          const rows = typeof ax === 'string' ? ax.split('\n').filter(line => {
-            if (!/^\t*\d+ (?:switch|checkbox|radio button|menuitemcheckbox|menuitemradio)\b/.test(line)) return false;
-            const id = /\bID: (.*?)(?=, (?:Value|Help|Description):|$)/.exec(line)?.[1];
-            return meta.id ? id === meta.id : typeof field.label === 'string' &&
-              /\bDescription: (.*?)(?=, (?:Value|Help|ID):|$)/.exec(line)?.[1] === field.label;
+          const rows = typeof ax === 'string' ? ax.split('\n').flatMap(line => {
+            const row = /^\t*\d+ ((?:switch|checkbox|radio button|menuitemcheckbox|menuitemradio)\b.*)$/.exec(line);
+            if (!row) return [];
+            const attributes = new Map(treeRowFields(row[1]).fields);
+            const matches = meta.id ? attributes.get('ID') === meta.id : typeof field.label === 'string' &&
+              attributes.get('Description') === field.label;
+            return matches ? [attributes] : [];
           }) : [];
           if (rows.length === 1) {
-            const value = /\bValue: (0|1|true|false)(?=, |$)/.exec(rows[0])?.[1];
-            if (value !== undefined) { meta.checked = value === '1' || value === 'true'; meta.fromAX = true; }
+            const value = unescapeTreeValue(rows[0].get('Value'));
+            if (['0', '1', 'true', 'false'].includes(value)) { meta.checked = value === '1' || value === 'true'; meta.fromAX = true; }
           }
         }
         return meta;
@@ -157,5 +161,5 @@ export async function fillForm(tab, fields) {
 
 export function fillFormCode(code, force = false) {
   if (!force && !/\bsleight\s*\.\s*fillForm\s*\(/.test(code)) return code;
-  return `globalThis.sleight ??= {}; globalThis.sleight.fillForm = (${fillForm.toString()});\n${code}`;
+  return `globalThis.sleight ??= {}; globalThis.sleight.fillForm = ((unescapeTreeValue, treeRowFields) => (${fillForm.toString()}))(${unescapeTreeValue.toString()}, ${treeRowFieldsCode()});\n${code}`;
 }

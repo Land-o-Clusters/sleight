@@ -22,6 +22,8 @@ function repository(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync('/usr/bin/git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' }).trim();
   git('init', '-q');
+  // Keep Git maintenance in the foreground so each fixture command waits for its descendants.
+  git('config', 'maintenance.autoDetach', 'false');
   git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid');
   git('config', 'commit.gpgsign', 'false');
   const commit = (name, text) => {

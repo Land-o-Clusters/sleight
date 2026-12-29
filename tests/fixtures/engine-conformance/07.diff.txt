@@ -1,0 +1,19 @@
+Window: "Settings · Relaybox", App: Firefox.
+0 standard window Settings · Relaybox, Secondary Actions: Raise
+sleight: lines changed since the last full tree you saw for this window (- removed, + added; numbers on + lines are current):
+- 			button (disabled) Reload
++ 			12 button Reload
+- 						text field (settable) Reference code
++ 						37 text field (settable) Reference code, Value: p07
+- 						switch Description: Email alerts, Value: on
++ 						42 switch Description: Email alerts, Value: off
+- 						switch Description: SMS alerts, Value: off
++ 						44 switch Description: SMS alerts, Value: on
+- 						switch Description: Two-factor authentication, Value: off
++ 						48 switch Description: Two-factor authentication, Value: on
+- 							radio button Light, Value: 1
++ 							51 radio button Light, Value: 0
+- 							radio button Dark, Value: 0
++ 							53 radio button Dark, Value: 1
+- The focused UI element is 25 HTML Content Description: Settings · Relaybox, URL: 127.0.0.1:5413/settings
++ The focused UI element is 53 radio button Dark, Value: 1

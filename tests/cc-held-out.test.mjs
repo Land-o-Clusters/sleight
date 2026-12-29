@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { Script, createContext } from 'node:vm';
 import { createCCFixture, ccHandler, checkCCFixture, ccKinds } from '../bench/fowl/site/cc-held-out.mjs';
 import { ccHeldOutTasks } from '../bench/world/cc-held-out.mjs';
+import { windowAcquisition } from '../plugins/sleight/lib/window-acquisition.mjs';
 import { createHandler } from '../bench/fowl/site/server.mjs';
 import { getTasks } from '../bench/tasks.mjs';
 import { suite, resolveTask, planSuite } from '../bench/world/suite.mjs';
@@ -207,6 +208,26 @@ test('world setup uses the race isolated-profile launcher and collects its brows
     await task.cleanup(ctx);
     assert.equal(stopped, 1);
   }
+});
+
+test('Glide CC dropdown starts in its preloaded fixture and tells the model to avoid Turbo', () => {
+  const recording = readFileSync(new URL('./fixtures/gwin2-window-acquisition.jsonl', import.meta.url), 'utf8')
+    .trimEnd().split('\n').map(line => JSON.parse(line).message.content[0]);
+  const { select } = windowAcquisition(recording[10].input.code);
+  const task = ccHeldOutTasks().find(task => task.id === 'cc-dropdown-safari');
+  const ctx = { url: `${origin}/held-out/dropdown/309822d4/`, nonce: '309822d4', cc: { target: {} } };
+  const prompt = task.prompt({ ...ctx, glide: true });
+  const firstStatement = /Start your first js cell with `([^`]+)`/.exec(prompt)?.[1];
+  assert.ok(firstStatement);
+  assert.deepEqual(windowAcquisition(firstStatement)?.select, { app: select.app, title: 'Held-out dropdown 309822d4' });
+  assert.ok(select.title.endsWith(' — Held-out dropdown 309822d4'));
+  assert.match(prompt, /already open/);
+  assert.doesNotMatch(prompt, /app\.open\(/);
+  // The older Turbo error is a separate control from the title misuse.
+  assert.match(recording[9].content, /Turbo is unavailable/);
+  const tool = recording[8].name.split('__').at(-1);
+  assert.ok(prompt.includes(`Do not call ${tool}.`));
+  assert.doesNotMatch(task.prompt(ctx), /Start your first js cell with|Do not call browser_open/);
 });
 
 test('browser setup refuses missing or default profiles before serving or opening anything', async t => {

@@ -1,4 +1,5 @@
 import { lexShell, shellSegments as segments } from '../plugins/sleight/hooks/shell-words.mjs';
+import { tableTest } from './helpers/table-test.mjs';
 import { chromiumShellName } from './fixtures/chromium-isolated.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -74,8 +75,10 @@ for (const [browser, root] of [
   ['helium', 'net.imput.helium'],
 ]) profileCases.push([`${browser} --headless --user-data-dir="~/Library/Application Support/${root}"`, profileContext]);
 profileCases.push(['firefox --headless --no-remote --profile="~/Library/Application Support/Firefox/Profiles/real"', profileContext]);
+tableTest("shell-guard table 74", test => {
 for (const [command, context] of profileCases) test(`SA1M F19 refuses default or unresolved profile: ${command}`, () =>
   assert.equal(guard.shellLaunchDenied({ tool: 'Bash', command, ...context }), true));
+}, 108);
 function checkSeparateProfiles(api = guard) {
   for (const path of ['/tmp/new-profile', join('/', 'private', 'tmp', 'new-profile'), '~/new-profile', '$HOME/new-profile',
     '/fixture/home/Library/Application Support/Google/Chrome-fixture'])
@@ -313,9 +316,11 @@ const windowsAllowed = [
   'git grep driver-host.exe', 'rundll32 printui.dll,PrintUIEntry /?',
   'pwsh -File script.ps1 -enc data',
 ];
+tableTest("shell-guard table 315", test => {
 for (const command of windowsLaunches) test(`UC3C Windows launch refuses: ${command}`, () => {
   assert.equal(guard.shellLaunchDenied({ tool: 'Bash', command, platform: 'win32' }), true);
 });
+}, 32);
 for (const command of windowsAllowed) test(`UC3C Windows data or headless passes: ${command}`, () => {
   assert.equal(guard.shellLaunchDenied({ tool: 'Bash', command, platform: 'win32' }), false);
 });
@@ -403,6 +408,7 @@ test('UC3C every data and headless fixture fails with an always-refuse scan', as
 });
 
 // FD4D fixtures remain strings. No shell, interpreter or launcher runs here.
+tableTest("shell-guard table 405", test => {
 for (const consumer of ['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh',
   'busybox sh', 'env sh', '/bin/sh -', 'env -S "sh"']) {
   for (const producer of ['echo "open ./page.html"', 'echo open ./page.html',
@@ -415,6 +421,7 @@ for (const consumer of ['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh
     test(`fd4d literal pipeline refuses: ${JSON.stringify(command)}`, () => assert.equal(denied(command), true));
   }
 }
+}, 72);
 
 const interpreterPayloads = [
   ['python3 -c', 'import os; os.system("open ./page.html")'],
@@ -436,6 +443,7 @@ for (const [prefix, payload] of interpreterPayloads) {
   const command = `${prefix} '${payload}'`;
   test(`fd4d interpreter payload refuses: ${JSON.stringify(command)}`, () => assert.equal(denied(command), true));
 }
+tableTest("shell-guard table 438", test => {
 for (const [interpreter, payload] of [
   ['python', 'import os; os.system("open ./page.html")'],
   ['python3', 'import subprocess; subprocess.run(["open", "./page.html"])'],
@@ -450,6 +458,7 @@ for (const [interpreter, payload] of [
     `printf '%s' '${payload}' | ${interpreter}`,
   ]) test(`fd4d interpreter stdin refuses: ${JSON.stringify(input)}`, () => assert.equal(denied(input), true));
 }
+}, 21);
 
 for (const command of [
   'source <(echo open ./page.html)', '. <(printf "%s" "open ./page.html")',
@@ -477,6 +486,7 @@ for (const command of [
 
 // Catch file API names or data strings being mistaken for process launchers.
 const quotePayload = payload => "'" + payload.replaceAll("'", "'\\''") + "'";
+tableTest("shell-guard table 479", test => {
 for (const [interpreter, flag, payload] of [
   ['python3', '-c', "open('f')"],
   ['python3', '-c', 'open("fixture.txt", "w").write("hello")'],
@@ -516,6 +526,7 @@ for (const [interpreter, flag, payload] of [
     `cat <<'EOF' | ${interpreter}\n${payload}\nEOF`,
   ]) test(`fd4e file IO and data pass: ${JSON.stringify(command)}`, () => assert.equal(denied(command), false));
 }
+}, 145);
 
 test('fd4e interpreter file IO survives wrappers and stream redirects', () => {
   for (const consumer of ['python3', 'env python3', 'env -S "python3"',
@@ -541,6 +552,7 @@ test('fd4e interpreter heredoc exemptions preserve expansions and later shell la
   ]) assert.equal(denied(command), true, command);
 });
 
+tableTest("shell-guard table 543", test => {
 for (const payload of [
   'os.system("open ./page.html")', 'os.system("/usr/bin/open ./page.html")',
   'subprocess.run(["open", "./page.html"])', 'subprocess.call("xdg-open ./page.html", shell=True)',
@@ -557,6 +569,7 @@ for (const payload of [
     `printf '%s' ${quotePayload(payload)} | ruby`,
   ]) test(`fd4e launcher payload refuses: ${JSON.stringify(command)}`, () => assert.equal(denied(command), true));
 }
+}, 48);
 
 for (const sink of ['cat', 'cat 2>log', 'tee', 'pbcopy', 'grep open', 'wc -l', 'cat | grep open | wc -l']) {
   const command = `${sink} <<'EOF'\nopen the door\nSafari\nIt's (an example).\nEOF`;
@@ -906,6 +919,7 @@ test('turbo prompt setup alone leaves ordinary shell work untouched and still en
 
 // Each review reproducer is an independent assertion so a first failure cannot
 // hide the other baseline bypasses. These strings are never executed.
+tableTest("shell-guard table 890", test => {
 for (const command of [
   '(( x = 1 << 2 ))\nopen ./p.html',
   'let x=1<<2\nopen ./p.html',
@@ -924,6 +938,7 @@ for (const command of [
     'ionice -c 3'].map(prefix => `${prefix} open x`),
   'shortcuts run "Open Safari"',
 ]) test(`fd4b review bypass refuses: ${JSON.stringify(command)}`, () => assert.equal(denied(command), true));
+}, 24);
 
 test('availability checks do not launch an app, while execution forms still refuse', () => {
   for (const command of ['command -v open', 'command -V open', 'which open', 'type open', 'type -a open'])
@@ -1107,6 +1122,7 @@ const fd4fPayloads = [
     'env LANG=C /usr/bin/open f', 'env -u BROWSER osascript script.scpt'].map(command =>
     ['python3', `import os; os.system(${JSON.stringify(command)})`]),
 ];
+tableTest("shell-guard table 1091", test => {
 for (const [interpreter, payload] of fd4fPayloads) {
   const flag = interpreter === 'python3' ? '-c' : '-e';
   for (const command of [
@@ -1115,7 +1131,9 @@ for (const [interpreter, payload] of fd4fPayloads) {
     `printf '%s' ${quotePayload(payload)} | ${interpreter}`,
   ]) test(`fd4f process argument refuses: ${JSON.stringify(command)}`, () => assert.equal(denied(command), true));
 }
+}, 366);
 
+tableTest("shell-guard table 1100", test => {
 for (const [interpreter, payload] of [
   ['node', 'const text = `open the door`'],
   ['node', 'console.log(`open the file`)'],
@@ -1148,6 +1166,7 @@ for (const [interpreter, payload] of [
     `${interpreter} < <(printf '%s' ${quotePayload(payload)})`,
   ]) test(`fd4f file IO and template data pass: ${JSON.stringify(command)}`, () => assert.equal(denied(command), false));
 }
+}, 110);
 
 test('fd4f repeated literal references stay bounded without expanding the program data', () => {
   const source = 'import subprocess; argv = ["cat"]; ' + 'argv = [argv, argv]; '.repeat(19) + 'subprocess.run(argv)';

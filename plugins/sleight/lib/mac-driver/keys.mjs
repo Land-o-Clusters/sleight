@@ -55,6 +55,22 @@ export function parseKeyChord(chord) {
   return { modifiers: canonical(modifiers), key };
 }
 
+export function sendsFieldText(method, args) {
+  if (method === 'typeText' || method === 'paste') return true;
+  if (method !== 'pressKey') return false;
+  let chord;
+  try { chord = parseKeyChord(args[0]); }
+  catch (error) {
+    // This is a classifier. The clipboard policy may recognize a chord that
+    // the native grammar rejects, such as Shift+Insert.
+    if (error.code !== 'INVALID_PARAMS') throw error;
+    return false;
+  }
+  const { key, modifiers } = chord;
+  if (key === null || modifiers.includes('meta') || modifiers.includes('control')) return false;
+  return [...key].length === 1 || /^(?:Space|KP_(?!Enter$).+)$/.test(key);
+}
+
 function validText(text) {
   if (typeof text !== 'string' || text.length > 16384 || !text.isWellFormed() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(text)) throw fault();
   return text;
@@ -69,6 +85,35 @@ export function keyboardArguments(method, args) {
       !Array.isArray(value.keys) || !value.keys.length || value.keys.length > 4 ||
       Array.from(value.keys).some(key => !order.includes(key)) || new Set(value.keys).size !== value.keys.length || !['down', 'up'].includes(value.state)) throw fault();
   return { keys: canonical(value.keys), state: value.state };
+}
+// GLS5 S4b/S4c key classes on an own-sheet grant, decided on the canonical
+// parse and key codes. DriverKeyboard.ownSheetKeyClass is the same rule.
+// "text" needs a text-field responder, "navigation" (Tab, shift+Tab, Escape,
+// arrows) the default button, and "activate" (Return, KP_Enter) the proven
+// panel's own default. Control characters, Space and every other key or chord refuse.
+export function ownSheetKeyClass(method, args) {
+  if (!['typeText', 'pressKey'].includes(method)) throw fault();
+  const parsed = keyboardArguments(method, args);
+  if (method === 'typeText') {
+    if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(parsed.text)) throw fault();
+    return 'text';
+  }
+  if (parsed.key === null) throw fault();
+  const code = own(named, parsed.key), modifiers = parsed.modifiers;
+  // Space presses the focused control, which need not be the default button.
+  if (code === 49) throw fault();
+  if (code === 51 || code === 117) {
+    if (modifiers.length) throw fault();
+    return 'text';
+  }
+  // Only shift+Tab may carry a modifier; every other chord refuses.
+  if (code === 48 && modifiers.length === 1 && modifiers[0] === 'shift') return 'navigation';
+  if (modifiers.length) throw fault();
+  if (code === undefined) return 'text';
+  if ([48, 53, 123, 124, 125, 126].includes(code)) return 'navigation';
+  // Return and KP_Enter press the default button; nothing else does.
+  if (code === 36 || code === 76) return 'activate';
+  throw fault();
 }
 function mapping(key, layout) {
   if (Object.hasOwn(named, key)) return { keyCode: named[key], modifiers: [] };
@@ -126,28 +171,16 @@ export function keyPlan(chord, layout, { strategy = 'flags-changed', held = [] }
   refuseClipboardKeys(specs, layout);
   return specs;
 }
-export function textPlan(text, layout, { unicodeOnly = false } = {}) {
+export function textPlan(text, layout) {
   validText(text);
-  if (unicodeOnly && /[\r\n\t]/u.test(text)) throw fault('ACTION_UNSUPPORTED');
   const result = [];
-  let chunk = '';
-  const flush = () => { if (chunk) result.push(...stroke(0, [], chunk)); chunk = ''; };
-  for (const char of text) {
-    if (unicodeOnly) {
-      if (chunk.length + char.length > 32) flush();
-      chunk += char;
-      continue;
-    }
+  for (const { segment: char } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
+    if (char.length > 32) throw fault('ACTION_UNSUPPORTED');
     let key;
-    if (char === '\n' || char === '\r') key = { keyCode: 36, modifiers: [] };
+    if (char === '\n' || char === '\r' || char === '\r\n') key = { keyCode: 36, modifiers: [] };
     else if (char === '\t') key = { keyCode: 48, modifiers: [] };
     else if (layout.has(char)) key = mapping(char, layout);
-    if (key) { flush(); result.push(...stroke(key.keyCode, canonical(key.modifiers), char)); }
-    else {
-      if (chunk.length + char.length > 32) flush();
-      chunk += char;
-    }
+    result.push(...(key ? stroke(key.keyCode, canonical(key.modifiers), char) : stroke(0, [], char)));
   }
-  flush();
   return result;
 }

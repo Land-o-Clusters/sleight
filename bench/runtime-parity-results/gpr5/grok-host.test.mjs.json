@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "90e36bdd40cd0dba6c84fde9d66f173dff19cc5e",
+  "dirty": false,
+  "testFile": "tests/grok-host.test.mjs",
+  "testSha256": "f59c4de62e0b583fa4af9a45f2100e23c59c104d4eb808b58c1a50013e4e25f9",
+  "exitCode": 0,
+  "output": "grok-host.test.mjs.tap",
+  "outputSha256": "cbf189e55ecbf3fc90948644fe09cf4b56fdabfe0798ec999eba61be6becb481",
+  "rawOutputSha256": "cbf189e55ecbf3fc90948644fe09cf4b56fdabfe0798ec999eba61be6becb481",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

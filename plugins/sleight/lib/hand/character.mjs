@@ -335,7 +335,7 @@ function validateManifest(manifest, files, { expectedId, shared = false, sourceF
   return { manifest: m, resolved, warnings, sheets, perch, stage: resolveStageStates(m, files, warnings, perch) };
 }
 
-export function resolveStageStates(m, files, warnings, perch) {
+export function resolveStageStates(m, files, warnings, perch, generated = false) {
   const base = Object.fromEntries(resolveCharacterStates(m).map(s => [s.state, s]));
   const out = { available: false, sizeWithoutArt: 'medium', states: {} }, stage = m.stage;
   const cell = (c, label) => {
@@ -366,7 +366,7 @@ export function resolveStageStates(m, files, warnings, perch) {
         continue;
       }
       if (!object(s)) fail('invalid stage state', `stage.states.${name}`);
-      unknownKeys(s, ['file', 'cell', 'anchor', 'frames', 'ms', 'loop', 'hotspot', 'flip', 'next'], 'stage state', warnings);
+      unknownKeys(s, ['file', 'cell', 'anchor', 'frames', 'ms', 'loop', 'hotspot', 'flip', 'next', ...(generated ? ['crop'] : [])], 'stage state', warnings);
       if (!stageFilename(s.file)) fail('invalid stage file', `stage.states.${name}.file`);
       const lie = ['stage-lie', 'stage-lie-reach', 'stage-lie-peek', 'stage-sleep'].includes(name) ? stage.lie : undefined;
       const c = cell(s.cell ?? lie?.cell ?? stage.cell, `stage.states.${name}.cell`);
@@ -382,17 +382,26 @@ export function resolveStageStates(m, files, warnings, perch) {
         s.next = s.next.filter(n => Object.hasOwn(STAGE_STATES, n));
       }
       // Shared files must describe exactly the same strip geometry.
-      const geometry = `${c.w},${c.h},${s.frames}`;
+      let w = c.w, h = c.h;
+      if (generated && s.crop !== undefined) {
+        if (!Array.isArray(s.crop) || s.crop.length !== 5) fail('invalid raster crop', name);
+        const [x,y,width,height,z] = s.crop;
+        if (!integer(x,0,c.w) || !integer(y,0,c.h) || !integer(width,192,1024) || !integer(height,192,1024) ||
+            ![1,1.25,1.5,1.75,2].includes(z) || width*s.frames > 4096 ||
+            x + width/z > c.w + 1 || y + height/z > c.h + 1) fail('invalid raster geometry', name);
+        w = width; h = height;
+      }
+      const geometry = `${w},${h},${s.frames}`;
       if (used.has(s.file) && used.get(s.file) !== geometry) fail('conflicting stage strip geometry', 'stage.geometry', s.file);
-      if (!used.has(s.file)) { pixels += s.frames * c.w * c.h; used.set(s.file, geometry); }
+      if (!used.has(s.file)) { pixels += s.frames * w * h; used.set(s.file, geometry); }
       if (pixels > STAGE_LIMITS.pixels) fail('stage pixel budget exceeded', 'stage.pixels');
       const bytes = files.get(s.file);
       if (bytes) {
         if (bytes.length > STAGE_LIMITS.strip) fail('stage file size cap exceeded', 'stage.file', s.file);
         const d = imageDimensions(bytes, extname(s.file), s.file);
-        if (d.width !== c.w * s.frames || d.height !== c.h || d.height > 1024) fail('stage dimensions do not match cell and frames', 'stage.dimensions', s.file);
+        if (d.width !== w * s.frames || d.height !== h || d.height > 1024) fail('stage dimensions do not match cell and frames', 'stage.dimensions', s.file);
       } else warnings.push(`Stage strip missing: ${s.file}; shown at medium.`);
-      out.states[name] = { state: name, own: Boolean(bytes), file: s.file, cell: c, anchor, hotspot, frames: s.frames,
+      out.states[name] = { state: name, own: Boolean(bytes), file: s.file, ...(generated && s.crop ? { crop: s.crop } : {}), cell: c, anchor, hotspot, frames: s.frames,
         ms: [...ms], loop: s.loop, flip: s.flip === 'h', filter: stage.filter, next: s.next ?? STAGE_SUCCESSORS[name] ?? [] };
     }
     for (const name of files.keys()) if (stageFilename(name) && !used.has(name) && !ignoredFiles.has(name)) fail('extra stage file refused', 'stage.file', name);
@@ -584,7 +593,19 @@ export function checkBuiltinCharacter(id, { builtinRoot = builtinCharactersDirec
   const pack = loadCharacter(join(builtinRoot, id), { uid, shared: true, builtin: true });
   if (!object(expected) || Object.keys(expected).sort().join() !== [...pack.files.keys()].sort().join() ||
       [...pack.files].some(([name, bytes]) => createHash('sha256').update(bytes).digest('hex') !== expected[name])) fail('built-in hash mismatch; pack skipped', 'hash', id);
-  return { ...pack, builtin: true };
+  // Only the packaged registration decides whether the Mac needs the strip
+  // worker. The native host checks the art bytes again before using a rig.
+  let rigPin, rigWarning;
+  try {
+    const folder = safeDirectory(join(builtinRoot, 'rigs'), uid);
+    const registry = parseCharacterJSON(readSafe(join(folder, 'pins.json'), CHARACTER_LIMITS.json - 1, uid, false, fs, true));
+    if (!object(registry) || Object.keys(registry).sort().join() !== 'pins,version' ||
+        registry.version !== 1 || !object(registry.pins) || !Object.entries(registry.pins).every(([key, value]) =>
+      BUILTIN_CHARACTER_IDS.includes(key) && typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))) throw Error('Invalid rig manifest');
+    rigPin = registry.pins[id];
+    if (!rigPin && lexists(join(folder, id + '.json'))) rigWarning = 'rig unregistered';
+  } catch { rigWarning = 'rig manifest'; }
+  return { ...pack, builtin: true, ...rigPin && { rigPin }, ...rigWarning && { rigWarning } };
 }
 export function builtinCharacterDoctorLines(options) {
   return BUILTIN_CHARACTER_IDS.flatMap(id => {

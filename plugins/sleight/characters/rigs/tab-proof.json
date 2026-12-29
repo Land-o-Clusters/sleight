@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "id": "tab",
+  "filter": "linear",
+  "parts": [
+    {
+      "id": "feet",
+      "pivot": [96, 185],
+      "drawing": "folds"
+    },
+    {
+      "id": "box",
+      "pivot": [96, 140],
+      "drawing": "paper"
+    },
+    {
+      "id": "face",
+      "parent": "box",
+      "pivot": [96, 90],
+      "drawing": "screen"
+    },
+    {
+      "id": "aerial",
+      "parent": "box",
+      "pivot": [110, 47],
+      "drawing": "led"
+    }
+  ],
+  "drawings": {
+    "folds": [
+      ["#FDB868", "#27283F", 4, "M 57 135 L 90 122 L 84 182 L 49 182 Z M 101 120 L 136 125 L 146 182 L 106 182 Z"]
+    ],
+    "paper": [
+      ["#FFFAEE", "#282742", 5, "M 38 48 L 55 32 L 96 32 L 109 46 L 157 46 L 157 141 L 38 141 Z"],
+      ["#E4D7C8", "-", 0, "M 40 137 L 154 97 L 154 138 Z"]
+    ],
+    "screen": [
+      ["#26314C", "-", 0, "M 54 58 L 140 58 L 140 116 L 54 116 Z"],
+      ["#A2E9FF", "-", 0, "E 76 85 6 10 E 115 85 6 10"]
+    ],
+    "led": [
+      ["-", "#282742", 4, "M 110 46 L 129 22"],
+      ["#688BD0", "#282742", 3, "E 129 22 9 9"]
+    ]
+  },
+  "poses": {
+    "ready": {},
+    "beep": {
+      "aerial": [0, 0, -29, 1, 1],
+      "face": [0, 0, 0, 1, 0.7],
+      "box": [0, 0, 3, 1, 0.96]
+    }
+  },
+  "clips": {
+    "stage-lie": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-lie-reach": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-lie-peek": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-sleep": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-sit": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-sit-notes": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-think": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-wait": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-cheer": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-hang": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-hang-peek": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-climb": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-stand": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-point": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-carry": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-wince": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-handoff": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-paused": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-leap": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-run": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    },
+    "stage-startle": {
+      "frames": ["ready", "beep"],
+      "ms": [540, 150],
+      "loop": true
+    }
+  }
+}

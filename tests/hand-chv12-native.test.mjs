@@ -1,3 +1,5 @@
+import { cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -17,13 +19,13 @@ after(() => { if (folder) rmSync(folder, { recursive: true, force: true }); });
 function build() {
   if (binary) return;
   folder = realpathSync(trackTemp(mkdtempSync(join(tmpdir(), 'sleight-chv12-'))));
-  let source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  let source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   const mutations = {
     exact: ['stageWindowEdgeDifference(a, b) <= 2', 'a == b'],
     'no-anchor': ['moving ?? reseatAnchor ?? seat.frame', 'moving ?? seat.frame'],
     'no-order-out': ['if panel.isVisible && panel.frame != appKitRect(target) { panel.orderOut(nil) }', '// Visible relocation left on screen.'],
     'no-badge': ['host?.pauseOverlay.translate(delta, owner: panel)', '// Badge translation omitted.'],
-    'old-art': ['root?.removeFromSuperlayer() // Exclude old art before AppKit can submit a frame change.', '// Old art retained across the frame assignment.'],
+    'old-art': ['if !reuse { self.root?.removeFromSuperlayer() }', '// Old art retained across the frame assignment.'],
   };
   if (process.env.CHV12_BROKEN && process.env.CHV12_BROKEN !== 'no-pause-target') {
     const [site, replacement] = mutations[process.env.CHV12_BROKEN] ?? [];
@@ -32,7 +34,7 @@ function build() {
   const start = source.indexOf('    func install(_ plan: PerchPlan'), end = source.indexOf('    // Three z glyphs', start);
   assert.ok(start >= 0 && end > start);
   const install = source.slice(start, end).replaceAll('makeHandPanel(', 'chv9MakePanel(').replaceAll('appKitRect(', 'chv9AppKitRect(')
-    .replace('root?.removeFromSuperlayer() // Exclude old art before AppKit can submit a frame change.', 'root?.removeFromSuperlayer(); panel.record("detach")')
+    .replace('if !reuse { self.root?.removeFromSuperlayer() }', 'if !reuse { self.root?.removeFromSuperlayer(); panel.record("detach") }')
     .replaceAll('CATransaction.commit()', 'CATransaction.commit(); panel.record("commit")')
     .replaceAll('CATransaction.flush()', 'CATransaction.flush(); panel.record("flush")')
     .replace(/^#if SLEIGHT_STAGE_BENCH\n[\s\S]*?^#endif\n/gm, '');
@@ -49,6 +51,7 @@ function build() {
     .replace(/            let panel = Chv12BadgePanel\(contentRect:[\s\S]*?            self.panel = panel/, '            let panel = Chv12BadgePanel(frame: chv9AppKitRect(badge))\n            self.panel = panel')
     .replace('DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)', 'chv12BadgeScheduled.append(item)');
   let fixture = readFileSync(new URL('./fixtures/chv9-install.swift', import.meta.url), 'utf8')
+    .replace('// RIG RENDERER', source.match(/let rigRenderer = RigTrackRenderer\(\)/)?.[0] ?? '')
     .replace('final class Chv9Owner {', `
 var chv12BadgeScheduled: [DispatchWorkItem] = []
 final class Chv12BadgePanel {
@@ -108,7 +111,7 @@ final class Chv9Owner {
   assert.ok(source.includes(bankGuard), 'character bank guard');
   source = source.replace(bankGuard, 'env["SLEIGHT_CURSOR_CHARACTERS_ROOT"], p.hasPrefix(' + JSON.stringify(folder + '/') + ')');
   const input = join(folder, 'main.swift'); binary = join(folder, 'host'); writeFileSync(input, source);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-O', '-D', 'CHV9_GEOMETRY', '-D', 'SLEIGHT_STAGE_BENCH',
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-O', '-D', 'CHV9_GEOMETRY', '-D', 'SLEIGHT_STAGE_BENCH', ...cursorTestFlags,
     '-module-cache-path', swiftModuleCache(), input, '-o', binary],
   { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
@@ -250,9 +253,9 @@ test('CHV12B silent re-seat translates badge and bubble with the panel', native,
 });
 
 for (const path of ['stage', 'legacy']) {
-  test(`CHV12B ${path} unchanged panel rebuild keeps one transaction without a blank flush`, native, () => {
+  test(`CHV12B ${path} unchanged panel reuse keeps one transaction without a blank flush`, native, () => {
     const [row] = run('install', { path, same: true });
     assert.equal(row.changed, 0); assert.equal(row.comparisons, 192);
-    assert.deepEqual(row.operations.map(op => op.op), ['detach', 'commit']);
+    assert.deepEqual(row.operations.map(op => op.op), ['commit']);
   });
 }

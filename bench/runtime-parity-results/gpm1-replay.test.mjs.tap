@@ -1,0 +1,37 @@
+TAP version 13
+# Subtest: GPM1 GLS4 r1 recorded post-action observations through prepareDisplay
+ok 1 - GPM1 GLS4 r1 recorded post-action observations through prepareDisplay
+  ---
+  duration_ms: 28.170375
+  type: 'test'
+  ...
+# {"run":"r1","cells":7,"oldTreeBytes":42444,"postTreeBytes":20983,"oldActionResultBytes":2331,"actionCells":7,"fullFallbacks":3,"oldTurns":14,"postTurns":7,"scope":"tree text bytes only; action receipts excluded from byte comparison; turns remove verification reads, no model run"}
+# Subtest: GPM1 GLS4 r3 recorded post-action observations through prepareDisplay
+ok 2 - GPM1 GLS4 r3 recorded post-action observations through prepareDisplay
+  ---
+  duration_ms: 16.4635
+  type: 'test'
+  ...
+# {"run":"r3","cells":5,"oldTreeBytes":30373,"postTreeBytes":25100,"oldActionResultBytes":6302,"actionCells":7,"fullFallbacks":4,"oldTurns":12,"postTurns":7,"scope":"tree text bytes only; action receipts excluded from byte comparison; turns remove verification reads, no model run"}
+# Subtest: GPM1 RRD1 known-number policy costs fewer net bytes and recovery turns on recorded Calculator
+ok 3 - GPM1 RRD1 known-number policy costs fewer net bytes and recovery turns on recorded Calculator
+  ---
+  duration_ms: 41.09675
+  type: 'test'
+  ...
+# {"withheld":{"displayBytes":6808,"recoveryBytes":8282,"recoveryTurns":5,"withheldRows":157,"displayTurns":10,"netBytes":15090,"netTurns":15},"known":{"displayBytes":10830,"recoveryBytes":0,"recoveryTurns":0,"withheldRows":0,"displayTurns":10,"netBytes":10830,"netTurns":10}}
+# Subtest: GPM1 failed output callback never grants a refusal tree or a shifted number
+ok 4 - GPM1 failed output callback never grants a refusal tree or a shifted number
+  ---
+  duration_ms: 3.095584
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 186.190417

@@ -1,8 +1,7 @@
 # sleight on Windows
 
-The Windows branch is a preview with 0 live Windows driver runs. Its JavaScript worker and fake-driver tests run on
-macOS. Native compilation, app behavior and speed still need a Windows sitting. There is no Windows speed claim. The
-parent guard adds one driver read before each action, and its cost gets measured in the Windows VM before any claim.
+Windows support is in preview. [Earlier trials](known-problems.md#windows-driver) covered individual tasks.
+We haven't fully tested this build on Windows or established its speed.
 The [driver contract](design/windows-driver.md) describes the implemented paths and remaining checks.
 
 On Windows, sleight uses its own UI Automation driver. It does not need the ChatGPT Mac engine.
@@ -131,3 +130,22 @@ sleight has no `uiAccess` privilege, even when run as administrator. App approva
 
 Hover is unavailable. Locked-session behavior, toolkit text delivery and screenshot exclusion of the cursor overlay
 remain unverified. Use only the installed Windows API and stop when a method refuses.
+
+## Preview settings and registration limits
+
+Skip Mac setup and the Calculator check. The Windows doctor says native tools are unavailable even though the preview
+offers `js`, `js_reset` and `turn_ended`. All five browser tools refuse. CMD execution and rendering still need VM checks.
+A plugin update replaces the manifest edit made by `register`. With a local marketplace or `--plugin-dir`, registration
+edits the source tree's `plugin.json`. If the server disappears, check `/plugin` errors and rerun the
+[launcher diagnostics](design/windows.md#windows-plugin-registration-and-settings).
+
+Settings live in the account's local application-data folder under `sleight`. The stream uses `"stream":true` in a private
+`hand.json`. The CLI has no stream command. Only read forms bypass the terminal gate. Off, block and revoke keep
+terminal and agent-marker checks, then run the ancestor walk with no session-age delay. If the in-box compiler is missing,
+these removal forms fall back to terminal and agent-marker checks alone and print one stderr notice.
+ACL, package-integrity and unknown preparation failures still refuse, as does a refusing walk.
+Removal skips presence and authentication. High-stakes forms ask for Windows Hello or your password.
+Unsafe hand settings can be replaced with `hand on` or `hand off`. After confirmation, `permissions repair` fixes the ACL on
+`permissions.json`. Foreign owners, links and hardlinks still refuse. Glove drawing, character commands, Electron settings
+and control-recipe storage remain unavailable. Turbo stores a preference while browser connections await native peer
+verification and trusted consent.

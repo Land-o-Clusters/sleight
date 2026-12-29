@@ -21,7 +21,7 @@ import { baseClient } from './other-hosts-client.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import { createAppHealthHelper } from '../plugins/sleight/lib/read-failure.mjs';
 import { createClipboardCoordinator } from '../plugins/sleight/lib/clipboard.mjs';
-import { resolveServer, probeSurfaces } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer, probeSurfaces } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));

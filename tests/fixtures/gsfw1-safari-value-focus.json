@@ -1,0 +1,13 @@
+{
+  "checkout": {
+    "field": "24 text field (focused, collapsed, settable) Reference code, Field Label: Reference code",
+    "address": "103 text field (settable) Description: smart search field, Value: 127.0.0.1:5413/checkout, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: confirm, show default items, show alternate items",
+    "focus": {"event":"safari-value-focus","version":1,"call":82,"phase":1,"original":1,"role":0,"probe":3},
+    "refusal": {"event":"ax-refusal","version":1,"call":82,"operation":2,"kind":2,"site":322297,"ax":1,"attribute":0}
+  },
+  "travel": {
+    "field": "35 text field (focused, collapsed, settable) Full name, Field Label: Full name, Value: Mira Okon",
+    "focus": {"event":"safari-value-focus","version":1,"call":185,"phase":1,"original":1,"role":0,"probe":3},
+    "refusal": {"event":"ax-refusal","version":1,"call":185,"operation":2,"kind":2,"site":322297,"ax":1,"attribute":0}
+  }
+}

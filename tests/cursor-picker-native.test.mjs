@@ -1,3 +1,5 @@
+import { consentHostInputs, cursorTestFlags } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +21,7 @@ function build(t) {
   assert.match(fs.readFileSync(source, 'utf8'), /if arguments.first == "--cursor-menu-dump"/, 'headless entry point must exist before invoking the host');
   root = trackTemp(fs.realpathSync(fs.mkdtempSync(join('/private', 'tmp', 'sleight-picker-native-'))));
   binary = join(root, 'host');
-  const r = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), source.pathname, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const r = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...cursorTestFlags, ...consentHostInputs(root, source), '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(r, 0, r.stderr); t.diagnostic(`binaryBytes=${fs.statSync(binary).size}`); return binary;
 }
 function run(t, frames, more = {}) {

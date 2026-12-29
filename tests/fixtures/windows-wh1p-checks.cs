@@ -97,6 +97,7 @@ internal static class PersonReviewChecks
     internal static PersonReviewTimer Timer;
     static readonly BlockingCollection<uint> messages = new BlockingCollection<uint>();
     static readonly AutoResetEvent barrier = new AutoResetEvent(false);
+    static readonly ManualResetEvent hookSleeping = new ManualResetEvent(false), resumeHook = new ManualResetEvent(false);
     static readonly IntPtr root = new IntPtr(101), child = new IntPtr(102);
     internal static IntPtr Foreground = new IntPtr(201), Pointer = new IntPtr(202);
     internal static uint InputNow = 10000, LastInput = 9000;
@@ -106,6 +107,9 @@ internal static class PersonReviewChecks
     internal static int Posts, Installs, Uninstalls, HookKind, NextCalls;
     static Delegate keyboard;
     static Action afterPost;
+    static Action duringLastInput, duringForeground;
+    internal static void OnLastInput() { if (duringLastInput != null) duringLastInput(); }
+    internal static IntPtr ForegroundWindow() { if (duringForeground != null) duringForeground(); return Foreground; }
     static string property;
     static int passed;
     static bool bypassActionCompleted;
@@ -155,7 +159,16 @@ internal static class PersonReviewChecks
         Timer.Retry();
         return messages.Take();
     }
-    internal static void Dispatched(uint message) { if (message == 0x8002) barrier.Set(); }
+    internal static void Dispatched(uint message)
+    {
+        if (message == 0x8002) barrier.Set();
+        if (message == 0x8003) {
+            hookSleeping.Set();
+            System.Threading.Thread.Sleep(100);
+            if (!resumeHook.WaitOne(5000)) throw new Exception("delayed hook resume timed out");
+            Key(0, 0x100, 0x1b, 0);
+        }
+    }
     static void Flush()
     {
         messages.Add(0x8002);
@@ -205,6 +218,7 @@ internal static class PersonReviewChecks
         Foreground = new IntPtr(201); Pointer = new IntPtr(202); InputNow = 10000; LastInput = 9000;
         LastOk = CursorOk = WtsOk = DesktopOpen = DesktopNameOk = true;
         State = 0; Flags = 1; Level = 1; Desktop = "Default"; Posts = 0; afterPost = null;
+        duringLastInput = duringForeground = null;
     }
     static string Type(string text) { return DriverInput.Type(target, child, text); }
     static void PersonChecks()
@@ -254,6 +268,102 @@ internal static class PersonReviewChecks
             Check(Refuses(fault, "PERSON_TOOK_OVER", "person-active", 7, true) && Posts == 7 && DriverInput.Typed == 7, "mid-type");
             Check(DriverInput.Progress.Units == 7 && DriverInput.Progress.Posts == 7 && DriverInput.Progress.Attempted == 1, "mid-type-progress");
             Check(fault.Message.Contains("typed=7") && fault.Message.Contains("read again"), "mid-type-report");
+        }
+    }
+    static void EscapeReplyChecks()
+    {
+        // Scheduling from wsit2-owner-20261112c/raw.json, escape-stop-hardware
+        // trial 7. All input and native metadata are supplied by this fixture.
+        using (var hook = new DriverHook()) {
+            long id = 0;
+            foreach (string when in new[] { "before", "same-tick", "after", "ordinary", "injected" }) {
+                Reset(); hook.BeginTurn(++id); var owner = hook.CurrentTurn;
+                hook.Activate(owner); Flush();
+                DriverInput.Cancelled = () => owner.Escaped ? DriverInput.StopReason.Escape : DriverInput.StopReason.None;
+                afterPost = () => {
+                    if (Posts != 7) return;
+                    if (when != "injected") { LastInput = InputNow; Foreground = root; }
+                    if (when == "before") duringLastInput = () => Key(0, 0x100, 0x1b, 0);
+                    if (when == "same-tick") duringForeground = () => Key(0, 0x100, 0x1b, 0);
+                    if (when == "ordinary") duringLastInput = () => Key(0, 0x100, 0x41, 0);
+                    if (when == "injected") Key(0, 0x100, 0x1b, 0x10);
+                };
+                var fault = Fault(() => Type(new string('a', 20)));
+                if (when == "after") Key(0, 0x100, 0x1b, 0);
+                // The person check still stops at precisely the eighth post.
+                Check(Posts == (when == "injected" ? 20 : 7), "escape-race-stop-boundary");
+                var job = new Driver.Job { Request = new Request { Method = "typeText" }, Turn = owner };
+                job.Progress.Units = DriverInput.Progress.Units; job.Progress.Attempted = DriverInput.Progress.Attempted;
+                var response = Json.Map("protocol", Driver.Protocol, "nonce", new string('a', 64), "id", 1,
+                    "ok", fault == null);
+                if (fault != null) response["error"] = Driver.ErrorValue(fault);
+                else response["result"] = Json.Map("typed", DriverInput.Typed);
+                string line = null; Exception replyError = null;
+                var writer = new Thread(() => {
+                    try { line = Driver.ResponseLine(response, job); } catch (Exception error) { replyError = error; }
+                });
+                writer.Start();
+                Check(writer.Join(1000) && replyError == null, "escape-race-writer-thread");
+                var reply = Json.Object(Json.Codec.DeserializeObject(line));
+                if (when == "injected") {
+                    Check((bool)reply["ok"] && !owner.Escaped, "escape-race-injected");
+                } else {
+                    var error = Json.Object(reply["error"]);
+                    Check((string)error["code"] == (when == "ordinary" ? "PERSON_TOOK_OVER" : "USER_STOPPED"), "escape-race-" + when);
+                    Check((int)error["typed"] == 7 && (string)error["delivery"] == "sent-unverified" &&
+                        (string)error["retry"] == "read-first", "escape-race-progress");
+                    Check((bool)error["personTookOver"] == (when == "ordinary"), "escape-race-person-flag");
+                    if (when != "ordinary") {
+                        Check(owner.Escaped && Refuses(Fault(() => Type("a")), "USER_STOPPED", "escape", 7, true), "escape-race-rest-of-turn");
+                    }
+                }
+                hook.EndTurn(id);
+            }
+            foreach (string outcome in new[] { "success", "retired-clean", "retired-unclean" }) {
+                Reset(); hook.BeginTurn(++id); var owner = hook.CurrentTurn;
+                hook.Activate(owner); Flush(); Key(0, 0x100, 0x1b, 0);
+                var response = Json.Map("protocol", Driver.Protocol, "nonce", new string('a', 64), "id", 1,
+                    "ok", outcome == "success");
+                if (outcome == "success") response["result"] = Json.Map("typed", 7, "clipboardChanged", true,
+                    "valueChanged", true, "route", "uia", "foregroundChanged", false);
+                else response["error"] = Json.Map("code", "DEADLINE_EXCEEDED", "unhealthy", true, "message",
+                    "Driver deadline exceeded. Cleanup completed: " + (outcome == "retired-clean") +
+                    ". Clipboard recovery after termination is unproved.");
+                string original = Json.Codec.Serialize(response);
+                var job = new Driver.Job { Request = new Request { Method = "typeText" }, Turn = owner };
+                Check(Driver.ResponseLine(response, job) == original, "escape-reply-preserve-" + outcome);
+                hook.EndTurn(id);
+            }
+        }
+    }
+    // Diagnostic for the unmet wesc1b requirement. The hook pump sleeps and
+    // cannot publish its callback until AFTER the wire reply. The person API
+    // supplies only a timestamp, exactly as GetLastInputInfo does in production.
+    // This mode intentionally fails on wesc1 and the partial reply-only fix.
+    static void DelayedEscapeReplyCheck()
+    {
+        Reset(); hookSleeping.Reset(); resumeHook.Reset();
+        using (var hook = new DriverHook()) {
+            hook.BeginTurn(1); var owner = hook.CurrentTurn;
+            hook.Activate(owner); Flush();
+            messages.Add(0x8003);
+            Check(hookSleeping.WaitOne(2000), "delayed-hook-sleeping");
+            string code = null;
+            try {
+                DriverInput.Cancelled = () => owner.Escaped ? DriverInput.StopReason.Escape : DriverInput.StopReason.None;
+                afterPost = () => { if (Posts == 7) { LastInput = InputNow; Foreground = root; } };
+                var fault = Fault(() => Type(new string('a', 20)));
+                Check(Posts == 7 && !owner.Escaped, "delayed-hook-stop-boundary");
+                var response = Json.Map("protocol", Driver.Protocol, "nonce", new string('a', 64), "id", 1,
+                    "ok", false, "error", Driver.ErrorValue(fault));
+                var job = new Driver.Job { Request = new Request { Method = "typeText" }, Turn = owner };
+                job.Progress.Units = 7; job.Progress.Attempted = 1;
+                var reply = Json.Object(Json.Codec.DeserializeObject(Driver.ResponseLine(response, job)));
+                code = (string)Json.Object(reply["error"])["code"];
+            } finally { resumeHook.Set(); Flush(); }
+            Check(owner.Escaped, "delayed-hook-eventually-latched");
+            hook.EndTurn(1);
+            Check(code == "USER_STOPPED", "delayed-hook-must-report-user-stopped");
         }
     }
     static void SessionChecks()
@@ -455,11 +565,13 @@ internal static class PersonReviewChecks
     {
         try {
             if (args.Length == 1 && args[0] == "--bindings") Bindings();
-            else if (args.Length == 0 || args.Length == 1 && args[0] == "--wiring") {
+            else if (args.Length == 0 || args.Length == 1 && (args[0] == "--wiring" || args[0] == "--escape-race" || args[0] == "--escape-race-delayed")) {
                 target = new WindowRecord { Handle = root, Pid = 41, ProcessStart = "1", Image = "fixture.exe",
                     Integrity = "medium", ClassName = "FixtureWindow", OnCurrentDesktop = true,
                     DesktopId = "12345678-1234-1234-1234-123456789abc", WindowGeneration = "1", TopologyGeneration = "1:tree" };
-                if (args.Length == 1) WiringChecks();
+                if (args.Length == 1 && args[0] == "--escape-race") EscapeReplyChecks();
+                else if (args.Length == 1 && args[0] == "--escape-race-delayed") DelayedEscapeReplyCheck();
+                else if (args.Length == 1) WiringChecks();
                 else { PersonChecks(); SessionChecks(); HookChecks(); }
             } else return 64;
             Console.WriteLine(Json.Codec.Serialize(Json.Map("passed", passed, "failed", 0, "properties", counts, "drawing", false)));

@@ -68,6 +68,7 @@ internal static class Hello
         { "owner-present-sitting", new[] { "start a hands-off input check on this PC" } },
         { "turbo-on", new[] { "turn on sleight turbo", "turn on sleight turbo for {0}" } },
         { "turbo-app-on", new[] { "let sleight turbo drive an app", "let sleight turbo drive {0}" } },
+        { "allow-add", new[] { "always let sleight use an app", "always let sleight use {0}" } },
         { "permissions-unblock", new[] { "lift one of sleight's blocks", "let sleight act in {0} again" } },
         { "permissions-unblock-site", new[] { "lift one of sleight's site blocks", "let sleight act on {0} again" } },
         { "permissions-sites-only", new[] { "limit the sites sleight may act on", "limit sleight to {0} sites" } },
@@ -90,6 +91,10 @@ internal static class Hello
     {
         string[] value;
         if (args.Length < 1 || args.Length > 2 || !Reasons.TryGetValue(args[0], out value)) return null;
+        // The sheet has to name every app it grants, so there is no plain form.
+        if (args[0] == "allow-add") return args.Length == 2 && args[1].Length <= 100 &&
+            System.Text.RegularExpressions.Regex.IsMatch(args[1], @"\A[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(, [A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)*\z") ?
+            String.Format(System.Globalization.CultureInfo.InvariantCulture, value[1], args[1]) : null;
         if (args[0] == "permissions-sites-only" || args[0] == "permissions-unblock-site") {
             if (args.Length != 2 || value.Length < 2) return null;
             int count;

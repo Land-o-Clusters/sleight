@@ -1,3 +1,5 @@
+import { cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { tmpdir } from 'node:os';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +17,7 @@ after(() => { if (folder) rmSync(folder, { recursive: true, force: true }); });
 function build() {
   if (binary) return;
   folder = realpathSync(trackTemp(mkdtempSync(join(tmpdir(), 'sleight-chv11-'))));
-  let source = readFileSync(process.env.CHV11_PARENT_SOURCE ?? new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  let source = readConsentHostSource(process.env.CHV11_PARENT_SOURCE ?? new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   if (process.env.CHV11_BROKEN === 'policy') {
     const site = 'if panel.sharingType != sharing { panel.sharingType = sharing }';
     assert.ok(source.includes(site), 'policy mutation site');
@@ -27,6 +29,7 @@ function build() {
     .replace(/^#if SLEIGHT_STAGE_BENCH\n[\s\S]*?^#endif\n/gm, '');
   const zsStart = source.indexOf('    func perchZs('), zsEnd = source.indexOf('    func fadeOut(', zsStart);
   let fixture = readFileSync(new URL('./fixtures/chv9-install.swift', import.meta.url), 'utf8')
+    .replace('// RIG RENDERER', source.match(/let rigRenderer = RigTrackRenderer\(\)/)?.[0] ?? '')
     .replace('// PRODUCTION INSTALL', install + source.slice(zsStart, zsEnd)).replace('// BROKEN INSTALLERS', '')
     .replace('var frame = CGRect.zero, isVisible = false, sharingType = NSWindow.SharingType.none, ignoresMouseEvents = true', `
     var frame = CGRect.zero, isVisible = false
@@ -62,7 +65,7 @@ func chv9MakePanel(capture: String) -> Chv9Panel {
   assert.ok(source.includes(bankGuard), 'character bank guard');
   source = source.replace(bankGuard, 'env["SLEIGHT_CURSOR_CHARACTERS_ROOT"], p.hasPrefix(' + JSON.stringify(folder + '/') + ')');
   const input = join(folder, 'main.swift'); binary = join(folder, 'host'); writeFileSync(input, source);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-O', '-D', 'CHV9_GEOMETRY', '-D', 'SLEIGHT_STAGE_BENCH',
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-O', '-D', 'CHV9_GEOMETRY', '-D', 'SLEIGHT_STAGE_BENCH', ...cursorTestFlags,
     '-module-cache-path', swiftModuleCache(), input, '-o', binary],
   { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);

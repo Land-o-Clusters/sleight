@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { createDragViaDriver } from '../plugins/sleight/lib/drag-via-driver.mjs';
 
 const source = { windowId: '11', processStart: '7:100', pid: 7, bundleId: 'org.sleight.Editor',
@@ -31,6 +32,45 @@ test('construction is inert and delegates other local tools and cleanup unchange
   assert.deepEqual(h.calls, [['run', 'drag-focus.js', args, options]]);
 });
 
+test('Glide refuses session helpers before a child starts', async () => {
+  const h = harness();
+  for (const [script, args] of [['hover.js', {}], ['menubar.js', {}], ['drag-focus.js', { op: 'release' }]])
+    await assert.rejects(h.run(script, args), { code: 'ACTION_UNSUPPORTED' });
+  assert.deepEqual(h.calls, []);
+});
+
+test('an explicitly down witness preserves the existing HID helper fallback', async () => {
+  const h = harness(); h.driver.witnessState = async () => 'input source unknown';
+  const args = { op: 'release' };
+  assert.strictEqual(await h.run('drag-focus.js', args), h.result);
+  assert.deepEqual(h.calls, [['run', 'drag-focus.js', args, undefined]]);
+});
+
+test('only a listening witness replaces the foreground helper functions', async () => {
+  let waits = 0, posts = 0;
+  const context = { findApp() {}, resolveWindow() {}, settleAfterTextWrite() {}, waitForIdle() { waits++; }, dragPost() { posts++; } };
+  const h = harness({ execute: async (_script, _request, options) => {
+    options.run('/usr/bin/osascript', ['-l', 'JavaScript', new URL('../plugins/sleight/lib/drag.js', import.meta.url).pathname, '{}'], {}, () => {});
+    return { ok: true, path: 'background', windowId: 11 };
+  } });
+  h.driver.witnessState = async () => 'input source unknown';
+  await h.run('drag.js', request, { run(_command, args) { vm.runInNewContext(args[5], context); } });
+  context.waitForIdle(); context.dragPost();
+  assert.equal(waits, 1); assert.equal(posts, 1);
+});
+
+test('the real drag guard refuses foreground idle entry and HID posting without invoking JXA', async () => {
+  const context = { findApp() {}, resolveWindow() {}, settleAfterTextWrite() {}, waitForIdle() { assert.fail('old idle path'); },
+    dragPost() { assert.fail('old HID post'); } };
+  const h = harness({ execute: async (_script, _request, options) => {
+    options.run('/usr/bin/osascript', ['-l', 'JavaScript', new URL('../plugins/sleight/lib/drag.js', import.meta.url).pathname, '{}'], {}, () => {});
+    return { ok: true, path: 'background', windowId: 11 };
+  } });
+  await h.run('drag.js', request, { run(_command, args) { vm.runInNewContext(args[5], context); } });
+  assert.throws(() => context.waitForIdle(), { code: 'ACTION_UNSUPPORTED' });
+  assert.throws(() => context.dragPost(), { code: 'ACTION_UNSUPPORTED' });
+});
+
 test('missing dependencies refuse without constructing or launching a driver', () => {
   for (const options of [undefined, {}, { driver: {} }, { driver: { verifyWindowIdentity() {} }, runLocal() {}, bindings() {} }]) {
     assert.throws(() => createDragViaDriver(options), error => error.code === 'INVALID_PARAMS');
@@ -54,7 +94,7 @@ test('cross-window drag validates both bindings and preserves every request fiel
     elementLines: { 7: 'text Billing' }, elementWindow: { windowId: 11, title: '11.txt' },
     toElementLines: { 8: 'text Security' }, toElementWindow: { windowId: 22, title: '22.txt' },
     screenshots: { '11.txt': [1200, 800] }, screenshotsByWindow: { 22: [1600, 1000] },
-    holdMs: 0, steps: 1, settleMs: 0, dp2: false, dp7: false };
+    holdMs: 0, steps: 1, settleMs: 0, dp2: false };
   const result = { ok: true, path: 'accessibility', windowId: 11, toWindowId: 22, textChanged: true, deliveryVerified: true };
   const h = harness({ bindings: { source, destination }, result });
   assert.strictEqual(await h.run('drag.js', args), result);

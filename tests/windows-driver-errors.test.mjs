@@ -6,7 +6,7 @@ import { windowsClipboardError } from '../plugins/sleight/lib/windows-driver/cli
 
 test('the five Windows codes and their recovery match UC3F section 7', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(WINDOWS_DRIVER_ERRORS).map(([code, { next }]) => [code, next])), {
-    PERSON_TOOK_OVER: 'stop-tell-user', SCREEN_LOCKED: 'ask-user', SECURE_DESKTOP_ACTIVE: 'ask-user',
+    PERSON_TOOK_OVER: 'read-again', SCREEN_LOCKED: 'ask-user', SECURE_DESKTOP_ACTIVE: 'ask-user',
     USER_STOPPED: 'stop-tell-user', BROWSER_TARGET_REFUSED: 'stop-tell-user',
   });
   // Shared codes keep the Mac's sentence, so the model's recovery table is one table.

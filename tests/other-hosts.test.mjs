@@ -29,6 +29,15 @@ function harness(t, options = {}) {
 const initialize = (h, capabilities = {}) => h.client({ id: 0, method: 'initialize', params: {
   protocolVersion: '2025-06-18', capabilities, clientInfo: { name: 'plain-client', version: '1' },
 } });
+// This client never says when the person writes, so a no ends with the turn (LAWS D210 (3)), here after an idle moment.
+const TURN = { modHost: () => false, idleTurnEndMs: 5 };
+const turnOver = async h => {
+  h.client({ id: 'used', method: 'tools/call', params: { name: 'js', arguments: { code: '1' } } }); await tick();
+  h.engine({ id: 'used', result: { content: [] } });
+  const ended = () => h.toServer.some(message => message.params?.name === 'turn_ended');
+  for (let n = 0; !ended() && n < 1000; n++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.ok(ended(), 'the turn ended');
+};
 const approval = (id, riskLevel = 'low', connector_id = 'computer-use') => ({ id, method: 'elicitation/create', params: {
   mode: 'form', message: 'Allow Computer Use to use "Calculator"?', requestedSchema: { type: 'object', properties: {} },
   _meta: { connector_id, persist: ['session', 'always'], riskLevel, tool_params: { app: 'Calculator' } },
@@ -70,26 +79,36 @@ for (const capabilities of [{}, { elicitation: { url: {} } }]) {
 
 for (const elicitation of [{}, { form: {} }, { form: {}, url: {} }]) {
   test(`a form-capable client keeps its own prompts: ${JSON.stringify(elicitation)}`, async t => {
-    const h = harness(t, { fallbackAsk: async () => assert.fail('unexpected dialog') });
+    const h = harness(t, { fallbackAsk: async () => assert.fail('unexpected dialog'), ...TURN });
     initialize(h, { elicitation });
     h.engine(approval('client')); await tick();
     assert.equal(h.toClient.at(-1).method, 'elicitation/create');
-    h.client({ id: 'client', result: { action: 'decline' } });
+    h.client({ id: 'client', result: { action: 'decline' } }); await tick();
+    const answer = id => h.toServer.find(message => message.id === id)?.result?.action;
+    h.engine(approval('same turn')); await tick();
+    assert.equal(answer('same turn'), 'decline'); assert.equal(h.toClient.at(-1).id, 'client', 'no second form in the turn');
+    await turnOver(h);
     h.engine(approval('again')); await tick();
-    assert.equal(h.toClient.at(-1).id, 'again', 'a decline is never remembered');
+    assert.equal(h.toClient.at(-1).id, 'again', 'the no ended with the turn');
+    assert.equal(answer('again'), undefined);
   });
 }
 
 test('dialog declines, cancellations and failures never become session approvals', async t => {
   const answers = ['decline', 'cancel', new Error('dialog unavailable'), 'accept'];
-  const h = harness(t, { fallbackAsk: async () => { const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer; } });
+  const h = harness(t, { fallbackAsk: async () => { const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer; }, ...TURN });
   initialize(h);
-  for (const [id, want] of [['a', 'decline'], ['b', 'cancel'], ['c', 'cancel'], ['d', 'accept']]) {
+  const asks = async (id, want, left) => {
     h.engine(approval(id)); await tick();
-    assert.equal(h.toServer.at(-1).result?.action, want);
-  }
+    assert.equal(h.toServer.find(message => message.id === id)?.result?.action, want, id); assert.equal(answers.length, left, id);
+  };
+  await asks('a', 'decline', 3);
+  await asks('same turn', 'decline', 3); // refused without asking
+  await turnOver(h);
+  // A dismissed or broken dialog is no answer, so the next request asks again at once.
+  await asks('b', 'cancel', 2); await asks('c', 'cancel', 1); await asks('d', 'accept', 0);
   assert.equal(answers.length, 0);
-  assert.equal(h.toClient.length, 0);
+  assert.deepEqual(h.toClient.map(message => message.id), ['used'], 'only the reply to the call, no form');
 });
 
 test('an explicit dialog also advertises form support to the engine', async t => {
@@ -254,14 +273,15 @@ for (const [label, env, capabilities] of [
   assert.ok(offers.every(options => !options?.always), 'the relay never offers Always to JXA');
 });
 
-test('Claude Code form Always retains the persistent grant path', async t => {
+test('Claude Code form grants only this session', async t => {
   const writes = [];
   const h = harness(t, { ...approvalOptions({}), alwaysAllow: (...args) => writes.push(args) });
-  h.client({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'claude-code', version: '1' } } });
+  initialize(h, { elicitation: { form: {} } });
   h.engine(approval('form', 'high')); await tick();
-  assert.deepEqual(h.toClient.at(-1).params.requestedSchema.properties.remember.enum, ['This session', 'Always']);
-  h.client({ id: 'form', result: { action: 'accept', content: { remember: 'Always' } } }); await tick();
-  assert.deepEqual(writes, [['Calculator', 'high']]);
+  assert.deepEqual(h.toClient.at(-1).params.requestedSchema.properties.remember, undefined);
+  h.client({ id: 'form', result: { action: 'accept', content: { remember: 'Always', scope: 'always', always: true } } }); await tick();
+  assert.deepEqual(writes, []);
+  assert.deepEqual(h.toServer.at(-1).result, { action: 'accept', content: {}, _meta: { persist: 'session' } });
 });
 
 test('dialog Keep and Undo stdout never decide a change review or launch a panel', async () => {

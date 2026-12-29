@@ -1,0 +1,196 @@
+TAP version 13
+# Subtest: background launch uses the production wire with fixture providers and native adversarial controls
+    # Subtest: system provider uses inactive NSWorkspace launch without restoration
+    ok 1 - system provider uses inactive NSWorkspace launch without restoration
+      ---
+      duration_ms: 0.769875
+      type: 'test'
+      ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+    # Subtest: native launch provider table and input-admission checks
+    ok 2 - native launch provider table and input-admission checks
+      ---
+      duration_ms: 100.792208
+      type: 'test'
+      ...
+    # Subtest: the Security static check identifies an installed Apple bundle without launching it
+    ok 3 - the Security static check identifies an installed Apple bundle without launching it
+      ---
+      duration_ms: 33.300167
+      type: 'test'
+      ...
+    # Subtest: strict validation includes nested code and the cache checks all descendant change times
+    ok 4 - strict validation includes nested code and the cache checks all descendant change times
+      ---
+      duration_ms: 0.331791
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+    # Subtest: real developer-id signature, team mismatch and cached check timings without launch
+    ok 5 - real developer-id signature, team mismatch and cached check timings without launch
+      ---
+      duration_ms: 363.108042
+      type: 'test'
+      ...
+    # {"path":"/Applications/Ghostty.app","authority":"developer-id","team":"24VZTF6M5V","milliseconds":[144.22279177233577,1.4193749520927668,0.999916810542345],"checks":[1,1,1]}
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: real app-store signature, team mismatch and cached check timings without launch
+    ok 6 - real app-store signature, team mismatch and cached check timings without launch
+      ---
+      duration_ms: 270.828875
+      type: 'test'
+      ...
+    # {"path":"/Applications/Magnet.app","authority":"app-store","team":"XS72HWH4P4","milliseconds":[36.129500018432736,0.2285416703671217,0.19379169680178165],"checks":[1,1,1]}
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: disk identity reads a real ad hoc signed bundle and refuses changed signed metadata
+    ok 7 - disk identity reads a real ad hoc signed bundle and refuses changed signed metadata
+      ---
+      duration_ms: 375.795875
+      type: 'test'
+      ...
+    # Subtest: launch false preserves stopped metadata without invoking signature validation
+    ok 8 - launch false preserves stopped metadata without invoking signature validation
+      ---
+      duration_ms: 21.980375
+      type: 'test'
+      ...
+    # Subtest: running metadata stays signature-free until a parent grant snapshot requests it
+    ok 9 - running metadata stays signature-free until a parent grant snapshot requests it
+      ---
+      duration_ms: 20.259584
+      type: 'test'
+      ...
+    # Subtest: running grant snapshot verifies the live signature through the real native client
+    ok 10 - running grant snapshot verifies the live signature through the real native client
+      ---
+      duration_ms: 18.16375
+      type: 'test'
+      ...
+    # Subtest: running grant snapshot refuses mismatched live code through the real native client
+    ok 11 - running grant snapshot refuses mismatched live code through the real native client
+      ---
+      duration_ms: 15.452416
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 1 ms
+    # Subtest: person switches to another app and window without poisoning the launch turn
+    ok 12 - person switches to another app and window without poisoning the launch turn
+      ---
+      duration_ms: 25.044458
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: stopped app crosses real client, policy, approval, background launch, PID verification and tree
+    ok 13 - stopped app crosses real client, policy, approval, background launch, PID verification and tree
+      ---
+      duration_ms: 18.376542
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: late activation refuses at native input admission before the fixture sink
+    ok 14 - late activation refuses at native input admission before the fixture sink
+      ---
+      duration_ms: 18.939834
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: real helper replacement cannot discard the approved launch proof
+    ok 15 - real helper replacement cannot discard the approved launch proof
+      ---
+      duration_ms: 23.239125
+      type: 'test'
+      ...
+    # Subtest: native raw launch requires approved identity
+    ok 16 - native raw launch requires approved identity
+      ---
+      duration_ms: 23.745292
+      type: 'test'
+      ...
+    # Subtest: a launch with no window refuses after the short wait, not the identity budget
+    ok 17 - a launch with no window refuses after the short wait, not the identity budget
+      ---
+      duration_ms: 4898.509375
+      type: 'test'
+      ...
+    # no-window launch refused after 4896 ms
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: bundle replaced refuses before tree read through the real client
+    ok 18 - bundle replaced refuses before tree read through the real client
+      ---
+      duration_ms: 21.728542
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: same-named app elsewhere refuses before tree read through the real client
+    ok 19 - same-named app elsewhere refuses before tree read through the real client
+      ---
+      duration_ms: 17.659333
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: different bundle ID refuses before tree read through the real client
+    ok 20 - different bundle ID refuses before tree read through the real client
+      ---
+      duration_ms: 25.423042
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: different signer refuses before tree read through the real client
+    ok 21 - different signer refuses before tree read through the real client
+      ---
+      duration_ms: 13.364167
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: self activation refuses before tree read through the real client
+    ok 22 - self activation refuses before tree read through the real client
+      ---
+      duration_ms: 15.245541
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: target app activated and returned refuses before tree read through the real client
+    ok 23 - target app activated and returned refuses before tree read through the real client
+      ---
+      duration_ms: 24.485625
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: unapproved never reaches native open
+    ok 24 - unapproved never reaches native open
+      ---
+      duration_ms: 20.732541
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: forbidden never reaches native open
+    ok 25 - forbidden never reaches native open
+      ---
+      duration_ms: 14.581
+      type: 'test'
+      ...
+    1..25
+ok 1 - background launch uses the production wire with fixture providers and native adversarial controls
+  ---
+  duration_ms: 56658.06175
+  type: 'test'
+  ...
+# native helper 4228328 bytes
+# 36 native table cases
+# {"cachedMeanMs":0.0006118332967162132,"firstMs":0.006791669875383377,"guards":1001,"name":"validation fixture cost","ok":true}
+# {"replacementRefused":true,"abiReferencePreserved":true,"completions":1,"sameCodeDifferentFile":true,"inactiveConfiguration":true,"followsOriginal":true}
+1..1
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 56866.816333

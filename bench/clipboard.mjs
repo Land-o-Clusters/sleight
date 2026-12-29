@@ -8,7 +8,7 @@ import { PassThrough } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import { createNativeClipboardIO } from '../plugins/sleight/lib/clipboard.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';

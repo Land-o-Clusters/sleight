@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,12 +10,13 @@ import { assertChildStatus } from './fixtures/child-status.mjs';
 import { rendererObserverSource, rendererObserverClient } from '../bench/hand/stage-renderer-rss.mjs';
 import { privateStageHome } from '../bench/hand/private-stage-home.mjs';
 import { HOST_SOURCE, ROOT, compileArgs } from '../bench/hand/vc7-live.mjs';
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 
 test('private production build answers cache snapshots through its real observer with no NSApplication or windows',
   { skip: process.platform !== 'darwin' }, async t => {
     const work = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-renderer-rss-native-')));
     const main = join(work, 'main.swift'), binary = join(work, 'consent-host');
-    writeFileSync(main, privateStageHome(rendererObserverSource(readFileSync(HOST_SOURCE, 'utf8')), work));
+    writeFileSync(main, privateStageHome(rendererObserverSource(readConsentHostSource(HOST_SOURCE)), work));
     const args = compileArgs(HOST_SOURCE, binary, join(work, 'modules')).map(a => a === HOST_SOURCE ? main : a);
     let observer = join(ROOT, 'bench/hand/stage-renderer-rss-observer.swift');
     if (process.env.CHV4G_NATIVE_BROKEN === 'negative-cache') {
@@ -23,7 +25,7 @@ test('private production build answers cache snapshots through its real observer
       observer = join(work, 'observer.swift'); writeFileSync(observer, source.replace(before, '"cacheBytes": -1'));
     }
     args.splice(args.indexOf('-o'), 0, observer);
-    const build = spawnSync('/usr/bin/xcrun', args, { encoding: 'utf8', timeout: 180000, killSignal: 'SIGKILL' });
+    const build = cachedSwiftc('/usr/bin/xcrun', args, { encoding: 'utf8', timeout: 180000, killSignal: 'SIGKILL' });
     assertChildStatus(build, 0, build.stderr);
     const child = spawn(binary, ['--renderer-rss-selftest'], { stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
     let stderr = ''; child.stderr.on('data', bytes => { stderr += bytes; });

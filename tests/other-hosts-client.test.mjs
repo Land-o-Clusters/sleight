@@ -93,11 +93,11 @@ function grokRelay(t, { clientInfo = grokInfo, ...options } = {}) {
   return { client, engine, sent, received };
 }
 const grokApproval = id => ({ id, method: 'elicitation/create', params: {
-  message: 'Allow Calculator?', requestedSchema: { type: 'object', properties: {} },
+  message: 'Allow Computer Use to use "Calculator"?', requestedSchema: { type: 'object', properties: {} },
   _meta: { connector_id: 'computer-use', persist: ['session', 'always'], riskLevel: 'low', tool_params: { app: 'Calculator' } },
 } });
-for (const native of [false, true]) for (const dedupeRules of [false, true]) test(`Grok retries first-call guidance after oversized image delivery: native=${native}, dedupe=${dedupeRules}`, t => {
-  const h = grokRelay(t, { firstCallRules: skillRules(), dedupeRules });
+for (const native of [false, true]) test(`Grok retries first-call guidance after oversized image delivery: native=${native}`, t => {
+  const h = grokRelay(t, { firstCallRules: skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' }) });
   const policy = readFileSync(new URL('fixtures/engine-confirmations-policy.txt', import.meta.url), 'utf8').trimEnd();
   const docs = '## Computer Use\nNative reference.\n\n' + policy;
   const call = id => h.client({ id, method: 'tools/call', params: { name: 'js', arguments: { code: id === 1 && native ? 'var app = await cua.getApp("Calculator")' : 'nodeRepl.write(4)' } } });
@@ -177,7 +177,7 @@ for (const clientInfo of [grokInfo, grokDirect]) test(`Grok form Always answers 
   const h = grokRelay(t, { clientInfo, alwaysAllow: (...args) => writes.push(args) });
   h.engine(grokApproval('card'));
   assert.equal(h.received.at(-1).params.requestedSchema.properties.remember, undefined);
-  h.client({ id: 'card', result: { action: 'accept', content: { remember: 'Always' }, _meta: { persist: 'always' } } });
+  h.client({ id: 'card', result: { action: 'accept', content: { remember: 'Always', scope: 'always', always: true }, _meta: { persist: 'always' } } });
   assert.deepEqual(writes, []);
   assert.equal(h.sent.at(-1).result.action, 'accept');
   assert.deepEqual(h.sent.at(-1).result.content, {});
@@ -194,7 +194,7 @@ test('only sleight panel Always writes a Grok pre-approval', async t => {
   assert.equal(h.sent.at(-1).result.action, 'accept');
 });
 for (const clientInfo of [grokInfo, grokDirect]) for (const mode of ['always', 'requested', 'never']) test(`every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: ${mode}, ${clientInfo.name}`, t => {
-  const h = grokRelay(t, { clientInfo, firstCallRules: skillRules(), confirmPayments: mode });
+  const h = grokRelay(t, { clientInfo, firstCallRules: skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' }), confirmPayments: mode });
   const policy = readFileSync(new URL('fixtures/engine-confirmations-policy.txt', import.meta.url), 'utf8').trimEnd();
   for (const [id, content, meta] of [
     [1, [{ type: 'text', text: '## Computer Use\nNative reference.\n\n' + policy },
@@ -220,7 +220,7 @@ for (const clientInfo of [grokInfo, grokDirect]) for (const mode of ['always', '
 });
 
 test('Grok refuses an indivisible repeated-number label and retries its undelivered policy', t => {
-  const h = grokRelay(t, { firstCallRules: skillRules() });
+  const h = grokRelay(t, { firstCallRules: skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' }) });
   const policy = readFileSync(new URL('fixtures/engine-confirmations-policy.txt', import.meta.url), 'utf8').trimEnd();
   const docs = '## Computer Use\nNative reference.\n\n' + policy;
   h.client({ id: 1, method: 'tools/call', params: { name: 'js', arguments: { code: 'nodeRepl.write(4)' } } });

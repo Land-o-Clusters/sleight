@@ -13,7 +13,8 @@ import { prepareNativeHelpers, prepareHandHost, createNativeProcessProvider } fr
 import { helperBuildKey, helperBuildRecipes, helperCompileArgs, nativeHelpersBuilt, handHostRecipe } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
-const hashes = { 'peer-host.c': digest('peer'), 'consent-host.swift': digest('consent') };
+const fixtureSources = { 'peer-host.c': 'peer', 'consent-host.swift': 'consent', 'character-stage.swift': 'stage' };
+const hashes = Object.fromEntries(Object.entries(fixtureSources).map(([name, bytes]) => [name, digest(bytes)]));
 const oldKey = sources => digest(JSON.stringify({ protocol: 1, arch: process.arch, sources }));
 const keyWithRecipes = (sources, recipes) => digest(JSON.stringify({ protocol: 1, arch: process.arch, sources, recipes }));
 const paths = { sources: ['source'], binary: 'binary', moduleCache: 'modules' };
@@ -31,7 +32,8 @@ test('CP1A2 the compiler policy has no import cycle through sealed settings', as
 
 test('CP1A recipe keys change with compiler flags while source hashes stay identical', () => {
   const recipes = helperBuildRecipes(hashes);
-  assert.deepEqual(recipes['consent-host'].args, ['swiftc', '-O', '-module-cache-path', '<module-cache>', '<source>', '-o', '<binary>']);
+  assert.deepEqual(recipes['consent-host'].args, ['swiftc', '-O', '-module-cache-path', '<module-cache>', '<main>', '<character-stage>', '-o', '<binary>']);
+  assert.deepEqual(Object.keys(recipes), ['peer-host', 'consent-host']);
   assert.equal(helperBuildKey(hashes), keyWithRecipes(hashes, recipes));
   assert.notEqual(helperBuildKey(hashes), oldKey(hashes));
   recipes['consent-host'].args = recipes['consent-host'].args.filter(arg => arg !== '-O');
@@ -165,7 +167,11 @@ test('CP1A2 product background compiler uses nice 20 and the sealed combined sou
   f.inventory.files.push({ path: 'mac-driver/native/SealedSettings.swift', sha256: digest('sealed settings') });
   t.mock.method(childProcess, 'spawn', (file, args) => {
     calls.push({ file, args });
-    if (args.includes('SLEIGHT_SEALED_SETTINGS')) assert.equal(readFileSync(args.at(-3), 'utf8'), 'sealed settings\nconsent');
+    if (args.includes('SLEIGHT_SEALED_SETTINGS')) {
+      const [main, stage] = args.slice(-4, -2);
+      assert.equal(readFileSync(main, 'utf8'), 'sealed settings\nconsent');
+      assert.equal(readFileSync(stage, 'utf8'), 'stage');
+    }
     const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
     writeFileSync(args.at(-1), 'compiled fixture', { mode: 0o700 });
     setImmediate(() => child.emit('close', 0, null)); return child;
@@ -185,8 +191,7 @@ function fixture(t) {
   const sourceRoot = join(root, 'lib/direct-browser/native'), cacheRoot = join(root, 'cache');
   mkdirSync(sourceRoot, { recursive: true, mode: 0o700 }); mkdirSync(cacheRoot, { mode: 0o700 });
   const inventory = { accepted: true, protocol: 1, helperMode: 'source', node: process.version,
-    files: Object.keys(hashes).map(name => {
-      const bytes = name === 'peer-host.c' ? 'peer' : 'consent';
+    files: Object.entries(fixtureSources).map(([name, bytes]) => {
       writeFileSync(join(sourceRoot, name), bytes, { mode: 0o600 });
       return { path: 'native/' + name, sha256: digest(bytes) };
     }) };
@@ -247,7 +252,8 @@ test('CP1A default product compiler uses the recorded optimized arguments and ke
     assert.equal(file, recipes[name].command);
     const bank = args.at(-1).slice(0, args.at(-1).lastIndexOf('/'));
     const expected = recipes[name].args.map(arg => arg.replace('<module-cache>', join(bank, 'module-cache'))
-      .replace('<source>', join(bank, name + (name === 'peer-host' ? '.c' : '.swift'))).replace('<binary>', join(bank, name)));
+      .replace('<source>', join(bank, 'peer-host.c')).replace('<main>', join(bank, 'main.swift'))
+      .replace('<character-stage>', join(bank, 'character-stage.swift')).replace('<binary>', join(bank, name)));
     assert.deepEqual(args, expected);
     assert.equal(options.detached, true); assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
   }

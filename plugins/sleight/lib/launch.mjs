@@ -1,6 +1,7 @@
-import { createRemoteApprovals } from './remote-approvals.mjs';
+import { createRemoteApprovals, revokeReport } from './remote-approvals.mjs';
+import { watchStdioParent } from './stdio-lifetime.mjs';
 import { validateLocalArguments, localTargetPolicy } from './local-tool-policy.mjs';
-import { skillRules } from './skill-rules.mjs';
+import { cardText } from './card-text.mjs';
 export { skillRules } from './skill-rules.mjs';
 // Starts the computer-use MCP server that ships with the ChatGPT desktop app.
 //
@@ -17,225 +18,56 @@ export { skillRules } from './skill-rules.mjs';
 //   launch.mjs permissions [list] | revoke … | block|unblock … | sites …   what sleight may do, and where it never acts
 //   launch.mjs record|replay …  turn a finished run into a script, and run it again (replay.mjs)
 
-import { execFile, execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { appendFileSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs';
+import { CHARACTER_ROWS, characterDecision } from './hand/character-decisions.mjs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 export { SCREENSHOT_GUIDANCE_START, SCREENSHOT_GUIDANCE_END } from './screenshot-guidance.mjs';
-import { discoverExtensions, createBrowserSelection } from './browser-discovery.mjs';
-import { createSurfaceCache, firstClientCallRefresh } from './surface-cache.mjs';
-import { createStartupCache, startupIdentity } from './startup-cache.mjs';
-import { createRelay, firstCallBatchSetting } from './relay.mjs';
-import { selectRuntime } from './runtime-choice.mjs';
-import { createRelayHand } from './hand/relay-hand.mjs';
+import { readSetupRuntime } from './runtime-setup-state.mjs';
 import { attachPointerPlacement } from './hand/pointer-placement.mjs';
 export { attachPointerPlacement } from './hand/pointer-placement.mjs';
-import { startRunRetention } from './runs/retention.mjs';
-import { createSessionPause } from './session-pause.mjs';
-import { sessionCursorEvents } from './hand/events.mjs';
-import { isV3Frontend, createV3Frontend, createDeferredV3Bridge, transientStartup, traceStartupFailure } from './direct-browser/worker.mjs';
-import { prepareTextWrite, settleTextWrite } from './text-save.mjs';
-import { stuckEscapeOption } from './stuck-escape.mjs';
-import { createAppHealthHelper, diagnoseReadFailure } from './read-failure.mjs';
-import { loadFlowRules } from './flow-rules.mjs';
-import { InputLease } from './input-lease.mjs';
-import { lightReturnEnabled } from './light-return.mjs';
-import { collectOwnedEngine } from './checked-stop.mjs';
-import { addPreapproved, addPreapprovedAsync, listPreapproved, livePreapproved, loadPreapproved, removePreapproved, sessionPreapproved, preapprovedDoctorLine } from './preapproved.mjs';
-import { appendSettingsSealNotes, settingsSealDoctorLine } from './sealed-settings.mjs';
-import { createPermissionCheck, noteCurrentApp } from './permissions.mjs';
+import { approvalStore, listPreapproved, loadPreapproved, removePreapproved, sessionPreapproved, storedApps, preapprovedDoctorLine, preapprovedTerminalsLine, preapprovedSignerName } from './preapproved.mjs';
+import { settingsSealDoctorLine } from './sealed-settings.mjs';
+import { createPermissionCheck } from './permissions.mjs';
 import { browserDefinitions } from './direct-browser/browsers.mjs';
 import { createGrantAudit } from './preapproved-audit.mjs';
-import { ALLOW_FORBIDDEN_COMMAND, forbiddenTargetsAllowed, forbiddenTargetWarning, matchBlockedApp } from './blocked-apps.mjs';
-import { SELECT_WINDOW_TOOL, selectWindow } from './select-window.mjs';
+import { ALLOW_FORBIDDEN_COMMAND, forbiddenTargetsAllowed, matchBlockedApp } from './blocked-apps.mjs';
+import { selectWindow } from './select-window.mjs';
 import { loadInstalledDocumentation } from './canonical-documentation.mjs';
-import { probeHelper, staleHelperJobs } from './helper-health.mjs';
-import { replayBridge } from './replay.mjs';
-import { serverFromChatGPTApp, setup, NODE_REL, NODE_REPL_REL, REPL_REL } from './setup.mjs';
-import { unwrappedLaunch } from './engine-launch.mjs';
-export { shellExecWrapper, unwrappedLaunch } from './engine-launch.mjs';
+import { setup, startupPlan, glideReviewNotice } from './setup.mjs';
 import { handPid } from './hand/pid.mjs';
 import { ActionLog, actionLogPath } from './action-outcomes.mjs';
-import { codexDoctorLines, codexStatus } from './codex-host.mjs';
-import { cursorDoctorLines, cursorStatus } from './cursor-host.mjs';
-import { grokDoctorLines, grokStatus } from './grok-host.mjs';
-import { grokbotDoctorLines, grokbotSessionStatus } from './grokbot-host.mjs';
-import { answersForms, hostLabel, hostName } from './host-label.mjs';
+import { answersForms, hostLabel, hostWording } from './host-label.mjs';
 import { createPaymentCard } from './payment-card.mjs';
 import { ownHelper, ownedHelperChildren } from './owned-helpers.mjs';
 export { ownedHelperPid } from './owned-helpers.mjs';
 import { codexTurnClient } from './codex-turn.mjs';
 import { doctorVersionLine } from './version.mjs';
+import { withLauncher } from './launcher-command.mjs';
 import { parserDoctorLine } from './code-ast.mjs';
 import { isMainModule } from './main-module.mjs';
-import { recoverNativeClipboard } from './clipboard.mjs';
 import { sweepClipboardSnapshots } from './clipboard-recovery.mjs';
-
-const PLUGIN_DIR = ['plugins', 'cache', 'openai-bundled', 'unified-computer-use'];
-const SERVER_KEY = 'cua_repl';
 
 export function receiptOptions(env = process.env) {
   return { receipts: env.SLEIGHT_RECEIPTS === '1', stateReview: env.SLEIGHT_STATE_REVIEW === '1',
     redactReceiptTitles: env.SLEIGHT_RECEIPT_REDACT_TITLES !== '0' };
 }
 
-// SLEIGHT_COMPLETENESS=1 and SLEIGHT_OUTCOMES=1 are independent opt-ins. SLEIGHT_ACTION_LOG names a file under
+// SLEIGHT_OUTCOMES=1 is opt-in. SLEIGHT_ACTION_LOG names a file under
 // ~/Library/Logs/sleight/, rotated at 5 MB with two old files kept.
 export function outcomeOptions(env = process.env, warn = message => process.stderr.write(message + '\n')) {
   const path = actionLogPath(env.SLEIGHT_ACTION_LOG);
   // A user who set a path outside the folder would otherwise believe the log is on.
   if (env.SLEIGHT_ACTION_LOG && !path) warn('sleight: SLEIGHT_ACTION_LOG takes a file name or a path under ~/Library/Logs/sleight/; this one is ignored and the action log is off.');
-  return { completeness: env.SLEIGHT_COMPLETENESS === '1', outcomes: env.SLEIGHT_OUTCOMES === '1', actionLog: path ? new ActionLog({ path }) : undefined };
+  return { outcomes: env.SLEIGHT_OUTCOMES === '1', actionLog: path ? new ActionLog({ path }) : undefined };
 }
 
 function fail(message) {
   process.stderr.write(`sleight: ${message}\n`);
   process.exit(1);
-}
-
-// "26.930.31730" > "26.928.20755"; folders that are not dotted numbers sort first.
-function compareVersions(a, b) {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d;
-  }
-  return 0;
-}
-
-// Setup is the default fix for a missing engine: it needs the ChatGPT app installed, not a Codex sign-in.
-const setupCommand = () => `\`${join(LIB, '..', 'bin', 'sleight-mcp').replace(homedir(), '~')} setup\``;
-
-export function resolveServer(env = process.env) {
-  const codexHome = env.CODEX_HOME || join(homedir(), '.codex');
-  const root = join(codexHome, ...PLUGIN_DIR);
-  const fromBundle = () => {
-    const fallback = serverFromChatGPTApp({ env });
-    if (fallback.error) {
-      return { error: `no Codex computer-use plugin at ${root}, and no engine in the ChatGPT app. Install the ChatGPT desktop app (no sign-in needed), then run ${setupCommand()}.` };
-    }
-    const serverEnv = { ...fallback.env };
-    serverEnv.CUA_REPL_ENABLED_SURFACES = env.SLEIGHT_SURFACES || 'computer';
-    return { ...fallback, env: serverEnv, fromChatGPTApp: true };
-  };
-  if (!existsSync(root)) return fromBundle();
-  const versions = readdirSync(root)
-    .filter(v => /^\d+(\.\d+)*$/.test(v) && existsSync(join(root, v, '.mcp.json')))
-    .sort(compareVersions);
-  if (!versions.length) return fromBundle();
-
-  const version = versions.at(-1);
-  const configPath = join(root, version, '.mcp.json');
-  let server;
-  try {
-    server = JSON.parse(readFileSync(configPath, 'utf8')).mcpServers?.[SERVER_KEY];
-  } catch (err) {
-    return { error: `could not read ${configPath}: ${err.message}` };
-  }
-  // Codex 2026-11 ships a disabled stub here (`"command": "node"`, no args) once the engine lives in the ChatGPT
-  // app. A disabled entry, or one that names a bare command, means the app's bundled engine is the one to run.
-  // An absolute command that's missing keeps its old handling (engine updates keep the running engine then).
-  if (!server?.command || server.enabled === false || !isAbsolute(server.command)) {
-    const fallback = fromBundle();
-    return fallback.error ? { error: server?.command ? `${configPath} names no runnable "${SERVER_KEY}" server (command ${JSON.stringify(server.command)}), and no engine in the ChatGPT app. Install the ChatGPT desktop app (no sign-in needed), then run ${setupCommand()}.` : `${configPath} has no "${SERVER_KEY}" server` } : fallback;
-  }
-
-  const serverEnv = { ...server.env };
-  // Automatic selection below uses only a recent connected-extension inventory.
-  serverEnv.CUA_REPL_ENABLED_SURFACES = env.SLEIGHT_SURFACES || 'computer';
-
-  // Cache directories can lag an in-place ChatGPT update. Only relabel a launch
-  // when both its runtime and REPL resolve to this app's installed files, or when
-  // its shell wrapper execs this app's node_repl (ChatGPT 26.1117).
-  const args = server.args || [];
-  const app = env.SLEIGHT_CHATGPT_APP || '/Applications/ChatGPT.app';
-  const launch = unwrappedLaunch(server.command, args);
-  let installed, appLaunch = false;
-  try {
-    if (launch.nodeRepl ? realpathSync(launch.runtime) === realpathSync(join(app, NODE_REPL_REL))
-      : realpathSync(launch.runtime) === realpathSync(join(app, NODE_REL)) &&
-        realpathSync(engineLaunchPaths(launch.args).script) === realpathSync(join(app, REPL_REL))) {
-      appLaunch = true;
-      const plist = readFileSync(join(app, 'Contents/Info.plist'), 'utf8');
-      installed = /<key>CFBundleShortVersionString<\/key>\s*<string>(\d+(?:\.\d+)*)<\/string>/.exec(plist)?.[1];
-    }
-  } catch { /* Missing version evidence keeps the configured version. */ }
-  return { version: installed || version, ...(installed && installed !== version ? { configVersion: version } : {}),
-    ...(appLaunch && !installed ? { appVersionUnreadable: true } : {}),
-    configPath, command: server.command, args, env: serverEnv };
-}
-
-// Node options that take their value as the next argument. Engine 26.1023.50603 starts its server
-// with `--import file:///…/require-browser-access.mjs` before the script, so the script isn't args[0].
-export const NODE_VALUE_FLAGS = new Set(['--import', '--require', '-r', '--loader', '--experimental-loader', '--env-file',
-  '--conditions', '-C', '--input-type', '--title', '--redirect-warnings', '--diagnostic-dir', '--report-dir']);
-// A malformed file URL stays as typed, so the existence check that follows fails closed.
-const asPath = arg => { if (!arg.startsWith('file:')) return arg; try { return fileURLToPath(arg); } catch { return arg; } };
-// An option value names a file when it is a file URL, an absolute path or a ./ or ../ path. A bare package
-// name (`--import tsx`) is node's to resolve.
-const namesFile = value => value.startsWith('file:') || isAbsolute(value) || /^\.\.?\//.test(value);
-
-// The files an engine launch names: its script (the first argument that is neither an option nor an option's
-// value), the files its options name (separate or `--opt=value`), and every later absolute path or file URL.
-// `others` holds both kinds; `optionFiles` only the files options name, which must exist before a launch.
-export function engineLaunchPaths(args) {
-  let script, takesValue = false;
-  const others = [], optionFiles = [];
-  const optionValue = value => { if (namesFile(value)) { const path = asPath(value); others.push(path); optionFiles.push(path); } };
-  for (const arg of args) {
-    if (typeof arg !== 'string') continue;
-    if (takesValue) { takesValue = false; optionValue(arg); continue; }
-    if (arg.startsWith('-')) {
-      const eq = arg.indexOf('=');
-      if (eq > 0) { if (NODE_VALUE_FLAGS.has(arg.slice(0, eq))) optionValue(arg.slice(eq + 1)); }
-      else takesValue = NODE_VALUE_FLAGS.has(arg);
-      continue;
-    }
-    if (script === undefined) { script = asPath(arg); continue; }
-    if (arg.startsWith('file:') || isAbsolute(arg)) others.push(asPath(arg));
-  }
-  return { script, others, optionFiles };
-}
-
-// The files an engine restart needs before it spawns. A wrapped node_repl has no script; a wrapped node keeps the
-// script check; an unrecognized shell launch keeps the plain reading, whose inline script never exists.
-export function restartLaunchFiles(command, args) {
-  const launch = unwrappedLaunch(command, args);
-  const { script, others } = launch.nodeRepl ? { others: launch.args.filter(arg => isAbsolute(arg)) } : engineLaunchPaths(launch.args);
-  return [['runtime', command], ...launch.wrapper ? [['program', launch.runtime]] : [],
-    ...launch.nodeRepl ? [] : [['script', script]], ...others.map(path => ['argument', path])];
-}
-
-export function selectSurfaces(server, env = process.env, options) {
-  if (env.SLEIGHT_SURFACES) {
-    server.env.CUA_REPL_ENABLED_SURFACES = env.SLEIGHT_SURFACES;
-    return;
-  }
-  // Started from ChatGPT.app, the browser surface needs a Codex sign-in ("Codex auth token is
-  // unavailable", 2026-10-10), so it stays computer-only unless the user sets SLEIGHT_SURFACES.
-  if (server.fromChatGPTApp) { server.env.CUA_REPL_ENABLED_SURFACES = 'computer'; return; }
-  const cache = createSurfaceCache(server, options);
-  server.env.CUA_REPL_ENABLED_SURFACES = cache.connected ? 'browser,computer' : 'computer';
-  server.env.BROWSER_USE_AVAILABLE_BACKENDS = 'chrome';
-  return cache;
-}
-
-// Doctor checks live availability; launch uses the cache without a synchronous discovery engine.
-export async function probeSurfaces(server, env = process.env, options) {
-  if (env.SLEIGHT_SURFACES) {
-    server.env.CUA_REPL_ENABLED_SURFACES = env.SLEIGHT_SURFACES;
-    return;
-  }
-  // Started from ChatGPT.app, the browser surface needs a Codex sign-in ("Codex auth token is
-  // unavailable", 2026-10-10), so it stays computer-only unless the user sets SLEIGHT_SURFACES.
-  if (server.fromChatGPTApp) { server.env.CUA_REPL_ENABLED_SURFACES = 'computer'; return; }
-  const browsers = await discoverExtensions(server, options);
-  server.env.CUA_REPL_ENABLED_SURFACES = browsers.length ? 'browser,computer' : 'computer';
-  // The in-app browser needs ChatGPT host context. Auto mode uses extensions only.
-  server.env.BROWSER_USE_AVAILABLE_BACKENDS = 'chrome';
 }
 
 // The helper's own opt-out of its app refusals, which only the user sets.
@@ -246,21 +78,27 @@ const listLaunchdJobs = () => new Promise((resolve, reject) =>
   execFile(process.execPath, [join(LIB, 'probe-supervisor.mjs'), '--launchd-jobs'], { timeout: 6000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
 
 // Read-only, like the turbo lines: is sleight a Codex plugin here, and is Codex's own Computer Use on beside it.
-function codexDoctor(env) {
+async function codexDoctor(env) {
+  const { codexDoctorLines, codexStatus } = await import('./codex-host.mjs');
   try { return codexDoctorLines(codexStatus({ env })); }
   catch (err) { return ['Codex', `PROBLEM   could not read Codex's config (${err.message})`]; }
 }
 // Read-only too: is sleight set up in Cursor, and by which route.
-function cursorDoctor() {
+async function cursorDoctor() {
+  const { cursorDoctorLines, cursorStatus } = await import('./cursor-host.mjs');
   try { return cursorDoctorLines(cursorStatus()); }
   catch (err) { return ['Cursor', `PROBLEM   could not read Cursor's config (${err.message})`]; }
 }
-function grokDoctor(env) {
+async function grokDoctor(env) {
+  const { grokDoctorLines, grokStatus } = await import('./grok-host.mjs');
   try { return grokDoctorLines(grokStatus({ env })); }
   catch (err) { return ['Grok CLI', `PROBLEM   could not read Grok's config (${err.message})`]; }
 }
-async function grokbotDoctor() {
-  return grokbotDoctorLines(await grokbotSessionStatus());
+export async function grokbotDoctor(status) {
+  const { grokbotDoctorLines, grokbotSessionStatus } = await import('./grokbot-host.mjs');
+  status ??= grokbotSessionStatus;
+  try { return grokbotDoctorLines(await status()); }
+  catch (err) { return ['Grok Bot', `PROBLEM   could not read the Grok Bot shell session (${err.message})`]; }
 }
 
 // Read-only. The doctor prints it first so it shows even when the engine checks below stop early.
@@ -289,29 +127,64 @@ export function claudeModDoctorLine() {
   return 'Claude Code mod attribution: toolu_plugin_ plus 32 lowercase hex (measured 2.1.309, 4 runs). Missing or changed IDs refuse typed approvals and turbo; approve on the Mac. Payments ask on sleight\'s card. This doctor has no live mod probe.';
 }
 
-export async function doctor({ platform = process.platform, windows, documentation = loadInstalledDocumentation, env = process.env, log = console.log, app = process.argv.includes('--doctor') ? process.argv[process.argv.indexOf('--doctor') + 1] : undefined, timeoutMs = 5000, startupTimeoutMs = 10000, launchctlList = listLaunchdJobs, forbiddenTargets = readForbiddenTargets, preapprovedIO, auditDirectory, seals = settingsSealDoctorLine, turbo = turboDoctorLines, hand = handDoctorSection, permissions = permissionsDoctorSection, settings = async () => [(await import('./settings-link.mjs')).settingsDoctorLine(undefined, env)], codex = codexDoctor, cursor = cursorDoctor, grok = grokDoctor, grokbot = grokbotDoctor, liveRead = probeHelper, runtime = options => import('./runtime-doctor.mjs').then(module => module.runtimeDoctor(options)) } = {}) {
+export async function doctor({ setupPlan, toolsMissing, preparedRuntime = readSetupRuntime, platform = process.platform, exists = existsSync, windows, documentation = loadInstalledDocumentation, env = process.env, log = console.log, app = process.argv.includes('--doctor') ? process.argv[process.argv.indexOf('--doctor') + 1] : undefined, timeoutMs = 5000, startupTimeoutMs = 10000, launchctlList = listLaunchdJobs, forbiddenTargets = readForbiddenTargets, preapprovedIO, auditDirectory, seals = settingsSealDoctorLine, turbo = turboDoctorLines, hand = handDoctorSection, permissions = permissionsDoctorSection, settings = async () => [(await import('./settings-link.mjs')).settingsDoctorLine(undefined, env)], codex = codexDoctor, cursor = cursorDoctor, grok = grokDoctor, grokbot = grokbotDoctor, liveRead, runtime = options => import('./runtime-doctor.mjs').then(module => module.runtimeDoctor(options)), runtimeGroups: table } = {}) {
+  let plan;
+  try { plan = setupPlan ?? await startupPlan({ env, exists, platform, table, toolsMissing }); }
+  catch (error) { log(error.message); return 1; }
+  const startupRuntime = plan.primary;
   if (platform === 'win32') return (await import('./windows-launch.mjs')).windowsDoctor({ ...windows, log });
   if (app !== undefined && (typeof app !== 'string' || !app.trim() || app.startsWith('-'))) {
     log('usage: sleight-mcp --doctor [running app name or bundle ID]'); return 1;
   }
+  let prepared;
+  try { prepared = preparedRuntime(); }
+  catch { log('PROBLEM   setup runtime record is unreadable. Run setup again.'); return 1; }
+  if (prepared && prepared !== startupRuntime) {
+    const name = value => value === 'own' ? 'Glide engine' : 'ChatGPT engine';
+    const difference = `setup prepared the ${name(prepared)}, but startup selects the ${name(startupRuntime)}.`;
+    if (env.SLEIGHT_RUNTIME !== undefined) {
+      log(`PROBLEM   ${difference} Run setup with the same environment as startup.`);
+      return 1;
+    }
+    log(withLauncher(`note      ${difference} Run sleight-mcp setup to prepare the selected runtime.`));
+  }
   log(doctorVersionLine());
+  if (startupRuntime === 'own') glideReviewNotice(env, log);
   log(preapprovedDoctorLine(preapprovedIO));
-  const runtimeState = await runtime({ env, platform });
-  for (const line of runtimeState.lines) log(line);
-  // Own diagnosis checks TCC preflights without driving the optional app.
-  // The engine doctor's app checks remain on the engine path only.
-  if (runtimeState.selected !== 'engine') {
-    log(claudeModDoctorLine());
-    log(seals()); return runtimeState.ok ? 0 : 1;
+  const terminals = preapprovedTerminalsLine(preapprovedIO);
+  if (terminals) log(terminals);
+  const runtimeState = await runtime({ env, platform, exists, table, plan });
+  for (const line of runtimeState.lines) if (line !== setupPlan?.notice) log(line);
+  // A routed session also starts Glide for the groups the table gives it, so the doctor checks both runtimes.
+  // An unreadable table keeps every group on the ChatGPT engine, and the doctor still reports it as a problem.
+  let glideReady = !plan.problem;
+  if (plan.routed) {
+    const glide = await runtime({ env: { ...env, SLEIGHT_RUNTIME: 'own' }, platform, exists, table });
+    for (const line of glide.lines) log(line);
+    glideReady = glide.ok;
+    if (!glideReady) log(`PROBLEM   Glide serves ${Object.keys(plan.groups).filter(id => plan.groups[id] === 'own').join(', ')} but is not ready. Run setup again.`);
+  }
+  if (startupRuntime && runtimeState.selected !== startupRuntime) {
+    log(`PROBLEM   startup would select ${startupRuntime === 'own' ? 'Glide' : 'engine'}, but the doctor reports ${runtimeState.selected === 'own' ? 'Glide' : runtimeState.selected}. Run setup with the same environment as startup.`);
+    return 1;
   }
   for (const line of await turbo()) log(line);
   for (const line of await hand()) log(line);
   for (const line of await permissions()) log(line);
   for (const line of await settings()) log(line);
-  for (const line of codex(env)) log(line);
-  for (const line of cursor()) log(line);
-  for (const line of grok(env)) log(line);
+  for (const line of await codex(env)) log(line);
+  for (const line of await cursor()) log(line);
+  for (const line of await grok(env)) log(line);
   for (const line of await grokbot()) log(line);
+  // Only the ChatGPT engine path needs its installed-bundle checks and live read.
+  const allowed = forbiddenTargetsAllowed(forbiddenTargets);
+  const glideApps = 'Glide apps  terminals ' + (allowed ? 'ask for approval with a warning' : 'refused') +
+    '; ChatGPT, Codex and Atlas use the per-app approval card';
+  if (runtimeState.selected !== 'engine') {
+    if (runtimeState.selected === 'own') log(glideApps);
+    log(claudeModDoctorLine());
+    log(seals()); return runtimeState.ok ? 0 : 1;
+  }
   log(claudeModDoctorLine());
   log(seals());
   try {
@@ -320,10 +193,12 @@ export async function doctor({ platform = process.platform, windows, documentati
   } catch {
     log("WARNING: engine docs couldn't be validated and are not being promoted. Documentation deferral, replay and deduplication are unavailable until the bundle is readable and the engine restarts.");
   }
+  const { resolveServer, probeSurfaces, unwrappedLaunch, engineLaunchPaths, setupCommand, probeHelper, staleHelperJobs } =
+    await loadLegacyEngine();
   const s = resolveServer(env);
   if (s.error) { log(`sleight: ${s.error}`); return 1; }
   await probeSurfaces(s, env);
-  // A wrapped node_repl is the server itself; a wrapped node keeps the script and option-file checks.
+  // Only Node launches need a script and option files.
   const launch = unwrappedLaunch(s.command, s.args);
   const launchPaths = launch.nodeRepl ? undefined : engineLaunchPaths(launch.args);
   const checks = [
@@ -339,7 +214,8 @@ export async function doctor({ platform = process.platform, windows, documentati
   log(`config    ${s.configPath}`);
   log(`surfaces  ${s.env.CUA_REPL_ENABLED_SURFACES}`);
   if (launch.wrapper) log(`launch    ${s.command} exec wrapper (exports ${launch.wrapper.exports.join(', ')})`);
-  log(`refused apps  ${forbiddenTargetsAllowed(forbiddenTargets) ? 'allowed through the engine (ComputerUseAllowForbiddenTargets is on)' : `refused by the engine (the user can run ${ALLOW_FORBIDDEN_COMMAND})`}`);
+  log(`refused apps  ${allowed ? 'allowed through the engine (ComputerUseAllowForbiddenTargets is on)' : `refused by the engine (the user can run ${ALLOW_FORBIDDEN_COMMAND})`}`);
+  log(glideApps);
   let ok = true;
   if (s.command === '/bin/sh' && !launch.wrapper) { ok = false; log('MISSING   engine launch: /bin/sh with an unrecognized wrapper'); }
   for (const [label, path] of checks) {
@@ -355,23 +231,24 @@ export async function doctor({ platform = process.platform, windows, documentati
     grantAudit = preapproved.size ? createGrantAudit(auditDirectory) : undefined;
   }
   let probe;
-  try { probe = await liveRead(s, { app, preapproved, grantAudit, timeoutMs, startupTimeoutMs }); }
+  try { probe = await (liveRead === undefined ? probeHelper : liveRead)(s, { app, preapproved, grantAudit, timeoutMs, startupTimeoutMs }); }
   catch (err) { log(`live read cleanup FAILED: ${err.message}`); return 1; }
   if (probe.ok || probe.inventoryOk) log('live read ok (helper inventory)');
   if (probe.appRead) {
     const read = probe.appRead;
     log(read.status === 'skipped' ? `app read skipped (${app}): ${read.reason}`
       : `app read ${read.status === 'ok' ? 'ok' : 'FAILED'} (${app}): ${read.ms} ms, window header: ${read.hasWindowHeader ? 'yes' : 'no'}${read.error ? `; ${read.error}` : ''}`);
-    return probe.ok ? 0 : 1;
+    return probe.ok && glideReady ? 0 : 1;
   }
-  if (probe.ok) return 0;
+  if (probe.ok) return glideReady ? 0 : 1;
   log(`live read FAILED: ${probe.error}`);
+  const setupHint = `Run ${setupCommand()} to install the helper and grant its permissions.`;
   if (/startup request failed/i.test(probe.error)) {
     const jobs = staleHelperJobs(await launchctlList().catch(() => ''));
     log(jobs.length
       ? `macOS won't relaunch the helper while launchd keeps its old job. This clears it without restarting ChatGPT:\n${jobs.map(j => `  launchctl remove ${j}`).join('\n')}`
-      : 'macOS refused to launch the helper. Check that the ChatGPT app is installed and Computer Use is on in Codex.');
-  }
+      : `macOS refused to launch the helper. ${setupHint}`);
+  } else if (!probe.stuck) log(setupHint);
   if (probe.stuck) log('SkyComputerUseService helper appears stuck. Stop retrying. The user needs to restart ChatGPT; this ends their Codex sessions. Never quit or restart ChatGPT automatically.');
   return 1;
 }
@@ -449,13 +326,26 @@ function traceTo(setting, limit) {
   const max = /^[1-9]\d*$/.test(limit ?? '') ? Number(limit) : 300;
   const cut = keep => (key, value) =>
     typeof value === 'string' && value.length > max && !(keep && key === 'code') ? `${value.slice(0, max)}…(${value.length})` : value;
+  // Only the private character rows rotate. Ordinary relay diagnostics
+  // remain append-only. The ordinal orders slots after the first wrap.
+  const slots = [], width = 768;
+  let ordinal = 0;
   return (direction, msg) => {
-    const fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const character = direction === 'character', slot = ordinal % CHARACTER_ROWS;
+    const fd = openSync(file, constants.O_WRONLY | (character ? 0 : constants.O_APPEND) | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const opened = fstatSync(fd);
       if (!opened.isFile() || opened.nlink !== 1 || opened.uid !== process.getuid() || (opened.mode & 0o777) !== 0o600 ||
           opened.dev !== identity.dev || opened.ino !== identity.ino) throw Error('Unsafe trace file');
-      appendFileSync(fd, JSON.stringify({ t: new Date().toISOString(), direction, msg }, cut(['call-received', 'write-code'].includes(direction))) + '\n');
+      if (character) {
+        const data = JSON.stringify({ t: new Date().toISOString(), direction, ordinal, msg: characterDecision(msg) });
+        const position = slots[slot] ?? opened.size;
+        // The fixed projection is ASCII. Refuse growth into the next slot.
+        if (Buffer.byteLength(data) >= width || (slots[slot] !== undefined && position + width > opened.size)) return;
+        const bytes = Buffer.from(data.padEnd(width - 1) + '\n');
+        if (writeSync(fd, bytes, 0, width, position) !== width) throw Error('Incomplete character receipt');
+        slots[slot] = position; ordinal++;
+      } else appendFileSync(fd, JSON.stringify({ t: new Date().toISOString(), direction, msg }, cut(['call-received', 'write-code'].includes(direction))) + '\n');
     } finally { closeSync(fd); }
   };
 }
@@ -490,13 +380,14 @@ const ASK_SECONDS = 300;
 const pendingDrags = new Set();
 let helpersClosing = false;
 let helperTrace;
+const closeHelper = child => new Promise(resolve => {
+  const force = setTimeout(() => child.kill('SIGKILL'), 2000);
+  child.once('close', () => { clearTimeout(force); resolve(); });
+  child.kill('SIGTERM');
+});
 export async function stopHelpers() {
   helpersClosing = true;
-  await Promise.all(ownedHelperChildren().map(child => new Promise(resolve => {
-    const force = setTimeout(() => child.kill('SIGKILL'), 2000);
-    child.once('close', () => { clearTimeout(force); resolve(); });
-    child.kill('SIGTERM');
-  })));
+  await Promise.all(ownedHelperChildren().map(closeHelper));
   // A cancelled drag may start its restoration helper after the child snapshot.
   // The whole operation owns that cleanup, so drain it before the launcher exits.
   await Promise.allSettled([...pendingDrags]);
@@ -506,52 +397,57 @@ export function resumeHelpers() {
   helpersClosing = false;
 }
 
-// Claude Code keeps "Claude" in the panel. Other hosts use clientInfo.title, or a titled
-// form of clientInfo.name ("cursor" becomes "Cursor"). Missing identity stays "this agent".
-// Claude Code is a positive signal only: the client name "claude-code", which both the CLI (2.1.289) and the desktop
-// app's Code tab (its bundled 2.1.299) send, or, with no client name at all, Claude Code's own CLAUDE_CODE_ENTRYPOINT.
-// Any other name, a lookalike such as "claude-desktop" included, is a host without the mod (see relay modHost).
-export function hostWording(info, env = process.env) {
-  const name = typeof info?.name === 'string' && info.name.trim() ? info.name.trim() : undefined;
-  const claudeCode = name ? name === 'claude-code' : !!env.CLAUDE_CODE_ENTRYPOINT;
-  if (claudeCode) return { claudeCode: true, host: 'Claude', panel: 'claude-code' };
-  // The same name the menu bar shows ("Cursor" for Cursor's cursor-vscode). An odd name gets the generic wording.
-  const host = hostName(info);
-  if (!host) return { claudeCode: false, host: undefined, panel: 'generic' };
-  return { claudeCode: false, host, panel: host };
-}
+export { hostWording } from './host-label.mjs';
 
 export function wordForHost(message, wording) {
   if (typeof message !== 'string' || wording?.claudeCode !== false) return message;
   return message.replace(/^Allow Claude to /, `Allow ${wording.host || 'this agent'} to `);
 }
 
+// Glide's questions (mac-driver/launch-approval.mjs) also name a file to open, and the folder an app would start from.
+const quoted = String.raw`("(?:[^"\\]|\\.)*")`;
+const glideQuestion = new RegExp(String.raw`^Allow Computer Use (?:to use ${quoted}|in ${quoted} to open ${quoted})(?: at ${quoted})?\?$`);
+
 // Shared by ask.js and the consent host's guarded shell card.
 export function approvalCardText(message, sessionScoped, options = {}) {
   // The engine asks 'Allow Computer Use to use "App"?'; sleight's own tools ask in plain words.
-  const app = /^Allow Computer Use to use "(.+)"\?$/.exec(message)?.[1];
+  // Names come from the app or the model: line breaks stay escaped, invisible and direction characters get escaped.
+  const glide = glideQuestion.exec(message)?.slice(1).map(part => part && cardText(part.slice(1, -1).replace(/\\(["\\])/g, '$1')));
+  const [file, path] = glide?.slice(2) ?? [];
+  const app = glide ? glide[0] ?? glide[1] : /^Allow Computer Use to use "(.+)"\?$/.exec(message)?.[1];
   const claudeCode = options.claudeCode !== false;
   const who = claudeCode ? 'Claude' : (options.host || 'this agent');
   const actor = claudeCode ? 'Claude' : (options.host || 'The agent');
   const session = claudeCode ? 'this Claude session' : (options.host ? `this ${options.host} session` : 'this sleight server session');
+  const duration = options.browserWorker ? 'Allow lasts until this browser worker closes. The script launcher closes it after one plan.'
+    : options.thread ? 'Allow lasts for this thread.' : `Allow lasts until ${session} ends.`;
+  const scope = !sessionScoped ? 'once' : options.thread ? 'thread' : 'session'; // ask.js names the button from it
   const panel = options.panel ?? (claudeCode ? 'claude-code' : 'generic');
-  const question = app ? `Allow ${who} to use ${app}?` : wordForHost(message, { claudeCode, host: options.host });
+  // The folder and the file each get their own line. A name can't hold a line break here, so it can't pass for either.
+  const question = app ? `Allow ${who} to ${file ? 'open a file in' : 'use'} ${app}?` + (path ? `\nApp: ${path}` : '') + (file ? `\nFile: ${file}` : '')
+    : wordForHost(message, { claudeCode, host: options.host });
   const review = options?.kind === 'review';
   const flow = options?.kind === 'flow';
   let detail = flow ? options.detail : review ? `${options.detail}\n\nUndo restores the saved copy. A capped preview is shown above. Reopen it in the app afterward. Later leaves the decision pending.` : (app ? `${actor} can then click and type in ${app} in the background. ` : '') +
-    (sessionScoped ? `Allow lasts until ${session} ends.${options?.always ? ' Always allow adds it to your pre-approved list.' : ''}` : 'It asks again next time.');
+    (sessionScoped ? duration + (options?.always ? ' Always allow adds it to your pre-approved list.' : '') : 'It asks again next time.');
   if (typeof options.appWarning === 'string' && options.appWarning) detail += '\n' + options.appWarning;
-  return { question, detail, panel, mode: flow ? 'flow' : review ? 'review' : 'approval' };
+  return { question, detail, panel, scope, mode: flow ? 'flow' : review ? 'review' : 'approval' };
 }
 
 export function askWithDialog(message, sessionScoped, options = {}, launch = execFile) {
   // JXA has no hardware-origin input guard. It grants only session/once approvals; reviews stay pending.
-  if (helpersClosing || options.kind === 'review') return Promise.resolve('cancel');
-  const { question, detail, panel, mode } = approvalCardText(message, sessionScoped, { ...options, always: false });
+  // An already withdrawn card never shows a dialog.
+  if (helpersClosing || options.kind === 'review' || options.signal?.aborted) return Promise.resolve('cancel');
+  const { question, detail, panel, scope, mode } = approvalCardText(message, sessionScoped, { ...options, always: false });
   const args = ['-l', 'JavaScript', join(LIB, 'ask.js'), question, detail, ICON, String(ASK_SECONDS), mode, panel,
-    '', sessionScoped ? 'session' : 'once'];
+    '', scope];
   return new Promise((resolve, reject) => {
-    ownHelper(launch('osascript', args, (err, stdout, stderr) => {
+    // A withdrawn card (options.signal) closes its dialog and grants nothing.
+    let withdrawn = false, settled = false;
+    const withdraw = () => { if (settled || withdrawn) return; withdrawn = true; closeHelper(child); };
+    const child = ownHelper(launch('/usr/bin/osascript', args, (err, stdout, stderr) => {
+      settled = true; options.signal?.removeEventListener('abort', withdraw);
+      if (withdrawn) return resolve('cancel');
       const answer = stdout.trim();
       if (!err && answer === 'always') return resolve('decline');
       if (!err && ['accept', 'decline', 'cancel'].includes(answer)) return resolve(answer);
@@ -559,175 +455,13 @@ export function askWithDialog(message, sessionScoped, options = {}, launch = exe
       process.stderr.write(`sleight: approval prompt failed: ${stderr || err?.message || answer}\n`);
       reject(Object.assign(new Error("The approval prompt couldn't be shown. The user made no decision. Stop and tell them."), { code: 'SLEIGHT_PROMPT_UNAVAILABLE' }));
     }));
+    if (!settled) options.signal?.addEventListener('abort', withdraw, { once: true });
   });
 }
 Object.assign(askWithDialog, { allowsAlways: false, allowsReview: false });
 
-// sleight's own tools for what the engine can't reach: apps' status items in
-// the menu bar and notification banners (lib/menubar.js, System Events UI
-// scripting). Each app's status item, and notifications as a whole, need the
-// user's approval once per session.
-const MENU_BAR_TOOLS = [
-  {
-    name: 'menu_bar',
-    description: "Use apps' status items in the macOS menu bar (the icons at the right end), which the js tool can't reach. " +
-      "Not for an app's own menus (File, Edit, Format, View): those are in its tree, so use js. " +
-      'op "apps" lists the apps that have one. "open" clicks an app\'s item and returns its menu (read, then closed again) ' +
-      'or the window it opened, with numbered elements. "choose" clicks the menu item at `path`, a list of titles from the ' +
-      'top menu down. "press" clicks `element` in the open window. "close" closes the menu. `item` picks among several ' +
-      'items of one app (default 0). The user approves each app once per session.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        op: { type: 'string', enum: ['apps', 'open', 'choose', 'press', 'close'] },
-        app: { type: 'string', description: 'The app, as "apps" names it' },
-        path: { type: 'array', items: { type: 'string' } },
-        element: { type: 'integer' },
-        item: { type: 'integer' },
-      },
-      required: ['op'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'notifications',
-    description: 'Read the notification banners on screen and press their buttons (such as Close or Snooze), which the js tool ' +
-      'can\'t reach. op "list" returns each banner\'s texts and button names; "press" presses `button` on `banner`. ' +
-      'The user approves notifications once per session.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        op: { type: 'string', enum: ['list', 'press'] },
-        banner: { type: 'integer' },
-        button: { type: 'string' },
-      },
-      required: ['op'],
-      additionalProperties: false,
-    },
-  },
-];
-
-const DRAG_TOOL = {
-  name: 'drag',
-  // app.drag moved no priority row in Safari form-settings r1 or r3 (race-1017); this tool moved 6 of 6.
-  description: 'A drag that holds the mouse down and moves in steps, for what app.drag in the js tool can\'t do, such as ' +
-    'reordering list rows or moving selected text (select it with js first). `from` accepts an element number from the last window read or "the current text selection"; ' +
-    '`to` accepts an element number or "end of line N" (one-based AX visual line in the focused text area). Numbers must identify a unique named AX element. ' +
-    'Both also accept coordinate pairs, in the same frame as the app\'s engine ' +
-    'screenshot, from that window\'s top-left corner. Omit `windowId` for one window; an ambiguous target refuses. ' +
-    'Both points must be in window content. A text drag requires a non-blank selection and both points in the same text area or field. ' +
-    'To drop text in another window of the same app, pass `windowId` and a different `toWindowId`; `to` uses the destination window\'s read and screenshot frame. ' +
-    'The selection comes from the source window; a line end comes from the destination\'s single text area. Tile overlapping windows and read again. ' +
-    'A lost-text error tells you to press Cmd+Z in the target app and named window. ' +
-    'Selected text moves through Accessibility first, with no pointer or focus change. If that makes no change, ' +
-    'it tries background PID posting with a 500 ms hold when the points are uncovered. ' +
-    'Only if those paths fail without changing text does it fall back to foreground, after the user has paused typing and using the mouse; ' +
-    'an unavailable private window-local API also selects foreground before posting. The result names the path. ' +
-    'Foreground fallback moves the pointer and restores it and the front app. Non-text drags require readback to verify the move. ' +
-    'For a line-end text drop, use the final glyph bounds, never a zero-length end-of-line range. The user approves each app once per session.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      app: { type: 'string', description: 'App name, bundle ID or path' },
-      windowId: { type: 'integer', minimum: 1, description: 'Window ID from the engine inventory, not an index or handle' },
-      toWindowId: { type: 'integer', minimum: 1, description: 'Different destination window of the same app; requires windowId' },
-      from: { description: 'Element number, [x, y], or "the current text selection"' },
-      to: { description: 'Element number, [x, y], or "end of line N"' },
-      holdMs: { type: 'integer', description: 'How long to hold before moving (default 500)' },
-      steps: { type: 'integer', description: 'Moves between start and end (default 25)' },
-    },
-    required: ['app', 'from', 'to'],
-    additionalProperties: false,
-  },
-};
-
-export function localToolDefinitions(env = process.env) {
-  const tools = [
-    ...(env.SLEIGHT_SELECT_WINDOW === '0' ? [] : [SELECT_WINDOW_TOOL]),
-    ...(env.SLEIGHT_MENU_BAR === '0' ? [] : MENU_BAR_TOOLS),
-    ...(env.SLEIGHT_HOVER === '0' ? [] : [HOVER_TOOL]),
-    ...(env.SLEIGHT_DRAG === '0' ? [] : [DRAG_TOOL]),
-    ...(env.SLEIGHT_OPEN_FILE === '0' ? [] : [OPEN_FILE_TOOL]),
-  ];
-  return env.SLEIGHT_PROMPT === 'lean' ? tools.map(leanToolDescription) : tools;
-}
-
-// Change only descriptions, including descriptions nested inside argument schemas.
-// Safety sentences stay in the original constants, shared by both variants.
-function leanToolDescription(tool) {
-  const descriptions = {
-    menu_bar: 'Status icons; menus use js. item=0. The user approves each app once per session.',
-    notifications: 'Banners. The user approves notifications once per session.',
-  };
-  const replacements = [
-    ['If no title matches exactly, a unique ending may match within that app only at the title start or after whitespace. The request must contain at least 12 Unicode code points after trim(), excluding format (Cf) and combining (M) characters from the count. Matching still uses the original request.', 'No exact title: unique same-app suffix after whitespace; 12+ code points after trim(), excluding Cf/M. Match original request.'],
-    ['Use windowNumber to distinguish equal titles. ', ''],
-    ['`at` is relative to the selected window\'s top-left corner.', '`at`: window-relative.'],
-    ['Supply an exact `windowTitle` when more than one window is on screen.', 'Pass an exact `windowTitle` when several windows show.'],
-    ['If that makes no change, it tries background PID posting with a 500 ms hold when the points are uncovered.', 'Then uncovered PID posting (500 ms hold) if unchanged.'],
-    ['A drag that holds the mouse down and moves in steps, for what app.drag in the js tool can\'t do, such as reordering list rows or moving selected text (select it with js first).', 'Stepped drag for list rows; select text with js first.'],
-    ['`from` accepts an element number from the last window read or "the current text selection"; `to` accepts an element number or "end of line N" (one-based AX visual line in the focused text area). Numbers must identify a unique named AX element. Both also accept coordinate pairs, in the same frame as the app\'s engine screenshot, from that window\'s top-left corner.',
-      '`from`/`to`: unique named element numbers from read, or window-relative engine screenshot coordinates. `from`: "the current text selection"; `to`: "end of line N" (1-based visual line in focused text area).'],
-    ['The result names the path. ', ''],
-    ['To drop text in another window of the same app, pass `windowId` and a different `toWindowId`; `to` uses the destination window\'s read and screenshot frame. The selection comes from the source window; a line end comes from the destination\'s single text area. Tile overlapping windows and read again.',
-      'Cross-window: `toWindowId` names a different same-app destination for `to` (its read, frame and text area). Tile overlaps; read again.'],
-    ['Reports takeoverMs. ', ''],
-    ['`path` is absolute or starts with ~/.', 'Absolute or ~/ path.'],
-    ['App name or bundle ID, such as TextEdit or com.apple.TextEdit', 'App name or bundle ID'],
-    ['op "read" returns the window as numbered elements plus a screenshot file; "click" presses `element` (or a window-relative `point`, which brings the app to the front); "type" sends `text`; "key" presses `key` ("Return", "super+v"); "scroll" moves `amount` lines, positive up.',
-      'read: tree/image; click: element or `point`, which brings the app to the front. Other ops use their named argument.'],
-    ['Running app name, bundle ID or path', 'App name, bundle ID or path'],
-    ['Window title, use when no file URL is known', 'Title if no URL'],
-    ['Exact file URL from AXDocument, preferred over title', 'Exact AXDocument URL, preferred'],
-    ['Native window number, to distinguish equal titles', 'Native window number for equal titles'],
-    ['The app, as "apps" names it', 'Name from apps'],
-    ['How long to hold before moving (default 500)', 'Hold ms (default 500)'],
-    ['Moves between start and end (default 25)', 'Steps (default 25)'],
-    ['Window ID from the engine inventory, not an index or handle', 'Engine window ID, not an index or handle'],
-    ['Different destination window of the same app; requires windowId', 'Same-app destination window; requires windowId'],
-    ['Hover dwell, default 1500 ms; increase only if needed', 'Dwell ms (default 1500); increase only if needed'],
-    ['click: the element number from read', 'click: number from read'],
-    ['click: window-relative [x, y]', 'click: window [x, y]'],
-    ['type: the exact text to send', 'type: exact text'],
-    ['key: Return, Tab, Escape, super+v, …', 'key: key or chord'],
-    ['The file to open', 'File path'],
-    ['App name, bundle ID or path', 'App'],
-    ['Exact title if no URL', 'Exact title'],
-    ['Exact AXDocument URL, preferred', 'Exact URL, preferred'],
-    ['Native window number for equal titles', 'Native window number'],
-    ['Name from apps', 'App'],
-    ['click: number from read', 'Element from read'],
-    ['click: window [x, y]', 'Window [x, y]'],
-    ['type: exact text', 'Exact text'],
-    ['key: key or chord', 'Key/chord'],
-    ['scroll: lines, positive up', 'Lines, positive up'],
-  ];
-  const visit = value => {
-    if (Array.isArray(value)) return value.map(visit);
-    if (!value || typeof value !== 'object') return value;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'description' ?
-      replacements.reduce((text, [from, to]) => text.replace(from, to), item) : visit(item)]));
-  };
-  return visit({ ...tool, description: descriptions[tool.name] ?? tool.description });
-}
-
-// Opening a document through an app's Open panel brought TextEdit to the front for about a second
-// in 3 of about 21 textedit-edit runs (2026-10-10, WindowServer log), while the owner worked. `open -g`
-// opens it with the app left in the background, in one call instead of about four actions.
-export const OPEN_FILE_TOOL = {
-  name: 'open_file',
-  description: 'Open an existing file in an app without bringing the app forward, instead of its File > Open panel, ' +
-    'which can take the user\'s focus. `path` is absolute or starts with ~/. The result includes the window ' +
-    'and its app handle for the next action. The user approves each app once per session.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      app: { type: 'string', minLength: 1, description: 'App name or bundle ID, such as TextEdit or com.apple.TextEdit' },
-      path: { type: 'string', minLength: 1, description: 'The file to open' },
-    },
-    required: ['app', 'path'], additionalProperties: false,
-  },
-};
+import { localToolDefinitions } from './tool-definitions.mjs';
+export { localToolDefinitions, HOVER_TOOL, OPEN_FILE_TOOL } from './tool-definitions.mjs';
 
 const BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 // Apps whose job is to run, install or unpack what they open, refused whatever file they get.
@@ -737,10 +471,20 @@ const LAUNCHER_BUNDLES = new Set(['org.python.pythonlauncher', 'com.apple.jarlau
 // Files that run code when the right app opens them, refused whatever app is named.
 const RUNNABLE = /\.(?:command|tool|sh|bash|zsh|csh|ksh|fish|py|pyc|pyw|rb|pl|php|js|mjs|jar|app|pkg|mpkg|dmg|scpt|scptd|applescript|workflow|action|shortcut|terminal|osax|plugin|kext|so|dylib)$/i;
 // LaunchServices' answer for an app name or bundle ID: its real bundle ID, or '' when no app matches.
-const resolveAppId = name => new Promise(resolve => execFile(process.execPath, [join(LIB, 'probe-supervisor.mjs'), '--resolve-app', name],
+export const resolveAppId = name => new Promise(resolve => execFile(process.execPath, [join(LIB, 'probe-supervisor.mjs'), '--resolve-app', name],
   { timeout: 11000 }, (err, stdout) => resolve(err ? '' : String(stdout).trim())));
 const runOpen = (file, argv) => new Promise((resolve, reject) =>
   execFile(file, argv, { timeout: 15000 }, err => (err ? reject(err) : resolve())));
+// Only evidence decides these words. "didn't open" needs proof that nothing went out: a refusal before the dispatch or the
+// helper's own not-sent, and no launch that already carried the document. macOS is named only when `open` ran and refused.
+function openFailure(err, raw, app) {
+  const why = String(err.message || err).split('\n')[0];
+  if (err.whole) return why;
+  if (err.delivery === 'not-sent' && err.documentSent !== true) return `sleight didn't open ${raw} in ${app}: ${why}`;
+  if (Number.isInteger(err.code) && err.killed === false) return `macOS couldn't open ${raw} in ${app}: ${why}`;
+  // A second request that never went out says "Nothing was sent.", but the launch before it took the file along.
+  return `sleight couldn't confirm that ${raw} opened in ${app}, so it may be open: ${why.replace(' Nothing was sent.', '')}`;
+}
 // Refuses what would run code or reach outside the app: a path or .app as the app, an app that
 // doesn't resolve, the apps the engine refuses (terminals and OpenAI's apps), launchers, script and
 // executable files, relative paths, and anything but an existing regular file. The open goes to the
@@ -748,7 +492,7 @@ const runOpen = (file, argv) => new Promise((resolve, reject) =>
 // blocked(bundleId, app) is the user's line for an app they blocked (permissions.mjs), checked once the name resolves, so a
 // block by bundle id holds whatever name Claude used and whether or not the app runs.
 export async function openDocument(args, { exec = runOpen, resolve = resolveAppId, home = homedir(),
-  fast = false, bundleId: preparedId, current = () => {}, openedFiles, target, blocked = () => undefined,
+  fast = false, glide = false, allowForbidden = false, bundleId: preparedId, current = () => {}, openedFiles, target, blocked = () => undefined,
   hasDocument = async (appId, path) => {
     const result = await runScript('open-file-window.js', { appId, path });
     return result.ok === true && result.matches === true;
@@ -770,12 +514,15 @@ export async function openDocument(args, { exec = runOpen, resolve = resolveAppI
   }
   if (!info.isFile()) return text(`${raw} isn't a regular file.`, true);
   if (info.mode & 0o111) return text(`open_file doesn't open executable files (${raw}).`, true);
-  const bundleId = await (preparedId ?? resolve(app));
+  let bundleId;
+  try { bundleId = await (preparedId ?? resolve(app)); }
+  catch (error) { return text(`sleight couldn't look up ${app}, so it didn't open ${raw}: ${String(error?.message || error).split('\n')[0]}`, true); }
   if (!BUNDLE_ID.test(bundleId)) return text(`macOS has no app named ${app}.`, true);
   const refusal = blocked(bundleId, app);
   if (refusal) return text(refusal, true);
-  const never = neverOpens(app, bundleId);
-  if (never) return text(never, true);
+  const forbidden = glide ? localTargetPolicy('open_file', args, { app, appId: bundleId }, allowForbidden, { glide }).refusal
+    : matchBlockedApp(app, bundleId);
+  if (forbidden || LAUNCHER_BUNDLES.has(bundleId.toLowerCase())) return text(neverLine(app), true);
   current();
   const started = Date.now(), key = JSON.stringify([bundleId, path]);
   let present = false, lazy = false;
@@ -799,14 +546,14 @@ export async function openDocument(args, { exec = runOpen, resolve = resolveAppI
       // has Claude acquire an already-open document. The open still runs when the file changed during this
       // call or since this session last opened it.
       const lastOpened = openedFiles?.get(key), latest = lstatSync(path);
-      present = present && latest.isFile() && latest.mtimeMs === info.mtimeMs &&
+      lazy = present = present && latest.isFile() && latest.mtimeMs === info.mtimeMs &&
         (lastOpened === undefined || latest.mtimeMs <= lastOpened);
     } catch { present = false; }
     finally { clearTimeout(timer); }
   }
   current();
   try { if (!present) await exec('/usr/bin/open', ['-g', '-b', bundleId, path]); }
-  catch (err) { return text(`macOS couldn't open ${raw} in ${app}: ${String(err.message || err).split('\n')[0]}`, true); }
+  catch (err) { return text(openFailure(err, raw, app), true); }
   if (!present) openedFiles?.set(key, started);
   // The relay checks the window it reads next against this path (or its real path, /tmp being /private/tmp).
   let real = path;
@@ -822,11 +569,13 @@ export async function reopenDocument(bundleId, path, { exec = runOpen, openedFil
   openedFiles?.set(JSON.stringify([bundleId, path]), started);
 }
 
-// Apps open_file never opens a file in, whatever the user answers, so it doesn't ask about them.
-const neverOpens = (app, bundleId = '') => matchBlockedApp(app, bundleId) || LAUNCHER_BUNDLES.has(bundleId.toLowerCase())
-  ? `open_file doesn't open files in ${app}, which runs or installs what it opens or isn't driven by sleight.` : undefined;
-const approveOpenFile = (args, approve) => approve(['open_file', args.app],
-  `Allow Claude to open files in ${args.app}? They open in the background.`);
+// Apps open_file never opens a file in, whatever the person answers, so it doesn't ask about them.
+const neverLine = app => `open_file doesn't open files in ${app}, which runs or installs what it opens or isn't driven by sleight.`;
+const neverOpens = (app, bundleId = '') => matchBlockedApp(app, bundleId) || LAUNCHER_BUNDLES.has(bundleId.toLowerCase()) ? neverLine(app) : undefined;
+// grant: the relay writes the bundle ID here that the yes is for. A helper that finds the app by name may then act on that app
+// only. open_file opens by the ID itself.
+const approveOpenFile = (args, approve, appId) => approve(['open_file', args.app],
+  `Allow Claude to open files in ${args.app}? They open in the background.`, ...appId === undefined ? [] : [{ appId, grant: {} }]);
 
 export function prepareOpenFile(args, approve, { resolve = resolveAppId, openedFiles, blocked } = {}) {
   let approval;
@@ -837,43 +586,25 @@ export function prepareOpenFile(args, approve, { resolve = resolveAppId, openedF
     // Resolution can overlap target lookup; approval starts only when the caller is ready. A blocked app is never asked about.
     get approval() {
       return approval ??= (blocked ? bundleId.then(id => BUNDLE_ID.test(id) && blocked(id, args.app) || neverOpens(args.app, id)) : Promise.resolve(neverOpens(args.app)))
-        .then(refused => refused ? false : approveOpenFile(args, approve));
+        .then(refused => refused ? false : approveOpenFile(args, approve, bundleId));
     },
   };
 }
 
-export const HOVER_TOOL = {
-  name: 'hover',
-  description: 'Hover with the real pointer only after Help text, secondary actions, right-click and keys fail. ' +
-    'Tell the user first that it will move their pointer and bring the app forward for about N seconds: ' +
-    'the dwell plus capture and restoration (about two seconds with the default dwell). ' +
-    '`at` is relative to the selected window\'s top-left corner. Supply an exact `windowTitle` when more than one window is on screen. ' +
-    'Requires Screen Recording permission. Refuses points covered by another app or a different window of the same app; do not retry unchanged. ' +
-    'Brings the app forward, waits for hover UI, captures a screenshot while hovered, then ' +
-    'restores the pointer and front app. Reports takeoverMs. The user approves each app once per session.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      app: { type: 'string', minLength: 1, description: 'App name, bundle ID or path' },
-      windowTitle: { type: 'string', minLength: 1, description: 'Exact on-screen window title; required when the app has several windows. Missing or duplicate matches refuse.' },
-      at: { type: 'array', items: { type: 'number', minimum: 0 }, minItems: 2, maxItems: 2 },
-      waitMs: { type: 'integer', minimum: 100, maximum: 4000, description: 'Hover dwell, default 1500 ms; increase only if needed' },
-    },
-    required: ['app', 'at'], additionalProperties: false,
-  },
-};
 
 export function runScript(script, request, options = {}) {
   // Tests pass a stand-in for execFile directly; the drag cleanup path passes { cleanup: true }.
-  const { cleanup = false, run = execFile, trace = helperTrace, placeHand } = typeof options === 'function' ? { run: options } : options;
+  const { cleanup = false, run = execFile, trace = helperTrace, placeHand, scriptRoot = LIB } =
+    typeof options === 'function' ? { run: options } : options;
   if (helpersClosing && !cleanup) return Promise.resolve({ ok: false, error: 'sleight session is closing' });
   // Base64 PNGs from ordinary app windows can exceed execFile's 1 MiB default.
   // The ghost hand stops waiting for locate.js after 2 s; a stalled AX app must not leave osascripts running.
   const execOptions = { timeout: script === 'open-file-window.js' ? 1000 : script === 'hand/locate.js' ? 2500 : cleanup ? 3000 :
-    script === 'remote-approvals.js' ? (request.operation === 'catalog' ? 30000 : 1500) : script === 'stuck-escape.js' ? 5000 : 30000,
+    script === 'remote-approvals.js' ? (request.operation === 'catalog' ? 30000 : request.operation === 'consent-host' ? 750 : 1500) :
+      script === 'stuck-escape.js' ? 5000 : 30000,
     ...(script === 'hover.js' ? { maxBuffer: 16 * 1024 * 1024 } : {}) };
   if (script === 'drag.js') request = { ...request, deadline: Date.now() + execOptions.timeout,
-    dp7: process.env.SLEIGHT_DP7 !== '0', dp2: process.env.SLEIGHT_DP2 !== '0', trace: !!process.env.SLEIGHT_TRACE };
+    dp2: process.env.SLEIGHT_DP2 !== '0', trace: !!process.env.SLEIGHT_TRACE };
   // Their cover checks skip the ghost hand's panel by this pid, which only the launcher sets: a pid
   // in the call could exempt a window that really covers the point.
   if (script === 'drag.js' || script === 'hover.js') {
@@ -884,8 +615,9 @@ export function runScript(script, request, options = {}) {
     let child, detachPlacement;
     const placement = placeHand && ['drag.js', 'hover.js'].includes(script);
     const token = placement ? randomUUID().replaceAll('-', '') : undefined;
-    const args = placement ? [join(LIB, 'hand/pointer-placement.js'), join(LIB, script), JSON.stringify(request), token] : [join(LIB, script), JSON.stringify(request)];
-    child = ownHelper(run('osascript', ['-l', 'JavaScript', ...args], execOptions, (err, stdout, stderr) => {
+    const path = join(scriptRoot, script);
+    const args = placement ? [join(LIB, 'hand/pointer-placement.js'), path, JSON.stringify(request), token] : [path, JSON.stringify(request)];
+    child = ownHelper(run('/usr/bin/osascript', ['-l', 'JavaScript', ...args], execOptions, (err, stdout, stderr) => {
       detachPlacement?.();
       const diagnostic = String(stderr ?? '').split('\n').filter(line => {
         if (placement && (line.startsWith('sleight-place ') || line.startsWith('sleight-place-timeout '))) return false;
@@ -914,7 +646,7 @@ export function runScript(script, request, options = {}) {
 
 const text = (value, isError) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 1) }], ...(isError ? { isError: true } : {}) });
 
-async function performDrag(args, runLocal, afterDrag, onDrag) {
+async function performDrag(args, runLocal, afterDrag, onDrag, glide) {
   const focus = await runLocal('drag-focus.js', { op: 'capture', app: args.app });
   if (!focus.ok) return text(focus.error, true);
   let result, dragTimedOut = false, dragRefused = false;
@@ -947,10 +679,11 @@ async function performDrag(args, runLocal, afterDrag, onDrag) {
     result = { ...result, error: `${result.error}; for files, use Copy and then the app's Move command; for list items, Cut and Paste` };
   }
   const { ok, _sleightHand, ...rest } = result;
+  if (glide && args.from === 'the current text selection') rest.format = 'plain text';
   // Resolved points are private renderer metadata, never a tool result or text endpoint.
   if (ok && _sleightHand) try { onDrag?.(_sleightHand); } catch {}
   const reply = text(rest, !ok);
-  if (process.env.SLEIGHT_DP4 !== '0' && result.textChanged === true && afterDrag) {
+  if (result.textChanged === true && afterDrag) {
     try { reply.content.push(...await afterDrag(result)); }
     catch { /* The drag result stands when its optional read fails. Never repeat input. */ }
   }
@@ -959,7 +692,8 @@ async function performDrag(args, runLocal, afterDrag, onDrag) {
 
 // These fields come only from the relay after it validates the public call.
 const LOCAL_PRIVATE_FIELDS = {
-  select_window: ['expectedAppId'],
+  // gshown1: reuseAcquired: true marks the relay's own getApp window option selection (runtime-select fills it in).
+  select_window: ['expectedAppId', 'reuseAcquired'],
   drag: ['screenshot', 'screenshots', 'screenshotFrame', 'screenshotFrames', 'screenshotsByWindow',
     'elementLines', 'elementWindow', 'toElementLines', 'toElementWindow'],
 };
@@ -970,17 +704,17 @@ export function validateLocalToolArguments(name, args, { internal = false } = {}
   validateLocalArguments(tool, publicArgs);
 }
 
-export async function callLocalTool(name, args, approve, runLocal = runScript, resolved, prepared, { blocked, resolve = resolveAppId, afterDrag, onDrag, placeHand, current = () => {}, internal = false, allowForbidden = false } = {}) {
+export async function callLocalTool(name, args, approve, runLocal = runScript, resolved, prepared, { blocked, resolve = resolveAppId, afterDrag, onDrag, placeHand, current = () => {}, internal = false, allowForbidden = false, glide = false } = {}) {
   try { validateLocalToolArguments(name, args, { internal }); }
   catch (error) { return text(error.message, true); }
-  let policy = localTargetPolicy(name, args, resolved, allowForbidden);
+  let policy = localTargetPolicy(name, args, resolved, allowForbidden, { glide });
   if (policy.refusal) return text(policy.refusal, true);
   current();
   if (name !== 'notifications' && name !== 'open_file' && !(name === 'menu_bar' && args.op === 'apps') && !resolved) {
     try { resolved = { app: args.app, appId: await resolve(args.app) }; }
     catch (error) { return text(String(error?.message ?? error), true); }
     current();
-    policy = localTargetPolicy(name, args, resolved, allowForbidden);
+    policy = localTargetPolicy(name, args, resolved, allowForbidden, { glide });
     if (policy.refusal) return text(policy.refusal, true);
   }
   const originalApprove = approve;
@@ -998,7 +732,7 @@ export async function callLocalTool(name, args, approve, runLocal = runScript, r
   current();
   if (name === 'hover') {
     if (!await approve(['hover', args.app], `Allow Claude to hover in ${args.app}? It moves your pointer briefly.`)) {
-      return text(`The user didn't allow hovering in ${args.app}. Stop and tell them; don't work around it.`, true);
+      return text(`The user didn't allow hovering in ${args.app}. Stop and tell them; don't work around it. Their next message lets you ask again.`, true);
     }
     const { ok, image, _sleightHand, ...rest } = await run('hover.js', args);
     if (ok && _sleightHand) try { onDrag?.(_sleightHand); } catch {}
@@ -1017,47 +751,60 @@ export async function callLocalTool(name, args, approve, runLocal = runScript, r
     }
     const never = neverOpens(args.app, await bundleId);
     if (never) return text(never, true);
-    if (!await approveOpenFile(args, approve)) {
-      return text(`The user didn't allow opening files in ${args.app}. Stop and tell them; don't work around it.`, true);
+    if (!await approveOpenFile(args, approve, bundleId)) {
+      return text(`The user didn't allow opening files in ${args.app}. Stop and tell them; don't work around it. Their next message lets you ask again.`, true);
     }
     return openDocument(args, { ...prepared ? { ...prepared, fast: true, target: resolved } : {}, ...bundleId ? { bundleId } : {}, ...blocked ? { blocked } : {}, current });
   }
   if (name === 'drag') {
-    if (!await approve(['drag', args.app], `Allow Claude to drag in ${args.app}? Background comes first; foreground fallback can move your pointer for a few seconds.`)) {
-      return text(`The user didn't allow dragging in ${args.app}. Stop and tell them; don't work around it.`, true);
+    const message = glide
+      ? `Allow Claude to move the current text selection in ${args.app}? It uses Accessibility and sends Shift only to that app after the write.`
+      : `Allow Claude to drag in ${args.app}? Background comes first; foreground fallback can move your pointer for a few seconds.`;
+    const grant = {};
+    if (!await approve(['drag', args.app], message, { grant })) {
+      return text(`The user didn't allow dragging in ${args.app}. Stop and tell them; don't work around it. Their next message lets you ask again.`, true);
     }
-    const operation = performDrag(args, run, afterDrag, onDrag);
+    const operation = performDrag(grant.appId ? { ...args, expectedAppId: grant.appId } : args, run, afterDrag, onDrag, glide);
     pendingDrags.add(operation);
     try { return await operation; }
     finally { pendingDrags.delete(operation); }
   }
   let request;
   if (name === 'menu_bar') {
+    const grant = {};
     if (args.op !== 'apps') {
       if (!args.app) return text('menu_bar needs `app` for this op.', true);
-      if (!await approve(['menu_bar', args.app], `Allow Claude to use ${args.app}'s menu bar item?`)) {
-        return text(`The user didn't allow ${args.app}'s menu bar item. Stop and tell them; don't work around it.`, true);
+      if (!await approve(['menu_bar', args.app], `Allow Claude to use ${args.app}'s menu bar item?`, { grant })) {
+        return text(`The user didn't allow ${args.app}'s menu bar item. Stop and tell them; don't work around it. Their next message lets you ask again.`, true);
       }
     }
     request = { caller: 'menu_bar', op: args.op,
-      ...args.op === 'apps' ? {} : { app: args.app },
+      ...args.op === 'apps' ? {} : { app: args.app, ...grant.appId ? { expectedAppId: grant.appId } : {} },
       ...['open', 'choose', 'close'].includes(args.op) && args.item !== undefined ? { item: args.item } : {},
       ...args.op === 'choose' && args.path !== undefined ? { path: args.path } : {},
       ...args.op === 'press' && args.element !== undefined ? { element: args.element } : {} };
   } else {
     if (!await approve(['notifications'], 'Allow Claude to read and use your notifications?')) {
-      return text("The user didn't allow notifications. Stop and tell them; don't work around it.", true);
+      return text("The user didn't allow notifications. Stop and tell them; don't work around it. Their next message lets you ask again.", true);
     }
     request = args.op === 'list' ? { caller: 'notifications', op: 'notifications' }
       : { caller: 'notifications', op: 'notify-press', banner: args.banner, button: args.button };
   }
-  const result = await run('menubar.js', request);
+  const menuRead = () => ` For app menus, read in js: await cua.getApp(${JSON.stringify(args.app)}, {launch:false})`;
+  let result;
+  try { result = await run('menubar.js', request); }
+  catch (error) {
+    if (name === 'menu_bar' && args.app && error?.code === 'INVALID_PARAMS' && error.clipboard !== 'untouched')
+      error.message += menuRead();
+    throw error;
+  }
   if (result.ok) {
     const { ok, ...rest } = result;
     return text(rest);
   }
   const hint = result.accessibility
-    ? ' macOS hasn\'t given the app running Claude Code Accessibility permission. Turn it on under System Settings → Privacy & Security → Accessibility (for Terminal, iTerm or Claude, whichever runs this session).'
+    ? ' Grant Accessibility permission to the app running this session in System Settings → Privacy & Security → Accessibility, then restart that app.'
+    : name === 'menu_bar' && args.app && (result.error === 'INVALID_PARAMS' || /has no status item in the menu bar/.test(result.error)) ? menuRead()
     : '';
   return text(`${result.error}${hint}`, true);
 }
@@ -1070,6 +817,7 @@ export function remoteApprovalOptions(env = process.env, run = runScript) {
 }
 
 // Apps that run Claude Code and show its forms in their own window and phone app. T3 Code: read in its code, 2026-12-23.
+// The relay also checks that the client is Claude Code, because a Codex started from a T3 shell inherits this variable.
 const FORM_HOSTS = new Set(['t3-code']);
 
 // SLEIGHT_APPROVAL_PROMPT=dialog or client picks how approvals reach the user;
@@ -1087,11 +835,14 @@ export function approvalOptions(env = process.env, dialog = askWithDialog) {
       : 'without the sleight mod: turn_ended hidden, no turbo, sleight ends turns itself'}\n`);
   };
   const prompt = (message, scoped, options) => dialog(message, scoped, { ...options, ...wording });
-  Object.assign(prompt, { allowsAlways: false, allowsReview: false });
+  // hostForms: the host still shows the person a form, for the change review. The desktop app's Code tab declines every form
+  // unseen, whether the dialog is its default or was set.
+  Object.assign(prompt, { allowsAlways: false, allowsReview: false, hostForms: env.CLAUDE_CODE_ENTRYPOINT !== 'claude-desktop' });
   // Even `client` and `dialog` keep this rule: in a host that can answer forms by itself, the panel asks what only a person may answer.
-  const extras = { onInitialize, wording: () => wording, panelAsk: prompt, answersForms: info => answersForms(info, env) };
-  if (setting === 'dialog' || (!setting && env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop')) return { ask: prompt, ...extras };
-  return { fallbackAsk: setting === 'client' ? undefined : prompt, hostShowsForms: FORM_HOSTS.has(env.CLAUDE_CODE_ENTRYPOINT), ...extras };
+  const extras = { onInitialize, wording: () => wording, hostShowsForms: FORM_HOSTS.has(env.CLAUDE_CODE_ENTRYPOINT),
+    panelAsk: prompt, answersForms: info => answersForms(info, env) };
+  if (setting === 'dialog' || (!setting && env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop')) return { ask: prompt, ...extras, dialogOnly: setting === 'dialog' };
+  return { fallbackAsk: setting === 'client' ? undefined : prompt, ...extras };
 }
 
 // No shell argument or environment setting supplies the user's message or a lasting consent answer.
@@ -1156,413 +907,55 @@ export function shellCardContext({ now = Date.now, clock = { setTimeout, clearTi
   };
 }
 
-// The fixed trusted host authenticates opt-in and package before binding a
-// branded frontend. Environment and project settings cannot supply one.
-export function directBrowserServer(server, frontend) {
-  if (frontend === undefined) return server;
-  if (!isV3Frontend(frontend)) throw Error('TRUSTED_ROUTE_REQUIRED');
-  return { ...server, env: { ...server.env, CUA_REPL_ENABLED_SURFACES: 'browser,computer' } };
+import { createInstalledBrowserBridge, sessionTurbo, turboState } from './turbo-startup.mjs';
+export { createInstalledBrowserBridge, ensureInstalledTurbo, prepareInstalledStartup, turboOff, turboState } from './turbo-startup.mjs';
+
+// Runtime selection keeps the ChatGPT engine out of the Glide module graph.
+// Engine setup and doctor use this same entry after choosing the engine.
+export function loadLegacyEngine() {
+  return import('./legacy-engine/start.mjs');
 }
 
-// Preserve native guidance verbatim. Only an authenticated direct route selects
-// the compact browser section; default and lean engine skills stay unchanged.
-export function directBrowserRules(rules, frontend) {
-  if (frontend === undefined) return rules;
-  if (!isV3Frontend(frontend) || !/^b[A-Za-z0-9_-]{1,63}$/.test(frontend.browser ?? '') || typeof rules !== 'string') throw Error('TRUSTED_ROUTE_REQUIRED');
-  const section = /## Browsers\n[\s\S]*?(?=\n## |$)/;
-  if (!section.test(rules)) throw Error('TRUSTED_ROUTE_REQUIRED');
-  const compact = readFileSync(join(LIB, '../skills/drive-mac-apps/BROWSERS.turbo-v3.md'), 'utf8').trimEnd()
-    .replace('{browser}', frontend.browser).replace('{application}', frontend.application ? ` (${frontend.application})` : '');
-  return rules.replace(section, compact + '\n');
-}
+// An embedded caller can still request a ready session before connecting its streams.
+export const serve = options => import('./mcp-front.mjs').then(front => front.serve(options));
 
-// Typed v3 unavailability is handled by installed startup, which keeps the
-// engine route available. Retired factories never get a second connection.
-// detail: the stage the worker's startup stopped at and its code (worker.mjs unavailableFrame), when it said.
-const startupDetail = detail => detail?.stage ? ` at ${detail.stage}${detail.reason && detail.reason !== detail.code ? `: ${detail.reason}` : ''}` : '';
-function installedUnavailable(code, detail) {
-  process.stderr.write(`sleight: turbo unavailable (${code}${startupDetail({ ...detail, code })}); using the engine. Check turbo settings and run sleight-mcp --doctor before retrying turbo.\n`);
-}
-export async function createInstalledBrowserBridge(factories, options) {
-  return (factories?.v3 ?? (await import('./direct-browser/worker.mjs')).createV3Bridge)(options);
-}
-
-// Turbo is on by default: before the bridge is built, write turbo.json when it is absent or no longer matches this
-// install (a plugin update or a new node version). An opted-out or unsafe file is left alone. Any failure keeps the
-// engine path and logs one line. Only the launcher's own entry asks for this (run's ensureTurbo), so a test or tool
-// that imports run() or supplies a factory never writes the user's file.
-export async function ensureInstalledTurbo(log = text => process.stderr.write(text), options = {}) {
-  try {
-    const result = (await import('./direct-browser/turbo-setup.mjs')).ensureTurboConfig(options);
-    if (result.message) log(`sleight: ${result.message}\n`);
-    return result;
-  } catch { return undefined; }
-}
-
-// SLEIGHT_TURBO=0 keeps this server on the engine path: no turbo.json write, no bridge and no browser_* tools. It can only
-// turn turbo off, so an environment that sets it never gains anything (the Firefox and Safari benchmark arms set it).
-export const turboOff = (env = process.env) => env.SLEIGHT_TURBO === '0';
-// The bridge's startup forks the worker and selects the browser connection; it sends the browser nothing. A failure
-// that can pass on a second try (worker.mjs transientStartup: the worker died or hung, or Chrome changed an entry
-// between two reads) starts once more after retryDelayMs, instead of leaving turbo off for the whole session. Each
-// failed attempt goes to the trace (SLEIGHT_TRACE) with its stage and code.
-export async function prepareInstalledStartup(factory, unavailable = installedUnavailable, { ensure, log = text => process.stderr.write(text), env = process.env,
-  retryDelayMs = 300, trace = traceStartupFailure, defer = false, deferredDependencies, throwFailure = false, signal } = {}) {
-  if (turboOff(env)) return { directBrowser: undefined, directHost: undefined };
-  try { await ensure?.(log); } catch { /* Setup never blocks startup. */ }
-  for (let attempt = 1; ; attempt++) {
-    try {
-      signal?.throwIfAborted();
-      const bridge = defer ? createDeferredV3Bridge(async options => (await prepareInstalledStartup(factory, unavailable,
-        { log, env, retryDelayMs, trace, throwFailure: true, ...options })).directHost, deferredDependencies)
-        : await (factory ?? (options => createInstalledBrowserBridge(undefined, options)))({ signal });
-      if (!bridge) return { directBrowser: undefined, directHost: undefined };
-      return { directBrowser: createV3Frontend(bridge), directHost: bridge, turnHook: { close: () => bridge.detach() } };
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      const code = /^[A-Z][A-Z0-9_]{0,127}$/.test(error?.message) ? error.message : 'TURBO_STARTUP_FAILED';
-      const detail = typeof error?.stage === 'string' ? { stage: error.stage, reason: error.reason } : undefined;
-      const retrying = !signal?.aborted && attempt === 1 && transientStartup(error);
-      if (detail) try { trace({ code, ...detail, attempt, retrying }); } catch {}
-      if (retrying) {
-        log(`sleight: turbo startup failed (${code}${startupDetail({ ...detail, code })}); starting it once more.\n`);
-        await new Promise(resolve => setTimeout(resolve, retryDelayMs));
-        continue;
-      }
-      if (detail) unavailable(code, detail); else unavailable(code);
-      if (throwFailure) throw Object.assign(Error(code), detail);
-      return { directBrowser: undefined, directHost: undefined, turboUnavailable: code };
-    }
-  }
-}
-
-export function turboState(readConfig, env = process.env) {
-  if (turboOff(env)) return { enabled: false };
-  try { return { enabled: !!readConfig() }; } catch { return { enabled: false }; }
-}
-
-export async function run({ platform = process.platform, windows, leaseDirectory, inspectInput: inspectStoppedInput, healthHelperFactory = createAppHealthHelper, browserFactory,
-  directBrowser, ensureTurbo = false, shellRoute = false, runRetentionOptions, clientOutputFactory, ownRuntimeOptions = {}, browserSelectionFactory = createBrowserSelection,
-  logging = approvalLogging,
-  approvalStorage = { load: loadPreapproved, live: livePreapproved, add: addPreapprovedAsync },
-  paymentCardFactory = createPaymentCard, recoverClipboard = recoverNativeClipboard, sweepClipboard = sweepClipboardSnapshots } = {}) {
+export async function run(options = {}) {
+  const { platform = process.platform, windows, shellRoute, ownRuntimeOptions = {}, toolsMissing } = options;
   if (platform === 'win32') return (await import('./windows-launch.mjs')).runWindows(windows);
-  await sweepClipboard();
-  if (selectRuntime() === 'own') {
+  if (platform === 'darwin' && !shellRoute && !ownRuntimeOptions.input) watchStdioParent(process.stdin, process.stdout);
+  const plan = await startupPlan({ platform, toolsMissing });
+  return runSelected(plan, options);
+}
+
+export async function runSelected(plan, { idle = false, leaseDirectory, inspectInput: inspectStoppedInput, healthHelperFactory, browserFactory,
+  directBrowser, ensureTurbo = false, shellRoute = false, runRetentionOptions, clientOutputFactory, ownRuntimeOptions = {},
+  logging = approvalLogging, approvalStorage = approvalStore, preparedTurbo,
+  paymentCardFactory = createPaymentCard, recoverClipboard, sweepClipboard = sweepClipboardSnapshots } = {}) {
+  if (plan.routed) return (await import('./runtime-router.mjs')).runRuntimeRouter({ plan, script: fileURLToPath(import.meta.url),
+    args: process.argv.slice(2) });
+  if (!idle || shellRoute) await sweepClipboard();
+  if (plan.primary === 'own') {
     const prepared = shellRoute ? { turboUnavailable: shellRelayOptions().turboUnavailable }
-      : directBrowser === undefined ? await prepareInstalledStartup(browserFactory, undefined, { ensure: ensureTurbo ? ensureInstalledTurbo : undefined, defer: true }) : { directBrowser };
+      : preparedTurbo ?? await sessionTurbo({ browserFactory, ensureTurbo, directBrowser });
     const own = await import('./runtime-select.mjs');
-    const host = await own.prepareOwnRuntimeHost({ driverOptions: ownRuntimeOptions.driverOptions, lazy: true });
-    try { return await own.runOwnRuntime({ leaseDirectory, approvalStorage, ...prepared, ...ownRuntimeOptions, ...host }); }
+    const host = await own.prepareOwnRuntimeHost({ driverOptions: ownRuntimeOptions.driverOptions, lazy: true, idle });
+    try { return await own.runOwnRuntime({ leaseDirectory, approvalStorage,
+      allowForbidden: (terminal = true) => terminal && forbiddenTargetsAllowed(readForbiddenTargets),
+      onFirstCall: idle ? sweepClipboard : undefined, ...prepared, ...ownRuntimeOptions, ...host,
+      relayOptions: ownRuntimeOptions.relayOptions ?? {
+        ...(shellRoute ? {} : remoteApprovalOptions()),
+        cursor: (await import('./hand/events.mjs')).sessionCursorEvents() } }); }
     catch (error) {
-      host.runtimeHost.startup.abort();
-      try { await host.driver.close(); } finally { host.runtimeHost.actionEvents.close(); }
+      await (await import('./glide-host.mjs')).discardHost(host);
       throw error;
     }
   }
-  await recoverClipboard();
-  let finishStartup;
-  const startupReady = new Promise(resolve => { finishStartup = resolve; });
-  process.stdin.on('end', () => stop());
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, () => stop(signal));
-  }
-  // The ghost hand's session client, before turbo's bridge forks its worker so the worker can share the session's one host.
-  // It spawns nothing until sleight acts or turbo forks, and the default off setting leaves it out. The relay's hand hooks take this
-  // same client.
-  // The hand client can report numeric host events before approval logging exists. Retain them.
-  let handTrace;
-  const earlyHandTrace = [];
-  const cursor = sessionCursorEvents();
-  const runRetention = startRunRetention({
-    ...runRetentionOptions,
-    onSkip: row => process.stderr.write(`sleight runs: skipped ${row.name}: ${row.reason}\n`),
-    onError: error => process.stderr.write(`sleight runs: retention failed: ${error.code ?? error.message}\n`),
-  });
-  await runRetention.ready;
-  process.once('exit', () => runRetention.close());
-  const pause = createSessionPause();
-  process.once('exit', () => cursor.close());
-  // The relay always starts: a hand that can't be created leaves the session without one.
-  let hand;
-  try {
-    hand = (await import('./hand/client.mjs')).sessionHandClient({ onPause: value => pause.set(value), trace: (direction, msg) => { if (handTrace) handTrace(direction, msg); else if (earlyHandTrace.length < 64) earlyHandTrace.push([direction, msg]); } });
-  } catch { if (earlyHandTrace.length < 64) earlyHandTrace.push(['hand-off', { reason: 'client', code: 'HAND_CLIENT_FAILED' }]); }
-  process.once('exit', () => hand?.close());
-  // Claim the trace with O_EXCL before startup workers append their numeric events to it.
-  const { preapproved, appendNotice: appendPreapprovedNotice } = sessionPreapproved(approvalStorage);
-  const { trace, grantAudit } = logging(preapproved);
-  const prepared = shellRoute ? { turboUnavailable: shellRelayOptions().turboUnavailable }
-    : directBrowser === undefined ? await prepareInstalledStartup(browserFactory, undefined, { ensure: ensureTurbo ? ensureInstalledTurbo : undefined, defer: true }) : { directBrowser };
-  directBrowser = prepared.directBrowser;
-  const turnHook = prepared.turnHook;
-  process.once('exit', () => { turnHook?.close(); });
-  let flowRules;
-  try { flowRules = loadFlowRules(); } catch (err) { fail(err.message); }
-  // The user's blocks and site limits. With site limits already set, which apps are browsers is asked now, not at the first action.
-  const permissionCheck = createPermissionCheck(), webBrowser = webBrowserCheck();
-  if (permissionCheck.sitesLimited()) webBrowser.ask();
-  const appBlocked = (bundleId, app) => permissionCheck.app({ bundleId, name: app });
-  helperTrace = trace;
-  handTrace = trace;
-  for (const event of earlyHandTrace.splice(0)) trace?.(...event);
-  let s = directBrowserServer(resolveServer(), directBrowser);
-  if (s.error) fail(s.error);
-  if (!existsSync(s.command)) fail(`server runtime missing: ${s.command}`);
-  let surfaceCache, child, childClosed, firstCallObserver, relay, paymentCard;
-  let stopping = false, deadCleanup;
-  let stoppingForReceipt = false;
-  let terminating = false;
-  const browserSelection = browserSelectionFactory();
-  let activeServer = s;
-  const serverIdentity = server => JSON.stringify([server.version, server.configPath, server.command, server.args]);
-  let runningServerIdentity;
-  function prepareEngine() {
-    const latest = directBrowserServer(resolveServer(), directBrowser);
-    if (latest.error) throw new Error(latest.error);
-    if (!Array.isArray(latest.args) || !latest.args.length || latest.args.some(arg => typeof arg !== 'string')) {
-      throw new Error('Engine launch arguments are invalid.');
-    }
-    for (const [label, path] of restartLaunchFiles(latest.command, latest.args)) {
-      if (typeof path !== 'string' || !existsSync(path)) throw new Error(`server ${label} missing: ${path}`);
-    }
-    return latest;
-  }
-  async function startEngine(isCurrent = () => true, preparedServer = prepareEngine(), first = false) {
-    s = preparedServer;
-    runningServerIdentity = serverIdentity(s);
-    surfaceCache = directBrowser ? undefined : selectSurfaces(s);
-    activeServer = directBrowser ? directBrowserServer(s, directBrowser) : await browserSelection.prepare(s);
-    if (!isCurrent()) { await surfaceCache?.close(); throw new Error('Engine restart was stopped.'); }
-    const current = spawn(activeServer.command, activeServer.args, { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...activeServer.env } });
-    child = current;
-    trace?.('engine-started', { pid: current.pid });
-    childClosed = new Promise(resolve => current.once('close', (code, signal) => { trace?.('engine-closed', { code, signal }); resolve({ code, signal }); }));
-    let startError;
-    current.on('error', err => { startError = err; });
-    const observer = firstClientCallRefresh(surfaceCache), cache = surfaceCache;
-    firstCallObserver = observer;
-    current.on('close', async (code, signal) => {
-      if (current !== child || stoppingForReceipt) return;
-      observer.dispose(); await cache?.close();
-      relay?.engineEnded(startError ? `Could not start engine: ${startError.message}`
-        : `Engine exited (${signal ?? code ?? 'unknown'}).`);
-      if (stopping) {
-        await paymentCard?.close?.();
-        await stopHelpers(); await appHealth.close(); await relay.close(); process.exit(code ?? 0);
-      }
-      // The launcher outlives an engine that died unplanned, so stop its helpers as a Stop does (the relay revokes
-      // direct browser work). A restart waits for this.
-      deadCleanup = stopHelpers().catch(() => {});
-    });
-    terminating = false; stoppingForReceipt = false;
-    // The first start is fatal when the engine can't spawn, as before: no client call or relay exists yet to
-    // receive an error, and the client's initialize would wait forever. Later starts recover through the relay.
-    if (first) await new Promise((resolve, reject) => current.once('spawn', resolve).once('error', reject))
-      .catch(err => fail(`could not start server: ${err.message}`));
-    return { serverIn: current.stdin, serverOut: current.stdout };
-  }
-  await startEngine(undefined, s, true);
-  function terminateEngine(signal = 'SIGTERM') {
-    if (terminating || child.exitCode !== null || child.signalCode !== null) return;
-    terminating = true;
-    const current = child;
-    current.stdin.end();
-    // The launcher owns this child. Finish collecting it before exit cleanup
-    // releases the leases, including when a call or approval never answers.
-    setTimeout(() => current.kill(signal), 2000).unref();
-    setTimeout(() => current.kill('SIGKILL'), 5000).unref();
-  }
-  const sessionId = randomUUID();
-
-  let appHealth = healthHelperFactory();
-  const openedFiles = new Map();
-  process.once('exit', () => appHealth.close());
-  const cardContext = shellRoute ? shellCardContext() : undefined;
-  const replayClient = replayBridge({ input: process.stdin,
-    output: clientOutputFactory?.(process.stdin, process.stdout) ?? process.stdout, ...cardContext });
-  paymentCard = paymentCardFactory(shellRoute ? { presentation: { icon: ICON },
-    requestContext: cardContext.current, prepareTimeoutMs: 175000, onStatus: params => {
-    replayClient.clientOut.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/sleight/approval', params }) + '\n');
-  } } : undefined);
-  // Compilation checks for installed Apple tools before xcrun and starts no UI.
-  // The first request joins this work; startup does not wait for a cold compiler.
-  if (shellRoute) void paymentCard.prepare?.();
-  const approval = shellRoute ? shellRelayOptions(undefined, paymentCard) : approvalOptions();
-  const { wording, ...promptOptions } = approval;
-  relay = createRelay({
-    directBrowser, turboUnavailable: prepared.turboUnavailable,
-    directHost: prepared.directHost,
-    ...remoteApprovalOptions(),
-    startupCache: createStartupCache({ identity: startupIdentity(activeServer, join(LIB, '..')) }),
-    browserChoice: browserSelection.choice,
-    backendChanged: () => browserSelection.changed(),
-    prepareEngine,
-    engineChanged: () => {
-      // Re-enter the ordinary engine preparation on its next call after deferred turbo fails.
-      if (directBrowser && prepared.directHost?.unavailable?.()) { directBrowser = undefined; return true; }
-      try {
-        const latest = directBrowserServer(resolveServer(), directBrowser);
-        return !latest.error && serverIdentity(latest) !== runningServerIdentity;
-      } catch { return false; } // An update may be replacing the cache directory right now.
-    },
-    diagnoseRead: (app, control, readControl) => diagnoseReadFailure(app, control, { readControl, probeApp: appHealth.probe }),
-    staleHelperCheck: async () => staleHelperJobs(await listLaunchdJobs()),
-    settleTextWrite: (target, current, grant) => settleTextWrite(target, current, grant,
-      { identity: window => appHealth.windowIdentity(window), run: runScript }),
-    prepareTextWrite: (target, current) => {
-      if (!existsSync(join(LIB, 'settle-text-write.js'))) throw new Error('Text-write settle helper is unavailable.');
-      return prepareTextWrite(target, current, { identity: window => appHealth.windowIdentity(window), run: runScript });
-    },
-    stuckEscape: stuckEscapeOption(process.env, { identity: window => appHealth.windowIdentity(window), run: runScript }),
-    spaceProbe: app => appHealth.probe(app),
-    frontRestore: process.env.SLEIGHT_FRONT_RESTORE === '0' ? undefined : request => appHealth.frontRestore(request),
-    guardMode: process.env.SLEIGHT_GUARD,
-    guardLightReturn: lightReturnEnabled(),
-    simFocusNote: process.env.SLEIGHT_SIM_FOCUS_NOTE !== '0', // Screenshot scale advice for any app.
-    resultTrim: process.env.SLEIGHT_RESULT_TRIM === '1',
-    firstCallBatch: firstCallBatchSetting(process.env.SLEIGHT_FIRST_CALL_BATCH),
-    warmRepl: process.env.SLEIGHT_WARM_REPL !== '0',
-    // Opt-in: as a default it timed out lease-launcher's stop-then-lazy-start test (2026-10-17); find why before defaulting it.
-    warmEngine: process.env.SLEIGHT_WARM_ENGINE !== '0',
-    // Default since the 2026-10-17 A/B; =0 only for A/B baselines.
-    openFast: process.env.SLEIGHT_OPEN_FAST !== '0',
-    onClientReply: message => { firstCallObserver?.reply(message); appendSettingsSealNotes(message); appendPreapprovedNotice(message); },
-    confirmPayments: paymentConfirmationSetting(),
-    rs: process.env.SLEIGHT_RS,
-    // sleight's own card for an engine-path payment the gate stopped (payment-card.mjs); opened on the first such payment.
-    paymentCard,
-    // The shell waits for the card's own deadline, unlike hosts with a shorter MCP tool timeout.
-    ...(shellRoute ? { paymentCardHoldMs: 300000 } : {}),
-    clientIn: replayClient.clientIn,
-    clientOut: replayClient.clientOut,
-    serverIn: child.stdin,
-    serverOut: child.stdout,
-    sessionId,
-    clipboardHelper: join(LIB, 'clipboard.js'),
-    clipboardMode: process.env.SLEIGHT_CLIPBOARD,
-    // SLEIGHT_APPROVAL_SCOPE=once asks again on every action instead.
-    approvalScope: ['once', 'document'].includes(process.env.SLEIGHT_APPROVAL_SCOPE) ? process.env.SLEIGHT_APPROVAL_SCOPE : 'session',
-    ...promptOptions,
-    preapproved,
-    alwaysAllow: async (app, riskLevel) => { await approvalStorage.add(app, riskLevel); preapproved.add(app, riskLevel); },
-    grantAudit,
-    flowRules,
-    changeReview: process.env.SLEIGHT_CHANGE_REVIEW === '1',
-    ...receiptOptions(),
-    ...outcomeOptions(),
-    // End the engine's turn after 30 s without a running call, so the app it
-    // holds is released even where the mod doesn't run. 0 turns this off.
-    idleTurnEndMs: Number(process.env.SLEIGHT_IDLE_TURN_END_MS ?? 30000),
-    // The mod runs only in Claude Code, which initialize's clientInfo names (hostWording).
-    modHost: () => wording().claudeCode,
-    inputLease: new InputLease({ directory: leaseDirectory, holder: `session ${sessionId} (pid ${process.pid})` }),
-    // Snapshot at launch: lifting the switch needs a new relay session. A stale
-    // refusal stays closed even if the runtime adapter observes a later change.
-    engineForbiddenTargets: forbiddenTargetsAllowed(readForbiddenTargets),
-    // The user's blocks, read again whenever permissions.json changes.
-    permissions: { ...permissionCheck, noteApp: noteCurrentApp },
-    webBrowser,
-    onLeaseFault: err => { process.stderr.write(`sleight: ${err.message}; stopping the owned engine.\n`); terminateEngine(); },
-    // SLEIGHT_MENU_BAR=0 leaves out the menu bar and notification tools,
-    // SLEIGHT_DRAG=0 the drag tool, SLEIGHT_HOVER=0 the hover tool,
-    // SLEIGHT_SELECT_WINDOW=0 window selection.
-    localTools: {
-      tools: localToolDefinitions(),
-      // Status-only apps need identity resolution without a window lookup.
-      resolve: async app => ({ app, appId: await resolveAppId(app) }),
-      prepareOpen: (args, approve) => prepareOpenFile(args, (parts, message, options) =>
-        approve(parts, wordForHost(message, wording()), options), { openedFiles, blocked: appBlocked }),
-      reopen: (bundleId, path) => reopenDocument(bundleId, path, { openedFiles }),
-      selectionWindow: target => runScript('handle-selection-window.js', target),
-      call: (name, args, approve, runLocal, resolved, prepared, options) => callLocalTool(name, args, (parts, message, options) =>
-        approve(parts, wordForHost(message, wording()), options), runLocal, resolved, prepared,
-        { ...options, blocked: appBlocked }),
-      target: async args => {
-        const result = await appHealth.target(args);
-        // sleight's own consent host answers with its one line, which Claude passes on.
-        if (!result.ok) throw new Error(result.ownHost ? result.error : `Input lease: ${result.error}`);
-        return result.target;
-      },
-    },
-    trace,
-    // The ghost hand, only when the settings enable it, on the session's one client (made above, before turbo forks).
-    cursor, pause, pauseHost: hand,
-    hand: createRelayHand({ client: hand, events: cursor, locate: request => appHealth.handLocate(request), trace: (direction, msg) => trace?.(direction, msg),
-      clientOptions: { trace: (direction, msg) => trace?.(direction, msg) } }),
-    guardTiming: !!process.env.SLEIGHT_TRACE,
-    traceCode: process.env.SLEIGHT_TRACE_CODE === '1',
-    // SLEIGHT_SKILL=none leaves the skill out, for A/Bs. The app-agnostic skill replaced the old one after
-    // matching or beating it: 14.5 s against 15.6 s a run, and 38.9 s against 44.7 s on textedit-save (2026-10-11).
-    firstCallRules: process.env.SLEIGHT_SKILL === 'none' ? undefined : shellRoute
-      ? skillRules(undefined, { ...process.env, SLEIGHT_CONFIRM_PAYMENTS: 'always', SLEIGHT_RS: '0' })
-        .replaceAll('`mcp__plugin_sleight_computer__js`', "`sleight-mcp js '<code>'` through the local shell")
-      : directBrowserRules(skillRules(), directBrowser),
-    keyboardTaps: () => appHealth.keyboardTaps(),
-    windowIdentity: window => appHealth.windowIdentity(window),
-    // SLEIGHT_OFFSCREEN_CLICK=0 is the A/B arm without the offscreen-row note.
-    elementVisibility: process.env.SLEIGHT_OFFSCREEN_CLICK === '0' ? undefined
-      : async request => (await appHealth.elementVisibility?.(request)) ?? { status: 'unknown' },
-    beginStop: () => { stoppingForReceipt = true; },
-    stopEngine: async () => {
-      const engine = await collectOwnedEngine({ child, closed: childClosed });
-      firstCallObserver.dispose(); await surfaceCache?.close();
-      await stopHelpers();
-      return engine;
-    },
-    restartEngine: async (isCurrent, preparedServer) => {
-      await deadCleanup;
-      await appHealth.close();
-      if (!isCurrent()) throw new Error('Engine restart was stopped.');
-      resumeHelpers();
-      appHealth = healthHelperFactory();
-      return startEngine(isCurrent, preparedServer);
-    },
-    inspectInput: inspectStoppedInput ?? (async () => {
-      const pointer = await runScript('input-state.js', {}, { cleanup: true });
-      const taps = await appHealth.keyboardTapState();
-      await appHealth.close(); await stopHelpers();
-      const ok = pointer.ok === true && Array.isArray(pointer.buttons) && pointer.buttons.length === 0 &&
-        taps.ok === true && Array.isArray(taps.taps) && taps.taps.length === 0 && ownedHelperChildren().length === 0;
-      return { ok, error: ok ? undefined : pointer.ok !== true ? 'Pointer state inspection failed'
-        : pointer.buttons.length ? 'A pointer button is down; its owner is unknown'
-        : taps.ok !== true ? 'Keyboard tap inspection failed'
-        : taps.taps.length ? 'Keyboard filter taps remain: ' + taps.taps.map(tap => tap.app || tap.bundleId || `pid ${tap.pid}`).join(', ')
-        : 'Owned helper exit is unconfirmed' };
-    }),
-    onStopReported: report => {
-      if (report.engine === 'unconfirmed') stoppingForReceipt = false;
-    },
-    // These fixed values follow all environment-derived options, including alwaysAllow and modHost.
-    ...(shellRoute ? promptOptions : {}),
-  });
-  // Stamps for the harness tail (stop entry to exit); they only write when SLEIGHT_TRACE is set.
-  process.once('exit', () => trace?.('process-exit', { code: process.exitCode ?? 0 }));
-  process.once('exit', () => relay.close());
-
-  // Claude Code closing the connection is the end of the session: end the
-  // open turn so the server releases what it holds, then stop the server.
-  async function stop(signal) {
-    // Collect an early EOF or signal once the owned engine and relay are ready to shut down.
-    await startupReady;
-    if (stopping) return;
-    stopping = true;
-    cardContext?.onClose();
-    const cardClosed = paymentCard?.close?.();
-    trace?.('stop-entry', { signal });
-    // Begin the deadline before draining, not after an unanswered call.
-    const deadline = setTimeout(() => terminateEngine(signal), 3000);
-    deadline.unref();
-    const ended = await relay.shutdown();
-    trace?.('relay-shutdown', { ended });
-    await turnHook?.close();
-    if (ended !== false) clearTimeout(deadline);
-    terminateEngine(signal);
-    await childClosed;
-    await cardClosed;
-    await stopHelpers(); await appHealth.close(); await relay.close(); process.exit(0);
-  }
-  finishStartup();
+  // Turbo can fork long after the selection. Give its worker the same choice even with the override unset.
+  if (plan.notice) browserFactory ??= options => createInstalledBrowserBridge(undefined, { ...options, runtime: plan.primary });
+  return (await loadLegacyEngine()).runLegacyEngine({ leaseDirectory, inspectStoppedInput, healthHelperFactory, runtimeNotice: plan.notice,
+    browserFactory, directBrowser, ensureTurbo, shellRoute, runRetentionOptions, clientOutputFactory,
+    logging, approvalStorage, paymentCardFactory, recoverClipboard, onFirstCall: idle ? sweepClipboard : undefined,
+    fail, listLaunchdJobs, setHelperTrace: trace => { helperTrace = trace; } });
 }
 
 // `record` and `replay` (replay.mjs): a finished run, run again with no model. Approvals go to the
@@ -1614,36 +1007,25 @@ export async function replayCommand(args, { home, between } = {}) {
   return result.ok ? 0 : 1;
 }
 
-// `allow add <app>...`: Always allow for apps by name, for hosts whose form can't offer it. The person check and Touch ID or
-// the password run first (settingsChangeRefusal), as for every change that lets sleight do more.
-async function allowAdd(names, { add, catalog, out }) {
-  if (names.length > 9 || names.some(name => name.length > 100)) { out('Add at most 9 apps at a time. Nothing changed.\n'); return 2; }
-  const { resolveApp } = await import('./remote-approvals.mjs');
-  const { apps = [] } = await catalog();
-  const found = names.map(name => apps.filter(app => app.id.toLowerCase() === name.toLowerCase()).at(0) ?? resolveApp(name, apps));
-  const unknown = names.filter((_, index) => !found[index]), refused = found.filter(app => app && forbiddenTargetWarning(app.id));
-  if (unknown.length || refused.length) {
-    if (unknown.length) out(`No single installed app is called ${unknown.join(' or ')}. Nothing changed.\n`);
-    if (refused.length) out(`${refused.map(app => app.name).join(' and ')} can only be allowed for one session at a time. Nothing changed.\n`);
-    return 2;
-  }
-  for (const app of found) out(add(app.id, 'high') ? `Always allowed: ${app.name} (${app.id}). Payments still ask.\n` : `${app.name} was already always allowed.\n`);
-  return 0;
+/** The installed apps with their names, for the two commands that take one app's approval away. */
+export async function knownApps([family, op, app, ...rest], catalog = () => createRemoteApprovals({ run: runScript }).catalog()) {
+  if (!app || rest.length || !['allow remove', 'permissions revoke'].includes(`${family} ${op}`) || ['all', 'turbo'].includes(app) || app.includes('://')) return [];
+  try { return (await catalog()).apps ?? []; } catch { return []; } // an ID needs no app list
 }
 
 // `allow list`, `allow add <app>...` and `allow remove <app>`: the user's pre-approved list, which "Always allow" adds to.
-export function allowCommand(args, { list = listPreapproved, remove = removePreapproved, add = addPreapproved,
-  catalog = () => createRemoteApprovals({ run: runScript }).catalog(), out = text => process.stdout.write(text) } = {}) {
+export function allowCommand(args, { list = listPreapproved, remove = removePreapproved, out = text => process.stdout.write(text), add, confirmed, known = [], rows = storedApps } = {}) {
   const [, op, app] = args;
-  if (op === 'add' && app) return allowAdd(args.slice(2), { add, catalog, out });
+  if (op === 'add' && app) return import('./allow-add.mjs').then(({ saveConfirmed }) => saveConfirmed(confirmed, { add, out }));
   if (op === 'list') {
     const apps = list();
-    out(apps.length ? apps.map(a => `${a.app}  ${a.riskLevel}${a.added ? `  added ${a.added}${a.source === 'always-allow' ? ' by Always allow' : ''}` : ''}`).join('\n') + '\n' : 'No pre-approved apps.\n');
+    out(apps.length ? apps.map(a => `${a.app}  ${a.riskLevel}${a.added ? `  added ${a.added}${a.source === 'always-allow' ? ' by Always allow' : ''}` : ''}${a.launchTeam ? `  signer ${preapprovedSignerName(a.launchTeam)}` : ''}`).join('\n') + '\n' : 'No pre-approved apps.\n');
     return 0;
   }
   if (op === 'remove' && app) {
-    out(remove(app) ? `Removed ${app}. It asks again from the next session.\n` : `${app} isn't on the list.\n`);
-    return 0;
+    const took = [], removed = remove(app, { took, known });
+    const { code, text = `${app} isn't on a list.\n` } = revokeReport(app, { took: took.length || !removed ? took : ['the list'], known, rows: known.length ? rows() : [], command: 'allow remove', done: 'Removed' });
+    out(text); return code;
   }
   out('usage: sleight-mcp allow list\n       sleight-mcp allow add <app> [<app> ...]\n       sleight-mcp allow remove <app>\n');
   return 2;
@@ -1655,8 +1037,10 @@ const SETTINGS_COMMANDS = ['hand', 'turbo', 'cursor', 'permissions', 'allow', 'r
 
 /** The refusal line for a settings command, or undefined when it may run: the terminal check (person-gate.mjs) first, then
  *  for high-stakes changes macOS's Touch ID or password sheet (person-confirm.mjs). The launcher dispatches only on undefined,
- *  so a refused or failed confirmation writes nothing. Tests inject gate and confirmation; production passes neither. */
-export async function settingsChangeRefusal(args, { gate, confirmation = {} } = {}) {
+ *  so a refused or failed confirmation writes nothing. Tests inject gate and confirmation; production passes neither.
+ *  `allow add` turns its names into bundle IDs between the two, so the sheet names what it grants. onConfirmed gets what
+ *  the person confirmed, the only thing the command then saves. */
+export async function settingsChangeRefusal(args, { gate, confirmation = {}, onConfirmed, allow } = {}) {
   let refusal;
   // Replay and record use the same 10 s session-age bar as high-stakes settings forms.
   try {
@@ -1666,6 +1050,16 @@ export async function settingsChangeRefusal(args, { gate, confirmation = {} } = 
   }
   catch { refusal = `sleight: ${args[0]} ${['replay', 'record'].includes(args[0]) ? 'starts a separate recording or replay' : "changes sleight's settings"}, so run it yourself in a terminal (or use the menu bar). Reason: check failed.`; }
   if (refusal) return refusal;
+  if (args[0] !== 'allow' || args[1] !== 'add' || args.length < 3) return settingsConfirmation(args, confirmation);
+  try {
+    const result = await (await import('./allow-add.mjs')).confirmAllowAdd(args.slice(2), {
+      catalog: () => createRemoteApprovals({ run: runScript }).catalog(), confirm: ids => settingsConfirmation(ids, confirmation), ...allow });
+    if (!result.confirmed.length) return result.refusal + (result.left.length ? `\nNot added: ${result.left.map(app => app.name).join(' and ')}.` : '');
+    (onConfirmed ?? (value => { confirmedApps = value; }))(result);
+  } catch { return "sleight: allow add couldn't read the installed apps, so nothing changed."; }
+}
+let confirmedApps; // what the person confirmed for this one command
+async function settingsConfirmation(args, confirmation) {
   try {
     const { confirmationRefusal, helperConfirm } = await import('./person-confirm.mjs');
     const notice = text => process.stderr.write(text);
@@ -1676,7 +1070,12 @@ export async function settingsChangeRefusal(args, { gate, confirmation = {} } = 
   } catch { return `sleight: ${args[0]} needs ${process.platform === 'win32' ? 'Windows Hello' : 'Touch ID'} or your password, so ${['replay', 'record'].includes(args[0]) ? 'nothing ran' : 'nothing changed'}. Reason: the check failed.`; }
 }
 
-if (isMainModule(import.meta.url)) {
+// The commands run after this module finishes evaluating. An await at the top level would hold launch.mjs open, and a
+// module that imports it (runtime-select.mjs does, through mac-driver/runtime-tools.mjs) could then never load: the
+// Glide doctor and setup stopped at their first import of it and Node exited 13 (2026-11-22).
+if (isMainModule(import.meta.url)) main().catch(err => fail(err.message));
+
+async function main() {
   // Windows has its own settings dispatcher, but replay must not reach it before the shared process gate.
   const replayRefusal = process.platform === 'win32' && ['replay', 'record'].includes(process.argv[2])
     ? await settingsChangeRefusal(process.argv.slice(2)) : undefined;
@@ -1687,6 +1086,9 @@ if (isMainModule(import.meta.url)) {
   } else {
   const refusal = SETTINGS_COMMANDS.includes(process.argv[2]) ? await settingsChangeRefusal(process.argv.slice(2)) : undefined;
   if (refusal) { process.stderr.write(refusal + '\n'); process.exitCode = 3; }
+  else if (process.argv[2] === 'agent') {
+    process.exitCode = await (await import('./browser-agent.mjs')).agentCommand(process.argv.slice(3));
+  }
   else if (['session', 'js', 'js_reset', 'open_file', 'select_window', 'drag'].includes(process.argv[2])) {
     try {
       await sweepClipboardSnapshots();
@@ -1712,13 +1114,17 @@ if (isMainModule(import.meta.url)) {
     process.stdout.write(JSON.stringify({ ...turboState(readInstalledConfig), narration: cachedHandSetting().narration,
       presence: await runScript('remote-approvals.js', { operation: 'presence' }) }) + '\n');
   } else if (process.argv[2] === 'permissions') {
-    try { process.exitCode = (await import('./permissions-command.mjs')).permissionsCommand(process.argv.slice(3), { out: text => process.stdout.write(text) }); }
+    try {
+      process.exitCode = (await import('./permissions-command.mjs')).permissionsCommand(process.argv.slice(3), { out: text => process.stdout.write(text), known: await knownApps(process.argv.slice(2)) });
+    }
     catch (err) { process.stderr.write(`sleight: ${err.message}\n`); process.exitCode = 1; }
   } else if (process.argv[2] === 'stats') {
     try { process.exitCode = await (await import('./action-stats.mjs')).statsCommand(process.argv.slice(3)); }
     catch (err) { process.stderr.write(`sleight: ${err.message}\n`); process.exitCode = 1; }
   } else if (process.argv[2] === 'allow') {
-    try { process.exitCode = await allowCommand(process.argv.slice(2)); }
+    try {
+      process.exitCode = await allowCommand(process.argv.slice(2), { confirmed: confirmedApps, known: await knownApps(process.argv.slice(2)) });
+    }
     catch (err) { process.stderr.write(`sleight: ${err.message}\n`); process.exitCode = 1; }
   } else if (['menu', 'link', 'unlink'].includes(process.argv[2])) {
     try {
@@ -1729,9 +1135,9 @@ if (isMainModule(import.meta.url)) {
     } catch (error) { fail(error.message); }
   } else if (process.argv[2] === 'setup') {
     try {
-      process.exitCode = await setup({ doctor, resolveServer, dryRun: process.argv.includes('--dry-run') });
+      process.exitCode = await setup({ doctor, dryRun: process.argv.includes('--dry-run') });
       if (process.exitCode === 0 && !process.argv.includes('--dry-run') && !await settingsChangeRefusal(['link']))
-        await (await import('./settings-link.mjs')).linkCommand('link', []);
+        await (await import('./settings-link.mjs')).linkCommand('link', [], { automatic: true });
     }
     catch (err) { process.stderr.write(`sleight: ${err.message}\n`); process.exitCode = 1; }
   } else if (process.argv.includes('--doctor')) process.exitCode = await doctor();
@@ -1746,6 +1152,6 @@ if (isMainModule(import.meta.url)) {
   else if (['record', 'replay'].includes(process.argv[2])) {
     try { process.exitCode = await replayCommand(process.argv.slice(2)); }
     catch (err) { process.stderr.write(`sleight: ${err.message}\n`); process.exitCode = 1; }
-  } else run({ ensureTurbo: true }).catch(err => fail(err.message));
+  } else serve({ ensureTurbo: true }).then(owner => owner?.done).catch(err => fail(err.message));
   }
 }

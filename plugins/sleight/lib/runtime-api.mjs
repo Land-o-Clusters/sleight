@@ -2,29 +2,48 @@
 import { parseCell, withCellCache, walk, memberCall, literalValue, handleBindings, UNKNOWN } from './code-ast.mjs';
 import { MAC_API_ALIASES, normalizeMacAction, apiMisuse, validateMacRead, validateMacAcquisition } from './repl/arguments.mjs';
 import { parseKeyChord } from './mac-driver/keys.mjs';
+import { glideJsDescription } from './tool-description.mjs';
+import { planOpenFile, OPEN_FILE_FIX } from './open-file-acquisition.mjs';
+import { VERB_NAMES } from './repl/intent-verbs.mjs';
 
-export const MAC_JS_DESCRIPTION = `Mac JS. Await calls; keep handles. Obey refusals.
-getApp: let app = await cua.getApp("Calculator"); or {windowId:"123"}.
-read: await app.getAXState(); current numbered tree.
-click: await app.click(38, {mouseButton:"right", clickCount:1}); number, {id}, {label} or [x,y].
-Menus: click the item's number; the menu need not be open.
-setValue: await app.setValue(38, "text"); no focus or Return.
-type: await app.typeText("text"); current focus.
-key: await app.pressKey("super+s"); current focus.
-scroll: await app.scroll(38, "down", {pixels:400}); or positive pages.
-drag: await app.drag(38, 40); two targets.
-screenshot: await app.getScreenshot(); this window.
-Output: nodeRepl.write(value). Docs: await cua.rewriteDocumentation(). Apps: await cua.getState().`;
+// The cell contract (gcc1d) is chosen once per process, as its docs are (repl/docs.mjs).
+export const MAC_JS_DESCRIPTION = glideJsDescription();
 
 const readMethods = new Set(['getAXState', 'getScreenshot', 'getAXStateAndScreenshot']);
-const actions = new Set(['click', 'doubleClick', 'rightClick', 'scroll', 'drag', 'setValue',
+const actions = new Set(['click', 'doubleClick', 'rightClick', 'scroll', 'drag', 'hover', 'setValue',
   'selectText', 'performSecondaryAction', 'typeText', 'paste', 'pressKey']);
+
+// A single read followed immediately by a direct array call identifies the
+// failing lookup. Don't guess from aliases, branches or nested expressions.
+export function axTextFix(code, error, methods) {
+  const method = methods.at(-1);
+  if (!error.startsWith('TypeError:') || !['getAXState', 'getAXStateAndScreenshot'].includes(method)) return;
+  const { ast } = withCellCache(() => parseCell(code), { script: true });
+  const declaration = s => s?.declarations?.length === 1 && s.declarations[0];
+  const i = ast.body.findIndex(s => declaration(s)?.init?.type === 'AwaitExpression' &&
+    memberCall(declaration(s).init)?.method === method);
+  if (i < 0 || [...walk(ast)].filter(n => n.type === 'CallExpression' && memberCall(n)?.method === method).length !== 1) return;
+  const name = declaration(ast.body[i]).id.name, next = ast.body[i + 1];
+  let call = memberCall(declaration(next)?.init ?? next?.expression ?? next?.argument);
+  while (call?.receiver.type === 'CallExpression') call = memberCall(call.receiver);
+  if (!name || !call || call.optional || call.computed || !['filter', 'map', 'find', 'findIndex', 'join'].includes(call.method)) return;
+  const receiver = code.slice(...call.receiver.range);
+  if (![name, name + '.text', name + '.state.text'].includes(receiver)) return;
+  const key = method === 'getAXState' && receiver === name + '.state.text' ? 'text' : call.method;
+  const expected = receiver === name ? name + '.' + call.method + ' is not a function' :
+    "Cannot read properties of undefined (reading '" + key + "')";
+  if (error === 'TypeError: ' + expected)
+    return 'getAXState() or capture.state is one string. Use .split("\\n") for lines.\nFor click, use the number printed on the row. Line positions differ.';
+}
 
 // The caller retains handle names for this session, then clears them on reset.
 // Literal misuse anywhere in the cell refuses before acquisition or input.
-export function normalizeRuntimeCell(code, previous = new Set(['app'])) {
+export function normalizeRuntimeCell(code, previous = new Set(['app']), { beforeRelay = false } = {}) {
   const parsed = withCellCache(() => parseCell(code), { script: true });
   if (parsed.error) return { fix: `SyntaxError: ${parsed.error.reason} (line ${parsed.error.line}, column ${parsed.error.column})`, parseError: true };
+  // I6: only the relay's split runs cua.openFile (open-file-acquisition.mjs). The worker never sees one.
+  const opening = planOpenFile(code, parsed.ast);
+  if (opening && (!beforeRelay || opening.fix)) return { fix: opening.fix ?? OPEN_FILE_FIX };
   const bindings = handleBindings(parsed.ast, new Map([...previous].map(name => [name, { kind: 'app' }])));
   const handles = new Set([...bindings].filter(([, hint]) => hint.kind === 'app').map(([name]) => name));
   // Keep aliases visible to the relay, including window-id acquisitions. This
@@ -37,7 +56,7 @@ export function normalizeRuntimeCell(code, previous = new Set(['app'])) {
     for (const { name, source } of assignments) {
       const acquisition = memberCall(source);
       if (source?.type === 'Identifier' && (handles.has(source.name) || /^__sleightOpenedApp\d+$/.test(source.name)) ||
-          acquisition?.receiver.type === 'Identifier' && acquisition.receiver.name === 'cua' && acquisition.method === 'getApp') handles.add(name);
+          acquisition?.receiver.type === 'Identifier' && acquisition.receiver.name === 'cua' && ['getApp', 'openFile'].includes(acquisition.method)) handles.add(name);
     }
     if (handles.size === before) break;
   }
@@ -55,6 +74,9 @@ export function normalizeRuntimeCell(code, previous = new Set(['app'])) {
       if (isCua && call.method === 'listWindows') throw apiMisuse('listWindows');
       if (isCua && call.method === 'getApp') {
         const values = call.args.map(literalValue);
+        const properties = call.args[1]?.properties;
+        if (properties?.filter(p => !p.computed && ['window', 'url', 'windowId'].includes(p.key?.name ?? p.key?.value)).length > 1)
+          throw apiMisuse('getApp');
         if (!values.includes(UNKNOWN)) validateMacAcquisition(values);
       }
       // A chained find().trim() throws before any API can validate its number.
@@ -67,6 +89,8 @@ export function normalizeRuntimeCell(code, previous = new Set(['app'])) {
       if (typeof call.method !== 'string') throw apiMisuse('method');
       const method = MAC_API_ALIASES[call.method] ?? call.method;
       if (method === 'pickFromList') continue; // Each generated input is inspected in the parent.
+      // Intent verbs validate their own arguments; each primitive they send is inspected in the parent.
+      if (VERB_NAMES.includes(method)) continue;
       if (!actions.has(method) && !readMethods.has(method)) throw apiMisuse('method');
       if (method !== call.method) {
         if (node.optional) aliasFix(call.method);

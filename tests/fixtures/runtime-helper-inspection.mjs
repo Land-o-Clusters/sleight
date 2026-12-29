@@ -1,3 +1,5 @@
+import { assertCurrent } from './legacy-read.mjs';
+import { keyedRead, printedRow } from './row-addresses.mjs';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,15 +51,16 @@ export async function productModule(path, change) {
   } finally { rmSync(directory, { recursive: true }); }
 }
 export async function fixture(t, options = {}) {
-  let window = { ...structuredClone(initial), ...options.window }, text = tree('', window), readId = 0, cell = 1, messageId = 0, runtimePolicy;
+  let window = { ...structuredClone(initial), ...options.window }, text = options.initialText ?? tree('', window), readId = 0, cell = 1, messageId = 0, runtimePolicy;
   const requests = [], snapshots = [], reads = createMacReadState(), cards = [];
-  const driver = { async request(method, params) {
+  const driver = { async request(method, params, controls) {
     requests.push({ method, params: structuredClone(params) });
-    if (options.request) { const answer = await options.request(method, params, { window, text, readId }); if (answer !== undefined) return answer; }
+    if (options.request) { const answer = await options.request(method, params, { window, text, readId }, controls); if (answer !== undefined) return answer; }
     if (method === 'resolveApp') return { app: { id: window.bundleId, name: window.app, pid: window.pid, processStart: window.processStart }, windows: [structuredClone(window)] };
     if (method === 'verifyWindowIdentity') return { window: structuredClone(window) };
     if (method === 'personState') return { window: structuredClone(window), token: 'person-' + requests.length, personTookOver: false };
-    return { window: structuredClone(window), text, readId: ++readId, delivery: 'sent-unverified' };
+    return { window: structuredClone(window), text, readId: ++readId, delivery: 'sent-unverified',
+      ...options.completeReads ? { truncated: false } : {} };
   } };
   const streams = Array.from({ length: 4 }, () => new PassThrough());
   for (const stream of streams) stream.resume();
@@ -70,13 +73,13 @@ export async function fixture(t, options = {}) {
   const safety = (options.createSafety ?? createMacSafety)({ driver, lease, inputRegistrar: options.noRegistrar ? undefined : registrar(driver),
     approve: options.approve ?? (() => true), approvalScope: options.approvalScope,
     targetParents: () => [1], ancestry: () => [{ pid: 500, path: '/fixture/host' }], policy: options.policy ?? (() => ({ allow: true })),
-    permissions: { app() {}, page() {}, sitesLimited: () => false }, ownHostPid: options.ownHostPid,
-    refreshApprovals: options.refreshApprovals });
+    permissions: options.permissions ?? { app() {}, page() {}, sitesLimited: () => false }, ownHostPid: options.ownHostPid,
+    refreshApprovals: options.refreshApprovals, pageWaitMs: options.pageWaitMs });
   safety.setPolicy(runtimePolicy);
   t.after(async () => { await safety.close(); await relay.close(); streams.forEach(stream => stream.destroy()); });
-  const observe = reply => { if (typeof reply?.text === 'string' && !snapshots.some(row => row.readId === reply.readId && row.window.windowId === reply.window.windowId)) { snapshots.push(reads.read(reply)); } };
+  const observe = reply => { if (typeof reply?.text === 'string' && !snapshots.some(row => row.readId === reply.readId && row.window.windowId === reply.window.windowId)) { snapshots.push(reads.read(options.keyless ? reply : keyedRead(reply))); } };
   const context = () => ({ cell, isActive: () => true, observe,
-    beforeRequest(method, params) { return reads.assertCurrent(method, params, cell); },
+    beforeRequest(method, params) { return assertCurrent(reads, method, params, cell); },
     fullTree: params => reads.fullTree(params) });
   const acquire = async () => {
     const reply = await safety.request('getApp', { selector: window.bundleId }, { cell, observe });
@@ -98,7 +101,8 @@ export async function fixture(t, options = {}) {
       params: { name: 'js', arguments: { code: 'var app = await cua.getApp("TextEdit");' } } }) + '\n');
   });
   await deliverAcquisition(first);
-  const params = (args = [3], changes = {}) => ({ windowId: window.windowId, processStart: window.processStart, readId, args, ...changes });
+  const params = (args = [3], changes = {}) => ({ windowId: window.windowId, processStart: window.processStart, readId,
+    args: args.map((a, i) => !options.printedArgs && i === 0 && Number.isSafeInteger(a) ? printedRow(snapshots.at(-1).text, a) : a), ...changes });
   return { driver, safety, relay, reads, runtimePolicy, streams, requests, cards, params, acquire, snapshots, deliverAcquisition,
     actions: () => requests.filter(row => ['click','setValue','pressKey','typeText','paste','performSecondaryAction','drag','scroll'].includes(row.method)),
     patch(patch) { window = { ...window, ...patch }; }, setText(value) { text = value; },

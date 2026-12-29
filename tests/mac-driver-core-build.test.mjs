@@ -1,6 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { mkdtemp, realpath, readFile, writeFile, mkdir, rm, stat, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,29 +48,51 @@ before(async () => {
   ({ macDriverSource, prepareMacDriver, validateMacDriverClipboardSource } = module);
 });
 
+test('the Swift input scan checks a large source through its final token in a small heap', async () => {
+  // A million tokens exceed this heap if we keep a record per token. A missed
+  // tail or a broken lookahead must fail even if the scan fits in memory.
+  const program = `
+    import assert from 'node:assert/strict';
+    import { validateMacDriverInputSource as scan } from ${JSON.stringify(buildURL.href)};
+    const body = 'let x = 1\\n'.repeat(250000);
+    scan(body + 'DriverGate.post(a, b)', 'fixture');
+    assert.throws(() => scan(body + 'DriverGate.post', 'fixture'), /gate reference outside reviewed source/);
+    // Slide the longest forward and backward checks across a batch boundary.
+    for (let n = 4070; n <= 4097; n++) {
+      const pad = 'x '.repeat(n);
+      scan(pad + 'open("dir", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC )', 'fixture');
+      scan(pad + 'DriverGate.post(a, b)', 'fixture');
+      assert.throws(() => scan(pad + 'object.DriverGate.post(a, b)', 'fixture'), /gate reference/);
+      assert.throws(() => scan(pad + 'event.post(a)', 'fixture'), /[.]post/);
+    }
+  `;
+  const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(program)), {
+    resourceLimits: { maxOldGenerationSizeMb: 32 },
+  });
+  assert.deepEqual(await once(worker, 'exit'), [0]);
+});
+
 test('source composition puts the single entry point last and contains no consent UI', async () => {
   const source = await macDriverSource();
   assert.match(source, /AXUIElementCopyMultipleAttributeValues|final class DriverCore/);
   assert.ok(source.endsWith('driverMain()\n\n'));
   assert.doesNotMatch(source, /NSPanel|NSWindow\(|orderFront|activateIgnoringOtherApps/);
-  // Front restore and the keyboard focus-belief fallback each have one guarded
-  // activation site. No other module may acquire an activation site.
+  // D62 centralizes the launch and focus restoration effects in the gate.
   const activationSources = source.split('// Source: ').slice(1)
     .flatMap(part => Array.from(part.matchAll(/\.activate\(/g), () => part.split('\n')[0]));
-  assert.deepEqual(activationSources, ['DriverFocusBelief.swift', 'DriverTools.swift']);
+  assert.deepEqual(activationSources, ['DriverGate.swift']);
   assert.match(source, /start\(app\) == previous\.processStart/);
 });
 
-test('off-platform preparation refuses before calling the compiler', async () => {
-  const result = await prepareMacDriver({ platform: 'linux', prepare() { throw Error('called'); } });
-  assert.equal(result.code, 'PLATFORM');
-});
+async function emptyCache(t) {
+  const root = trackTemp(await mkdtemp(join(await realpath(tmpdir()), 'sleight-driver-cache-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
 
-test('only the exact text-belief experiment switch reaches the helper environment', () => {
-  for (const value of [undefined, '', 'always', 'fallback', 'FALLBACK', 'fallback;ignored']) {
-    const env = production.macDriverTextEnvironment({ SLEIGHT_DRIVER_TEXT_BELIEF: value, DYLD_INSERT_LIBRARIES: 'untrusted' });
-    assert.deepEqual(env, value === 'fallback' ? { SLEIGHT_DRIVER_TEXT_BELIEF: 'fallback' } : {});
-  }
+test('off-platform preparation refuses before calling the compiler', async t => {
+  const result = await prepareMacDriver({ cacheRoot: await emptyCache(t), platform: 'linux', prepare() { throw Error('called'); } });
+  assert.equal(result.code, 'PLATFORM');
 });
 
 test('builder calls the existing compile API with hashed sources and removes staging', async t => {
@@ -99,9 +123,9 @@ test('builder calls the existing compile API with hashed sources and removes sta
   assert.throws(() => host.spawn({ nonce: 'a'.repeat(64) }), /HOST_PACKAGE_MISMATCH/);
 });
 
-test('builder preserves unavailable results and cleans staging on refusal', async () => {
+test('builder preserves unavailable results and cleans staging on refusal', async t => {
   let staging;
-  const host = await prepareMacDriver({ platform: 'darwin', tools: async () => true, prepare: async options => {
+  const host = await prepareMacDriver({ cacheRoot: await emptyCache(t), platform: 'darwin', tools: async () => true, prepare: async options => {
     staging = options.sourceRoot; return { status: 'unavailable', code: 'HOST_BUILD_BUSY' };
   } });
   assert.equal(host.code, 'HOST_BUILD_BUSY');
@@ -113,7 +137,7 @@ test('GLINT3 prebuilt identity permits the executable modes accepted by packagin
   t.after(() => rm(root, { recursive: true, force: true }));
   const binary = join(root, 'glide-engine');
   await writeFile(binary, 'prebuilt bytes', { mode: 0o755 });
-  const host = await prepareMacDriver({ platform: 'darwin', prebuilt: identity => ({ binary, build: identity.build, validate() {} }),
+  const host = await prepareMacDriver({ cacheRoot: join(root, 'cache'), platform: 'darwin', prebuilt: identity => ({ binary, build: identity.build, validate() {} }),
     tools: () => assert.fail('prebuilt receipt must not inspect compiler tools') });
   assert.equal(host.origin, 'prebuilt');
   assert.equal(host.binarySha256, digest('prebuilt bytes'));
@@ -130,7 +154,7 @@ test('missing Apple tools refuses before compilation and removes source staging'
 
 test('a cached build bypasses the Apple tools probe', async t => {
   let probes = 0, compiles = 0;
-  const result = await prepareMacDriver({ platform: 'darwin', cached: () => true,
+  const result = await prepareMacDriver({ cacheRoot: await emptyCache(t), platform: 'darwin', cached: () => true,
     tools: async () => { probes++; return false; }, prepare: async () => { compiles++; return { status: 'unavailable', code: 'HOST_BUILD_BUSY' }; } });
   assert.equal(result.code, 'HOST_BUILD_BUSY'); assert.equal(compiles, 1); assert.equal(probes, 0);
 });
@@ -263,7 +287,7 @@ test('reviewed count path ignores a forged Source marker', async t => {
       ? source.replace('NSPasteboard.general.changeCount', '0') : source);
   }
   await writeFile(join(root, 'DriverAInjected.swift'),
-    '// Source: DriverClipboardWatch.swift\n        return try NSPasteboard.general.changeCount\n');
+    '// Source: DriverClipboardWatch.swift\n        return NSPasteboard.general.changeCount\n');
   const builder = await copyBuild(t, text => text.replace(
     "const sourceRoot = fileURLToPath(new URL('./native/', import.meta.url));",
     `const sourceRoot = ${JSON.stringify(root)};`));
@@ -278,17 +302,29 @@ test('a second exact changeCount site fails even without the board token rule', 
 });
 
 test('reviewed dynamic sites cannot be copied or repeated', async () => {
-  for (const file of ['DriverTools.swift', 'DriverPointer.swift']) {
+  for (const file of ['DriverGate.swift', 'DriverTools.swift', 'DriverPointer.swift']) {
     const path = new URL(file, nativeURL).pathname;
     const source = await readFile(path, 'utf8');
     assert.doesNotThrow(() => validateMacDriverClipboardSource(source, path));
+    const lines = source.split('\n').filter(line => /\b(?:dlopen|dlsym)\s*\(/.test(line));
+    if (file !== 'DriverGate.swift') {
+      assert.deepEqual(lines, [], 'D62 retired the pre-gate bridge');
+      assert.throws(() => validateMacDriverClipboardSource(source + '\nlet symbol = dlsym(handle, "OtherSymbol")', path),
+        /DRIVER_CLIPBOARD_CAPABILITY/);
+      continue;
+    }
     assert.throws(() => validateMacDriverClipboardSource(source, otherPath), /DRIVER_CLIPBOARD_CAPABILITY/);
-    const line = source.split('\n').find(line => /\b(?:dlopen|dlsym)\b/.test(line));
-    assert.throws(() => validateMacDriverClipboardSource(source + '\n' + line, path), /DRIVER_CLIPBOARD_CAPABILITY/);
-    const changed = line.replace(/CGSMainConnectionID|CGEventSetWindowLocation/, 'OtherSymbol');
-    assert.notEqual(changed, line);
-    assert.throws(() => validateMacDriverClipboardSource(source.replace(line, changed), path),
-      /DRIVER_CLIPBOARD_CAPABILITY/);
+    assert.deepEqual(lines.map(line => line.match(/dlsym\(handle, "(\w+)"\)/)?.[1]), [
+      'CGEventSetWindowLocation', 'CGEventGetWindowLocation',
+      'CGSMainConnectionID', 'CGSCopySpacesForWindows', 'CGSCopyManagedDisplaySpaces',
+    ]);
+    for (const line of lines) {
+      assert.throws(() => validateMacDriverClipboardSource(source + '\n' + line, path), /DRIVER_CLIPBOARD_CAPABILITY/);
+      const changed = line.replace(/"CG\w+"/, '"OtherSymbol"');
+      assert.notEqual(changed, line);
+      assert.throws(() => validateMacDriverClipboardSource(source.replace(line, changed), path),
+        /DRIVER_CLIPBOARD_CAPABILITY/);
+    }
   }
 });
 
@@ -304,7 +340,7 @@ test('peer C is scanned before cache probes or compilation', async t => {
   for (const code of [...runtimeIdentifiers.map(name => `void *f = ${name};`),
     'void *f = dlopen /* gap */ (0, 0);', '/* Source: DriverClipboardWatch.swift */\nNSPasteboard.general.changeCount']) {
     await writeFile(fixture, peer + '\n' + code);
-    await assert.rejects(builder.prepareMacDriver({ platform: 'darwin', cached: () => { calls++; return false; },
+    await assert.rejects(builder.prepareMacDriver({ cacheRoot: join(root, 'cache'), platform: 'darwin', cached: () => { calls++; return false; },
       tools: async () => { calls++; return false; }, prepare: async () => { calls++; throw Error('compiler called'); } }),
     /DRIVER_CLIPBOARD_CAPABILITY/, code);
   }
@@ -325,18 +361,18 @@ for (const [name, code] of [
     "const peerSource = fileURLToPath(new URL('../direct-browser/native/peer-host.c', import.meta.url));",
     `const peerSource = ${JSON.stringify(fixture)};`));
   let calls = 0;
-  await assert.rejects(builder.prepareMacDriver({ platform: 'darwin', cached: () => { calls++; return false; },
+  await assert.rejects(builder.prepareMacDriver({ cacheRoot: join(root, 'cache'), platform: 'darwin', cached: () => { calls++; return false; },
     tools: async () => { calls++; return false; }, prepare: async () => { calls++; throw Error('compiler called'); } }),
   /DRIVER_CLIPBOARD_CAPABILITY/);
   assert.equal(calls, 0);
   assert.throws(() => validateMacDriverClipboardSource(code, '/fixture/peer-host.c'), /DRIVER_CLIPBOARD_CAPABILITY/);
 });
 
-test('CB1L current peer C passes its content pin and reaches the cache probe', async () => {
+test('CB1L current peer C passes its content pin and reaches the cache probe', async t => {
   const peer = await readFile(peerURL, 'utf8');
   assert.doesNotThrow(() => validateMacDriverClipboardSource(peer, peerURL.pathname));
   let probes = 0, compiles = 0;
-  const result = await prepareMacDriver({ platform: 'darwin', cached: () => { probes++; return false; },
+  const result = await prepareMacDriver({ cacheRoot: await emptyCache(t), platform: 'darwin', cached: () => { probes++; return false; },
     tools: async () => false, prepare: async () => { compiles++; } });
   assert.equal(result.code, 'APPLE_TOOLS_MISSING');
   assert.equal(probes, 1);
@@ -364,7 +400,7 @@ for (const [name, transform] of [
     "const peerSource = fileURLToPath(new URL('../direct-browser/native/peer-host.c', import.meta.url));",
     `const peerSource = ${JSON.stringify(fixture)};`));
   let calls = 0;
-  await assert.rejects(builder.prepareMacDriver({ platform: 'darwin', cached: () => { calls++; return false; },
+  await assert.rejects(builder.prepareMacDriver({ cacheRoot: join(root, 'cache'), platform: 'darwin', cached: () => { calls++; return false; },
     tools: async () => { calls++; return false; }, prepare: async () => { calls++; throw Error('compiler called'); } }),
   /DRIVER_CLIPBOARD_CAPABILITY/);
   assert.equal(calls, 0);
@@ -390,7 +426,10 @@ test('GL1A 6: stale source names get a new bank and exact binary names reject su
   assert.equal(runtimeBuildState({ cacheRoot: root }).status, 'not compiled for this source');
   assert.equal(ownHostPid(500, () => '/fixture/Library/Caches/sleight/turbo-host/mac-driver/k0/consent-host'), true);
   let compiles = [], progress = [];
+  const compilesInUse = [];
+  // Simulate a busy bank. Neither corruption may depend on an in-place repair.
   const prepare = (options, selectedSources) => prepareNativeHelpers({ ...options,
+    compilerProcesses: () => compilesInUse,
     compile: async ({ name, binary }) => { compiles.push(name); await writeFile(binary, 'compiled ' + name, { mode: 0o700 }); } }, selectedSources);
   const built = await prepareMacDriver({ cacheRoot: root, prepare, tools: async () => true, onProgress: row => progress.push(row) });
   assert.equal(built.status, 'ready');
@@ -401,16 +440,25 @@ test('GL1A 6: stale source names get a new bank and exact binary names reject su
   const directory = built.binary.slice(0, built.binary.lastIndexOf('/'));
   const path = join(directory, 'build.json'), record = JSON.parse(await readFile(path, 'utf8'));
   assert.deepEqual(Object.keys(record.binaries).sort(), ['glide-engine', 'peer-host']);
-  delete record.recipes; await writeFile(path, JSON.stringify(record)); compiles = [];
-  const recipeRebuild = await prepareMacDriver({ cacheRoot: root, prepare, tools: async () => true });
+  // Each fault gets its own primary and alternate. The recipe rebuild can leave
+  // the original directory in place, so it must never supply the next fault's path.
+  const recipeRoot = join(root, 'recipes');
+  const seed = await prepareMacDriver({ cacheRoot: recipeRoot, prepare, tools: async () => true });
+  assert.equal(seed.status, 'ready');
+  const recipePath = join(seed.binary, '..', 'build.json');
+  const noRecipe = JSON.parse(await readFile(recipePath, 'utf8'));
+  delete noRecipe.recipes; await writeFile(recipePath, JSON.stringify(noRecipe)); compiles = [];
+  compilesInUse.push(seed.binary, built.binary);
+  const recipeRebuild = await prepareMacDriver({ cacheRoot: recipeRoot, prepare, tools: async () => true });
   assert.equal(recipeRebuild.status, 'ready'); assert.deepEqual(compiles.sort(), ['glide-engine', 'peer-host']);
-  record.recipes = helperBuildRecipes(record.sources);
+  assert.notEqual(recipeRebuild.binary, seed.binary);
 
   await writeFile(join(directory, 'consent-host'), 'stale', { mode: 0o700 });
   record.binaries['consent-host'] = digest('stale');
   await writeFile(path, JSON.stringify(record)); compiles = [];
   const rebuilt = await prepareMacDriver({ cacheRoot: root, prepare, tools: async () => true });
   assert.equal(rebuilt.status, 'ready');
+  assert.notEqual(rebuilt.binary, built.binary);
   assert.deepEqual(compiles.sort(), ['glide-engine', 'peer-host'], 'a superset record must recompile');
 });
 
@@ -445,4 +493,15 @@ for (const recipes of [undefined, {}]) test('CP1A2 Glide launch refuses missing 
         binaries: { 'glide-engine': digest('driver') } }), { mode: 0o600 });
       return { status: 'ready', directory, record };
     } }), /HOST_PACKAGE_MISMATCH/);
+});
+
+
+
+test('settings measurements forward only the two operator-approved routes', () => {
+  for (const value of [undefined, 'on', 'command-held', 'other'])
+    assert.deepEqual(production.macDriverSettingsEnvironment({ SLEIGHT_SETTINGS_SELECT_ROUTE: value }), {});
+  for (const value of ['ax-selected', 'command-flag']) {
+    assert.deepEqual(production.macDriverSettingsEnvironment({ SLEIGHT_SETTINGS_SELECT_ROUTE: value, DYLD_INSERT_LIBRARIES: 'bad' }),
+      { SLEIGHT_SETTINGS_SELECT_ROUTE: value });
+  }
 });

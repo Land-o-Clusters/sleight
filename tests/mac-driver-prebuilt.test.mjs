@@ -65,7 +65,7 @@ async function packageFixture(t) {
   const refusals = [];
   const load = (options = {}, implementation = host.preparePrebuiltMacDriver) => implementation({ ...builder.macDriverBuildInfo(),
     arch: 'arm64', pin, allowAdHoc: true, onRefusal: reason => refusals.push(reason), ...options });
-  const prepare = options => builder.prepareMacDriver({ platform: 'darwin', prebuilt: identity => load(identity), ...options });
+  const prepare = options => builder.prepareMacDriver({ platform: 'darwin', cacheRoot: join(root, 'cache'), prebuilt: identity => load(identity), ...options });
   const variant = async (name, from, to, target = 'host') => {
     const text = target === 'host' ? hostText : buildText;
     assert.equal(text.split(from).length, 2, `mutation ${name} must replace exactly one check`);
@@ -73,7 +73,7 @@ async function packageFixture(t) {
     await writeFile(join(root, file), text.replace(from, to));
     return import(moduleURL(file));
   };
-  return { root, binary, builder, child, pin, refusals, load, prepare, variant };
+  return { root, binary, builder, child, pin, refusals, load, prepare, variant, cacheRoot: join(root, 'cache') };
 }
 
 function expectRefusal(f, reason, implementation) {
@@ -149,12 +149,12 @@ test('a source change between prebuilt acceptance and spawn refuses, then recomp
     await writeFile(path, await readFile(path, 'utf8') + '\n// edited between acceptance and spawn\n');
     assert.throws(() => host.spawn({ nonce: 'a'.repeat(64) }), /HOST_SOURCE_MISMATCH/);
     assert.equal(f.child.spawns, 0, 'source recheck must run before spawn');
-    const mutant = await f.variant('source-recheck', 'digest(macDriverSource()) !== identity.sourceHash || ', '', 'build');
+    const mutant = await f.variant('source-recheck', 'installedIdentity().sourceHash !== identity.sourceHash || ', '', 'build');
     // The isolated builder imports a fake spawn, so even an omitted guard cannot
     // run a real helper. Prepare before restoring the source edit for the race.
     const edited = await readFile(path, 'utf8');
     await writeFile(path, edited.replace('\n// edited between acceptance and spawn\n', ''));
-    const unchecked = await mutant.prepareMacDriver({ platform: 'darwin', prebuilt: identity => f.load(identity) });
+    const unchecked = await mutant.prepareMacDriver({ platform: 'darwin', cacheRoot: f.cacheRoot, prebuilt: identity => f.load(identity) });
     await writeFile(path, edited);
     assert.throws(() => assert.throws(() => unchecked.spawn({ nonce: 'a'.repeat(64) }), /HOST_SOURCE_MISMATCH/), assert.AssertionError);
     assert.equal(f.child.spawns, 1, 'only the fake spawn was reached by the mutant');
@@ -186,7 +186,7 @@ async function fixture(t, bytes = fake) {
   const refusals = [];
   const load = (options = {}) => preparePrebuiltMacDriver({ ...expected, arch: 'arm64', binary, pin, allowAdHoc: true,
     onRefusal: reason => refusals.push(reason), ...options });
-  return { binary, pin, load, refusals };
+  return { binary, pin, load, refusals, cacheRoot: join(root, 'cache') };
 }
 
 test('source fallback receipts require matching source hashes and compiler recipes',
@@ -207,7 +207,7 @@ test('source fallback receipts require matching source hashes and compiler recip
         await writeFile(record, JSON.stringify(receipt), { mode: 0o600 });
         return { status: 'ready', directory, record };
       };
-      const load = () => prepareMacDriver({ platform: 'darwin', prebuilt: () => null, cached: () => true,
+      const load = () => prepareMacDriver({ platform: 'darwin', cacheRoot: join(root, 'cache'), prebuilt: () => null, cached: () => true,
         tools: () => assert.fail('a cached fixture needs no tool probe'), prepare });
       if (fault === 'none') assert.equal((await load()).origin, 'source');
       else await assert.rejects(load, /HOST_PACKAGE_MISMATCH/);
@@ -256,7 +256,7 @@ export function spawnSync(file, args, options) {
   for (const [index, [name, reason]] of stages.entries()) await t.test(name, async () => {
     child.reset(index); refusals.length = 0;
     let compiles = 0;
-    const fallback = await prepareMacDriver({ platform: 'darwin', prebuilt: load, cached: () => true,
+    const fallback = await prepareMacDriver({ platform: 'darwin', cacheRoot: join(root, 'cache'), prebuilt: load, cached: () => true,
       tools: () => assert.fail('cached source preparation needs no tool probe'), prepare: async options => {
         compiles++;
         const directory = join(root, 'compiled-' + index); await mkdir(directory, { mode: 0o700 });
@@ -324,7 +324,7 @@ test('tampering refuses even when a new binary hash is supplied, then falls back
   assert.equal(f.load(), null, 'the code signature must verify independently of the byte pin');
   assert.deepEqual(f.refusals, ['signature']);
   let compiles = 0;
-  const host = await prepareMacDriver({ platform: 'darwin', prebuilt: () => f.load(), cached: () => true,
+  const host = await prepareMacDriver({ platform: 'darwin', cacheRoot: f.cacheRoot, prebuilt: () => f.load(), cached: () => true,
     prepare: async () => { compiles++; return { status: 'unavailable', code: 'HOST_BUILD_BUSY' }; } });
   assert.equal(host.code, 'HOST_BUILD_BUSY');
   assert.equal(compiles, 1);
@@ -354,7 +354,7 @@ test('wrong team, build, source, identifier, bytes and architecture all refuse',
 
 test('a verified prebuilt bypasses Apple tools and retains the expected-build handshake pin', { skip: process.platform !== 'darwin' }, async t => {
   const f = await fixture(t);
-  const host = await prepareMacDriver({ platform: 'darwin', prebuilt: identity => f.load(identity),
+  const host = await prepareMacDriver({ platform: 'darwin', cacheRoot: f.cacheRoot, prebuilt: identity => f.load(identity),
     tools: () => { throw Error('tools probe'); }, prepare: () => { throw Error('compile'); } });
   assert.equal(host.status, 'ready'); assert.equal(host.build, expected.build);
   assert.equal(host.origin, 'prebuilt');
@@ -365,7 +365,7 @@ test('a verified prebuilt bypasses Apple tools and retains the expected-build ha
 
 test('a refused prebuilt still refuses missing Apple tools without trying a compile', { skip: process.platform !== 'darwin' }, async t => {
   const f = await fixture(t);
-  const host = await prepareMacDriver({ platform: 'darwin', prebuilt: () => f.load({ pin: { ...f.pin, build: '0'.repeat(64) } }),
+  const host = await prepareMacDriver({ platform: 'darwin', cacheRoot: f.cacheRoot, prebuilt: () => f.load({ pin: { ...f.pin, build: '0'.repeat(64) } }),
     cached: () => false, tools: async () => false, prepare: () => { throw Error('compiler must not run'); } });
   assert.deepEqual(host, { status: 'unavailable', code: 'APPLE_TOOLS_MISSING' });
 });

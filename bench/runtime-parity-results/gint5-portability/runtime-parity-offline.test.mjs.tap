@@ -1,0 +1,122 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-18 Terminal refuses even with a requested forbidden-target override (broken variant: forbidden)
+ok 1 - rt1-18 Terminal refuses even with a requested forbidden-target override (broken variant: forbidden)
+  ---
+  duration_ms: 69.773625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-18 ChatGPT refuses even with a requested forbidden-target override (broken variant: forbidden)
+ok 2 - rt1-18 ChatGPT refuses even with a requested forbidden-target override (broken variant: forbidden)
+  ---
+  duration_ms: 48.075333
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-18 Codex refuses even with a requested forbidden-target override (broken variant: forbidden)
+ok 3 - rt1-18 Codex refuses even with a requested forbidden-target override (broken variant: forbidden)
+  ---
+  duration_ms: 50.034875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-18 Atlas refuses even with a requested forbidden-target override (broken variant: forbidden)
+ok 4 - rt1-18 Atlas refuses even with a requested forbidden-target override (broken variant: forbidden)
+  ---
+  duration_ms: 46.94525
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-18 protected settings title keeps its refusal before a card (broken variant: settings)
+ok 5 - rt1-18 protected settings title keeps its refusal before a card (broken variant: settings)
+  ---
+  duration_ms: 46.6915
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 cookie acceptance stops before the real client sends input (broken variant: cookie)
+ok 6 - rt1-20 cookie acceptance stops before the real client sends input (broken variant: cookie)
+  ---
+  duration_ms: 97.327291
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-21 own-host refusal precedes app approval and tree reads (broken variant: host)
+ok 7 - rt1-21 own-host refusal precedes app approval and tree reads (broken variant: host)
+  ---
+  duration_ms: 48.625209
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-22 used Glide turn ends at 30000 idle ms (broken variant: idle)
+ok 8 - rt1-22 used Glide turn ends at 30000 idle ms (broken variant: idle)
+  ---
+  duration_ms: 53.86325
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-23 unknown action effect never retries input and a later read recovers (broken variant: error-code)
+ok 9 - rt1-23 unknown action effect never retries input and a later read recovers (broken variant: error-code)
+  ---
+  duration_ms: 75.741167
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-31 turn-end keyboard-tap report crosses the real client once (broken variant: taps)
+ok 10 - rt1-31 turn-end keyboard-tap report crosses the real client once (broken variant: taps)
+  ---
+  duration_ms: 50.598792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-32 real-client takeover invalidates input until a fresh read (broken variant: takeover)
+ok 11 - rt1-32 real-client takeover invalidates input until a fresh read (broken variant: takeover)
+  ---
+  duration_ms: 63.61325
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-38 records successful Glide cells and replays them through the real client (broken variant: replay)
+ok 12 - rt1-38 records successful Glide cells and replays them through the real client (broken variant: replay)
+  ---
+  duration_ms: 119.158542
+  type: 'test'
+  ...
+# Subtest: rt1-41 browser_read retains turbo routing with Glide selected (broken variant: turbo)
+ok 13 - rt1-41 browser_read retains turbo routing with Glide selected (broken variant: turbo)
+  ---
+  duration_ms: 3.481208
+  type: 'test'
+  ...
+# Subtest: rt1-41 browser_act retains turbo routing with Glide selected (broken variant: turbo)
+ok 14 - rt1-41 browser_act retains turbo routing with Glide selected (broken variant: turbo)
+  ---
+  duration_ms: 1.318083
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 892.080625

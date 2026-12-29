@@ -21,8 +21,11 @@ POLL=${AS3_POLL:-20}
 TASKS=$R/bench/world/tasks/browser-open-heldout.json
 LOG=$O/as3-ab.log
 mkdir -p "$O" || exit 1
-# A build without the plumbing would run arm B without browser_open and score it as a loss.
-grep -q 'SLEIGHT_BROWSER_CORE="$SLEIGHT_BROWSER_CORE"' "$R/bench/fowl/rounds.sh" && grep -q 'browser_open' "$R/bench/fowl/real-gate-setup.mjs" &&
+# A build without the plumbing would run arm B without browser_open and score it as a loss. Since gfw1 rounds.sh takes
+# SLEIGHT_BROWSER_CORE from bench/fowl/forwarded-flags.txt; an older race worktree names it in rounds.sh itself.
+{ grep -q 'SLEIGHT_BROWSER_CORE="$SLEIGHT_BROWSER_CORE"' "$R/bench/fowl/rounds.sh" ||
+  { grep -q '^clean_run()' "$R/bench/fowl/rounds.sh" && grep -q '^SLEIGHT_BROWSER_CORE[[:space:]]' "$R/bench/fowl/forwarded-flags.txt"; }; } &&
+  grep -q 'browser_open' "$R/bench/fowl/real-gate-setup.mjs" &&
   grep -q 'AS3_WINDOW_PROMPT="$AS3_WINDOW_PROMPT"' "$R/bench/fowl/rounds.sh" && grep -q 'AS3_WINDOW_PROMPT' "$R/bench/fowl/real-gate-setup.mjs" &&
   [ -f "$R/plugins/sleight/lib/engine-browser-open.mjs" ] && [ -f "$TASKS" ] ||
   { echo "as3-ab: $R lacks AS-3 or its harness plumbing; move the race worktree first" | tee -a "$LOG" >&2; exit 1; }
@@ -55,7 +58,7 @@ race() { # browser off|on|on-prompt round
     # Limits and interruption leave every partial artifact in place and stop this block.
     case "$rc" in 75|130) echo "$(basename "$out") stop $rc $(now)" >> "$LOG"; exit "$rc" ;; esac
     # Another round took the lock or the hold came on between the wait and the start, or Safari was still open: wait again.
-    if grep -q 'EEXIST.*sleight-live.lock' "$out.log" ||
+    if grep -Eq '(EEXIST|Another live run holds).*sleight-live\.lock' "$out.log" ||
       grep -q 'Quit safari before starting this round' "$out/failure.json" 2>/dev/null; then
       rm -rf "$out"; sleep "$POLL"; continue
     fi

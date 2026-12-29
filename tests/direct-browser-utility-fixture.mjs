@@ -12,6 +12,9 @@ export function utilityLocator(locator) {
         // These unit fixtures model ordinary controls, with no consent wall.
         // Consent readers are exercised against real DOM in the headless suite.
         if (source.startsWith('([el, arg]) => { return (function inspectConsent(')) return { blocked: false };
+        // Readers with helpers have a block body. Keep the same hoisted declarations as trusted-dom.
+        const bundled = /^\(\[el, arg\]\) => \{ return \(([\s\S]*?)\)\(el, arg, \(function nativeReader\([\s\S]*?\n\}\)\); (function [\s\S]+) \}$/.exec(source);
+        if (bundled) return locator.evaluate(runInNewContext(bundled[2] + '\n(' + bundled[1] + ')'), args[1]);
         const match = /^\(\[el, arg\]\) => \(([\s\S]*?)\)\(el, arg, \(function nativeReader\(/.exec(source);
         assert.ok(match, 'only the trusted reader template is supported');
         return locator.evaluate(runInNewContext('(' + match[1] + ')'), args[1]);

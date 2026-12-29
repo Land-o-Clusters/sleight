@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createHandClient } from '../plugins/sleight/lib/hand/client.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));

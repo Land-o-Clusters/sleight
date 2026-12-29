@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { helperCompileArgs } from '../../plugins/sleight/lib/direct-browser/host-cache.mjs';
+import { consentHostInputs, cursorTestFlags } from '../consent-host-source.mjs';
 
 const execute = promisify(execFile);
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -24,12 +25,13 @@ export const stamp = (date = new Date()) => date.toISOString().replace(/[:.]/g, 
 export const logsRoot = () => join(home, 'Library/Logs/sleight');
 
 /** Consent-host uses the product recipe; capture and recorder helpers keep their existing flags. */
-export function compileArgs(source, binary, moduleCache) {
-  return helperCompileArgs(source === HOST_SOURCE ? 'consent-host' : 'benchmark-helper', { sources: [source], binary, moduleCache });
+export function compileArgs(source, binary, moduleCache, { sources = [source], settingsFlags = [] } = {}) {
+  return helperCompileArgs(source === HOST_SOURCE ? 'consent-host' : 'benchmark-helper', { sources, binary, moduleCache, settingsFlags });
 }
 export async function compileSwift(source, binary) {
   const { swiftModuleCache } = await import('../swift-cache.mjs');
-  await execute('/usr/bin/xcrun', compileArgs(source, binary, swiftModuleCache()), { timeout: 300000 });
+  const inputs = source === HOST_SOURCE ? { sources: consentHostInputs(dirname(binary), source), settingsFlags: cursorTestFlags } : undefined;
+  await execute('/usr/bin/xcrun', compileArgs(source, binary, swiftModuleCache(), inputs), { timeout: 300000 });
   return binary;
 }
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { personPrompt } from './fixtures/person-prompt.mjs';
 import { readFileSync, rmSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
@@ -76,17 +77,17 @@ async function sharedLatch(create = createGlideStopSession) {
   session.stop();
   assert.equal(cancelled, 1, 'relay Stop cancels the active input');
   assert.throws(session.check, { code: 'USER_STOPPED' });
-  assert.equal(session.userPrompt(), false);
+  assert.equal(session.stopState.lift(personPrompt()), false);
   assert.throws(session.check, { code: 'USER_STOPPED' }, 'a draining turn stays stopped');
   await end();
   assert.throws(session.check, { code: 'USER_STOPPED' }, 'finishing the action leaves Stop latched');
-  assert.equal(session.userPrompt(), true);
+  assert.equal(session.stopState.lift(personPrompt()), true);
   assert.doesNotThrow(session.check, 'an attributed person prompt permits later input');
 }
 test('relay Stop survives action completion until a person prompt', () => sharedLatch());
 test('broken relay cancellation and prompt reset are rejected', async () => {
   for (const [before, after] of [['for (const operation of operations)', 'for (const operation of [])'],
-    ['userPrompt: reset', 'userPrompt: () => false']]) {
+    ['if (!takePersonPrompt(proof) || canLift() === false) return false;', 'return false;']]) {
     const create = await variant('../plugins/sleight/lib/mac-driver/stop.mjs', before, after, 'createGlideStopSession');
     await assert.rejects(sharedLatch(create));
   }
@@ -110,21 +111,21 @@ async function backstop(t, create = createMacDriverClient) {
   let error;
   const call = client.request('typeText', { windowId: '7', processStart: '1.2', readId: 1, args: ['text'] }).catch(e => { error = e; });
   try {
-    await began; click(); t.mock.timers.tick(499); await tick();
+    await began; click(); t.mock.timers.tick(449); await tick();
     assert.equal(killed, undefined);
     t.mock.timers.tick(1); await tick();
-    assert.equal(killed, 'SIGKILL', 'stop backstop retires the helper at 500 ms');
+    assert.equal(killed, 'SIGKILL', 'stop backstop retires the helper at 450 ms');
     await call;
     assert.equal(error.code, 'USER_STOPPED'); assert.equal(error.unhealthy, true); assert.equal(error.delivery, 'unknown');
     assert.equal(error.stopHelperRetired, true);
     assert.match(formatMacDriverError(error), /stopHelper=retired; stopRelease=unconfirmed;/);
   } finally { await client.close(); t.mock.timers.reset(); }
 }
-test('parent retires a helper that never confirms stop within 500 ms', backstop);
+test('parent retires a helper that never confirms stop within 450 ms', backstop);
 test('broken parent deadline is rejected', async t => {
-  const create = await variant('../plugins/sleight/lib/driver-client.mjs', '}, 500); // Stop release backstop',
-    '}, 501); // Stop release backstop', 'createMacDriverClient');
-  await assert.rejects(backstop(t, create), /500 ms/);
+  const create = await variant('../plugins/sleight/lib/driver-client.mjs', '}, stopBudget); // Stop release backstop',
+    '}, stopBudget + 1); // Stop release backstop', 'createMacDriverClient');
+  await assert.rejects(backstop(t, create), /450 ms/);
 });
 
 async function dragBackstop(t, create = createDragViaDriver) {
@@ -137,12 +138,12 @@ async function dragBackstop(t, create = createDragViaDriver) {
       verifyWindowIdentity: async () => ({ window }) },
     beginStop: async (_, stop) => { click = stop; return () => {}; },
     runLocal: async (_, __, options) => {
-      options.run('osascript', ['-l', 'JavaScript', fileURLToPath(new URL('../plugins/sleight/lib/drag.js', import.meta.url)), '{}'], {}, () => {});
+      options.run('/usr/bin/osascript', ['-l', 'JavaScript', fileURLToPath(new URL('../plugins/sleight/lib/drag.js', import.meta.url)), '{}'], {}, () => {});
       started(); return new Promise(() => {});
     } });
   const call = run('drag.js', { app: window.bundleId, windowId: 7, from: [1, 1], to: [2, 2] }, {
     run: (_, args) => {
-      const stopPath = JSON.parse(args[5].match(/,("[^"]+")\);$/)[1]);
+      const stopPath = JSON.parse(args[5].match(/,("[^"]+"),(?:true|false)\);$/)[1]);
       const root = trackTemp(dirname(stopPath));
       t.after(() => rmSync(root, { recursive: true, force: true }));
       return { kill(signal) { killed = signal; } };
@@ -180,17 +181,15 @@ async function noFalseStop(phase, create = createHandClient) {
     else if (phase === 'close') client.close();
     else child.stdout.write(JSON.stringify({ hand: frame.hand, nonce: frame.nonce, token: frame.token, phase }) + '\n');
     assert.equal(stops, 0, `${phase} is not a person Stop`);
-    assert.equal(end.controlUnavailable, phase === 'control-unavailable', 'result retains control availability');
-    if (phase !== 'control-unavailable') assert.equal((await end.failure).code, 'HAND_HOST_UNAVAILABLE');
+    assert.equal((await end.failure).code, 'HAND_HOST_UNAVAILABLE');
     end();
   } finally { client.close(); }
 }
-for (const phase of ['control-unavailable', 'death', 'close']) test(`${phase} never manufactures a person Stop`, () => noFalseStop(phase));
-test('broken geometry attribution is rejected by the parent', async () => {
-  const create = await variant('../plugins/sleight/lib/hand/client.mjs', "event.phase === 'control-unavailable'",
-    "event.phase === 'ignored-placement'", 'createHandClient');
-  // The missing availability frame cannot silently pass as a working control.
-  await assert.rejects(noFalseStop('control-unavailable', create), /result retains control availability/);
+for (const phase of ['unavailable', 'death', 'close']) test(`${phase} never manufactures a person Stop`, () => noFalseStop(phase));
+test('a host failure mislabeled as a person stop is detected', async () => {
+  const create = await variant('../plugins/sleight/lib/hand/client.mjs', "event.phase === 'unavailable') failedGlideStop(state)",
+    "event.phase === 'unavailable') state.stop()", 'createHandClient');
+  await assert.rejects(noFalseStop('unavailable', create), /is not a person Stop/);
 });
 
 test('even a parent-marked turn completion keeps the runtime latch', async () => {
@@ -207,7 +206,7 @@ test('even a parent-marked turn completion keeps the runtime latch', async () =>
     await tick();
     assert.equal(runtime.safety.stop(), false, 'turn completion leaves Stop latched');
     await tick();
-    assert.equal(runtime.safety.userPrompt(), true);
+    assert.equal(runtime.safety.stopState.lift(personPrompt()), true);
     assert.equal((await runtime.stopEngine()).collected, true);
     assert.equal(resets, 1);
   } finally { await runtime.close(); }
@@ -254,9 +253,9 @@ test('per-action control round trip on a fake host sink', async t => {
   const child = new EventEmitter(); child.stdout = new PassThrough(); child.pid = 999999; child.kill = () => {};
   let frames = 0;
   child.stdin = new Writable({ write(bytes, _, done) {
-    const row = JSON.parse(bytes); frames++; done();
-    if (row.phase === 'begin') queueMicrotask(() => child.stdout.write(JSON.stringify({ hand: row.hand,
-      nonce: row.nonce, token: row.token, phase: 'ready' }) + '\n'));
+    const row = JSON.parse(bytes); if (row.hand === 'glide-stop') frames++; done();
+    if (row.phase === 'begin' || row.phase === 'end') queueMicrotask(() => child.stdout.write(JSON.stringify({ hand: row.hand,
+      nonce: row.nonce, token: row.token, phase: row.phase === 'begin' ? 'ready' : 'ended' }) + '\n'));
   } });
   const client = createHandClient({ setting: () => ({ enabled: false }), permissions: null, usage: null, watch: () => undefined,
     built: () => true, prepare: async () => ({ status: 'ready', spawn: () => child }) });
@@ -271,12 +270,13 @@ test('per-action control round trip on a fake host sink', async t => {
     }
     samples.sort((a, b) => a - b);
     assert.equal(samples.length, 500);
+    assert.equal(frames, 1200);
     t.diagnostic(JSON.stringify({ fakeHostRoundTrip: { samples: 500, warmup: 100, frames,
       medianMs: samples[249], p90Ms: samples[449], maxMs: samples[499], meanMs: samples.reduce((a, b) => a + b) / samples.length } }));
   } finally { client.close(); }
 });
 
-test('unavailable control reports its absence and preserves guarded input admission', async () => {
+test('missing Stop control refuses before any driver input', async () => {
   const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
   const actions = [];
   child.kill = () => { queueMicrotask(() => child.emit('close', 0)); };
@@ -289,14 +289,11 @@ test('unavailable control reports its absence and preserves guarded input admiss
         methods: [...DRIVER_CORE_METHODS, ...DRIVER_ACTION_METHODS] } : { delivery: 'sent-unverified' } }) + '\n');
   } });
   const client = createMacDriverClient({ platform: 'darwin', prepare: async () => ({ status: 'ready', spawn: () => child }),
-    stopControl: { async begin() { return Object.assign(() => {}, { controlUnavailable: true }); } } });
+    stopControl: { async begin() { throw Object.assign(Error('HAND_HOST_UNAVAILABLE'), { code: 'HAND_HOST_UNAVAILABLE' }); } } });
   try {
-    for (let i = 0; i < 2; i++) {
-      const result = await client.request('click', { windowId: '7', processStart: '1.2', readId: 1, args: [1] });
-      assert.equal(result.stopControlUnavailable, true);
-    }
-    assert.equal(actions.length, 2, 'no session latch from unavailable placement');
-    assert.deepEqual(actions[0].params, { windowId: '7', processStart: '1.2', readId: 1, args: [1] });
+    await assert.rejects(client.request('click', { windowId: '7', processStart: '1.2', readId: 1, args: [1] }),
+      { code: 'HAND_HOST_UNAVAILABLE' });
+    assert.deepEqual(actions, []);
   } finally { await client.close(); }
 });
 

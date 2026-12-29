@@ -1,8 +1,9 @@
 import { appPolicySkeleton } from './app-policy.mjs';
 
 // hand-translated list, not a claim to recognize every language or spelling.
+// D12(b) (2026-12-02): allow, revoke, disconnect and disable grant or withdraw access (Neon 9a).
 export const consequentialLabels = Object.freeze({
-  en: 'confirm|submit|send|authorize|authorise|approve|sign|pay|payment|purchase|checkout|check out|subscribe|transfer|withdraw|remove|erase|publish|post|reply|share|order|place order|place your order|complete order|order now|book|book now|buy|delete|trash|save|finish|complete|reserve|donate|upgrade|send money|charge|confirm order|confirm purchase|confirm payment|confirm and pay|submit order|submit payment',
+  en: 'confirm|submit|send|authorize|authorise|approve|sign|pay|payment|purchase|checkout|check out|subscribe|transfer|withdraw|remove|erase|publish|post|reply|share|order|place order|place your order|complete order|order now|book|book now|buy|delete|trash|save|finish|complete|reserve|donate|upgrade|send money|charge|confirm order|confirm purchase|confirm payment|confirm and pay|submit order|submit payment|allow|revoke|disconnect|disable',
   es: 'confirmar|enviar|autorizar|aprobar|firmar|pagar|pago|comprar|finalizar compra|suscribirse|transferir|retirar|eliminar|borrar|publicar|responder|compartir|pedir|realizar pedido|reservar|guardar|finalizar|completar|donar|mejorar|cobrar',
   fr: 'confirmer|soumettre|envoyer|autoriser|approuver|signer|payer|paiement|acheter|passer commande|souscrire|s’abonner|s\'abonner|transférer|retirer|supprimer|effacer|publier|répondre|partager|commander|réserver|enregistrer|sauvegarder|terminer|finaliser|compléter|faire un don|mettre à niveau|facturer',
   de: 'bestätigen|absenden|senden|autorisieren|genehmigen|zustimmen|unterschreiben|signieren|bezahlen|zahlen|zahlung|kaufen|zur kasse|abonnieren|übertragen|überweisen|abheben|entfernen|löschen|veröffentlichen|posten|antworten|teilen|bestellen|buchung abschließen|buchen|speichern|beenden|fertigstellen|abschließen|reservieren|spenden|upgraden|belasten',
@@ -43,18 +44,51 @@ export const consequentialWords = new RegExp(Object.entries(consequentialLabels)
     // CJK labels may abut particles or object names without word separators.
     return /^(?:ja|zh|ko)$/.test(language) ? word : `(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`;
   })).join('|'), 'u');
-export const clipboardWriteWords = new RegExp(Object.entries(clipboardWriteLabels).flatMap(([language, labels]) =>
+
+// Preserve the old English ASCII-boundary refusals too. Normalizing Confirmé
+// yields confirme, which otherwise loses the old boundary after Confirm.
+// Both matchers use the same table; this compatibility check can only refuse.
+const englishCompatibilityWords = new RegExp(`\\b(?:${consequentialLabels.en.split('|').map(regexWord).join('|')})\\b`, 'i');
+// The shared skeleton folds case before mapping confusables, so capitals whose
+// lowercase looks different (Greek Nu, Cyrillic Ve) escape it. A word mixing
+// Latin with Greek or Cyrillic letters is treated as consequential (fail closed).
+function mixedScriptWord(shown) {
+  try {
+    return typeof shown === 'string' && shown.normalize('NFKC').split(/[^\p{L}\p{M}]+/u).some(word =>
+      /\p{Script=Latin}/u.test(word) && /[\p{Script=Greek}\p{Script=Cyrillic}]/u.test(word));
+  } catch { return true; }
+}
+
+// The same finite lexical rule serves numbered actions and compound targets.
+// Unknown labels still need the caller's structural fail-closed rule.
+export function classifyConsequentialLabel(shown) {
+  const label = normalizeActionLabel(shown);
+  if (!!label && consequentialWords.test(label) || englishCompatibilityWords.test(shown) || mixedScriptWord(shown)) return 'boundary';
+  return label ? 'clear' : 'unknown';
+}
+
+export const clipboardCommandStart = String.raw`^[^\p{L}\p{N}]*(?:(?:click|tap) to )?`;
+const clipboardWordEnd = String.raw`(?![\p{L}\p{N}])`;
+const clipboardWritePattern = (commands = false) => new RegExp(Object.entries(clipboardWriteLabels).flatMap(([language, labels]) =>
   labels.split('|').map(label => {
     const word = regexWord(normalizeActionLabel(label));
-    return /^(?:ja|zh|ko)$/.test(language) ? word : `(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`;
+    if (/^(?:ja|zh|ko)$/.test(language)) return word;
+    const start = commands && language === 'en' ? clipboardCommandStart : String.raw`(?<![\p{L}\p{N}])`;
+    return start + word + clipboardWordEnd;
   })).join('|'), 'u');
-export function clipboardLabelWrites(shown) {
+export const clipboardWriteWords = clipboardWritePattern();
+const clipboardWriteCommands = clipboardWritePattern(true);
+const mixedCopyWord = /(?<![\p{L}\p{N}])copu(?![\p{L}\p{N}])/u;
+const mixedCopyCommand = new RegExp(clipboardCommandStart + 'copu' + clipboardWordEnd, 'u');
+export function clipboardLabelWrites(shown, { commands = false } = {}) {
   const label = normalizeActionLabel(shown);
-  const mixedCopy = typeof shown === 'string' && shown.normalize('NFKC').includes('Υ') && /(?<![\p{L}\p{N}])copu(?![\p{L}\p{N}])/u.test(label);
-  return label === null || clipboardWriteWords.test(label) || mixedCopy;
+  if (label === null) return true;
+  const words = commands ? clipboardWriteCommands : clipboardWriteWords;
+  const mixedCopy = commands ? mixedCopyCommand : mixedCopyWord;
+  return words.test(label) || shown.normalize('NFKC').includes('Υ') && mixedCopy.test(label);
 }
-export function refuseClipboardLabel(shown) {
-  if (!clipboardLabelWrites(shown)) return;
+export function refuseClipboardLabel(shown, options) {
+  if (!clipboardLabelWrites(shown, options)) return;
   throw Object.assign(Error(MAC_CLIPBOARD_WRITE_REFUSAL), { code: 'ACTION_UNSUPPORTED', parentSafety: true,
     delivery: 'not-sent', retry: 'safe', clipboard: 'untouched' });
 }

@@ -4,35 +4,28 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { skillRules, localToolDefinitions, SCREENSHOT_GUIDANCE_START, SCREENSHOT_GUIDANCE_END } from '../plugins/sleight/lib/launch.mjs';
+import { skillRules as installedSkillRules, localToolDefinitions, SCREENSHOT_GUIDANCE_START, SCREENSHOT_GUIDANCE_END } from '../plugins/sleight/lib/launch.mjs';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { requestedSubmitRules } from '../plugins/sleight/lib/requested-submit.mjs';
 
+const skillRules = (path, env, platform) => installedSkillRules(path, { SLEIGHT_RUNTIME: 'engine', ...env }, platform);
+
 const cookiePolicy = "Cookies: use only one-click Reject/necessary-only to decline all optional cookies, or ask.";
 
-test('SF3 is opt-in and targets changing forms with observed selectors and fresh results', () => {
-  const normal = skillRules(undefined, {});
-  const candidate = skillRules(undefined, { SLEIGHT_SF3: '1' });
-  assert.notEqual(candidate, normal);
-  const native = candidate.replace(/## Browsers\n[\s\S]*?(?=\n## |$)/, '');
-  assert.match(native, /Forms: unique observed `\{id:"<ID: value>"\}`\/`\{label:"<label>"\}`/);
-  assert.match(native, /Never retry stale numbers\./);
-  assert.match(native, /Changes\/validation: fresh targets;\s+`app\.getAXState\(\)` if missing\./);
-  assert.match(native, /Pick shown options\. Stop at a required confirmation\./);
-  assert.match(native, /`setValue` independent visible fields; autocomplete last\./);
-  assert.doesNotMatch(native, /After renumbering, prefer/);
-  assert.doesNotMatch(candidate, /Safari|Firefox|Promo|Juniper/);
-  for (const value of [undefined, '0', '', 'true', '01', 'false', '2'])
-    assert.equal(skillRules(undefined, { SLEIGHT_SF3: value }), normal);
-  assert.equal(skillRules(undefined, { SLEIGHT_SF3: '1', SLEIGHT_SKILL: 'none' }), undefined);
-  const lean = { SLEIGHT_PROMPT: 'lean' };
-  assert.equal(skillRules(undefined, { ...lean, SLEIGHT_SF3: '1' }), skillRules(undefined, lean));
-  for (const env of [{}, { SLEIGHT_LEAN_CALLS: '1' }, { SLEIGHT_SCREENSHOT_READS: '0' }]) {
-    const off = skillRules(undefined, env), on = skillRules(undefined, { ...env, SLEIGHT_SF3: '1' });
-    assert.ok(Buffer.byteLength(on) <= Buffer.byteLength(off));
-    assert.ok(on.trim().split(/\s+/).length <= off.trim().split(/\s+/).length);
-    assert.equal(on.slice(on.indexOf('## When to stop')), off.slice(off.indexOf('## When to stop')));
-  }
+test('Glide keeps only skill guidance absent from its first-call reference', () => {
+  const rules = skillRules(undefined, { SLEIGHT_RUNTIME: 'own' });
+  assert.match(rules, /## Glide engine/);
+  assert.match(rules, /Use the returned state and choices after autocomplete/);
+  assert.doesNotMatch(rules, /Re-read after autocomplete|checked verbs/);
+  assert.match(skillRules(undefined, { SLEIGHT_RUNTIME: 'own', SLEIGHT_GLIDE_DECISIONS: '0' }), /Re-read after autocomplete/);
+  assert.match(rules, /Reorder a web list with `app\.drag\(from,to,\{reorder:true\}\)`\. Move selected text with `drag`/);
+  assert.match(rules, /Sign-in\/code: stop and tell the user/);
+  assert.doesNotMatch(rules, /app\.paste|Never Cut\/drag|Copy, then menu Move|click menu then item|app_handoff|`hover`|`notifications`|## Browsers|tab handle|SLEIGHT_CLIPBOARD=preserve|`js` browsers/);
+  assert.doesNotMatch(rules.match(/## Glide engine[\s\S]*/)[0], /next=|completed cell|Menus:|Move files/);
+  assert.doesNotMatch(skillRules(undefined, {}), /## Glide engine/);
+  assert.doesNotMatch(skillRules(undefined, {}, 'win32'), /## Glide engine/);
+  assert.equal(skillRules(undefined, { SLEIGHT_RUNTIME: 'own', SLEIGHT_SKILL: 'none' }), undefined);
+  assert.equal(skillRules(undefined, { SLEIGHT_RUNTIME: 'own', SLEIGHT_PROMPT: 'lean' }), rules);
 });
 
 test('the shipped skill becomes the first-call rules without its front matter', () => {
@@ -42,7 +35,7 @@ test('the shipped skill becomes the first-call rules without its front matter', 
 });
 
 test('native text and keys name no element, and a click focuses the target first', () => {
-  for (const env of [{}, { SLEIGHT_LEAN_CALLS: '1' }, { SLEIGHT_PROMPT: 'lean' }]) {
+  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }]) {
     const rules = skillRules(undefined, env);
     assert.match(rules, /`app\.typeText\(text\)`.*`app\.pressKey\(key\)`.*no (?:element|index)/);
     if (!env.SLEIGHT_PROMPT) assert.match(rules, /`click\(target\)` first\./);
@@ -62,7 +55,7 @@ test('a missing or empty skill gives no rules', t => {
 test('the skill names no app and keeps the safety rules', () => {
   const rules = skillRules();
   assert.doesNotMatch(rules, /TextEdit|Calculator|Chess|Safari|Helium|iPhone|Simulator|Slack/);
-  for (const rule of [/preapproved\.json/, /Never run that command yourself/, /flow_exception/, /lease/]) assert.match(rules, rule);
+  for (const rule of [/preapproved\.json/, /Pass on a refusal's message and stop/, /flow_exception/, /lease/]) assert.match(rules, rule);
 });
 
 test('named native tasks acquire directly and action results avoid a confirming read', () => {
@@ -84,14 +77,14 @@ test('the skill skips switching back to look before saving and switches tabs by 
   assert.match(rules, /A confirmed document save covers its sheets\/pages\. Save after edits\. Skip rechecks\./);
   assert.doesNotMatch(rules, /After finishing any edit, switch sheets/);
   assert.doesNotMatch(rules, /Excel|Numbers|Option\+(?:Left|Right)|Name Box/);
-  for (const env of [{}, { SLEIGHT_LEAN_CALLS: '1' }]) assert.ok(skillRules(undefined, env).trim().split(/\s+/).length <= 1066);
+  assert.ok(skillRules().trim().split(/\s+/).length <= 1066);
 });
 
 // AO1: one rectangular paste entered a known block in 3.82 s mean against 7.53 s cell by cell (3/3 each);
 // a multiline typeText saved a cell wrong. The paste overwrites the block, so the rule names that condition.
 // excel-edit (2026-10-17): two pastes with Name Box moves took 6.2-7.0 s (4 runs), one A1:D4 paste 3.8 s (3/3).
 test('the skill enters a known spreadsheet block as one paste from the active cell, only when every value is known', () => {
-  for (const env of [{}, { SLEIGHT_LEAN_CALLS: '1' }]) {
+  for (const env of [{}]) {
     const rules = skillRules(undefined, env);
     assert.match(rules, /Spreadsheet: paste once at tree's active cell, else click block's top-left\.\s+Known headers\/blanks; tab columns, newline rows/);
     assert.ok(rules.includes('`await app.paste("a\\tb\\nc\\td", {format:"text"})`'));
@@ -111,16 +104,16 @@ test('the skill enters a known spreadsheet block as one paste from the active ce
 
 test('the drag and menu_bar descriptions carry what the skill no longer repeats', () => {
   const drag = localToolDefinitions({}).find(tool => tool.name === 'drag');
-  assert.match(localToolDefinitions({ SLEIGHT_PROMPT: 'lean' }).find(tool => tool.name === 'drag').description, /^Stepped drag for list rows; select text with js first\. `from`/);
+  assert.match(localToolDefinitions({ SLEIGHT_PROMPT: 'lean' }).find(tool => tool.name === 'drag').description, /^Stepped drag for list rows; select text with js first\. from\/to:/);
   assert.ok(drag.description.includes('(select it with js first). `from` accepts'), 'a space between the sentences');
   for (const passage of ['for what app.drag in the js tool can\'t do, such as reordering list rows or moving selected text (select it with js first)',
-    'in the same frame as the app\'s engine screenshot', 'Omit `windowId` for one window',
+    'in engine screenshot coordinates from window top-left', 'Omit `windowId` for one window',
     'A lost-text error tells you to press Cmd+Z in the target app and named window.']) assert.ok(drag.description.includes(passage), passage);
   const menuBar = localToolDefinitions({}).find(tool => tool.name === 'menu_bar');
-  assert.match(menuBar.description, /status items in the macOS menu bar/);
-  // The skill routes to select_window and hover; their descriptions carry the steps and the user warning.
+  assert.match(menuBar.description, /macOS menu bar status icons/);
+  // The skill routes window acquisition through getApp and keeps the hover warning.
   const rules = skillRules();
-  assert.match(rules, /A window other than the one getApp shows: `select_window`\./);
+  assert.match(rules, /Another window: `cua\.getApp\("<app>",\{window:"<title>"\}\)`\./);
   assert.match(rules, /Before `hover`, try `Help:`, `Secondary Actions:`, right-click or keys\./);
   const select = localToolDefinitions({}).find(tool => tool.name === 'select_window');
   for (const passage of ['by exact title or file URL', 'Then use one standalone js call to acquire the app and verify its full Window/URL header before acting.'])
@@ -211,9 +204,9 @@ test('the tab input line is scoped to tab handles', () => {
 
 // mdn (race-1017): Safari r3 spent 5.8 s on select_window for the window getApp had already returned, and Firefox r1 a
 // getState and a listWindows call before getApp. getApp's window needs no selection; only another window does.
-test('the skill sends only a window other than getApp\'s through select_window', () => {
+test('the skill gives an inline getApp window selector', () => {
   const rules = skillRules();
-  assert.match(rules, /^- A window other than the one getApp shows: `select_window`\.$/m);
+  assert.match(rules, /^- Another window: `cua\.getApp\("<app>",\{window:"<title>"\}\)`\.$/m);
   assert.doesNotMatch(rules, /getApp's: `select_window`/);
   assert.doesNotMatch(rules, /Among windows/);
   // getApp comes first for a named app, and the select_window tool still verifies the header after selecting.
@@ -225,17 +218,20 @@ test('the skill sends only a window other than getApp\'s through select_window',
 test('INT6 merged default and lean safety wording stay pinned outside marked guidance', () => {
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
   const source = readFileSync(new URL('../plugins/sleight/skills/drive-mac-apps/SKILL.md', import.meta.url), 'utf8')
+    .replace(/\n## Glide engine\n[\s\S]*$/, '')
     .replace(cookiePolicy + '\n\n', '');
   const start = source.indexOf(SCREENSHOT_GUIDANCE_START), end = source.indexOf(SCREENSHOT_GUIDANCE_END);
   assert.ok(start >= 0 && end > start);
   const restored = requestedSubmitRules(source.slice(0, start) + source.slice(end + SCREENSHOT_GUIDANCE_END.length + 2), { SLEIGHT_RS: '0' });
-  assert.equal(hash(restored), 'b8c52d48b7c7cfdd30d246e4da40b7ecd25faa6ab60e20cc3e761d6336828cf8');
-  assert.equal(hash(requestedSubmitRules(readFileSync(new URL('../plugins/sleight/skills/drive-mac-apps/SKILL.lean.md', import.meta.url), 'utf8').replace(cookiePolicy + '\n\n', ''), { SLEIGHT_RS: '0', SLEIGHT_PROMPT: 'lean' })), 'c9de48f3d31259f6d78ee09a7c4d6ed539938e7c732b0f674bc70c6da70906cf');
+  assert.equal(hash(restored), '12980383c2e20487c4929d3526ebffddc010737bd1a378c6ba70189db34dcf58');
+  const lean = readFileSync(new URL('../plugins/sleight/skills/drive-mac-apps/SKILL.lean.md', import.meta.url), 'utf8')
+    .replace(/\n## Glide engine\n[\s\S]*$/, '').replace(cookiePolicy + '\n\n', '');
+  assert.equal(hash(requestedSubmitRules(lean, { SLEIGHT_RS: '0', SLEIGHT_PROMPT: 'lean' })), '6f5fad37bd1f626bcdf3ed041d79f575be04b75c064fd9732f3177b8ac51d0ac');
 });
 
 test('both RS settings preserve the original submit safety passage and skill budgets byte for byte', () => {
-  for (const [prompt, limit, hash] of [[undefined, 1066, '1f789417b86bf82beaf18bae9c45decb26476b9c93156fb49b7d4f07c51180d6'],
-    ['lean', 519, '2d36c9efee11523e5ab38e59fad5ab19eeaa25adb363846e5c2808f2b1073147']]) {
+  for (const [prompt, limit, hash] of [[undefined, 1066, '744e5a5e88fbdc65463886c95780ce2d2bb9ab5dddaa1094b61e6d37f9dcd8a5'],
+    ['lean', 519, '27b55c078a8f0f8d0bdc5d8272da3109bb749fe81fcc8524580738edb88e07f2']]) {
     const env = { SLEIGHT_PROMPT: prompt };
     const on = skillRules(undefined, env), off = skillRules(undefined, { ...env, SLEIGHT_RS: '0' });
     assert.match(on, /Submit in that call only when the user asked(?: for that submit)? and the engine's confirmation policy\s+doesn't require confirming it\. Otherwise stop before the final click\./);

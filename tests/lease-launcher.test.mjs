@@ -1,4 +1,5 @@
-import { test } from 'node:test';
+import { watch } from 'node:fs';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
@@ -9,49 +10,72 @@ import { createInterface } from 'node:readline';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { modCall } from './fixtures/mod-attribution.mjs';
 
-test('launcher bounds a hung call on EOF, collects its engine, then removes its lease', { timeout: 16000 }, async t => {
-  const bank = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-launcher-test-')));
-  t.after(() => rm(bank, { recursive: true, force: true }));
-  const codexHome = join(bank, 'codex');
-  const config = join(codexHome, 'plugins/cache/openai-bundled/unified-computer-use/1.0');
-  await mkdir(config, { recursive: true });
-  const fixture = fileURLToPath(new URL('fixtures/lease-engine.mjs', import.meta.url));
-  await writeFile(join(config, '.mcp.json'), JSON.stringify({ mcpServers: { cua_repl: { command: process.execPath, args: [fixture] } } }));
-  const leases = join(bank, 'leases');
-  const document = join(bank, 'a.txt');
-  await writeFile(document, 'before\n');
-  const traces = join(bank, 'traces');
-  const child = spawn(process.execPath, [fileURLToPath(new URL('fixtures/lease-launcher.mjs', import.meta.url)), leases],
-    { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CODEX_HOME: codexHome, SLEIGHT_TEST_DOCUMENT: document, SLEIGHT_TRACE: traces, SLEIGHT_CHANGE_REVIEW: '1' } });
-  const closed = new Promise((resolve, reject) => { child.on('error', reject); child.once('close', (code, signal) => resolve({ code, signal })); });
-  let stderr = ''; child.stderr.on('data', d => stderr += d);
-  const received = new Map(), waiting = new Map();
-  createInterface({ input: child.stdout }).on('line', line => {
-    const msg = JSON.parse(line); received.set(msg.id, msg);
-    if (waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id); }
+describe('hung launcher', () => {
+  let state, bank, watcher;
+  after(async () => {
+    watcher?.close();
+    if (state) {
+      if (!state.child.stdin.writableEnded) state.child.stdin.end();
+      await state.closed;
+    }
+    if (bank) await rm(bank, { recursive: true, force: true });
   });
-  const send = (id, name, code) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: { code } } }) + '\n');
-  send(1, 'js', 'let app = await cua.getApp("TextEdit")');
-  await new Promise(resolve => received.has(1) ? resolve(received.get(1)) : waiting.set(1, resolve));
-  send(2, 'js', 'await app.typeText("hang")');
-  for (let n = 0; n < 100; n++) {
-    try { if ((await readdir(leases)).some(f => f.endsWith('.json'))) break; } catch {}
-    await new Promise(resolve => setTimeout(resolve, 10));
-  }
-  assert.equal((await readdir(leases)).filter(f => f.endsWith('.json')).length, 1);
-  const started = Date.now(); child.stdin.end();
-  const exit = await closed;
-  assert.equal(exit.signal, null, stderr); assert.equal(exit.code, 0, stderr);
-  assert.ok(Date.now() - started < 12000, 'shutdown deadline exceeded');
-  assert.equal((await readdir(leases)).filter(f => f.endsWith('.json')).length, 0);
-  const events = (await readFile(join(traces, `trace-${child.pid}.jsonl`), 'utf8')).trim().split('\n').map(JSON.parse);
-  const snapshot = events.find(e => e.direction === 'snapshot-before-call');
-  assert.ok(snapshot, 'hung action captured a saved file before forwarding');
-  await assert.rejects(stat(snapshot.msg.directory), { code: 'ENOENT' });
-  // The shutdown stamps for the harness tail, in order.
-  const order = ['stop-entry', 'relay-shutdown', 'engine-closed', 'process-exit'].map(name => events.findIndex(e => e.direction === name));
-  assert.ok(order.every(i => i >= 0), JSON.stringify(order));
-  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  before(async () => {
+    bank = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-launcher-test-')));
+    const codexHome = join(bank, 'codex');
+    const config = join(codexHome, 'plugins/cache/openai-bundled/unified-computer-use/1.0');
+    await mkdir(config, { recursive: true });
+    const fixture = fileURLToPath(new URL('fixtures/lease-engine.mjs', import.meta.url));
+    await writeFile(join(config, '.mcp.json'), JSON.stringify({ mcpServers: { cua_repl: { command: process.execPath, args: [fixture] } } }));
+    const leases = join(bank, 'leases');
+    const document = join(bank, 'a.txt');
+    await writeFile(document, 'before\n');
+    const traces = join(bank, 'traces');
+    const child = spawn(process.execPath, [fileURLToPath(new URL('fixtures/lease-launcher.mjs', import.meta.url)), leases],
+      { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, SLEIGHT_RUNTIME: 'engine', CODEX_HOME: codexHome, SLEIGHT_TEST_DOCUMENT: document, SLEIGHT_TRACE: traces, SLEIGHT_CHANGE_REVIEW: '1' } });
+    const closed = new Promise((resolve, reject) => { child.on('error', reject); child.once('close', (code, signal) => resolve({ code, signal })); });
+    let stderr = ''; child.stderr.on('data', d => stderr += d);
+    state = { child, closed, leases, traces, get stderr() { return stderr; } };
+    const received = new Map(), waiting = new Map();
+    createInterface({ input: child.stdout }).on('line', line => {
+      const msg = JSON.parse(line); received.set(msg.id, msg);
+      if (waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id); }
+    });
+    const send = (id, name, code) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: { code } } }) + '\n');
+    send(1, 'js', 'let app = await cua.getApp("TextEdit")');
+    await new Promise(resolve => received.has(1) ? resolve(received.get(1)) : waiting.set(1, resolve));
+    // Lease creation alone does not establish that the engine received
+    // the call. Observe its entry into the hung branch before sending EOF.
+    watcher = watch(bank);
+    try {
+      const hung = new Promise((resolve, reject) => {
+        watcher.on('error', reject);
+        watcher.on('change', (_, name) => { if (name === 'a.txt.hung') resolve(); });
+      });
+      send(2, 'js', 'await app.typeText("hang")');
+      await Promise.race([hung, closed.then(() => assert.fail('launcher closed before hang: ' + stderr))]);
+      assert.ok((await stat(document + '.hung')).isFile());
+    } finally { watcher.close(); }
+    assert.equal((await readdir(leases)).filter(f => f.endsWith('.json')).length, 1);
+  }, { timeout: 16000 });
+
+  test('launcher bounds a hung call on EOF, collects its engine, then removes its lease', { timeout: 16000 }, async () => {
+    const { child, closed, leases, traces } = state;
+    const started = Date.now(); child.stdin.end();
+    const exit = await closed;
+    const { stderr } = state;
+    assert.equal(exit.signal, null, stderr); assert.equal(exit.code, 0, stderr);
+    assert.ok(Date.now() - started < 12000, 'shutdown deadline exceeded');
+    assert.equal((await readdir(leases)).filter(f => f.endsWith('.json')).length, 0);
+    const events = (await readFile(join(traces, `trace-${child.pid}.jsonl`), 'utf8')).trim().split('\n').map(JSON.parse);
+    const snapshot = events.find(e => e.direction === 'snapshot-before-call');
+    assert.ok(snapshot, 'hung action captured a saved file before forwarding');
+    await assert.rejects(stat(snapshot.msg.directory), { code: 'ENOENT' });
+    // The shutdown stamps for the harness tail, in order.
+    const order = ['stop-entry', 'relay-shutdown', 'engine-closed', 'process-exit'].map(name => events.findIndex(e => e.direction === name));
+    assert.ok(order.every(i => i >= 0), JSON.stringify(order));
+    assert.deepEqual([...order].sort((a, b) => a - b), order);
+  });
 });
 test('launcher stays connected across stop and lazily initializes a new engine with remembered approval', { timeout: 20000 }, async t => {
   const bank = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-restart-test-')));
@@ -62,7 +86,7 @@ test('launcher stays connected across stop and lazily initializes a new engine w
   } } }));
   const log = join(bank, 'engines.jsonl');
   const child = spawn(process.execPath, [fileURLToPath(new URL('fixtures/restart-launcher.mjs', import.meta.url)), join(bank, 'leases')],
-    { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CODEX_HOME: codexHome, SLEIGHT_TEST_ENGINE_LOG: log,
+    { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, SLEIGHT_RUNTIME: 'engine', CODEX_HOME: codexHome, SLEIGHT_TEST_ENGINE_LOG: log,
       SLEIGHT_SURFACES: 'computer', SLEIGHT_CHANGE_REVIEW: '0', SLEIGHT_APPROVAL_PROMPT: 'client', SLEIGHT_REMOTE_APPROVALS: '0' } });
   const closed = new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal })));
   t.after(async () => { child.stdin.end(); await closed; await rm(bank, { recursive: true, force: true }); });

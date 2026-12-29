@@ -1,0 +1,98 @@
+[
+  {
+    "round": 1,
+    "task": "firefox-haiku-form-checkout",
+    "line": 58,
+    "code": "ACTION_UNCONFIRMED",
+    "result": {
+      "type": "tool_result",
+      "content": "1 fill(63) → 63 stopped ACTION_UNCONFIRMED [1 reads, 0 keys]\nsleight: action 1 setValue: ACTION_UNCONFIRMED: Input was attempted, but its effect could not be confirmed. delivery=unknown; retry=read-first; clipboard=untouched; valueReadback=different; next=read-again: Call app.getAXState() and choose a number from that read. Read the app state before repeating any input.",
+      "is_error": true,
+      "tool_use_id": "toolu_01LZ3acroQFupmygLNHFdzeE"
+    }
+  },
+  {
+    "round": 3,
+    "task": "safari-haiku-form-travel",
+    "line": 52,
+    "code": "KEY_FOCUS_UNAVAILABLE",
+    "result": {
+      "type": "tool_result",
+      "content": "sleight: action 1 pressKey: KEY_FOCUS_UNAVAILABLE: The target app did not enter or leave the required keyboard focus state. step=target-budget; delivery=sent-unverified; retry=read-first; personTookOver=false; next=read-again: Call app.getAXState() and choose a number from that read. Read the app state before repeating any input. Read the window again; ask the user to restore its keyboard focus if needed. sleight never takes focus.",
+      "is_error": true,
+      "tool_use_id": "toolu_01RXvxPwB8ffUpWFVkNcnSna"
+    }
+  },
+  {
+    "round": 2,
+    "task": "safari-haiku-form-travel",
+    "line": 218,
+    "code": "IDENTITY_UNVERIFIED",
+    "result": {
+      "type": "tool_result",
+      "content": "0 input requests arrived; no later action request reached sleight.\nBenchmark: select the dedicated marker first. Another window ID needs a fresh benchmark popup read notice.\nIDENTITY_UNVERIFIED: Benchmark: select the dedicated marker first. Another window ID needs a fresh benchmark popup read notice.",
+      "is_error": true,
+      "tool_use_id": "toolu_0112s63dYM12JYg4c2cCMnNx"
+    }
+  },
+  {
+    "round": 2,
+    "task": "firefox-haiku-form-checkout",
+    "line": 158,
+    "code": "SENSITIVE_DATA_CONFIRMATION_REQUIRED",
+    "result": {
+      "type": "tool_result",
+      "content": "1 fill(102) stopped (helper-error); not done: no input sent [1 reads, 0 keys]\nSENSITIVE_DATA_CONFIRMATION_REQUIRED: SENSITIVE_DATA_CONFIRMATION_REQUIRED: Ask the user to enter the sensitive data themselves. This write was not sent.",
+      "is_error": true,
+      "tool_use_id": "toolu_01583hTFy7eEorGoBdAhYq1n"
+    }
+  },
+  {
+    "round": 1,
+    "task": "cc-haiku-cc-new-tab-safari",
+    "line": 25,
+    "code": "WINDOW_TITLE_NOMATCH",
+    "result": {
+      "type": "tool_result",
+      "content": "No window selected; nothing ran. Expected exactly one matching window, found 0. Safari has 1 window now: \"sleight benchmark — Start Page\". No exact title: unique ending after whitespace; 12+ code points after trim(), excluding Cf/M. A window that navigated or was renamed is still the same window: select it by the title it has now, or act on it through the handle you have.",
+      "is_error": true,
+      "tool_use_id": "toolu_01KFvuH1EnvZWC41biNrCb66"
+    }
+  },
+  {
+    "round": 2,
+    "task": "safari-haiku-form-travel",
+    "line": 183,
+    "code": "WINDOW_TITLE_NOMATCH",
+    "result": {
+      "type": "tool_result",
+      "content": "No window selected; nothing ran. Expected exactly one matching window, found 0. Safari has 1 window now: \"sleight benchmark — Book a trip · Skyway\". No exact title: unique ending after whitespace; 12+ code points after trim(), excluding Cf/M. A window that navigated or was renamed is still the same window: select it by the title it has now, or act on it through the handle you have.",
+      "is_error": true,
+      "tool_use_id": "toolu_01EoSnS7zGTv6Dma1iCupQqj"
+    }
+  },
+  {
+    "round": 2,
+    "task": "safari-haiku-form-travel",
+    "line": 211,
+    "code": "BENCH_SELECT",
+    "result": {
+      "type": "tool_result",
+      "content": "PreToolUse:mcp__plugin_sleight_computer__select_window hook error: Benchmark: select_window is allowed only for the gate's own window, app Safari with the exact title \"Sleight Gate ab91027a-f2b6-41df-ac73-89e136313083\" (or \"<profile> — Sleight Gate ab91027a-f2b6-41df-ac73-89e136313083\"). Its title changes once a page loads; cua.getApp on the browser then addresses the same window. In the Glide engine, select the dedicated marker window first. If the benchmark reports a popup read, use the reported ID in a separate js call: var popup = await cua.getApp({windowId: <id>}). Use the returned handle and its own read. Keep the opener handle to return.",
+      "is_error": true,
+      "tool_use_id": "toolu_01RHviCa1V8PzTDKVRMN2MfU"
+    }
+  },
+  {
+    "round": 2,
+    "task": "cc-haiku-cc-new-tab-safari",
+    "line": 23,
+    "code": "GET_APP_WINDOW_SELECTOR",
+    "result": {
+      "type": "tool_result",
+      "content": "sleight: Use cua.getApp(\"app name or bundle ID\") or cua.getApp({windowId:\"123\"}). Operation not sent.",
+      "is_error": true,
+      "tool_use_id": "toolu_017561ZfmeBz5hdzb9EftHxp"
+    }
+  }
+]

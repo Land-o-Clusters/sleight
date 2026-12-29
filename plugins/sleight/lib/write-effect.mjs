@@ -2,16 +2,11 @@
 import { parseCell, walk, memberCall, literalValue } from './code-ast.mjs';
 import { createHash } from 'node:crypto';
 import { documentKey, windowFromText, hasIdentifier, hasLabel } from './document-scope.mjs';
+import { unescapeTreeValue } from './repl/tree-value.mjs';
+import { treeRowFields } from './tree-fields.mjs';
 
-const META = 'Value|Description|ID|Help|Placeholder|Secondary Actions|URL|Selected text';
 const roleOf = body => /^(?:secure text field|search text field|search field|text field|text entry area|text area|combo box|email field|telephone number field)\b/.exec(body)?.[0];
-const field = (body, name) => {
-  const role = roleOf(body), rest = role ? body.slice(role.length).replace(/^\s*(?:\([^)]*\)\s*)?/, '') : body;
-  return new RegExp('(?:^|, )' + name + ': ?([\\s\\S]*?)(?=, (?:' + META + '):|$)').exec(rest)?.[1];
-};
-const identity = body => body.replace(new RegExp(',? (?:Value|Selected text): [\\s\\S]*?(?=, (?:' + META + '):|$)', 'g'), '')
-  .replace(/\([^)]*\)/g, '').trim();
-const safeLabel = text => text.trim().split(new RegExp('(?:^|, )(?:(?:' + META + '):)'))[0].trim() || 'unlabeled';
+const field = (body, name) => treeRowFields(body).fields.find(([key]) => key === name)?.[1];
 export function writeFields(text) {
   const stack = [], fields = [];
   const rows = [];
@@ -22,16 +17,20 @@ export function writeFields(text) {
       if (rows.length) rows.at(-1)[3] = rows.at(-1)[3].replace(/\n$/, '');
       break;
     }
-    else if (rows.length && /\bValue:/.test(rows.at(-1)[3])) rows.at(-1)[3] += '\n' + line;
+    else if (rows.length && field(rows.at(-1)[3], 'Value') !== undefined) rows.at(-1)[3] += '\n' + line;
   }
   for (const m of rows) {
     const depth = m[1].length, body = m[3];
     while (stack.length && stack.at(-1).depth >= depth) stack.pop();
-    const path = JSON.stringify([...(stack.at(-1)?.path ?? []), identity(body)]);
-    stack.push({ depth, path: JSON.parse(path) });
+    const { prefix, label, fields: attributes } = treeRowFields(body);
+    const identity = [prefix.replace(/\([^)]*\)/g, '').trim(), ...attributes
+      .filter(([key]) => key !== 'Value' && key !== 'Selected text').map(([key, value]) => `${key}: ${value}`)].join(', ');
+    const ancestry = [...(stack.at(-1)?.path ?? []), identity];
+    stack.push({ depth, path: ancestry });
     const role = roleOf(body);
-    if (role) fields.push({ number: Number(m[2]), body, path, role, value: field(body, 'Value') ?? '', exposed: field(body, 'Value') !== undefined,
-      label: safeLabel(field(body, 'Description') ?? body.slice(role.length).replace(/^\s*\([^)]*\)\s*/, '')) });
+    const parsed = new Map(attributes);
+    if (role) fields.push({ number: Number(m[2]), body, path: JSON.stringify(ancestry), role, value: unescapeTreeValue(parsed.get('Value')) ?? '',
+      exposed: parsed.has('Value'), label: (parsed.get('Description') ?? label).trim() || 'unlabeled' });
   }
   return fields;
 }

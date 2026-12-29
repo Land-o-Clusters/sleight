@@ -1,7 +1,9 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, realpathSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, realpathSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
@@ -11,7 +13,7 @@ import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 test('CH-4 host placement admits both drag windows even while ring rendering is queued', { skip: macCommandSkip('xcrun'), timeout: 900000 }, t => {
   const root = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-local-placement-'))));
-  let source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  let source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   if (process.env.CHV1B_VARIANT) {
     const variants = {
       'drop-destination': ['at: incoming.state == "drag" ? incoming.path.last ?? at : at', 'at: at'],
@@ -31,6 +33,9 @@ let world = StageWorld(base: PerchWorld(window: a, above: [], display: CGRect(x:
     usable: CGRect(x: 0, y: 30, width: 1800, height: 1140), person: CGRect(x: 1600, y: 900, width: 150, height: 200),
     pointer: CGPoint(x: 1750, y: 1150), inputAge: 20, pointerAway: 10, windows: [first: a, second: b], orderedWindows: [first, second])
 host.admissionWorld = { _ in world }; host.cursorStyle = "sprite"; host.perch.enabled = true
+// performStage checks call activity before the inert effect sink. Keep the
+// synthetic world quiet without spawning this fixture as --stage-call-worker.
+host.perch.stageCall.requested = Double.greatestFiniteMagnitude
 host.perch.stage.options.size = "stage"; host.perch.stageEffects = { _ in }; host.ringEffects = { _ in }
 let sheet = "${root}/sheet.png"
 let entry: [String: Any] = ["sheet": "sheet", "row": 0, "frames": [0,1], "ms": [200,200], "loop": true, "flip": false,
@@ -55,18 +60,20 @@ var negativeSeq = clear; negativeSeq["placementSeq"] = -1
 var falsePlaced = clear; falsePlaced["placed"] = false
 var unknown = clear; unknown["extra"] = true
 let row: [String: Any] = ["placed": placed, "wide": windows, "targets": retained, "stale": stale,
+    "callPending": host.perch.stageCall.pending,
     "afterStale": host.perch.stage.turnTargets.count, "clearAccepted": handFrame(clear) != nil,
     "invalidAccepted": [noSeq, booleanSeq, negativeSeq, falsePlaced, unknown].map { handFrame($0) != nil },
     "windows": host.panel == nil && host.perch.panel == nil && host.pauseOverlay.panel == nil ? 0 : 1,
     "layers": host.ringRoot == nil && host.hand == nil && host.glove == nil ? 0 : 1]
 print(String(data: try! JSONSerialization.data(withJSONObject: row), encoding: .utf8)!)
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), code, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), code, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr);
   const row = JSON.parse(result.stdout);
+  assert.equal(row.callPending, false, 'placement must not start a metadata query');
   assert.equal(row.placed, true); assert.deepEqual(row.wide, [7, 8]); assert.ok(row.targets > 0);
   assert.equal(row.stale, false); assert.equal(row.windows, 0); assert.equal(row.layers, 0);
   assert.ok(row.afterStale >= row.targets, 'withdrawal retains admitted protection');

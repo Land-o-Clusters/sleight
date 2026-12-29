@@ -1,8 +1,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { tierFiles } from '../../scripts/test-tiers.mjs';
 
 export function ciTestFiles(root = process.cwd()) {
   const script = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.test;
+  const tier = script.match(/^node scripts\/test-tiers\.mjs (\w+)$/);
+  if (tier) return tierFiles(tier[1], root);
   const [command, runner, ...selectors] = script.split(/\s+/);
   if (command !== 'node' || runner !== '--test') throw Error('unsupported CI test command');
   return [...new Set(selectors.flatMap(selector => {

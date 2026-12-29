@@ -1,0 +1,168 @@
+Window: "Customer survey · Tidewell", App: Firefox.
+0 standard window Customer survey · Tidewell
+	1 container (collapsed) Description: Customer survey · Tidewell
+		2 container
+			3 container
+				4 scroll area
+					5 web area (focused) Description: Customer survey · Tidewell, URL: http://127.0.0.1:5413/survey
+						6 container
+							7 container
+								8 text Tidewell
+							9 container
+								10 text Customer survey · about 4 minutes
+						11 container
+							12 heading How are we doing?, Value: 1
+								13 text How are we doing?
+							14 container
+								15 text Your answers help us decide what to build next.
+							16 container
+								17 container
+									18 container
+										19 text Reference code
+									20 text field (settable) Reference code
+								21 container
+									22 container
+										23 text Email
+									24 text field (settable) Email
+								25 container
+									26 text How much do you agree with each statement?
+								27 table
+									28 row
+										29 cell
+										30 cell
+											31 text Strongly disagree
+										32 cell
+											33 text Disagree
+										34 cell
+											35 text Neutral
+										36 cell
+											37 text Agree
+										38 cell
+											39 text Strongly agree
+									40 row
+										41 cell
+											42 text The app feels fast
+										43 cell
+											44 radio button Description: The app feels fast: Strongly disagree, Value: 0
+										45 cell
+											46 radio button Description: The app feels fast: Disagree, Value: 0
+										47 cell
+											48 radio button Description: The app feels fast: Neutral, Value: 0
+										49 cell
+											50 radio button Description: The app feels fast: Agree, Value: 0
+										51 cell
+											52 radio button Description: The app feels fast: Strongly agree, Value: 0
+									53 row
+										54 cell
+											55 text The design is easy to understand
+										56 cell
+											57 radio button Description: The design is easy to understand: Strongly disagree, Value: 0
+										58 cell
+											59 radio button Description: The design is easy to understand: Disagree, Value: 0
+										60 cell
+											61 radio button Description: The design is easy to understand: Neutral, Value: 0
+										62 cell
+											63 radio button Description: The design is easy to understand: Agree, Value: 0
+										64 cell
+											65 radio button Description: The design is easy to understand: Strongly agree, Value: 0
+									66 row
+										67 cell
+											68 text Support answers quickly
+										69 cell
+											70 radio button Description: Support answers quickly: Strongly disagree, Value: 0
+										71 cell
+											72 radio button Description: Support answers quickly: Disagree, Value: 0
+										73 cell
+											74 radio button Description: Support answers quickly: Neutral, Value: 0
+										75 cell
+											76 radio button Description: Support answers quickly: Agree, Value: 0
+										77 cell
+											78 radio button Description: Support answers quickly: Strongly agree, Value: 0
+									79 row
+										80 cell
+											81 text It is good value for money
+										82 cell
+											83 radio button Description: It is good value for money: Strongly disagree, Value: 0
+										84 cell
+											85 radio button Description: It is good value for money: Disagree, Value: 0
+										86 cell
+											87 radio button Description: It is good value for money: Neutral, Value: 0
+										88 cell
+											89 radio button Description: It is good value for money: Agree, Value: 0
+										90 cell
+											91 radio button Description: It is good value for money: Strongly agree, Value: 0
+									92 column
+									93 column
+									94 column
+									95 column
+									96 column
+									97 column
+								98 container
+									99 text A few words about how you use Tidewell. Most people finish in a few minutes. There are no right or wrong answers, and every question about your experience matters to the team that builds the app.
+								100 container
+									101 text Which features do you use? (optional)
+								102 container
+									103 checkbox Calendar, Value: 0
+									104 text  Calendar
+								105 container
+									106 checkbox Shared notes, Value: 0
+									107 text  Shared notes
+								108 container
+									109 checkbox Reminders, Value: 0
+									110 text  Reminders
+								111 container
+									112 checkbox Reports, Value: 0
+									113 text  Reports
+								114 container
+									115 checkbox Integrations, Value: 0
+									116 text  Integrations
+								117 container
+									118 container
+										119 text How did you hear about us? (optional)
+									120 pop up button (collapsed) Value: Choose one
+								121 container
+									122 text Overall, how would you rate Tidewell?
+								123 container Overall, how would you rate Tidewell?
+									124 image Description: 1 star
+									125 image Description: 2 stars
+									126 image Description: 3 stars
+									127 image Description: 4 stars
+									128 image Description: 5 stars
+								129 container
+									130 text No rating yet.
+								131 container
+									132 text How likely are you to recommend Tidewell to a friend?
+								133 container Description: How likely are you to recommend Tidewell to a friend?
+									134 button 0
+									135 button 1
+									136 button 2
+									137 button 3
+									138 button 4
+									139 button 5
+									140 button 6
+									141 button 7
+									142 button 8
+									143 button 9
+									144 button 10
+								145 container
+									146 text Not at all likely
+								147 container
+									148 text Extremely likely
+								149 container
+									150 text Thanks for sticking with us. Two more short questions, then any comments you have.
+								151 container
+									152 text Have you contacted our support team in the last 3 months?
+								153 container Description: Have you contacted our support team in the last 3 months?
+									154 container
+										155 radio button Yes, Value: 0
+										156 text  Yes
+									157 container
+										158 radio button No, Value: 0
+										159 text  No
+								160 container
+									161 container
+										162 text Anything else you'd like to tell us?
+									163 text entry area (settable) Anything else you'd like to tell us?
+									164 container
+										165 text 0 / 100
+								166 button Send feedback

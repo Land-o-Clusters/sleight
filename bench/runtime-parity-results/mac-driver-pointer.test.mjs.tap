@@ -1,0 +1,280 @@
+TAP version 13
+# Subtest: native flag guard refuses private-source modifiers and every unexpected event bit without posting
+ok 1 - native flag guard refuses private-source modifiers and every unexpected event bit without posting
+  ---
+  duration_ms: 1482.288125
+  type: 'test'
+  ...
+# Subtest: dispatch flag refusal happens before input admission or any post
+ok 2 - dispatch flag refusal happens before input admission or any post
+  ---
+  duration_ms: 6.365375
+  type: 'test'
+  ...
+# Subtest: cleanup releases our own button despite source or release flags that refuse a press
+ok 3 - cleanup releases our own button despite source or release flags that refuse a press
+  ---
+  duration_ms: 149.626875
+  type: 'test'
+  ...
+# Subtest: stdin fake: click maps Retina screenshot pixels to global points
+ok 4 - stdin fake: click maps Retina screenshot pixels to global points
+  ---
+  duration_ms: 7.403416
+  type: 'test'
+  ...
+# Subtest: stdin fake: element center uses points without requiring a screenshot
+ok 5 - stdin fake: element center uses points without requiring a screenshot
+  ---
+  duration_ms: 7.409084
+  type: 'test'
+  ...
+# Subtest: stdin fake: retained target {"id":"save"}
+ok 6 - stdin fake: retained target {"id":"save"}
+  ---
+  duration_ms: 6.40425
+  type: 'test'
+  ...
+# Subtest: stdin fake: retained target {"label":"Save"}
+ok 7 - stdin fake: retained target {"label":"Save"}
+  ---
+  duration_ms: 6.060042
+  type: 'test'
+  ...
+# Subtest: stdin fake: retained target 0
+ok 8 - stdin fake: retained target 0
+  ---
+  duration_ms: 6.49925
+  type: 'test'
+  ...
+# Subtest: stdin fake: doubleClick {}
+ok 9 - stdin fake: doubleClick {}
+  ---
+  duration_ms: 7.768542
+  type: 'test'
+  ...
+# Subtest: stdin fake: rightClick {}
+ok 10 - stdin fake: rightClick {}
+  ---
+  duration_ms: 6.874792
+  type: 'test'
+  ...
+# Subtest: stdin fake: click {"mouseButton":"middle","clickCount":3}
+ok 11 - stdin fake: click {"mouseButton":"middle","clickCount":3}
+  ---
+  duration_ms: 6.977833
+  type: 'test'
+  ...
+# Subtest: stdin fake: click {"mouseButton":"right","clickCount":2}
+ok 12 - stdin fake: click {"mouseButton":"right","clickCount":2}
+  ---
+  duration_ms: 6.544292
+  type: 'test'
+  ...
+# Subtest: stdin fake: scroll up 2
+ok 13 - stdin fake: scroll up 2
+  ---
+  duration_ms: 8.704958
+  type: 'test'
+  ...
+# Subtest: stdin fake: scroll down 0.5
+ok 14 - stdin fake: scroll down 0.5
+  ---
+  duration_ms: 7.310833
+  type: 'test'
+  ...
+# Subtest: stdin fake: scroll left 1
+ok 15 - stdin fake: scroll left 1
+  ---
+  duration_ms: 6.947791
+  type: 'test'
+  ...
+# Subtest: stdin fake: scroll right {"pixels":123}
+ok 16 - stdin fake: scroll right {"pixels":123}
+  ---
+  duration_ms: 6.52875
+  type: 'test'
+  ...
+# Subtest: stdin fake: scroll up {"pixels":0.1}
+ok 17 - stdin fake: scroll up {"pixels":0.1}
+  ---
+  duration_ms: 6.627166
+  type: 'test'
+  ...
+# Subtest: stdin fake: app.drag prepares 29 events and a stationary destination move
+ok 18 - stdin fake: app.drag prepares 29 events and a stationary destination move
+  ---
+  duration_ms: 6.504917
+  type: 'test'
+  ...
+# Subtest: stdin fake: both drag endpoints resolve before preparing or sending
+ok 19 - stdin fake: both drag endpoints resolve before preparing or sending
+  ---
+  duration_ms: 11.637084
+  type: 'test'
+  ...
+# Subtest: stdin fake: malformed arguments refuse before resolving or preparing
+ok 20 - stdin fake: malformed arguments refuse before resolving or preparing
+  ---
+  duration_ms: 214.994708
+  type: 'test'
+  ...
+# Subtest: stdin fake: unknown methods and unverified window metadata refuse
+ok 21 - stdin fake: unknown methods and unverified window metadata refuse
+  ---
+  duration_ms: 27.321583
+  type: 'test'
+  ...
+# Subtest: stdin fake: stale read refuses coordinate and element targets before preparation
+ok 22 - stdin fake: stale read refuses coordinate and element targets before preparation
+  ---
+  duration_ms: 10.553708
+  type: 'test'
+  ...
+# Subtest: stdin fake: coordinate input needs current matching screenshot geometry
+ok 23 - stdin fake: coordinate input needs current matching screenshot geometry
+  ---
+  duration_ms: 44.731334
+  type: 'test'
+  ...
+# Subtest: stdin fake: coordinate and element centers must be inside the bound window
+ok 24 - stdin fake: coordinate and element centers must be inside the bound window
+  ---
+  duration_ms: 36.826583
+  type: 'test'
+  ...
+# Subtest: stdin fake: liveness and ambiguity errors do not send input
+ok 25 - stdin fake: liveness and ambiguity errors do not send input
+  ---
+  duration_ms: 23.83025
+  type: 'test'
+  ...
+# Subtest: stdin fake: preparation failure does not post even the first down
+ok 26 - stdin fake: preparation failure does not post even the first down
+  ---
+  duration_ms: 6.302542
+  type: 'test'
+  ...
+# Subtest: stdin fake: guard refusal immediately before down reports safe retry
+ok 27 - stdin fake: guard refusal immediately before down reports safe retry
+  ---
+  duration_ms: 16.072709
+  type: 'test'
+  ...
+# Subtest: stdin fake: deadline reserves the entire sequence and a release margin before down
+ok 28 - stdin fake: deadline reserves the entire sequence and a release margin before down
+  ---
+  duration_ms: 12.970667
+  type: 'test'
+  ...
+# Subtest: stdin fake: takeover after the final up prevents a clean completion claim
+ok 29 - stdin fake: takeover after the final up prevents a clean completion claim
+  ---
+  duration_ms: 5.986292
+  type: 'test'
+  ...
+# Subtest: stdin fake: uncertain down always attempts its prebuilt up
+ok 30 - stdin fake: uncertain down always attempts its prebuilt up
+  ---
+  duration_ms: 5.57725
+  type: 'test'
+  ...
+# Subtest: stdin fake: person takeover before up stops dispatch and releases only
+ok 31 - stdin fake: person takeover before up stops dispatch and releases only
+  ---
+  duration_ms: 5.561417
+  type: 'test'
+  ...
+# Subtest: stdin fake: expired hold releases without another regular post
+ok 32 - stdin fake: expired hold releases without another regular post
+  ---
+  duration_ms: 5.877667
+  type: 'test'
+  ...
+# Subtest: stdin fake: failed drag movement releases at the attempted current point
+ok 33 - stdin fake: failed drag movement releases at the attempted current point
+  ---
+  duration_ms: 5.941417
+  type: 'test'
+  ...
+# Subtest: stdin fake: recycled PID or failed release leaves cleanup unconfirmed
+ok 34 - stdin fake: recycled PID or failed release leaves cleanup unconfirmed
+  ---
+  duration_ms: 12.086167
+  type: 'test'
+  ...
+# Subtest: stdin fake: completed up clears pending state before a later failure
+ok 35 - stdin fake: completed up clears pending state before a later failure
+  ---
+  duration_ms: 5.480209
+  type: 'test'
+  ...
+# Subtest: native dump without dispatch: click {}
+ok 36 - native dump without dispatch: click {}
+  ---
+  duration_ms: 33.147792
+  type: 'test'
+  ...
+# Subtest: native dump without dispatch: doubleClick {}
+ok 37 - native dump without dispatch: doubleClick {}
+  ---
+  duration_ms: 32.997
+  type: 'test'
+  ...
+# Subtest: native dump without dispatch: rightClick {}
+ok 38 - native dump without dispatch: rightClick {}
+  ---
+  duration_ms: 32.901875
+  type: 'test'
+  ...
+# Subtest: native dump without dispatch: click {"mouseButton":"middle","clickCount":3}
+ok 39 - native dump without dispatch: click {"mouseButton":"middle","clickCount":3}
+  ---
+  duration_ms: 32.774708
+  type: 'test'
+  ...
+# Subtest: native dump without dispatch: scroll "up"
+ok 40 - native dump without dispatch: scroll "up"
+  ---
+  duration_ms: 24.66275
+  type: 'test'
+  ...
+# Subtest: native dump without dispatch: scroll "right"
+ok 41 - native dump without dispatch: scroll "right"
+  ---
+  duration_ms: 26.6695
+  type: 'test'
+  ...
+# Subtest: native dump without dispatch: drag [400,300]
+ok 42 - native dump without dispatch: drag [400,300]
+  ---
+  duration_ms: 38.841584
+  type: 'test'
+  ...
+# Subtest: native sender has only pid posts and no pointer, app activation or HID-tap path
+ok 43 - native sender has only pid posts and no pointer, app activation or HID-tap path
+  ---
+  duration_ms: 0.738709
+  type: 'test'
+  ...
+# Subtest: GPM7B entered/moved candidate fails native window-local validation without posting
+ok 44 - GPM7B entered/moved candidate fails native window-local validation without posting
+  ---
+  duration_ms: 42.256291
+  type: 'test'
+  ...
+# Subtest: GPM7B hover refuses before preparation, input admission or any native post
+ok 45 - GPM7B hover refuses before preparation, input admission or any native post
+  ---
+  duration_ms: 7.760125
+  type: 'test'
+  ...
+1..45
+# tests 45
+# suites 0
+# pass 45
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 32224.493791

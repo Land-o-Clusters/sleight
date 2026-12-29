@@ -54,18 +54,26 @@ async function fixture(variant) {
     safetyModule = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
   } else safetyModule = await mutatedModule('driver-safety.mjs', variant);
   const windows = [window()], calls = [], cards = [];
-  let id = 0;
+  const contents = [], bindings = new Map();
   const safety = safetyModule.createWindowsSafety({
     driver: { async request(method, params) {
       calls.push({ method, params: structuredClone(params) });
-      if (method === 'getState') return { windows: structuredClone(windows) };
+      if (method === 'getState') {
+        for (const w of windows) bindings.set(w.bindingId, structuredClone(w));
+        return { windows: structuredClone(windows) };
+      }
       const selected = windows.find(w => w.windowId === params.windowId);
-      return { window: { ...selected }, ...method === 'verifyWindowIdentity' ? {} : { readId: ++id, text: 'Window: "Fixture", App: Fixture.\n0 standard window Fixture' } };
+      // Native Resolve runs inside the read, before UIA or capture.
+      const acquired = bindings.get(params.bindingId);
+      assert.ok(acquired, 'Expected a parent-owned binding at resolution');
+      identity.verifyWindowIdentity(acquired, selected);
+      contents.push(method);
+      return { window: { ...selected }, readId: contents.length, text: 'Window: "Fixture", App: Fixture.\n0 standard window Fixture' };
     } },
     lease: { acquire: () => 'lease', ready() {}, renew() {}, release() {}, close() {} },
     approve: async card => { cards.push(card); return true; }, stuckEscape: false,
   });
-  return { safety, windows, calls, cards, identity };
+  return { safety, windows, calls, cards, identity, contents };
 }
 
 export const behaviorNames = ['name-excludes-popup', 'binding-forwarded', 'worker-omits-binding', 'same-process-ambiguity', 'packaged-frame-refused', 'refused-frame-without-birth', 'client-read-binding',
@@ -97,7 +105,7 @@ export async function runBehavior(name, variant) {
   const f = await fixture(variant);
   try {
     if (name === 'name-excludes-popup') {
-      f.windows.push({ ...f.windows[0], windowId: '102', popup: true, ownerWindowId: '101' });
+      f.windows.push({ ...f.windows[0], windowId: '102', bindingId: 'b'.repeat(32), popup: true, ownerWindowId: '101' });
       let selected;
       try { selected = await f.safety.request('getApp', { selector: 'Fixture' }); }
       catch (error) { assert.fail('Expected exactly one non-popup match: ' + error.code); }
@@ -106,7 +114,7 @@ export async function runBehavior(name, variant) {
       return;
     }
     if (name === 'same-process-ambiguity') {
-      f.windows.push({ ...f.windows[0], windowId: '102' });
+      f.windows.push({ ...f.windows[0], windowId: '102', bindingId: 'b'.repeat(32) });
       await assert.rejects(f.safety.request('getApp', { selector: 'Fixture' }), { code: 'AMBIGUOUS_APP' });
       assert.equal(f.cards.length, 0); assert.deepEqual(f.calls.map(c => c.method), ['getState']);
       assert.equal((await f.safety.request('getApp', { selector: { windowId: '102' } })).window.windowId, '102');
@@ -129,14 +137,15 @@ export async function runBehavior(name, variant) {
     if (name.startsWith('changed-')) {
       const key = name.slice('changed-'.length);
       f.windows[0][key] = key === 'onCurrentDesktop' ? false : key === 'threadId' ? 52 : 'changed';
-      const reads = f.calls.filter(c => c.method === 'getAXState').length;
+      const reads = f.contents.length;
       await assert.rejects(f.safety.request('getAXState', publicBinding(first.window)), { code: 'IDENTITY_CHANGED', message: 'IDENTITY_CHANGED' });
-      assert.equal(f.calls.filter(c => c.method === 'getAXState').length, reads, 'no native content read after parent sees a revoked tuple');
+      assert.equal(f.calls.at(-1).params.bindingId, first.window.bindingId);
+      assert.equal(f.contents.length, reads, 'a revoked tuple never reaches native content');
       assert.throws(() => f.identity.verifyWindowIdentity(first.window, f.windows[0]), { code: 'IDENTITY_CHANGED', message: 'IDENTITY_CHANGED' });
     } else {
       if (name === 'worker-omits-binding') await f.safety.request('getAXState', publicBinding(first.window));
       assert.equal(f.calls.at(-1).params.bindingId, 'a'.repeat(32));
-      assert.equal(f.calls.find(c => c.method === 'verifyWindowIdentity').params.bindingId, 'a'.repeat(32));
+      assert.deepEqual(f.contents, name === 'worker-omits-binding' ? ['getAXState', 'getAXState'] : ['getAXState']);
     }
   } finally { await f.safety.close(); }
 }

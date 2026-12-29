@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { CHARACTER_ROWS, characterDecision } from '../plugins/sleight/lib/hand/character-decisions.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
@@ -27,7 +28,7 @@ function benchTrace(t, mode, source = benchSource) {
   const body = launchSource.slice(launchSource.indexOf('function traceTo('), launchSource.indexOf('// Asks about an app approval'))
     .replace('export function approvalLogging', 'function approvalLogging');
   const { default: ignored, ...filesystem } = fs;
-  const lines = [], bindings = { ...filesystem, join, homedir: () => root, createGrantAudit: () => undefined,
+  const lines = [], bindings = { ...filesystem, CHARACTER_ROWS, characterDecision, join, homedir: () => root, createGrantAudit: () => undefined,
     process: { pid: process.pid, getuid: () => process.getuid(), stderr: { write: line => lines.push(line) } } };
   const logging = Function(...Object.keys(bindings), body + '\nreturn approvalLogging;')(...Object.values(bindings));
   const { trace } = logging({ size: 0 }, { SLEIGHT_TRACE: dir });

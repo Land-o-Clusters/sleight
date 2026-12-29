@@ -1,3 +1,5 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { editorAddresses } from './fixtures/row-addresses.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMacReadState } from '../plugins/sleight/lib/mac-driver/diff.mjs';
@@ -9,7 +11,10 @@ const tree = value => `Window: "Draft", App: Editor.\n0 standard window Draft\n\
 const text = value => ({ type: 'text', text: value });
 const fixture = () => {
   const state = createMacReadState(); let readId = 0;
-  const observe = value => state.read({ window, text: tree(value), readId: ++readId, truncated: false });
+  const observe = value => {
+    const text = tree(value);
+    return state.read({ window, text, ...editorAddresses(text), readId: ++readId, truncated: false });
+  };
   const first = observe('Ready'); state.endCell([text(first.text)], [first]);
   return { state, observe };
 };
@@ -34,6 +39,6 @@ test('GLS4-2 an unrelated stored tree adds no rows beside the exact current base
   assert.match(batch.content[1].text, /no change since/);
   batch.commit();
   const params = { windowId: '101', processStart: '100.25', readId: 2, args: [3] };
-  assert.doesNotThrow(() => f.state.assertCurrent('click', params));
-  assert.throws(() => f.state.assertCurrent('click', { ...params, args: [32] }), { code: 'STALE_READ' });
+  assert.doesNotThrow(() => assertCurrent(f.state, 'click', params));
+  assert.throws(() => assertCurrent(f.state, 'click', { ...params, args: [32] }), { code: 'ELEMENT_NOT_FOUND' });
 });

@@ -1,0 +1,268 @@
+TAP version 13
+# Subtest: an element number becomes a unique ID, then a unique label, then its whole line
+ok 1 - an element number becomes a unique ID, then a unique label, then its whole line
+  ---
+  duration_ms: 1.018417
+  type: 'test'
+  ...
+# Subtest: the latest text that lists a number wins, and removed diff lines never do
+ok 2 - the latest text that lists a number wins, and removed diff lines never do
+  ---
+  duration_ms: 0.052791
+  type: 'test'
+  ...
+# Subtest: literal numbers are rewritten; coordinates, computed numbers and unknown elements are flagged
+ok 3 - literal numbers are rewritten; coordinates, computed numbers and unknown elements are flagged
+  ---
+  duration_ms: 0.263958
+  type: 'test'
+  ...
+# Subtest: recording keeps successful calls in order, drops pure reads and errors, and reads numbers from earlier results
+ok 4 - recording keeps successful calls in order, drops pure reads and errors, and reads numbers from earlier results
+  ---
+  duration_ms: 0.686833
+  type: 'test'
+  ...
+# Subtest: missing ID, label and line waits retry only the refused first input and report elapsed waits
+ok 5 - missing ID, label and line waits retry only the refused first input and report elapsed waits
+  ---
+  duration_ms: 1.428875
+  type: 'test'
+  ...
+# Subtest: a missing first element stops at the wait deadline and returns a fresh window with the failed and remaining steps
+ok 6 - a missing first element stops at the wait deadline and returns a fresh window with the failed and remaining steps
+  ---
+  duration_ms: 0.203958
+  type: 'test'
+  ...
+# Subtest: partial batches, repeated selectors, complex code, ambiguity and unknown outcomes never retry
+ok 7 - partial batches, repeated selectors, complex code, ambiguity and unknown outcomes never retry
+  ---
+  duration_ms: 0.382041
+  type: 'test'
+  ...
+# Subtest: a missing element in a changed or unknown window never retries
+ok 8 - a missing element in a changed or unknown window never retries
+  ---
+  duration_ms: 0.108917
+  type: 'test'
+  ...
+# Subtest: replay confirms the acquired window title and URL, and stops on a mismatch
+ok 9 - replay confirms the acquired window title and URL, and stops on a mismatch
+  ---
+  duration_ms: 0.41475
+  type: 'test'
+  ...
+# Subtest: plain replay uses the script recorded window and stops on a mismatch
+ok 10 - plain replay uses the script recorded window and stops on a mismatch
+  ---
+  duration_ms: 0.136
+  type: 'test'
+  ...
+# Subtest: transport and snapshot failures retain the stopped step and never repeat input
+ok 11 - transport and snapshot failures retain the stopped step and never repeat input
+  ---
+  duration_ms: 0.102334
+  type: 'test'
+  ...
+# Subtest: zero disables waiting and invalid budgets refuse before any request
+ok 12 - zero disables waiting and invalid budgets refuse before any request
+  ---
+  duration_ms: 0.276166
+  type: 'test'
+  ...
+# Subtest: ordinary bridge traffic stays byte for byte without JSON parsing or serialization
+ok 13 - ordinary bridge traffic stays byte for byte without JSON parsing or serialization
+  ---
+  duration_ms: 1.34025
+  type: 'test'
+  ...
+# Subtest: a pending tool list parses only its matching reply and preserves other lines
+ok 14 - a pending tool list parses only its matching reply and preserves other lines
+  ---
+  duration_ms: 1.038334
+  type: 'test'
+  ...
+# Subtest: an action-only replay waits using its first refused result without adding a read
+ok 15 - an action-only replay waits using its first refused result without adding a read
+  ---
+  duration_ms: 2.618333
+  type: 'test'
+  ...
+# Subtest: an acquisition result supplies the expected window without an extra read
+ok 16 - an acquisition result supplies the expected window without an extra read
+  ---
+  duration_ms: 0.627291
+  type: 'test'
+  ...
+# Subtest: escaped envelope fields and tool-list IDs still concern the bridge
+ok 17 - escaped envelope fields and tool-list IDs still concern the bridge
+  ---
+  duration_ms: 0.646125
+  type: 'test'
+  ...
+# Subtest: bridge framing preserves split UTF-8, multiple lines and an unterminated final line
+ok 18 - bridge framing preserves split UTF-8, multiple lines and an unterminated final line
+  ---
+  duration_ms: 0.417042
+  type: 'test'
+  ...
+# Subtest: Claude sees replay in tools/list and gets the stopped step, remaining work, waits and fresh window
+ok 19 - Claude sees replay in tools/list and gets the stopped step, remaining work, waits and fresh window
+  ---
+  duration_ms: 0.707875
+  type: 'test'
+  ...
+# Subtest: waiting against the real guard sends input once and never repeats a partially completed batch
+ok 20 - waiting against the real guard sends input once and never repeats a partially completed batch
+  ---
+  duration_ms: 27.970708
+  type: 'test'
+  ...
+# Subtest: the tool shares the real relay approval memory, input lease and guards with Claude takeover
+ok 21 - the tool shares the real relay approval memory, input lease and guards with Claude takeover
+  ---
+  duration_ms: 203.355333
+  type: 'test'
+  ...
+# Subtest: CLI wait options and positional permission are passed explicitly
+ok 22 - CLI wait options and positional permission are passed explicitly
+  ---
+  duration_ms: 0.175833
+  type: 'test'
+  ...
+# Subtest: a first action stop snapshots that action handle rather than a later unrelated read
+ok 23 - a first action stop snapshots that action handle rather than a later unrelated read
+  ---
+  duration_ms: 0.106458
+  type: 'test'
+  ...
+# Subtest: a later replay uses its own result before waiting instead of tracking previous results
+ok 24 - a later replay uses its own result before waiting instead of tracking previous results
+  ---
+  duration_ms: 0.690667
+  type: 'test'
+  ...
+# Subtest: cancellation reaches the active internal call and prevents later replay steps
+ok 25 - cancellation reaches the active internal call and prevents later replay steps
+  ---
+  duration_ms: 0.374
+  type: 'test'
+  ...
+# Subtest: a flow refusal preserves the pending user exception without an automatic snapshot call
+ok 26 - a flow refusal preserves the pending user exception without an automatic snapshot call
+  ---
+  duration_ms: 6.562584
+  type: 'test'
+  ...
+# Subtest: a named action replay uses a granted flow exception without an intervening read
+ok 27 - a named action replay uses a granted flow exception without an intervening read
+  ---
+  duration_ms: 7.155958
+  type: 'test'
+  ...
+# Subtest: the replay tool passes approvals and their decisions through the existing client unchanged
+ok 28 - the replay tool passes approvals and their decisions through the existing client unchanged
+  ---
+  duration_ms: 0.328042
+  type: 'test'
+  ...
+# Subtest: positions and unknown tools refuse without sending a call, and an active replay excludes concurrent input
+ok 29 - positions and unknown tools refuse without sending a call, and an active replay excludes concurrent input
+  ---
+  duration_ms: 0.574208
+  type: 'test'
+  ...
+# Subtest: replay runs each step and stops at the first error
+ok 30 - replay runs each step and stops at the first error
+  ---
+  duration_ms: 0.123875
+  type: 'test'
+  ...
+# Subtest: a script tied to positions refuses before starting the relay, unless allowed
+ok 31 - a script tied to positions refuses before starting the relay, unless allowed
+  ---
+  duration_ms: 0.103917
+  type: 'test'
+  ...
+# Subtest: approval prompts go to the person running the replay; other forms are declined
+ok 32 - approval prompts go to the person running the replay; other forms are declined
+  ---
+  duration_ms: 1.552625
+  type: 'test'
+  ...
+# Subtest: the guard finds an element by its whole line, and stops when none or several match
+ok 33 - the guard finds an element by its whole line, and stops when none or several match
+  ---
+  duration_ms: 20.978875
+  type: 'test'
+  ...
+# Subtest: recorded semantic drags keep line identities instead of stale element numbers or positional gates
+ok 34 - recorded semantic drags keep line identities instead of stale element numbers or positional gates
+  ---
+  duration_ms: 0.23075
+  type: 'test'
+  ...
+# Subtest: recording refuses to retain a portable numeric drag with absent, duplicate or foreign-window identity
+ok 35 - recording refuses to retain a portable numeric drag with absent, duplicate or foreign-window identity
+  ---
+  duration_ms: 0.098375
+  type: 'test'
+  ...
+# Subtest: recording does not carry a numbered identity from an older window of the same app
+ok 36 - recording does not carry a numbered identity from an older window of the same app
+  ---
+  duration_ms: 0.038375
+  type: 'test'
+  ...
+# Subtest: element-identity drag replay executes through the ordinary relay call without positional opt-in
+ok 37 - element-identity drag replay executes through the ordinary relay call without positional opt-in
+  ---
+  duration_ms: 0.060208
+  type: 'test'
+  ...
+# Subtest: a selection source or a line-end target needs the positional opt-in
+ok 38 - a selection source or a line-end target needs the positional opt-in
+  ---
+  duration_ms: 0.059792
+  type: 'test'
+  ...
+# Subtest: recording drops a session-bound window id from a drag
+ok 39 - recording drops a session-bound window id from a drag
+  ---
+  duration_ms: 0.035375
+  type: 'test'
+  ...
+# Subtest: replay still treats numeric, coordinate and malformed drag endpoints as positional when metadata is empty
+ok 40 - replay still treats numeric, coordinate and malformed drag endpoints as positional when metadata is empty
+  ---
+  duration_ms: 0.071959
+  type: 'test'
+  ...
+# Subtest: recording returns to the prior window identity after another same-app window and a compact diff
+ok 41 - recording returns to the prior window identity after another same-app window and a compact diff
+  ---
+  duration_ms: 0.047667
+  type: 'test'
+  ...
+# Subtest: recording binds bundle and path selectors to the display name from their successful acquisition
+ok 42 - recording binds bundle and path selectors to the display name from their successful acquisition
+  ---
+  duration_ms: 0.059417
+  type: 'test'
+  ...
+# Subtest: recording a successful acquisition with JavaScript-only string escapes cannot abort the transcript
+ok 43 - recording a successful acquisition with JavaScript-only string escapes cannot abort the transcript
+  ---
+  duration_ms: 0.038541
+  type: 'test'
+  ...
+1..43
+# tests 43
+# suites 0
+# pass 43
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 391.396667

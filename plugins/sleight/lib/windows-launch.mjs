@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { paymentCardText } from './payment-card.mjs';
 import { createRelay } from './relay.mjs';
 import { createWindowsReplClient } from './windows-repl/client.mjs';
 import { createWindowsDriverClient } from './windows-driver/client.mjs';
@@ -95,9 +96,9 @@ export function windowsReplayServer({ spawnChild = spawn } = {}) {
 
 export async function windowsDoctor({ log = console.log, ...options } = {}) {
   const { discovery, paths, setting } = dependencies(options);
-  const node = options.nodeVersion ?? process.version, nodeOK = Number(/^v?(\d+)\./.exec(node)?.[1]) >= 24;
+  const node = options.nodeVersion ?? process.version, nodeOK = Number(/^v?(\d+)\./.exec(node)?.[1]) >= 25;
   log(doctorVersionLine(options.versionOptions)); log('platform  win32');
-  log(`Node      ${node}${nodeOK ? '' : ' (requires Node 24 or newer)'}`);
+  log(`Node      ${node}${nodeOK ? '' : ' (requires Node 25 or newer)'}`);
   let host, compiler, built = false, browsers = [], hand = false, checkFailed = false;
   const reason = error => { checkFailed = true; return `check failed: ${error.message}`; };
   await setting.ready?.();
@@ -146,9 +147,9 @@ export async function runWindows({ input = process.stdin, output = process.stdou
   const appApprovals = new Map(), completedApprovals = new Set(), cellViews = new Map();
   const guardedMessages = new WeakSet();
   const driver = options.driver ?? createWindowsDriverClient({ platform: 'win32' });
-  const safety = options.repl ? undefined : createWindowsSafety({ driver, lease: options.lease ?? new WindowsInputLease(),
-    approve: card => new Promise(resolve => {
-      const id = 'windows-app-' + randomBytes(16).toString('hex');
+  function ask(kind, message, metadata) {
+    return new Promise(resolve => {
+      const id = 'windows-' + kind + '-' + randomBytes(16).toString('hex');
       const finish = accepted => {
         clearTimeout(timer); appApprovals.delete(id); completedApprovals.add(id);
         if (completedApprovals.size > 64) completedApprovals.delete(completedApprovals.values().next().value);
@@ -156,13 +157,21 @@ export async function runWindows({ input = process.stdin, output = process.stdou
       };
       const timer = setTimeout(() => finish(false), 120000);
       appApprovals.set(id, finish);
-      const display = windowsApprovalDisplay(card);
       send({ id, method: 'elicitation/create', params: {
-        message: display.message,
-        mode: 'form', requestedSchema: { type: 'object', properties: {} },
-        _meta: { connector_id: 'computer-use', persist: ['session'], riskLevel: 'high', tool_params: { app: display.file } },
+        message, mode: 'form', requestedSchema: { type: 'object', properties: {} },
+        _meta: { connector_id: 'computer-use', riskLevel: 'high', ...metadata },
       } });
-    }), ...options.safetyOptions });
+    });
+  }
+  const paymentCard = { async ask(card) {
+    const { question, detail } = paymentCardText(card);
+    return await ask('payment', question + '\n' + detail) ? 'once' : 'cancel';
+  } };
+  const safety = options.repl ? undefined : createWindowsSafety({ driver, lease: options.lease ?? new WindowsInputLease(),
+    approve: card => {
+      const display = windowsApprovalDisplay(card);
+      return ask('app', display.message, { persist: ['session'], tool_params: { app: display.file } });
+    }, ...options.safetyOptions });
   if (safety) {
     safety.guardResult = message => {
       if (guardedMessages.has(message)) return;
@@ -361,7 +370,7 @@ export async function runWindows({ input = process.stdin, output = process.stdou
     } catch { hostStatus = 'unavailable'; if (!closed) warn('Windows cursor host unavailable.'); }
   });
   serverIn.on('data', onData);
-  const relay = createRelay({ ...options.relayOptions, clientIn: input, clientOut: output, serverIn, serverOut,
+  const relay = createRelay({ paymentCard, ...options.relayOptions, clientIn: input, clientOut: output, serverIn, serverOut,
     firstCallRules: skillRules(undefined, process.env, 'win32'),
     changeReview: false, warmRepl: false, warmEngine: false, simFocusNote: false, nativeWindows: true, cursor,
     // Safety owns Windows session memory. A late answer to a cancelled worker's

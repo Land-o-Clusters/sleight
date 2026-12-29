@@ -1,0 +1,515 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: one session card covers open, automatic acquisition and a bundle-id alias through the real client
+ok 1 - one session card covers open, automatic acquisition and a bundle-id alias through the real client
+  ---
+  duration_ms: 90.62125
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the app card names the file being opened without its parent path
+ok 2 - the app card names the file being opened without its parent path
+  ---
+  duration_ms: 50.035042
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "invoice‮gnp.txt"
+ok 3 - the real open client keeps the app first and sanitizes the file: "invoice‮gnp.txt"
+  ---
+  duration_ms: 51.1835
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "in​voice⁦.txt⁩"
+ok 4 - the real open client keeps the app first and sanitizes the file: "in​voice⁦.txt⁩"
+  ---
+  duration_ms: 50.569417
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "invoice\\n\\t.txt"
+ok 5 - the real open client keeps the app first and sanitizes the file: "invoice\\n\\t.txt"
+  ---
+  duration_ms: 51.378917
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "ińvoice.txt"
+ok 6 - the real open client keeps the app first and sanitizes the file: "ińvoice.txt"
+  ---
+  duration_ms: 51.669
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "́"
+ok 7 - the real open client keeps the app first and sanitizes the file: "́"
+  ---
+  duration_ms: 50.211625
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "in️voice.txt"
+ok 8 - the real open client keeps the app first and sanitizes the file: "in️voice.txt"
+  ---
+  duration_ms: 51.245417
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "️"
+ok 9 - the real open client keeps the app first and sanitizes the file: "️"
+  ---
+  duration_ms: 50.592834
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "in voice.txt"
+ok 10 - the real open client keeps the app first and sanitizes the file: "in voice.txt"
+  ---
+  duration_ms: 49.2935
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: " "
+ok 11 - the real open client keeps the app first and sanitizes the file: " "
+  ---
+  duration_ms: 50.423417
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "in　voice.txt"
+ok 12 - the real open client keeps the app first and sanitizes the file: "in　voice.txt"
+  ---
+  duration_ms: 48.920709
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "　"
+ok 13 - the real open client keeps the app first and sanitizes the file: "　"
+  ---
+  duration_ms: 55.567834
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "in voice.txt"
+ok 14 - the real open client keeps the app first and sanitizes the file: "in voice.txt"
+  ---
+  duration_ms: 49.317792
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: " "
+ok 15 - the real open client keeps the app first and sanitizes the file: " "
+  ---
+  duration_ms: 48.904584
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "inㅤvoice.txt"
+ok 16 - the real open client keeps the app first and sanitizes the file: "inㅤvoice.txt"
+  ---
+  duration_ms: 49.854083
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "ㅤ"
+ok 17 - the real open client keeps the app first and sanitizes the file: "ㅤ"
+  ---
+  duration_ms: 49.701375
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "inᅟvoice.txt"
+ok 18 - the real open client keeps the app first and sanitizes the file: "inᅟvoice.txt"
+  ---
+  duration_ms: 50.544
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "ᅟ"
+ok 19 - the real open client keeps the app first and sanitizes the file: "ᅟ"
+  ---
+  duration_ms: 49.428875
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "in⠀voice.txt"
+ok 20 - the real open client keeps the app first and sanitizes the file: "in⠀voice.txt"
+  ---
+  duration_ms: 50.28375
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "⠀"
+ok 21 - the real open client keeps the app first and sanitizes the file: "⠀"
+  ---
+  duration_ms: 50.101959
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "in​voice.txt"
+ok 22 - the real open client keeps the app first and sanitizes the file: "in​voice.txt"
+  ---
+  duration_ms: 51.471834
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "​"
+ok 23 - the real open client keeps the app first and sanitizes the file: "​"
+  ---
+  duration_ms: 49.77025
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the real open client keeps the app first and sanitizes the file: "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+ok 24 - the real open client keeps the app first and sanitizes the file: "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  ---
+  duration_ms: 50.192917
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: the real open client keeps the app first and sanitizes the file: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-tail.txt"
+ok 25 - the real open client keeps the app first and sanitizes the file: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-tail.txt"
+  ---
+  duration_ms: 50.400834
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a long app-card wait renews the relay app lease before opening
+ok 26 - a long app-card wait renews the relay app lease before opening
+  ---
+  duration_ms: 55.83825
+  type: 'test'
+  ...
+# Subtest: declining the native open card ends hand protection and hides it
+ok 27 - declining the native open card ends hand protection and hides it
+  ---
+  duration_ms: 1.507167
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: an unsigned successful open keeps existing handles
+ok 28 - an unsigned successful open keeps existing handles
+  ---
+  duration_ms: 57.145666
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: an unsigned failed open revokes existing handles
+ok 29 - an unsigned failed open revokes existing handles
+  ---
+  duration_ms: 54.212542
+  type: 'test'
+  ...
+# Subtest: an unverified open cannot borrow even a high saved app grant
+ok 30 - an unverified open cannot borrow even a high saved app grant
+  ---
+  duration_ms: 1.26575
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: each unverified open asks again without borrowing a local-tool session decision
+ok 31 - each unverified open asks again without borrowing a local-tool session decision
+  ---
+  duration_ms: 54.586667
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a stopped-app open refused by the process guard enrolls no session grant
+ok 32 - a stopped-app open refused by the process guard enrolls no session grant
+  ---
+  duration_ms: 50.84275
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants another app
+ok 33 - the open decision never grants another app
+  ---
+  duration_ms: 54.078417
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants a replacement signature
+ok 34 - the open decision never grants a replacement signature
+  ---
+  duration_ms: 52.838542
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants another bundle path
+ok 35 - the open decision never grants another bundle path
+  ---
+  duration_ms: 52.649541
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants another executable path
+ok 36 - the open decision never grants another executable path
+  ---
+  duration_ms: 51.198125
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants another signed identifier
+ok 37 - the open decision never grants another signed identifier
+  ---
+  duration_ms: 52.254667
+  type: 'test'
+  ...
+# Subtest: the open decision never grants another signing team
+ok 38 - the open decision never grants another signing team
+  ---
+  duration_ms: 67.405917
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants another signing authority
+ok 39 - the open decision never grants another signing authority
+  ---
+  duration_ms: 61.830708
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants another filesystem identity
+ok 40 - the open decision never grants another filesystem identity
+  ---
+  duration_ms: 51.467833
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants another pid
+ok 41 - the open decision never grants another pid
+  ---
+  duration_ms: 51.2605
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the open decision never grants a reused pid
+ok 42 - the open decision never grants a reused pid
+  ---
+  duration_ms: 51.255083
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: Decline opens nothing and never becomes an automatic acquisition grant
+ok 43 - Decline opens nothing and never becomes an automatic acquisition grant
+  ---
+  duration_ms: 49.21275
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a failed open revokes an earlier Allow and its acquired handles
+ok 44 - a failed open revokes an earlier Allow and its acquired handles
+  ---
+  duration_ms: 57.004417
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: an identity change during open cannot enroll the replacement
+ok 45 - an identity change during open cannot enroll the replacement
+  ---
+  duration_ms: 49.138208
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: an unavailable signing check drops reuse and still offers a session card
+ok 46 - an unavailable signing check drops reuse and still offers a session card
+  ---
+  duration_ms: 51.350209
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: revoking by bundle id clears the shared open decision
+ok 47 - revoking by bundle id clears the shared open decision
+  ---
+  duration_ms: 50.03875
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: once scope asks again on automatic acquisition
+ok 48 - once scope asks again on automatic acquisition
+  ---
+  duration_ms: 48.941208
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the client-card route also asks one session card without a persistent grant
+ok 49 - the client-card route also asks one session card without a persistent grant
+  ---
+  duration_ms: 47.5805
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: only the native card Always answer persists its verified app binding
+ok 50 - only the native card Always answer persists its verified app binding
+  ---
+  duration_ms: 49.902958
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a saved signed low app grant covers open and automatic acquisition without a new card
+ok 51 - a saved signed low app grant covers open and automatic acquisition without a new card
+  ---
+  duration_ms: 48.026417
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a saved signed medium app grant covers open and automatic acquisition without a new card
+ok 52 - a saved signed medium app grant covers open and automatic acquisition without a new card
+  ---
+  duration_ms: 51.003916
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a saved signed high app grant covers open and automatic acquisition without a new card
+ok 53 - a saved signed high app grant covers open and automatic acquisition without a new card
+  ---
+  duration_ms: 50.074458
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a saved low grant answers the open without reaching a declined card
+ok 54 - a saved low grant answers the open without reaching a declined card
+  ---
+  duration_ms: 48.744208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a saved low grant still covers ordinary app acquisition
+ok 55 - a saved low grant still covers ordinary app acquisition
+  ---
+  duration_ms: 50.050334
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a saved medium grant answers the open without reaching a declined card
+ok 56 - a saved medium grant answers the open without reaching a declined card
+  ---
+  duration_ms: 49.79925
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a saved medium grant still covers ordinary app acquisition
+ok 57 - a saved medium grant still covers ordinary app acquisition
+  ---
+  duration_ms: 49.106166
+  type: 'test'
+  ...
+# Subtest: an open never borrows a different or unbound saved app grant: {"app":"org.fixture.Other","riskLevel":"low","launchTeam":"apple"}
+ok 58 - an open never borrows a different or unbound saved app grant: {"app":"org.fixture.Other","riskLevel":"low","launchTeam":"apple"}
+  ---
+  duration_ms: 1.220417
+  type: 'test'
+  ...
+# Subtest: an open never borrows a different or unbound saved app grant: {"app":"com.apple.TextEdit","riskLevel":"low","launchTeam":"OTHERTEAM1"}
+ok 59 - an open never borrows a different or unbound saved app grant: {"app":"com.apple.TextEdit","riskLevel":"low","launchTeam":"OTHERTEAM1"}
+  ---
+  duration_ms: 0.871125
+  type: 'test'
+  ...
+# Subtest: an open never borrows a different or unbound saved app grant: {"app":"com.apple.TextEdit","riskLevel":"low"}
+ok 60 - an open never borrows a different or unbound saved app grant: {"app":"com.apple.TextEdit","riskLevel":"low"}
+  ---
+  duration_ms: 0.862
+  type: 'test'
+  ...
+# Subtest: a failed saved-grant audit asks before opening
+ok 61 - a failed saved-grant audit asks before opening
+  ---
+  duration_ms: 0.814917
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: typed session approval for com.apple.TextEdit.
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a typed app grant covers only its verified app on open
+ok 62 - a typed app grant covers only its verified app on open
+  ---
+  duration_ms: 53.208625
+  type: 'test'
+  ...
+# Subtest: a typed app grant refuses a replacement signer on open
+ok 63 - a typed app grant refuses a replacement signer on open
+  ---
+  duration_ms: 1.604416
+  type: 'test'
+  ...
+1..63
+# tests 63
+# suites 0
+# pass 63
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3050.007083

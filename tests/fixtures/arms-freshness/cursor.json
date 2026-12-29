@@ -1,0 +1,6 @@
+{
+  "downloadUrl": "https://downloads.cursor.com/production/86776fcb52ca505783155631089b65d646f9b03f/darwin/arm64/Cursor-darwin-arm64.dmg",
+  "rehUrl": "https://cursor.blob.core.windows.net/remote-releases/86776fcb52ca505783155631089b65d646f9b030/vscode-reh-darwin-arm64.tar.gz",
+  "version": "3.29.15",
+  "commitSha": "86776fcb52ca505783155631089b65d646f9b03f"
+}

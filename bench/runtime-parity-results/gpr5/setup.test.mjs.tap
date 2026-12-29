@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: setup stops when ChatGPT.app is missing
+ok 1 - setup stops when ChatGPT.app is missing
+  ---
+  duration_ms: 0.63575
+  type: 'test'
+  ...
+# Subtest: setup reports a plutil version timeout and stops before installation
+ok 2 - setup reports a plutil version timeout and stops before installation
+  ---
+  duration_ms: 12.497084
+  type: 'test'
+  ...
+# Subtest: setup reports a defaults version timeout and stops before installation
+ok 3 - setup reports a defaults version timeout and stops before installation
+  ---
+  duration_ms: 11.388875
+  type: 'test'
+  ...
+# Subtest: setup still uses defaults when plutil fails without timing out
+ok 4 - setup still uses defaults when plutil fails without timing out
+  ---
+  duration_ms: 7.344417
+  type: 'test'
+  ...
+# Subtest: setup uses defaults when plutil times out
+ok 5 - setup uses defaults when plutil times out
+  ---
+  duration_ms: 7.810208
+  type: 'test'
+  ...
+# Subtest: setup names both readers when both time out
+ok 6 - setup names both readers when both time out
+  ---
+  duration_ms: 7.756583
+  type: 'test'
+  ...
+# Subtest: setup reports an unreadable version separately from a missing app
+ok 7 - setup reports an unreadable version separately from a missing app
+  ---
+  duration_ms: 8.3615
+  type: 'test'
+  ...
+# Subtest: fallback server resolution keeps bundle metadata when the version reader times out
+ok 8 - fallback server resolution keeps bundle metadata when the version reader times out
+  ---
+  duration_ms: 7.818666
+  type: 'test'
+  ...
+# Subtest: setup skips install when installer status is OK
+ok 9 - setup skips install when installer status is OK
+  ---
+  duration_ms: 63.108667
+  type: 'test'
+  ...
+# Subtest: setup runs install when installer status is not OK
+ok 10 - setup runs install when installer status is not OK
+  ---
+  duration_ms: 83.848917
+  type: 'test'
+  ...
+# Subtest: setup runs install when status says NOT OK
+ok 11 - setup runs install when status says NOT OK
+  ---
+  duration_ms: 136.270583
+  type: 'test'
+  ...
+# Subtest: setup dry-run prints commands and runs nothing
+ok 12 - setup dry-run prints commands and runs nothing
+  ---
+  duration_ms: 12.076209
+  type: 'test'
+  ...
+# Subtest: the fallback server definition matches the probe v2 env
+ok 13 - the fallback server definition matches the probe v2 env
+  ---
+  duration_ms: 13.417458
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 498.303792

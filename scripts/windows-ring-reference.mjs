@@ -1,7 +1,7 @@
 // Produce the Windows VM's golden plans from sleight's own Swift host. This
 // script owns its compiler and dump children and never launches a UI mode.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ import { gzipSync } from 'node:zlib';
 import { removeTemp } from './temp-leftovers.mjs';
 import { ringCases } from '../tests/fixtures/windows-ring-cases.mjs';
 import { fixturePng, spriteCases } from '../tests/fixtures/windows-character-fixture.mjs';
+import { consentHostInputs, cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
 
 if (process.platform !== 'darwin') throw Error('Reference generation requires the macOS Swift host.');
 const source = fileURLToPath(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
@@ -37,14 +38,14 @@ async function run(file, args, input = '') {
   });
 }
 try {
-  await run('/usr/bin/xcrun', ['swiftc', '-module-cache-path', cache, source, '-o', binary]);
+  await run('/usr/bin/xcrun', ['swiftc', '-module-cache-path', cache, ...cursorTestFlags, ...consentHostInputs(folder, source), '-o', binary]);
   const cases = {};
   for (const fixture of [...ringCases, ...spriteCases(characterRoot)]) {
     const result = await run(binary, ['--ring-plan-dump', ...fixture.flags], fixture.frames.map(frame => JSON.stringify(frame)).join('\n') + '\n');
     cases[fixture.name] = result.trim().split('\n').map(JSON.parse).map(({ selfMaxRss, handleMs, ...record }) => record);
     if (cases[fixture.name].at(-1)?.idle !== true) throw Error(`Reference did not idle: ${fixture.name}`);
   }
-  const bytes = gzipSync(Buffer.from(JSON.stringify({ plannerSha256: windowsPlannerHash(readFileSync(source)), cases })), { level: 9 });
+  const bytes = gzipSync(Buffer.from(JSON.stringify({ plannerSha256: windowsPlannerHash(readConsentHostSource(source)), cases })), { level: 9 });
   writeFileSync(output, bytes);
   console.log(JSON.stringify({ cases: Object.keys(cases).length, bytes: bytes.length, effects: Object.values(cases).reduce((n, rows) => n + rows.length, 0) }));
 } finally {

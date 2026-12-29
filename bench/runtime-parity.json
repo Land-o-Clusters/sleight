@@ -8,9 +8,66 @@
       "background": "n/a",
       "proofRequired": "relay tests, `native-docs-replay`, `installed-documentation-replay`, `compat-contract`",
       "check": "runtime-side/rt1-01",
-      "testFile": "tests/runtime-parity/rt1-01.test.mjs",
+      "testFile": "tests/runtime-api.test.mjs",
       "resultFile": "runtime-parity/rt1-01.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-01.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-api.test.mjs",
+          "tests/runtime-helpers.test.mjs",
+          "tests/glide-docs-replay.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Persistent worker, reset, docs and helpers offline. Host image display still needs live qualification."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 110,
+        "passed": 110,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-api.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-api.test.mjs.json",
+            "exitCode": 0,
+            "tests": 81,
+            "passed": 81,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-helpers.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-helpers.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/glide-docs-replay.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/glide-docs-replay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Persistent worker, reset, docs and helpers offline. Host image display still needs live qualification."
+      }
     },
     {
       "id": "rt1-02",
@@ -18,9 +75,66 @@
       "background": "n/a",
       "proofRequired": "prompt-budget and pin tests, `SLEIGHT_FS` A/B (24/27 vs 25/27, 2026-10-19)",
       "check": "runtime-side/rt1-02",
-      "testFile": "tests/runtime-parity/rt1-02.test.mjs",
+      "testFile": "tests/runtime-api.test.mjs",
       "resultFile": "runtime-parity/rt1-02.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-02.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-api.test.mjs",
+          "tests/prompt-budget.test.mjs",
+          "tests/glide-docs-replay.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "First-result docs, skill, notice pins and byte budgets through the Glide adapter. Historical A/B remains prior evidence."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 179,
+        "passed": 179,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-api.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-api.test.mjs.json",
+            "exitCode": 0,
+            "tests": 81,
+            "passed": 81,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/prompt-budget.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/prompt-budget.test.mjs.json",
+            "exitCode": 0,
+            "tests": 96,
+            "passed": 96,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/glide-docs-replay.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/glide-docs-replay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "First-result docs, skill, notice pins and byte budgets through the Glide adapter. Historical A/B remains prior evidence."
+      }
     },
     {
       "id": "rt1-03",
@@ -28,9 +142,42 @@
       "background": "yes",
       "proofRequired": "doctor, compat probe",
       "check": "runtime-side/rt1-03",
-      "testFile": "tests/runtime-parity/rt1-03.test.mjs",
+      "testFile": "tests/mac-driver-core-client.test.mjs",
       "resultFile": "runtime-parity/rt1-03.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-03.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-core-client.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Real driver client inventory and protocol fixtures; installed Mac inventory remains live qualification."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 69,
+        "passed": 69,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-core-client.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-core-client.test.mjs.json",
+            "exitCode": 0,
+            "tests": 69,
+            "passed": 69,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Real driver client inventory and protocol fixtures; installed Mac inventory remains live qualification."
+      }
     },
     {
       "id": "rt1-04",
@@ -38,9 +185,54 @@
       "background": "yes (File > Open panel can activate, 3 of 21)",
       "proofRequired": "`input-lease`, `acquisition-probe`, app-speed-map (TextEdit 1,247 ms median, 2026-10-14)",
       "check": "runtime-side/rt1-04",
-      "testFile": "tests/runtime-parity/rt1-04.test.mjs",
+      "testFile": "tests/gpm6b-background-launch.test.mjs",
       "resultFile": "runtime-parity/rt1-04.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-04.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/gpm6b-background-launch.test.mjs",
+          "tests/gpm6b-launch-native.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Approved background launch and identity refusals on inert native fixtures; focus and Space delivery remain live."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 57,
+        "passed": 57,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/gpm6b-background-launch.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm6b-background-launch.test.mjs.json",
+            "exitCode": 0,
+            "tests": 31,
+            "passed": 31,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpm6b-launch-native.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm6b-launch-native.test.mjs.json",
+            "exitCode": 0,
+            "tests": 26,
+            "passed": 26,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Approved background launch and identity refusals on inert native fixtures; focus and Space delivery remain live."
+      }
     },
     {
       "id": "rt1-05",
@@ -48,9 +240,54 @@
       "background": "yes",
       "proofRequired": "`bench/engine-time.mjs`, `bench/guard-reads.mjs`, compact-reads tests",
       "check": "runtime-side/rt1-05",
-      "testFile": "tests/runtime-parity/rt1-05.test.mjs",
+      "testFile": "tests/mac-driver-capture-integration.test.mjs",
       "resultFile": "runtime-parity/rt1-05.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-05.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-capture-integration.test.mjs",
+          "tests/runtime-parity-priority.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Combined tree and JPEG through real native core and client with an inert image backend; live pixels and settle cost unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 18,
+        "passed": 18,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-capture-integration.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-capture-integration.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-priority.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-priority.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Combined tree and JPEG through real native core and client with an inert image backend; live pixels and settle cost unverified."
+      }
     },
     {
       "id": "rt1-06",
@@ -58,9 +295,42 @@
       "background": "yes",
       "proofRequired": "`document-scope`, `compact-reads`, `literal-elements` tests (the guards parse this format)",
       "check": "runtime-side/rt1-06",
-      "testFile": "tests/runtime-parity/rt1-06.test.mjs",
+      "testFile": "tests/mac-driver-core-native.test.mjs",
       "resultFile": "runtime-parity/rt1-06.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-06.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-core-native.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native renderer fixtures cover roles, IDs, secure fields, menus and sheets."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 55,
+        "passed": 55,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-core-native.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-core-native.test.mjs.json",
+            "exitCode": 0,
+            "tests": 55,
+            "passed": 55,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native renderer fixtures cover roles, IDs, secure fields, menus and sheets."
+      }
     },
     {
       "id": "rt1-07",
@@ -68,9 +338,54 @@
       "background": "yes",
       "proofRequired": "`compact-reads`, `compact-reacquire`, replay banks",
       "check": "runtime-side/rt1-07",
-      "testFile": "tests/runtime-parity/rt1-07.test.mjs",
+      "testFile": "tests/runtime-read-replay.test.mjs",
       "resultFile": "runtime-parity/rt1-07.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-07.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-read-replay.test.mjs",
+          "tests/gpm1-replay.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Recorded trees and calculator cells cover changed lines, per-window baselines and post reads."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 12,
+        "passed": 12,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-read-replay.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-read-replay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 8,
+            "passed": 8,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpm1-replay.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm1-replay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 4,
+            "passed": 4,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Recorded trees and calculator cells cover changed lines, per-window baselines and post reads."
+      }
     },
     {
       "id": "rt1-08",
@@ -78,9 +393,42 @@
       "background": "yes",
       "proofRequired": "`document-scope`, `batch-stale`, `call-trees` tests",
       "check": "runtime-side/rt1-08",
-      "testFile": "tests/runtime-parity/rt1-08.test.mjs",
+      "testFile": "tests/runtime-number-delivery-variants.test.mjs",
       "resultFile": "runtime-parity/rt1-08.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-08.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-number-delivery-variants.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Real-client variants cover stale, missing, reused and remapped number authority."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-number-delivery-variants.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-number-delivery-variants.test.mjs.json",
+            "exitCode": 0,
+            "tests": 22,
+            "passed": 22,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Real-client variants cover stale, missing, reused and remapped number authority."
+      }
     },
     {
       "id": "rt1-09",
@@ -88,9 +436,54 @@
       "background": "yes (Calculator covered 10/10, 2026-10-17)",
       "proofRequired": "claim suite, `app-speed-map`, compat live Calculator check",
       "check": "runtime-side/rt1-09",
-      "testFile": "tests/runtime-parity/rt1-09.test.mjs",
+      "testFile": "tests/mac-driver-pointer.test.mjs",
       "resultFile": "runtime-parity/rt1-09.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-09.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-pointer.test.mjs",
+          "tests/runtime-parity-priority.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native event dumps and real-client double-click wiring; covered-app effect and focus need live proof."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 55,
+        "passed": 55,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-pointer.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-pointer.test.mjs.json",
+            "exitCode": 0,
+            "tests": 46,
+            "passed": 46,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-priority.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-priority.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native event dumps and real-client double-click wiring; covered-app effect and focus need live proof."
+      }
     },
     {
       "id": "rt1-10",
@@ -98,9 +491,42 @@
       "background": "yes (covered pawn 1/1, 2026-10-09; drops under another app's window fail, 0/3)",
       "proofRequired": "`chess-drag` tests, drag product report",
       "check": "runtime-side/rt1-10",
-      "testFile": "tests/runtime-parity/rt1-10.test.mjs",
+      "testFile": "tests/mac-driver-pointer.test.mjs",
       "resultFile": "runtime-parity/rt1-10.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-10.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-pointer.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Inert native sink verifies all 29 drag steps, window-local coordinates, release and refusals; actual app drop unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 46,
+        "passed": 46,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-pointer.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-pointer.test.mjs.json",
+            "exitCode": 0,
+            "tests": 46,
+            "passed": 46,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Inert native sink verifies all 29 drag steps, window-local coordinates, release and refusals; actual app drop unverified."
+      }
     },
     {
       "id": "rt1-11",
@@ -108,9 +534,42 @@
       "background": "yes (918 ms TextEdit scroll, app-speed-map)",
       "proofRequired": "app-speed-map",
       "check": "runtime-side/rt1-11",
-      "testFile": "tests/runtime-parity/rt1-11.test.mjs",
+      "testFile": "tests/mac-driver-pointer.test.mjs",
       "resultFile": "runtime-parity/rt1-11.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-11.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-pointer.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native sink verifies page and pixel scrolls with no desktop dispatch."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 46,
+        "passed": 46,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-pointer.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-pointer.test.mjs.json",
+            "exitCode": 0,
+            "tests": 46,
+            "passed": 46,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native sink verifies page and pixel scrolls with no desktop dispatch."
+      }
     },
     {
       "id": "rt1-12",
@@ -118,19 +577,101 @@
       "background": "yes",
       "proofRequired": "`action-outcomes`, Excel name-box note (4 of 9 runs held the old cell)",
       "check": "runtime-side/rt1-12",
-      "testFile": "tests/runtime-parity/rt1-12.test.mjs",
+      "testFile": "tests/mac-driver-semantic.test.mjs",
       "resultFile": "runtime-parity/rt1-12.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-12.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-semantic.test.mjs",
+          "tests/mac-driver-semantic-client.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native semantic core and real client cover setValue, selectText and secondary actions with secure and stale refusals."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 80,
+        "passed": 80,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-semantic.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-semantic.test.mjs.json",
+            "exitCode": 0,
+            "tests": 32,
+            "passed": 32,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-semantic-client.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-semantic-client.test.mjs.json",
+            "exitCode": 0,
+            "tests": 48,
+            "passed": 48,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native semantic core and real client cover setValue, selectText and secondary actions with secure and stale refusals."
+      }
     },
     {
       "id": "rt1-13",
-      "capability": "`paste(text, { format: text, md, html })` with the user's clipboard restored",
+      "capability": "Paste delivers through a supported direct input path or refuses before input. It never writes, reads or restores general-pasteboard contents; identifiable Copy/Cut refuse and change-count movement stops the turn.",
       "background": "yes",
-      "proofRequired": "clipboard tests (6 files), `SLEIGHT_CLIPBOARD=preserve`",
+      "proofRequired": "CB1 direct-paste dispatch, identifiable Copy/Cut refusal and clipboard change-count stop tests",
       "check": "runtime-side/rt1-13",
-      "testFile": "tests/runtime-parity/rt1-13.test.mjs",
+      "testFile": "tests/mac-runtime-clipboard-path.test.mjs",
       "resultFile": "runtime-parity/rt1-13.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-13.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-runtime-clipboard-path.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "CB1 direct input and clipboard refusals pass offline. No general-pasteboard save or restoration is permitted."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-runtime-clipboard-path.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-runtime-clipboard-path.test.mjs.json",
+            "exitCode": 0,
+            "tests": 22,
+            "passed": 22,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "CB1 direct input and clipboard refusals pass offline. No general-pasteboard save or restoration is permitted."
+      },
+      "laws": {
+        "reference": "docs/status/LAWS.md:126-132",
+        "quote": "The runtime's paste never writes the general pasteboard"
+      }
     },
     {
       "id": "rt1-14",
@@ -138,9 +679,54 @@
       "background": "yes",
       "proofRequired": "`native-arguments`, `typing-settle`, `typed-text-receipt`, TextEdit save probe (keys 4,088 ms, text 1,411 ms)",
       "check": "runtime-side/rt1-14",
-      "testFile": "tests/runtime-parity/rt1-14.test.mjs",
+      "testFile": "tests/mac-driver-keys-background.test.mjs",
       "resultFile": "runtime-parity/rt1-14.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-14.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-keys-background.test.mjs",
+          "tests/mac-driver-keys-native.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Inert keyboard sender and real-client background guards; app delivery and timing remain live."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 80,
+        "passed": 80,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-keys-background.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-keys-background.test.mjs.json",
+            "exitCode": 0,
+            "tests": 58,
+            "passed": 58,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-keys-native.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-keys-native.test.mjs.json",
+            "exitCode": 0,
+            "tests": 22,
+            "passed": 22,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Inert keyboard sender and real-client background guards; app delivery and timing remain live."
+      }
     },
     {
       "id": "rt1-15",
@@ -148,9 +734,54 @@
       "background": "yes",
       "proofRequired": "`menu-continuation`, `sf6` replay suites, `tab-continuation` live runs",
       "check": "runtime-side/rt1-15",
-      "testFile": "tests/runtime-parity/rt1-15.test.mjs",
+      "testFile": "tests/gpm1-replay.test.mjs",
       "resultFile": "runtime-parity/rt1-15.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-15.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/gpm1-replay.test.mjs",
+          "tests/gpmi1-integration.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Production worker batching, post reads, menu stops and continuation fixtures; live Save/Open and HID effects remain unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/gpm1-replay.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm1-replay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 4,
+            "passed": 4,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpmi1-integration.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpmi1-integration.test.mjs.json",
+            "exitCode": 0,
+            "tests": 32,
+            "passed": 32,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Production worker batching, post reads, menu stops and continuation fixtures; live Save/Open and HID effects remain unverified."
+      }
     },
     {
       "id": "rt1-16",
@@ -158,9 +789,42 @@
       "background": "yes",
       "proofRequired": "their unit tests",
       "check": "runtime-side/rt1-16",
-      "testFile": "tests/runtime-parity/rt1-16.test.mjs",
+      "testFile": "tests/runtime-helpers.test.mjs",
       "resultFile": "runtime-parity/rt1-16.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-16.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-helpers.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Real session helper comparisons cover pickFromList, fillForm and dragTo, including refusal propagation."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 27,
+        "passed": 27,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-helpers.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-helpers.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Real session helper comparisons cover pickFromList, fillForm and dragTo, including refusal propagation."
+      }
     },
     {
       "id": "rt1-17",
@@ -168,29 +832,241 @@
       "background": "n/a",
       "proofRequired": "`bench-approve`, `consent-*` (30 files), `remote-approvals` tests",
       "check": "runtime-side/rt1-17",
-      "testFile": "tests/runtime-parity/rt1-17.test.mjs",
+      "testFile": "tests/gpm7-remote-approvals.test.mjs",
       "resultFile": "runtime-parity/rt1-17.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-17.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/gpm7-remote-approvals.test.mjs",
+          "tests/runtime-parity-priority.test.mjs",
+          "tests/glf6-approval.test.mjs",
+          "tests/gpr2-open-approval.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "One verified app card covers open_file and its automatic Glide acquisition in real-client fixtures. Signing and process changes, Decline, failed open and revocation cannot reuse the grant. Always allow uses the existing native card path. Physical UI remains unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 107,
+        "passed": 107,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/gpm7-remote-approvals.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm7-remote-approvals.test.mjs.json",
+            "exitCode": 0,
+            "tests": 21,
+            "passed": 21,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-priority.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-priority.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/glf6-approval.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/glf6-approval.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpr2-open-approval.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpr2-open-approval.test.mjs.json",
+            "exitCode": 0,
+            "tests": 63,
+            "passed": 63,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "One verified app card covers open_file and its automatic Glide acquisition in real-client fixtures. Signing and process changes, Decline, failed open and revocation cannot reuse the grant. Always allow uses the existing native card path. Physical UI remains unverified."
+      }
     },
     {
       "id": "rt1-18",
-      "capability": "Terminals and OpenAI apps refused before any card, `ComputerUseAllowForbiddenTargets` lifts it, settings windows refused by title",
+      "capability": "Terminals and OpenAI apps remain refused before any app card, regardless of ComputerUseAllowForbiddenTargets. Settings windows remain refused by title.",
       "background": "n/a",
-      "proofRequired": "`blocked-apps` tests, live 2026-10-05 (echo 2/2, settings refused 1/1)",
+      "proofRequired": "Glide forbidden-target refusals before cards, including an override request, and protected-settings title tests",
       "check": "runtime-side/rt1-18",
-      "testFile": "tests/runtime-parity/rt1-18.test.mjs",
+      "testFile": "tests/runtime-parity-offline.test.mjs",
       "resultFile": "runtime-parity/rt1-18.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-18.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/gpmi3-approval.test.mjs",
+          "tests/gpm7-remote-approvals.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "RT28 and UC2 forbid terminals and OpenAI apps even when an override is requested; settings refusals remain. No switch-lift behavior is required."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpmi3-approval.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpmi3-approval.test.mjs.json",
+            "exitCode": 0,
+            "tests": 1,
+            "passed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpm7-remote-approvals.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm7-remote-approvals.test.mjs.json",
+            "exitCode": 0,
+            "tests": 21,
+            "passed": 21,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "RT28 and UC2 forbid terminals and OpenAI apps even when an override is requested; settings refusals remain. No switch-lift behavior is required."
+      },
+      "laws": {
+        "reference": "docs/status/LAWS.md:119-121",
+        "quote": "sleight's own runtime keeps refusing OpenAI's apps (ChatGPT, Codex, Atlas) in its opt-in preview, as the engine does",
+        "terminalQuote": "It keeps refusing terminals outright too, with no click-only tier"
+      }
     },
     {
       "id": "rt1-19",
       "capability": "Input leases (one holder per window, 30 s expiry, sqlite coordinator), window identity (bundle id, title or URL, pid, launch time), same-title replacement undetected",
       "background": "n/a",
-      "proofRequired": "`input-lease`, `lease-broker`, `window-identity` tests",
+      "proofRequired": "`input-lease`, `window-identity` tests",
       "check": "runtime-side/rt1-19",
-      "testFile": "tests/runtime-parity/rt1-19.test.mjs",
+      "testFile": "tests/glf1a-binding.test.mjs",
       "resultFile": "runtime-parity/rt1-19.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-19.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/glf1a-binding.test.mjs",
+          "tests/gpmi4-identity.test.mjs",
+          "tests/input-lease.test.mjs",
+          "tests/window-identity.test.mjs",
+          "tests/runtime-parity-gpr5.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Real Glide acquisition enforces one holder per native window, production 30-second expiry and stale-holder fencing. Distinct native windows, pids and process starts remain separate even with the same title. Capture binding, native device identity, sqlite coordinator and window-identity suites pass offline. Physical app identity changes remain unverified. The lease-broker module had no production caller and was deleted with its 9 tests in gcut1 (2026-12-07)."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "91af50332ed919dc20f3772f86220a1896015635",
+        "tests": 145,
+        "passed": 145,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/glf1a-binding.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/glf1a-binding.test.mjs.json",
+            "exitCode": 0,
+            "tests": 22,
+            "passed": 22,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpmi4-identity.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/gpmi4-identity.test.mjs.json",
+            "exitCode": 0,
+            "tests": 11,
+            "passed": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/input-lease.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/input-lease.test.mjs.json",
+            "exitCode": 0,
+            "tests": 42,
+            "passed": 42,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/window-identity.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/window-identity.test.mjs.json",
+            "exitCode": 0,
+            "tests": 43,
+            "passed": 43,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Real Glide acquisition enforces one holder per native window, production 30-second expiry and stale-holder fencing. Distinct native windows, pids and process starts remain separate even with the same title. Capture binding, native device identity, sqlite coordinator and window-identity suites pass offline. Physical app identity changes remain unverified."
+      }
     },
     {
       "id": "rt1-20",
@@ -198,9 +1074,198 @@
       "background": "n/a",
       "proofRequired": "`payment-*`, `flow-rules`, `requested-submit`, `person-*`, `document-scope` tests",
       "check": "runtime-side/rt1-20",
-      "testFile": "tests/runtime-parity/rt1-20.test.mjs",
+      "testFile": "tests/gpb1-startup.test.mjs",
       "resultFile": "runtime-parity/rt1-20.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-20.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/gpb1-startup.test.mjs",
+          "tests/runtime-parity-gpr5.test.mjs",
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/gpm7-consent-wall.test.mjs",
+          "tests/gls2-runtime.test.mjs",
+          "tests/payment-gate.test.mjs",
+          "tests/payment-policy.test.mjs",
+          "tests/requested-submit.test.mjs",
+          "tests/flow-rules.test.mjs",
+          "tests/document-scope.test.mjs",
+          "tests/settings-person-gate.test.mjs",
+          "tests/settings-person-confirm.test.mjs",
+          "tests/mod-attribution.test.mjs",
+          "tests/gint6-review.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Validated person begin frames supply native payment authority; an attributed begin clears the old message before validation, and a stale asynchronous refusal cannot clear a newer accepted message. Startup loads the payment setting and the existing private flow-rule file. Default, always and never modes, larger and ambiguous figures, rejected model and desktop frames, Stop races and validation refusals pass offline. Quit and menu grants require turbo plus a direct host. Change review remains specific to the ChatGPT engine path. Physical cards and model compliance need live qualification."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+        "tests": 639,
+        "passed": 639,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/gpb1-startup.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpb1-startup.test.mjs.json",
+            "exitCode": 0,
+            "tests": 38,
+            "passed": 38,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpm7-consent-wall.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpm7-consent-wall.test.mjs.json",
+            "exitCode": 0,
+            "tests": 23,
+            "passed": 23,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gls2-runtime.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gls2-runtime.test.mjs.json",
+            "exitCode": 0,
+            "tests": 11,
+            "passed": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/payment-gate.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/payment-gate.test.mjs.json",
+            "exitCode": 0,
+            "tests": 130,
+            "passed": 130,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/payment-policy.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/payment-policy.test.mjs.json",
+            "exitCode": 0,
+            "tests": 17,
+            "passed": 17,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/requested-submit.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/requested-submit.test.mjs.json",
+            "exitCode": 0,
+            "tests": 4,
+            "passed": 4,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/flow-rules.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/flow-rules.test.mjs.json",
+            "exitCode": 0,
+            "tests": 34,
+            "passed": 34,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/document-scope.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/document-scope.test.mjs.json",
+            "exitCode": 0,
+            "tests": 24,
+            "passed": 24,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/settings-person-gate.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/settings-person-gate.test.mjs.json",
+            "exitCode": 0,
+            "tests": 31,
+            "passed": 31,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/settings-person-confirm.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/settings-person-confirm.test.mjs.json",
+            "exitCode": 0,
+            "tests": 29,
+            "passed": 29,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mod-attribution.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/mod-attribution.test.mjs.json",
+            "exitCode": 0,
+            "tests": 248,
+            "passed": 248,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gint6-review.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gint6-review.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Validated person begin frames supply native payment authority; an attributed begin clears the old message before validation, and a stale asynchronous refusal cannot clear a newer accepted message. Startup loads the payment setting and the existing private flow-rule file. Default, always and never modes, larger and ambiguous figures, rejected model and desktop frames, Stop races and validation refusals pass offline. Quit and menu grants require turbo plus a direct host. Change review remains specific to the ChatGPT engine path. Physical cards and model compliance need live qualification."
+      }
     },
     {
       "id": "rt1-21",
@@ -208,9 +1273,102 @@
       "background": "n/a",
       "proofRequired": "`own-host-native`, `consent-person-input`, hook tests",
       "check": "runtime-side/rt1-21",
-      "testFile": "tests/runtime-parity/rt1-21.test.mjs",
+      "testFile": "tests/runtime-parity-gpr5.test.mjs",
       "resultFile": "runtime-parity/rt1-21.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-21.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-gpr5.test.mjs",
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/gpm7-consent-wall.test.mjs",
+          "tests/gpmi3-approval.test.mjs",
+          "tests/own-host-native.test.mjs",
+          "tests/consent-person-input.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "The real mod shell guard refuses external launch commands during a Glide turn. App and site blocks and own-host refusal precede native input and approval. Protected-card suites cover physical-event and typed-word authentication with inert native fixtures. Actual user interaction with the displayed card remains unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "91af50332ed919dc20f3772f86220a1896015635",
+        "tests": 86,
+        "passed": 86,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpm7-consent-wall.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/gpm7-consent-wall.test.mjs.json",
+            "exitCode": 0,
+            "tests": 23,
+            "passed": 23,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpmi3-approval.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/gpmi3-approval.test.mjs.json",
+            "exitCode": 0,
+            "tests": 1,
+            "passed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/own-host-native.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/own-host-native.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/consent-person-input.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/consent-person-input.test.mjs.json",
+            "exitCode": 0,
+            "tests": 7,
+            "passed": 7,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "The real mod shell guard refuses external launch commands during a Glide turn. App and site blocks and own-host refusal precede native input and approval. Protected-card suites cover physical-event and typed-word authentication with inert native fixtures. Actual user interaction with the displayed card remains unverified."
+      }
     },
     {
       "id": "rt1-22",
@@ -218,9 +1376,114 @@
       "background": "n/a",
       "proofRequired": "`turn-receipts`, mod tests (67 on 2.1.293)",
       "check": "runtime-side/rt1-22",
-      "testFile": "tests/runtime-parity/rt1-22.test.mjs",
+      "testFile": "tests/gpb1-startup.test.mjs",
       "resultFile": "runtime-parity/rt1-22.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-22.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/gpb1-startup.test.mjs",
+          "tests/runtime-parity-gpr5.test.mjs",
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/runtime-helper-turn-end.test.mjs",
+          "tests/turn-receipts.test.mjs",
+          "tests/turn-stats-mod.test.mjs",
+          "tests/gint6-review.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "The real mod ends the Glide turn, returns stats and receives synthetic desktop and terminal pane frames through the named-app screenshot contract. A 2048 by 1280 capture uses 10485760 decoded RGBA bytes and 6534436 base64 characters, above the former grouped-regex stack limit. Image encoding stays capped at 8 MiB base64, decoded images at 16 MP and desktop pane output at 16000 base64 characters. Physical pane presentation is unverified. Retained October traces may be absent, which keeps historical turn-receipts evidence incomplete."
+      },
+      "result": {
+        "status": "missing",
+        "scope": "offline",
+        "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+        "tests": 416,
+        "passed": 415,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 1,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/gpb1-startup.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpb1-startup.test.mjs.json",
+            "exitCode": 0,
+            "tests": 38,
+            "passed": 38,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-helper-turn-end.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-helper-turn-end.test.mjs.json",
+            "exitCode": 0,
+            "tests": 28,
+            "passed": 28,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/turn-receipts.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/turn-receipts.test.mjs.json",
+            "exitCode": 0,
+            "tests": 37,
+            "passed": 36,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 1,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/turn-stats-mod.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/turn-stats-mod.test.mjs.json",
+            "exitCode": 0,
+            "tests": 263,
+            "passed": 263,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gint6-review.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gint6-review.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "The real mod ends the Glide turn, returns stats and receives synthetic desktop and terminal pane frames through the named-app screenshot contract. A 2048 by 1280 capture uses 10485760 decoded RGBA bytes and 6534436 base64 characters, above the former grouped-regex stack limit. Image encoding stays capped at 8 MiB base64, decoded images at 16 MP and desktop pane output at 16000 base64 characters. Physical pane presentation is unverified. Retained October traces may be absent, which keeps historical turn-receipts evidence incomplete."
+      }
     },
     {
       "id": "rt1-23",
@@ -228,9 +1491,54 @@
       "background": "n/a",
       "proofRequired": "`app-health`, `read-failure`, `scripts/live-helper-check.sh`",
       "check": "runtime-side/rt1-23",
-      "testFile": "tests/runtime-parity/rt1-23.test.mjs",
+      "testFile": "tests/runtime-parity-gpr5.test.mjs",
       "resultFile": "runtime-parity/rt1-23.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-23.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-gpr5.test.mjs",
+          "tests/runtime-parity-offline.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "The real Glide client preserves typed refusal codes, dispatches failed input once, recovers with a fresh read and replaces a helper after a missing action reply reaches its deadline. The retry-input broken variant is caught. This replaces legacy ChatGPT timeout details with the Glide driver contract; no labelled native error bank or real hung app was exercised."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "91af50332ed919dc20f3772f86220a1896015635",
+        "tests": 41,
+        "passed": 41,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "The real Glide client preserves typed refusal codes, dispatches failed input once, recovers with a fresh read and replaces a helper after a missing action reply reaches its deadline. The retry-input broken variant is caught. This replaces legacy ChatGPT timeout details with the Glide driver contract; no labelled native error bank or real hung app was exercised."
+      }
     },
     {
       "id": "rt1-24",
@@ -238,19 +1546,96 @@
       "background": "yes for posts; drops need an uncovered point",
       "proofRequired": "`background-drag*`, `drag-*` (12 files), product report 2026-10-04",
       "check": "runtime-side/rt1-24",
-      "testFile": "tests/runtime-parity/rt1-24.test.mjs",
+      "testFile": "tests/runtime-parity-priority.test.mjs",
       "resultFile": "runtime-parity/rt1-24.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-24.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-priority.test.mjs",
+          "tests/drag-via-driver-script.test.mjs",
+          "tests/drag-via-driver-guard.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Real Glide relay/client reaches AX move beta gamma alpha with WD5 spacing; differential scripts cover posted drag, guards, partial writes and Shift settlement."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 117,
+        "passed": 117,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-priority.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-priority.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/drag-via-driver-script.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/drag-via-driver-script.test.mjs.json",
+            "exitCode": 0,
+            "tests": 88,
+            "passed": 88,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/drag-via-driver-guard.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/drag-via-driver-guard.test.mjs.json",
+            "exitCode": 0,
+            "tests": 20,
+            "passed": 20,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Real Glide relay/client reaches AX move beta gamma alpha with WD5 spacing; differential scripts cover posted drag, guards, partial writes and Shift settlement."
+      }
     },
     {
       "id": "rt1-25",
       "capability": "`hover`: real pointer after idle, 1,500 ms dwell, Screen Recording preflight, pointer and front app restored",
-      "background": "no (no background hover exists, measured 2026-10-04)",
+      "background": "Native hover retired under D112. The parent continues to refuse unqualified hover.",
       "proofRequired": "`hover*` tests, live report 2026-10-04",
       "check": "runtime-side/rt1-25",
       "testFile": "tests/runtime-parity/rt1-25.test.mjs",
       "resultFile": "runtime-parity/rt1-25.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-25.test.mjs",
+      "offlineProof": {
+        "testFiles": [],
+        "disposition": "missing",
+        "reason": "D112 retired native hover in 5417e3af4. The gint6 native records are historical and do not qualify this route."
+      },
+      "result": {
+        "status": "missing",
+        "scope": "offline",
+        "commit": "5417e3af4515024bcd55ce0ca8c9c63b6d253c06",
+        "tests": 0,
+        "passed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [],
+        "reason": "D112 retired native hover in 5417e3af4. The gint6 native records are historical and do not qualify this route."
+      },
+      "study": "ledger/vc/GPH1-glide-hover-invariant.md"
     },
     {
       "id": "rt1-26",
@@ -258,9 +1643,54 @@
       "background": "yes",
       "proofRequired": "`select-window` test",
       "check": "runtime-side/rt1-26",
-      "testFile": "tests/runtime-parity/rt1-26.test.mjs",
+      "testFile": "tests/runtime-parity-priority.test.mjs",
       "resultFile": "runtime-parity/rt1-26.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-26.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-priority.test.mjs",
+          "tests/mac-driver-tools.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "select_window crosses the real Glide client; inert native adapter proves title matching and nonactivating raise."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 64,
+        "passed": 64,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-priority.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-priority.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-tools.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-tools.test.mjs.json",
+            "exitCode": 0,
+            "tests": 55,
+            "passed": 55,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "select_window crosses the real Glide client; inert native adapter proves title matching and nonactivating raise."
+      }
     },
     {
       "id": "rt1-27",
@@ -268,9 +1698,66 @@
       "background": "no (foreground, takes the keyboard while a menu is open)",
       "proofRequired": "`menubar` test; live sitting result disputed (ROADMAP live checks owed)",
       "check": "runtime-side/rt1-27",
-      "testFile": "tests/runtime-parity/rt1-27.test.mjs",
+      "testFile": "tests/gpm7-parity-tools.test.mjs",
       "resultFile": "runtime-parity/rt1-27.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-27.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/gpm7-parity-tools.test.mjs",
+          "tests/gpm7-menubar-binding.test.mjs",
+          "tests/mac-driver-tools.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Status and notification tools through the real client and inert native adapter, including acquired-window lease checks."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 75,
+        "passed": 75,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/gpm7-parity-tools.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm7-parity-tools.test.mjs.json",
+            "exitCode": 0,
+            "tests": 11,
+            "passed": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpm7-menubar-binding.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/gpm7-menubar-binding.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-tools.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-tools.test.mjs.json",
+            "exitCode": 0,
+            "tests": 55,
+            "passed": 55,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Status and notification tools through the real client and inert native adapter, including acquired-window lease checks."
+      }
     },
     {
       "id": "rt1-28",
@@ -278,9 +1765,54 @@
       "background": "yes",
       "proofRequired": "`open-file` test",
       "check": "runtime-side/rt1-28",
-      "testFile": "tests/runtime-parity/rt1-28.test.mjs",
+      "testFile": "tests/runtime-parity-priority.test.mjs",
       "resultFile": "runtime-parity/rt1-28.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-28.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-priority.test.mjs",
+          "tests/mac-driver-tools.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "open_file reaches the native local-tool route through the real client; inert adapter verifies background open and avoids Open panels."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 64,
+        "passed": 64,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-priority.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-priority.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-tools.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-tools.test.mjs.json",
+            "exitCode": 0,
+            "tests": 55,
+            "passed": 55,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "open_file reaches the native local-tool route through the real client; inert adapter verifies background open and avoids Open panels."
+      }
     },
     {
       "id": "rt1-29",
@@ -288,9 +1820,42 @@
       "background": "yes",
       "proofRequired": "`stuck-escape` test, Word release 2026-10-17",
       "check": "runtime-side/rt1-29",
-      "testFile": "tests/runtime-parity/rt1-29.test.mjs",
+      "testFile": "tests/mac-driver-tools.test.mjs",
       "resultFile": "runtime-parity/rt1-29.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-29.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-tools.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native local-tool fixtures verify HID quiet, one Escape, binding and same-helper recovery."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 55,
+        "passed": 55,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-tools.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-tools.test.mjs.json",
+            "exitCode": 0,
+            "tests": 55,
+            "passed": 55,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native local-tool fixtures verify HID quiet, one Escape, binding and same-helper recovery."
+      }
     },
     {
       "id": "rt1-30",
@@ -298,9 +1863,54 @@
       "background": "yes",
       "proofRequired": "their unit tests, Excel 6 of 8 posted tab clicks became drags",
       "check": "runtime-side/rt1-30",
-      "testFile": "tests/runtime-parity/rt1-30.test.mjs",
+      "testFile": "tests/mac-driver-semantic.test.mjs",
       "resultFile": "runtime-parity/rt1-30.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-30.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-semantic.test.mjs",
+          "tests/drag-via-driver-script.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native sibling AXPress and differential CC8/WD5 drag fixtures; real app response unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 120,
+        "passed": 120,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-semantic.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-semantic.test.mjs.json",
+            "exitCode": 0,
+            "tests": 32,
+            "passed": 32,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/drag-via-driver-script.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/drag-via-driver-script.test.mjs.json",
+            "exitCode": 0,
+            "tests": 88,
+            "passed": 88,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native sibling AXPress and differential CC8/WD5 drag fixtures; real app response unverified."
+      }
     },
     {
       "id": "rt1-31",
@@ -308,9 +1918,78 @@
       "background": "n/a",
       "proofRequired": "`front-restore` test, Device Hub incident 2026-10-09",
       "check": "runtime-side/rt1-31",
-      "testFile": "tests/runtime-parity/rt1-31.test.mjs",
+      "testFile": "tests/runtime-parity-offline.test.mjs",
       "resultFile": "runtime-parity/rt1-31.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-31.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/mac-driver-tools.test.mjs",
+          "tests/gpm6b-launch-native.test.mjs",
+          "tests/gpr6-launch-restoration.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native real-client fixtures prove inactive launch, one guarded restoration of the previous app and window, continued input after a successful restore, person and Space refusals, a stop after failed or repeated activation and a drained turn-end report. Physical activation, Spaces and runtime cost remain unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+        "tests": 147,
+        "passed": 147,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-tools.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/mac-driver-tools.test.mjs.json",
+            "exitCode": 0,
+            "tests": 55,
+            "passed": 55,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpm6b-launch-native.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpm6b-launch-native.test.mjs.json",
+            "exitCode": 0,
+            "tests": 26,
+            "passed": 26,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpr6-launch-restoration.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpr6-launch-restoration.test.mjs.json",
+            "exitCode": 0,
+            "tests": 52,
+            "passed": 52,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native real-client fixtures prove inactive launch, one guarded restoration of the previous app and window, continued input after a successful restore, person and Space refusals, a stop after failed or repeated activation and a drained turn-end report. Physical activation, Spaces and runtime cost remain unverified."
+      }
     },
     {
       "id": "rt1-32",
@@ -318,9 +1997,66 @@
       "background": "n/a",
       "proofRequired": "observed only (engine-notes); no sleight test",
       "check": "runtime-side/rt1-32",
-      "testFile": "tests/runtime-parity/rt1-32.test.mjs",
+      "testFile": "tests/runtime-parity-offline.test.mjs",
       "resultFile": "runtime-parity/rt1-32.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-32.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/mac-driver-person-control.test.mjs",
+          "tests/runtime-parity-rt19b.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Real-client parent takeover refusal and recovery reread pass. Native inert-provider trials cover pointer, key and agent-foreground takeover before input, after down and after up, with stale-map refusal and required reread. Physical event delivery remains live qualification."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 51,
+        "passed": 51,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-person-control.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-person-control.test.mjs.json",
+            "exitCode": 0,
+            "tests": 17,
+            "passed": 17,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-rt19b.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-rt19b.test.mjs.json",
+            "exitCode": 0,
+            "tests": 20,
+            "passed": 20,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Real-client parent takeover refusal and recovery reread pass. Native inert-provider trials cover pointer, key and agent-foreground takeover before input, after down and after up, with stale-map refusal and required reread. Physical event delivery remains live qualification."
+      }
     },
     {
       "id": "rt1-33",
@@ -328,9 +2064,44 @@
       "background": "yes",
       "proofRequired": "known-problems counts only; app-speed-map VS Code and Cursor rows",
       "check": "runtime-side/rt1-33",
-      "testFile": "tests/runtime-parity/rt1-33.test.mjs",
+      "testFile": "tests/runtime-parity-native.test.mjs",
       "resultFile": "runtime-parity/rt1-33.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-33.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-native.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Production fixtures use the default 5000 ms client through createMacSafety and createOwnRuntime. Only the parent-marked cold acquisition after an absent-app launch with SLEIGHT_LAUNCH_REREAD=1 receives a 15000 ms request budget. Other reads keep the client default. Complete 1 to 19 element trees can wait 2.5 s and reread for up to 5.5 s. Electron and Chromium grow from 11 to 509 nodes at readId 2; createOwnRuntime reaches readId 3 after its existing renderer reads. Non-identity reread errors without an unhealthy flag keep the first tree and map with a conditional notice. Every unhealthy fault propagates to helper health, including DRIVER_INTERNAL, AX_TIMEOUT and the retry sub-deadline. Identity changes, user stops and screen locks still refuse. The 51 tests pass with 0 skips. Live app population remains unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 51,
+        "passed": 51,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-native.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-native.test.mjs.json",
+            "exitCode": 0,
+            "tests": 51,
+            "passed": 51,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Production fixtures use the default 5000 ms client through createMacSafety and createOwnRuntime. Only the parent-marked cold acquisition after an absent-app launch with SLEIGHT_LAUNCH_REREAD=1 receives a 15000 ms request budget. Other reads keep the client default. Complete 1 to 19 element trees can wait 2.5 s and reread for up to 5.5 s. Electron and Chromium grow from 11 to 509 nodes at readId 2; createOwnRuntime reaches readId 3 after its existing renderer reads. Non-identity reread errors without an unhealthy flag keep the first tree and map with a conditional notice. Every unhealthy fault propagates to helper health, including DRIVER_INTERNAL, AX_TIMEOUT and the retry sub-deadline. Identity changes, user stops and screen locks still refuse. The 51 tests pass with 0 skips. Live app population remains unverified."
+      },
+      "liveCommand": "CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) SLEIGHT_RUNTIME=own nice -n 20 node bench/run.mjs --suite world --arm sleight --tasks vscode-edit --runs 1 --model claude-haiku-5-5 --effort high --auth login --clean-arms --owner-away --no-hub",
+      "liveCommandScope": "Preliminary existing harness only. See report for unbuilt full-row witnesses; this command alone does not qualify this row."
     },
     {
       "id": "rt1-34",
@@ -338,9 +2109,42 @@
       "background": "yes",
       "proofRequired": "unit only; live `iphone-mirroring-settings` owed",
       "check": "runtime-side/rt1-34",
-      "testFile": "tests/runtime-parity/rt1-34.test.mjs",
+      "testFile": "tests/runtime-parity-mobile.test.mjs",
       "resultFile": "runtime-parity/rt1-34.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-34.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-mobile.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Real runtime mobile adapter on inert client proves swipe and two matching frames; iPhone Mirroring effect remains live."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 21,
+        "passed": 21,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-mobile.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-mobile.test.mjs.json",
+            "exitCode": 0,
+            "tests": 21,
+            "passed": 21,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Real runtime mobile adapter on inert client proves swipe and two matching frames; iPhone Mirroring effect remains live."
+      }
     },
     {
       "id": "rt1-35",
@@ -348,9 +2152,44 @@
       "background": "partly",
       "proofRequired": "`2026-10-08-await-split-view.json`",
       "check": "runtime-side/rt1-35",
-      "testFile": "tests/runtime-parity/rt1-35.test.mjs",
+      "testFile": "tests/runtime-parity-native.test.mjs",
       "resultFile": "runtime-parity/rt1-35.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-35.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-native.test.mjs"
+        ],
+        "disposition": "failed",
+        "reason": "The inert native suite verifies refusal for off-Space input and Split View drag. Glide does not provide the ChatGPT cross-Space click and typing behavior this row requires. Actual desktop stability remains unverified."
+      },
+      "result": {
+        "status": "failed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 51,
+        "passed": 51,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-native.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-parity-native.test.mjs.json",
+            "exitCode": 0,
+            "tests": 51,
+            "passed": 51,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "The inert native suite verifies refusal for off-Space input and Split View drag. Glide does not provide the ChatGPT cross-Space click and typing behavior this row requires. Actual desktop stability remains unverified."
+      },
+      "liveCommand": "CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) SLEIGHT_RUNTIME=own nice -n 20 node bench/runtime-probe.mjs --owner-away --out /private/tmp/gpr1-live-spaces",
+      "liveCommandScope": "Preliminary existing harness only. See report for unbuilt full-row witnesses; this command alone does not qualify this row."
     },
     {
       "id": "rt1-36",
@@ -358,9 +2197,42 @@
       "background": "n/a",
       "proofRequired": "`drag-exposed`, frame-note tests",
       "check": "runtime-side/rt1-36",
-      "testFile": "tests/runtime-parity/rt1-36.test.mjs",
+      "testFile": "tests/mac-driver-capture-integration.test.mjs",
       "resultFile": "runtime-parity/rt1-36.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-36.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-capture-integration.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Native capture core produces point JPEG and explicit pixel PNG, with geometry bound to tree read; actual Retina pixels remain live."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-capture-integration.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-capture-integration.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Native capture core produces point JPEG and explicit pixel PNG, with geometry bound to tree read; actual Retina pixels remain live."
+      }
     },
     {
       "id": "rt1-37",
@@ -368,9 +2240,42 @@
       "background": "n/a",
       "proofRequired": "app-speed-map cohort",
       "check": "runtime-side/rt1-37",
-      "testFile": "tests/runtime-parity/rt1-37.test.mjs",
+      "testFile": "tests/mac-driver-multi-session.test.mjs",
       "resultFile": "runtime-parity/rt1-37.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-37.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-multi-session.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Four real worker/client sessions use inert native processes, distinct leases and independent cleanup; real Excel cohorts unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 21,
+        "passed": 21,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-multi-session.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-multi-session.test.mjs.json",
+            "exitCode": 0,
+            "tests": 21,
+            "passed": 21,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Four real worker/client sessions use inert native processes, distinct leases and independent cleanup; real Excel cohorts unverified."
+      }
     },
     {
       "id": "rt1-38",
@@ -378,9 +2283,90 @@
       "background": "yes",
       "proofRequired": "`replay`, `bench-replay-*` (9 files)",
       "check": "runtime-side/rt1-38",
-      "testFile": "tests/runtime-parity/rt1-38.test.mjs",
+      "testFile": "tests/gpb1-startup.test.mjs",
       "resultFile": "runtime-parity/rt1-38.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-38.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/gpb1-startup.test.mjs",
+          "tests/runtime-parity-gpr5.test.mjs",
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/replay.test.mjs",
+          "tests/bench-replay.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Production Glide startup lists replay through the existing replay bridge. The real mod records two successful Glide steps, replays them through the real client and receives its desktop pane image. A malformed internal replay step returns its refusal without input. Failed cells remain omitted. The existing terminal ancestry and person-confirm gates for separate record/replay commands remain in force. Physical replay, authentication dialogs and pane rendering remain unverified."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+        "tests": 160,
+        "passed": 160,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/gpb1-startup.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpb1-startup.test.mjs.json",
+            "exitCode": 0,
+            "tests": 38,
+            "passed": 38,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/replay.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/replay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 43,
+            "passed": 43,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/bench-replay.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/bench-replay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 38,
+            "passed": 38,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Production Glide startup lists replay through the existing replay bridge. The real mod records two successful Glide steps, replays them through the real client and receives its desktop pane image. A malformed internal replay step returns its refusal without input. Failed cells remain omitted. The existing terminal ancestry and person-confirm gates for separate record/replay commands remain in force. Physical replay, authentication dialogs and pane rendering remain unverified."
+      }
     },
     {
       "id": "rt1-39",
@@ -388,9 +2374,44 @@
       "background": "n/a",
       "proofRequired": "hand and stage tests; live qualification owed",
       "check": "runtime-side/rt1-39",
-      "testFile": "tests/runtime-parity/rt1-39.test.mjs",
+      "testFile": "tests/runtime-action-events.test.mjs",
       "resultFile": "runtime-parity/rt1-39.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-39.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-action-events.test.mjs"
+        ],
+        "disposition": "live-only",
+        "reason": "Action-event fixtures cover event emission only. Character pacing, visible capture and cost require live qualification."
+      },
+      "result": {
+        "status": "live-only",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 41,
+        "passed": 41,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-action-events.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/runtime-action-events.test.mjs.json",
+            "exitCode": 0,
+            "tests": 41,
+            "passed": 41,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Action-event fixtures cover event emission only. Character pacing, visible capture and cost require live qualification."
+      },
+      "liveCommand": "CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) nice -n 20 node bench/hand/h5-capture.mjs --owner-away --samples 5 --out /private/tmp/gpr1-live-hand",
+      "liveCommandScope": "Preliminary existing harness only. See report for unbuilt full-row witnesses; this command alone does not qualify this row."
     },
     {
       "id": "rt1-40",
@@ -400,7 +2421,28 @@
       "check": "runtime-side/rt1-40",
       "testFile": "tests/runtime-parity/rt1-40.test.mjs",
       "resultFile": "runtime-parity/rt1-40.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-40.test.mjs",
+      "offlineProof": {
+        "testFiles": [],
+        "disposition": "live-only",
+        "reason": "Safari and Firefox native trees, background input and app integration require live fixture windows."
+      },
+      "result": {
+        "status": "live-only",
+        "scope": "offline",
+        "commit": "527cd06c0560fc0ae0124a1c76f5404ad9a54cc1",
+        "tests": 0,
+        "passed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [],
+        "reason": "Safari and Firefox native trees, background input and app integration require live fixture windows."
+      },
+      "liveCommand": "CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) SLEIGHT_RUNTIME=own nice -n 20 node bench/runtime-probe.mjs --owner-away --out /private/tmp/gpr1-live-browsers",
+      "liveCommandScope": "Preliminary existing harness only. See report for unbuilt full-row witnesses; this command alone does not qualify this row."
     },
     {
       "id": "rt1-41",
@@ -408,9 +2450,90 @@
       "background": "yes",
       "proofRequired": "turbo banks",
       "check": "runtime-side/rt1-41",
-      "testFile": "tests/runtime-parity/rt1-41.test.mjs",
+      "testFile": "tests/runtime-parity-offline.test.mjs",
       "resultFile": "runtime-parity/rt1-41.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-41.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-offline.test.mjs",
+          "tests/runtime-select.test.mjs",
+          "tests/direct-browser-v3-installed-worker.real.test.mjs",
+          "tests/direct-browser-electron-context.real.test.mjs",
+          "tests/direct-browser-electron-host.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Glide selection preserves browser and approved Electron turbo routing. The installed-worker suite exercises real isolated headless Chromium read, act, fill and cleanup paths; Electron document contexts run on real headless file pages and resident-host lifecycle fixtures pass. No Electron app, visible browser, displayed consent or performance bank was exercised."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "90e36bdd40cd0dba6c84fde9d66f173dff19cc5e",
+        "tests": 60,
+        "passed": 60,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-offline.test.mjs",
+            "record": "bench/runtime-parity-results/gpr5/runtime-parity-offline.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-select.test.mjs",
+            "record": "bench/runtime-parity-results/gpr5/runtime-select.test.mjs.json",
+            "exitCode": 0,
+            "tests": 20,
+            "passed": 20,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/direct-browser-v3-installed-worker.real.test.mjs",
+            "record": "bench/runtime-parity-results/gpr5/direct-browser-v3-installed-worker.real.test.mjs.json",
+            "exitCode": 0,
+            "tests": 3,
+            "passed": 3,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/direct-browser-electron-context.real.test.mjs",
+            "record": "bench/runtime-parity-results/gpr5/direct-browser-electron-context.real.test.mjs.json",
+            "exitCode": 0,
+            "tests": 4,
+            "passed": 4,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/direct-browser-electron-host.test.mjs",
+            "record": "bench/runtime-parity-results/gpr5/direct-browser-electron-host.test.mjs.json",
+            "exitCode": 0,
+            "tests": 19,
+            "passed": 19,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Glide selection preserves browser and approved Electron turbo routing. The installed-worker suite exercises real isolated headless Chromium read, act, fill and cleanup paths; Electron document contexts run on real headless file pages and resident-host lifecycle fixtures pass. No Electron app, visible browser, displayed consent or performance bank was exercised."
+      }
     },
     {
       "id": "rt1-42",
@@ -418,9 +2541,174 @@
       "background": "n/a",
       "proofRequired": "compat tests, CI job",
       "check": "runtime-side/rt1-42",
-      "testFile": "tests/runtime-parity/rt1-42.test.mjs",
+      "testFile": "tests/runtime-parity-gpr5.test.mjs",
       "resultFile": "runtime-parity/rt1-42.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-42.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-gpr5.test.mjs",
+          "tests/runtime-doctor.test.mjs",
+          "tests/setup.test.mjs",
+          "tests/compat-contract.test.mjs",
+          "tests/compat-launch-shape.test.mjs",
+          "tests/compat-mac.test.mjs",
+          "tests/compat-static.test.mjs",
+          "tests/glide-install.test.mjs",
+          "tests/glide-installed-input.test.mjs",
+          "tests/gpb2-runtime-choice.test.mjs",
+          "tests/gpb2c-runtime-choice.test.mjs",
+          "tests/runtime-select.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Startup, setup, doctor and watch honor explicit SLEIGHT_RUNTIME values. With neither ChatGPT nor the Codex engine installed, the default is Glide. Setup saves its prepared runtime, and doctor compares that record with startup selection. Offline tests cover both engine installations, explicit overrides, invalid settings, helper protocol and build receipts, and read-only grant preflights through the real driver client. No physical installation, permission dialog or installed update watch ran."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+        "tests": 218,
+        "passed": 218,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-doctor.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-doctor.test.mjs.json",
+            "exitCode": 0,
+            "tests": 42,
+            "passed": 42,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/setup.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/setup.test.mjs.json",
+            "exitCode": 0,
+            "tests": 13,
+            "passed": 13,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/compat-contract.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/compat-contract.test.mjs.json",
+            "exitCode": 0,
+            "tests": 11,
+            "passed": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/compat-launch-shape.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/compat-launch-shape.test.mjs.json",
+            "exitCode": 0,
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/compat-mac.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/compat-mac.test.mjs.json",
+            "exitCode": 0,
+            "tests": 21,
+            "passed": 21,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/compat-static.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/compat-static.test.mjs.json",
+            "exitCode": 0,
+            "tests": 28,
+            "passed": 28,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/glide-install.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/glide-install.test.mjs.json",
+            "exitCode": 0,
+            "tests": 15,
+            "passed": 15,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/glide-installed-input.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/glide-installed-input.test.mjs.json",
+            "exitCode": 0,
+            "tests": 7,
+            "passed": 7,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpb2-runtime-choice.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpb2-runtime-choice.test.mjs.json",
+            "exitCode": 0,
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/gpb2c-runtime-choice.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/gpb2c-runtime-choice.test.mjs.json",
+            "exitCode": 0,
+            "tests": 11,
+            "passed": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/runtime-select.test.mjs",
+            "record": "bench/runtime-parity-results/gint6/runtime-select.test.mjs.json",
+            "exitCode": 0,
+            "tests": 20,
+            "passed": 20,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Startup, setup, doctor and watch honor explicit SLEIGHT_RUNTIME values. With neither ChatGPT nor the Codex engine installed, the default is Glide. Setup saves its prepared runtime, and doctor compares that record with startup selection. Offline tests cover both engine installations, explicit overrides, invalid settings, helper protocol and build receipts, and read-only grant preflights through the real driver client. No physical installation, permission dialog or installed update watch ran."
+      }
     },
     {
       "id": "rt1-43",
@@ -428,19 +2716,198 @@
       "background": "n/a",
       "proofRequired": "host tests; live checks partly owed",
       "check": "runtime-side/rt1-43",
-      "testFile": "tests/runtime-parity/rt1-43.test.mjs",
+      "testFile": "tests/runtime-parity-gpr5.test.mjs",
       "resultFile": "runtime-parity/rt1-43.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-43.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/runtime-parity-gpr5.test.mjs",
+          "tests/socket-bridge.test.mjs",
+          "tests/socket-relay.test.mjs",
+          "tests/grok-host.test.mjs",
+          "tests/grokbot-host.test.mjs",
+          "tests/other-hosts-client.test.mjs",
+          "tests/cursor-plugin.test.mjs",
+          "tests/codex-plugin.test.mjs",
+          "tests/codex-sleight-arms.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Shell and Grok Bot commands cross the private socket into the real Glide relay and driver client; a foreign uid is refused before acquisition. Shell, Grok, Cursor and Codex client identities reach Glide input offline, alongside arm, plugin and config suites. No installed host UI or real model session was launched."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "91af50332ed919dc20f3772f86220a1896015635",
+        "tests": 224,
+        "passed": 224,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/runtime-parity-gpr5.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/runtime-parity-gpr5.test.mjs.json",
+            "exitCode": 0,
+            "tests": 27,
+            "passed": 27,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/socket-bridge.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/socket-bridge.test.mjs.json",
+            "exitCode": 0,
+            "tests": 43,
+            "passed": 43,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/socket-relay.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/socket-relay.test.mjs.json",
+            "exitCode": 0,
+            "tests": 44,
+            "passed": 44,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/grok-host.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/grok-host.test.mjs.json",
+            "exitCode": 0,
+            "tests": 5,
+            "passed": 5,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/grokbot-host.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/grokbot-host.test.mjs.json",
+            "exitCode": 0,
+            "tests": 17,
+            "passed": 17,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/other-hosts-client.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/other-hosts-client.test.mjs.json",
+            "exitCode": 0,
+            "tests": 29,
+            "passed": 29,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/cursor-plugin.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/cursor-plugin.test.mjs.json",
+            "exitCode": 0,
+            "tests": 11,
+            "passed": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/codex-plugin.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/codex-plugin.test.mjs.json",
+            "exitCode": 0,
+            "tests": 24,
+            "passed": 24,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/codex-sleight-arms.test.mjs",
+            "record": "bench/runtime-parity-results/gint5-portability/codex-sleight-arms.test.mjs.json",
+            "exitCode": 0,
+            "tests": 24,
+            "passed": 24,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Shell and Grok Bot commands cross the private socket into the real Glide relay and driver client; a foreign uid is refused before acquisition. Shell, Grok, Cursor and Codex client identities reach Glide input offline, alongside arm, plugin and config suites. No installed host UI or real model session was launched."
+      }
     },
     {
       "id": "rt1-44",
-      "capability": "Driving while the screen is locked",
-      "background": "unknown",
-      "proofRequired": "not checked (known-problems, remote approvals)",
+      "capability": "Refuse reads and input while the session is locked; a lock during a request stops it and discards its read. No model-supplied allowLocked override.",
+      "background": "refused while locked",
+      "proofRequired": "Native lock samples, bounded unlock confirmation, mid-request stop and read-discard tests",
       "check": "runtime-side/rt1-44",
-      "testFile": "tests/runtime-parity/rt1-44.test.mjs",
+      "testFile": "tests/mac-driver-lock.test.mjs",
       "resultFile": "runtime-parity/rt1-44.json",
-      "proofStatus": "engine-only, runtime proof missing"
+      "proofStatus": "engine-only, runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/rt1-44.test.mjs",
+      "offlineProof": {
+        "testFiles": [
+          "tests/mac-driver-lock.test.mjs",
+          "tests/mac-driver-core-client.test.mjs"
+        ],
+        "disposition": "offline",
+        "reason": "Lock-guard samples and mid-request refusal pass with inert providers. This proves refusal, not locked-screen driving or an owner opt-in."
+      },
+      "result": {
+        "status": "passed",
+        "scope": "offline",
+        "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+        "tests": 99,
+        "passed": 99,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [
+          {
+            "testFile": "tests/mac-driver-lock.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-lock.test.mjs.json",
+            "exitCode": 0,
+            "tests": 30,
+            "passed": 30,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          {
+            "testFile": "tests/mac-driver-core-client.test.mjs",
+            "record": "bench/runtime-parity-results/gint5/mac-driver-core-client.test.mjs.json",
+            "exitCode": 0,
+            "tests": 69,
+            "passed": 69,
+            "failed": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        ],
+        "reason": "Lock-guard samples and mid-request refusal pass with inert providers. This proves refusal, not locked-screen driving or an owner opt-in."
+      },
+      "laws": {
+        "reference": "docs/status/LAWS.md:100-101",
+        "quote": "It refuses a locked session, a screensaver and the secure desktop",
+        "context": "The quoted LAWS paragraph concerns Windows. Mac refusal here follows the existing Glide lock guard and the gpr4 brief requiring that guard be preserved. No owner opt-in was exercised."
+      }
     },
     {
       "id": "laws-background-hover",
@@ -450,7 +2917,27 @@
       "check": "runtime-side/laws-background-hover",
       "testFile": "tests/runtime-parity/laws-background-hover.test.mjs",
       "resultFile": "runtime-parity/laws-background-hover.json",
-      "proofStatus": "runtime proof missing"
+      "proofStatus": "runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/laws-background-hover.test.mjs",
+      "offlineProof": {
+        "testFiles": [],
+        "disposition": "missing",
+        "reason": "Background hover remains missing; gph1 owns the study."
+      },
+      "result": {
+        "status": "missing",
+        "scope": "offline",
+        "commit": "527cd06c0560fc0ae0124a1c76f5404ad9a54cc1",
+        "tests": 0,
+        "passed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [],
+        "reason": "Background hover remains missing; gph1 owns the study."
+      },
+      "study": "ledger/vc/GPH1-glide-hover-invariant.md"
     },
     {
       "id": "laws-release-ab",
@@ -460,7 +2947,28 @@
       "check": "runtime-side/laws-release-ab",
       "testFile": "tests/runtime-parity/laws-release-ab.test.mjs",
       "resultFile": "runtime-parity/laws-release-ab.json",
-      "proofStatus": "runtime proof missing"
+      "proofStatus": "runtime proof missing",
+      "qualificationTestFile": "tests/runtime-parity/laws-release-ab.test.mjs",
+      "offlineProof": {
+        "testFiles": [],
+        "disposition": "live-only",
+        "reason": "The release A/B needs every canonical task group, same-session ChatGPT comparison and ABBA evidence. Offline gate tests cannot supply measured results."
+      },
+      "result": {
+        "status": "live-only",
+        "scope": "offline",
+        "commit": "527cd06c0560fc0ae0124a1c76f5404ad9a54cc1",
+        "tests": 0,
+        "passed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "evidence": [],
+        "reason": "The release A/B needs every canonical task group, same-session ChatGPT comparison and ABBA evidence. Offline gate tests cannot supply measured results."
+      },
+      "liveCommand": "CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) nice -n 20 node bench/runtime-arm.mjs --owner-away --step1 /private/tmp/gpr1-live-probe.json --out /private/tmp/gpr1-live-ab",
+      "liveCommandScope": "Preliminary existing harness only. See report for unbuilt full-row witnesses; this command alone does not qualify this row."
     }
   ]
 }

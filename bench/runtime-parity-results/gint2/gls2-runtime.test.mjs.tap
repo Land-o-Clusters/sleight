@@ -1,0 +1,87 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: recorded Calculator Three then Six binds E2b, parent ledger first and default diff below 2 KB
+ok 1 - recorded Calculator Three then Six binds E2b, parent ledger first and default diff below 2 KB
+  ---
+  duration_ms: 300.832
+  type: 'test'
+  ...
+# resultContentBytes=1130; ledgerBytes=215
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a refusal after sent input remains an error and scopes disposition to its row
+ok 2 - a refusal after sent input remains an error and scopes disposition to its row
+  ---
+  duration_ms: 165.277125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: GLS1-10 bare string AllClear becomes the unique ID binding
+ok 3 - GLS1-10 bare string AllClear becomes the unique ID binding
+  ---
+  duration_ms: 176.674875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: emit:false new numbers refuse with fixed recovery words through the relay
+ok 4 - emit:false new numbers refuse with fixed recovery words through the relay
+  ---
+  duration_ms: 87.966541
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a timed-out read cannot leak trees into the replacement result
+ok 5 - a timed-out read cannot leak trees into the replacement result
+  ---
+  duration_ms: 184.304125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: same text from distinct windows coalesces only within its identity
+ok 6 - same text from distinct windows coalesces only within its identity
+  ---
+  duration_ms: 72.024
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: auto-printed native receipts coalesce their embedded tree and retain current numbers
+ok 7 - auto-printed native receipts coalesce their embedded tree and retain current numbers
+  ---
+  duration_ms: 121.060042
+  type: 'test'
+  ...
+# Subtest: invalid preparation parameters return their fixed refusal before a worker cell starts
+ok 8 - invalid preparation parameters return their fixed refusal before a worker cell starts
+  ---
+  duration_ms: 2.252875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: identical intermediate trees coalesce with a later distinct tree in the same window
+ok 9 - identical intermediate trees coalesce with a later distinct tree in the same window
+  ---
+  duration_ms: 52.689792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: parent strips a worker-serialized read receipt, real client=false
+ok 10 - parent strips a worker-serialized read receipt, real client=false
+  ---
+  duration_ms: 59.712042
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: parent strips a worker-serialized read receipt, real client=true
+ok 11 - parent strips a worker-serialized read receipt, real client=true
+  ---
+  duration_ms: 63.145666
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1466.306875

@@ -7,7 +7,7 @@ import { windowsClipboardFixture as fixture } from './fixtures/windows-driver-fa
 import { createDriverSafety } from '../plugins/sleight/lib/driver-safety.mjs';
 import { DRIVER_ACTION_METHODS } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
 import { driverFixture } from './fixtures/driver-fake.mjs';
-import { assertWindowsClipboardSources, assertWindowsClipboardParentSources } from '../plugins/sleight/lib/windows-driver/clipboard-source.mjs';
+import { assertWindowsClipboardSources, assertWindowsClipboardParentSources } from './fixtures/windows-clipboard-source.mjs';
 import { parseAccelerator } from '../plugins/sleight/lib/windows-driver/actions.mjs';
 import { inspectDriverSource } from './fixtures/windows-source-policy.mjs';
 
@@ -146,7 +146,7 @@ const native = name => readFileSync(new URL('direct-browser/native/win/' + name,
 function nativeBoundary(source) {
   const run = source.slice(source.indexOf('    object RunAction('));
   assert.match(run, /if \(DriverClipboardRule.TextActivates\(plan\) \|\|/);
-  assert.ok(run.indexOf('DriverClipboardRule.TextActivates(plan)') < run.indexOf('settle.Begin()'));
+  assert.ok(run.indexOf('DriverClipboardRule.TextActivates(plan)') < run.indexOf('if (plan.Method == "performSecondaryAction")'));
   assert.match(run, /node = FocusedTarget\(latest.Values, candidate =>/);
   assert.ok(run.indexOf('node = FocusedTarget(') < run.indexOf('DriverClipboardRule.TextActivates(plan)'));
   const focus = source.slice(source.indexOf('    internal static DriverNode FocusedTarget('), source.indexOf('    internal static bool NativeFocusMatches('));
@@ -185,8 +185,8 @@ test('WCB1B source-derived fake UIA schedule counts two added reads per target c
   t.diagnostic('source-derived fake schedule: 2 metadata reads/check; 4 for the same target checked at admission and ActionPattern; 0 native timing measurements');
 });
 
-async function mutate(relative, change) {
-  const url = new URL(relative, base), original = readFileSync(url, 'utf8');
+async function mutate(path, change) {
+  const url = new URL(path, base), original = readFileSync(url, 'utf8');
   let changed = change(original); assert.notEqual(changed, original, 'mutation must change source');
   changed = changed.replace(/from (['"])(\.{1,2}\/[^'"]+)\1/g, (_, quote, path) => `from ${quote}${new URL(path, url).href}${quote}`);
   return import('data:text/javascript;base64,' + Buffer.from(changed).toString('base64'));
@@ -218,7 +218,8 @@ for (const [id, path, change, witness] of mutations) test(`${id}: production pas
 for (const scope of ['native', 'parent']) test(`B7 ${scope}: every planted message fails with the rule and passes without it`, async t => {
   const name = scope === 'native' ? 'assertWindowsClipboardSources' : 'assertWindowsClipboardParentSources';
   const original = { assertWindowsClipboardSources, assertWindowsClipboardParentSources };
-  const broken = await mutate('windows-driver/clipboard-source.mjs', s => s.replaceAll('assertNoClipboardMessages(checked, path);', '').replaceAll('assertNoClipboardMessages(source, path);', ''));
+  const broken = await mutate(new URL('./fixtures/windows-clipboard-source.mjs', import.meta.url),
+    s => s.replaceAll('assertNoClipboardMessages(checked, path);', '').replaceAll('assertNoClipboardMessages(source, path);', ''));
   let count = 0;
   for (const message of ['WM_COPY', 'WM_CUT', 'WM_PASTE', 'WM_CLEAR', '0x300', '0x301', '0x302', '0x303', '768', '769', '770', '771',
     '770u', 'message: 771', '(uint)770', '0x0301UL']) {

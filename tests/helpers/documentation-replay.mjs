@@ -23,8 +23,6 @@ export async function replayInstalledDocumentation(createRelay, app = process.en
   const cases = [
     ['native separate', {}, [native, tree]],
     ['native joined', {}, [native + '\n' + tree]],
-    ['lean separate', { leanFirst: true }, [native, tree]],
-    ['lean joined', { leanFirst: true }, [native + '\n' + tree]],
     ['grok native', {}, [native, tree], true],
     ['warm native', { warmRepl: true }, [tree]],
     ['browser first', {}, [native, browser, tree]],
@@ -40,7 +38,7 @@ export async function replayInstalledDocumentation(createRelay, app = process.en
     // Production trust loads the installed bundle. No declared fixture canonicals.
     const relay = createRelay({ clientIn, clientOut, serverIn, serverOut,
       sessionId: 'di1r3-replay', inputLease: false, changeReview: false, openShot: false,
-      firstCallRules: 'Keep the skill rules.', dedupeRules: true, ...options });
+      firstCallRules: 'Keep the skill rules.', ...options });
     const send = msg => clientIn.write(JSON.stringify(msg) + '\n');
     const reply = (id, content) => serverOut.write(JSON.stringify({ id, result: { content: content.map(text) } }) + '\n');
     const call = (id, code) => send({ id, method: 'tools/call', params: { name: 'js', arguments: { code } } });

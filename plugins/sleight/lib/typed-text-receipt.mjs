@@ -1,4 +1,5 @@
 import { GUARD_MARK, GUARD_END } from './document-scope.mjs';
+import { treeRowFields } from './tree-fields.mjs';
 
 // Advisory eligibility only. Counts come from the guard's completed runtime calls, never
 // from counting source literals (a loop or a variable need not match the source text).
@@ -60,7 +61,8 @@ export function typingReceiptTarget(action) {
   const rows = lines.filter(line => new RegExp(`^\\t*${focus[1]} `).test(line));
   if (rows.length !== 1 || /\bsecure\b|\bpassword\b/i.test(rows[0])) return;
   const field = /^\t*\d+ ((?:text entry area|text field|text area|text view|search field|combo box)\b[^\n]*)/.exec(rows[0]);
-  if (!field || !/\bValue:/.test(rows[0])) return;
-  return field[1].split(/, (?:Value|ID|Help|Description|URL|Secondary Actions):/)[0]
-    .replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 100);
+  if (!field) return;
+  const { prefix, fields } = treeRowFields(field[1]);
+  if (!fields.some(([key]) => key === 'Value')) return;
+  return prefix.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 100);
 }

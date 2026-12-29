@@ -1,0 +1,112 @@
+Window: "Settings · Relaybox", App: Firefox.
+0 standard window Settings · Relaybox, Secondary Actions: Raise
+	1 container Settings · Relaybox
+		2 toolbar Browser tabs
+			3 tab group
+				4 tab (selected) Value: Settings · Relaybox, Settings · Relaybox
+Close tab
+				5 button Open a new tab (⌘T)
+			6 separator
+			7 button List all tabs
+		8 toolbar Navigation
+			9 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			10 button Back
+			11 button (disabled) Forward
+			12 button (disabled) Reload
+			13 separator
+			14 container
+				15 button View site information
+				16 combo box (settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5413/settings
+					17 text http://127.0.0.1:5413/settings
+				18 button Bookmark this page (⌘D)
+			19 separator
+			20 button Account
+			21 button Extensions
+			22 button Description: Firefox, Help: Open application menu
+		23 toolbar
+		24 scroll area
+			25 HTML Content Description: Settings · Relaybox, URL: 127.0.0.1:5413/settings
+				26 container
+					27 text Relaybox
+					28 text Inbox
+					29 text Teams
+					30 text Settings
+				31 container
+					32 heading Notification settings, Value: 1
+						33 text Notification settings
+					34 text Choose how and when Relaybox gets in touch.
+					35 container
+						36 text Reference code
+						37 text field (settable) Reference code
+					38 container
+						39 heading Channels, Value: 2
+							40 text Channels
+						41 text Email alerts
+						42 switch Description: Email alerts, Value: on
+						43 text SMS alerts
+						44 switch Description: SMS alerts, Value: off
+						45 text Weekly digest
+						46 switch Description: Weekly digest, Value: on
+						47 text Two-factor authentication for alerts
+						48 switch Description: Two-factor authentication, Value: off
+						49 text Theme
+						50 Theme
+							51 radio button Light, Value: 1
+								52 text Light
+							53 radio button Dark, Value: 0
+								54 text Dark
+							55 radio button Auto, Value: 0
+								56 text Auto
+					57 container
+						58 heading Delivery, Value: 2
+							59 text Delivery
+						60 text Alert volume
+						61 slider (settable, float) Alert volume, Value: 50
+						62 text 50 Languages
+						63 list Languages
+							64 text Europe
+							65 text (selectable) English (UK)
+							66 text (selectable) German
+							67 text (selectable) French
+							68 text (selectable) Portuguese (Portugal)
+							69 text (selectable) Spanish (Spain)
+							70 text Americas
+							71 text (selectable) English (US)
+							72 text (selectable) Portuguese (Brazil)
+							73 text (selectable) Spanish (Mexico)
+							74 text (selectable) French (Canada)
+							75 text Asia
+							76 text (selectable) Japanese
+							77 text (selectable) Korean
+							78 text (selectable) Chinese
+							79 text (selectable) Hindi
+						80 text Hold ⌘ to choose more than one. Time zone
+						81 combo box (settable) Time zone, Value: UTC
+							82 text UTC
+						83 text Type to filter, then pick a zone.
+					84 container
+						85 heading Priority order, Value: 2
+							86 text Priority order
+						87 text Drag to reorder. The top one interrupts you first.
+						88 content list Priority order
+							89 text Billing
+							90 text Security
+							91 text Product updates
+							92 text Mentions
+							93 text Reminders
+					94 button Save
+	95 close button
+	96 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	97 minimize button
+98 menu bar
+	99 Firefox
+	100 File
+	101 Edit
+	102 View
+	103 History
+	104 Bookmarks
+	105 Tools
+	106 Window
+	107 Help
+
+The focused UI element is 25 HTML Content Description: Settings · Relaybox, URL: 127.0.0.1:5413/settings

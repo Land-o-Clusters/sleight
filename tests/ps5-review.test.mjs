@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import { round2Cases, round2Controls, reviewerCells } from './fixtures/ps5r2-cases.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,12 +12,14 @@ import { evaluateWrite as oldWrite } from './fixtures/ps5-evaluate-write-legacy.
 import { unawaitedAction as oldAwait } from './fixtures/ps5-unawaited-legacy.mjs';
 import { PassThrough } from 'node:stream';
 
+tableTest("ps5-review table 14", test => {
 for (const item of [...reviewCases, ...maskingCases, ...safeReviewCases, ...round2Cases, ...round2Controls]) test(`PS5R ${item.id}`, () => {
   assert.equal(parseCell(item.code).error, null, 'fixture is valid JS');
   assert.equal(Boolean(evaluateWrite(item.code)), item.write, 'write preflight');
   if (Object.hasOwn(item, 'masked')) assert.equal(withoutPageCallbacks(item.code) !== item.code, item.masked, 'callback masking');
   if (Object.hasOwn(item, 'awaiting')) assert.equal(unawaitedAction(item.code), item.awaiting, 'kernel diagnostic');
 });
+}, 210);
 
 for (const item of [...reviewCases, ...round2Cases]) test(`PS5R refuses before relay dispatch: ${item.id}`, t => {
   const streams = Array.from({length:4}, () => new PassThrough());
@@ -59,6 +62,7 @@ test('PS5R2 with remains a parser refusal before dispatch', t => {
   assert.ok(replies[0].result.isError);
 });
 
+tableTest("ps5-review table 62", test => {
 for (const item of reviewerCells) test(`PS5R2 frozen reviewer cell: ${item.id}`, () => {
   const invalid = Boolean(parseCell(item.code).error);
   const refused = invalid || Boolean(evaluateWrite(item.code) || unawaitedAction(item.code));
@@ -70,3 +74,4 @@ for (const item of reviewerCells) test(`PS5R2 frozen reviewer cell: ${item.id}`,
     assert.equal(refused, ['reviewer-7-c2', 'reviewer-7-c6', 'reviewer-7-c7', 'reviewer-7-c11'].includes(item.id), 'frozen collateral decision');
   if (oldWrite(item.code) || oldAwait(item.code)) assert.ok(refused, 'legacy refusal retained');
 });
+}, 224);

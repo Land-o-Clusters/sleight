@@ -33,15 +33,29 @@ export async function compileWindowCover({ home = homedir(), cacheDir = join(hom
 }
 
 const helper = () => (built ??= compileWindowCover());
+// Both the selected build and the sweep preload can import this module.
+const privateTitle = Symbol.for('sleight.bench.cover-title');
+export const coverTitle = window => window?.[privateTitle];
+function retainTitle(window, title) {
+  if (typeof title === 'string' && title.trim()) Object.defineProperty(window, privateTitle, { value: title });
+  return window;
+}
 
-// { frame, covering: [{ owner, layer, fraction }] }, covering front to back, plus { moved, from, screens, bestOverlap } with place;
+// { frame, covering: [{ owner, bundle?, layer, fraction, processStartedAtMs? }] }, front to back, plus placement evidence with place.
 // or { error }. bestOverlap is the other windows' area over the best spot found, as a share of the window (stacked windows add).
-export async function windowCover(pid, { place = false, binary = helper, run = async (binary, args) => (await execFileAsync(binary, args, { timeout: 5000, encoding: 'utf8' })).stdout } = {}) {
+export async function windowCover(pid, { place = false, audit = false, privateTitles = false, windowId, binary = helper,
+  run = async (binary, args) => (await execFileAsync(binary, args, { timeout: 5000, encoding: 'utf8' })).stdout } = {}) {
   try {
     if (!Number.isSafeInteger(pid) || pid <= 0) return { error: 'no-pid' };
-    const reply = JSON.parse(await run(await binary(), [String(pid), ...(place ? ['place'] : [])]));
+    if (windowId !== undefined && (!Number.isSafeInteger(windowId) || windowId <= 0 || windowId > 0xffffffff || place))
+      return { error: 'invalid-window' };
+    const args = [String(pid), ...(place ? ['place'] : audit ? ['audit'] : []), ...(privateTitles ? ['titles'] : []),
+      ...(windowId === undefined ? [] : [`window=${windowId}`])];
+    const reply = JSON.parse(await run(await binary(), args));
     if (!reply.ok) return { error: reply.error };
-    return { frame: reply.frame, covering: reply.covering, ...(place ? { moved: reply.moved === true, ...(reply.from ? { from: reply.from } : {}),
+    const reading = ({ frame, covering }) => ({ frame, covering: covering.map(({ title, ...window }) =>
+      retainTitle(window, privateTitles ? title : undefined)) });
+    return { ...reading(reply), ...(reply.window && { window: reply.window }), ...(place ? { moved: reply.moved === true, ...(reply.from ? { from: reading(reply.from) } : {}),
       ...(Number.isFinite(reply.screens) ? { screens: reply.screens, bestOverlap: reply.bestOverlap } : {}) } : {}) };
   } catch (error) { return { error: error.code === 'ETIMEDOUT' || error.killed ? 'timeout' : String(error.message).slice(0, 200) }; }
 }
@@ -56,28 +70,32 @@ export function summarizeCover(readings) {
     if (!reading || reading.error) { errors++; continue; }
     const counted = new Set(countedCover(reading.covering));
     for (const window of reading.covering ?? []) {
-      const key = JSON.stringify([window.owner, window.layer ?? null]), was = seen.get(key);
-      seen.set(key, { owner: window.owner, layer: window.layer ?? null, fraction: Math.max(was?.fraction ?? 0, window.fraction), counted: counted.has(window) });
+      const { owner, bundle, layer = null, fraction, processStartedAtMs } = window;
+      const key = JSON.stringify([owner, bundle, layer]), was = seen.get(key);
+      if (!was || fraction > was.fraction) seen.set(key, retainTitle({ owner, ...(bundle ? { bundle } : {}), layer, fraction,
+        counted: counted.has(window), ...(Number.isFinite(processStartedAtMs) ? { processStartedAtMs } : {}) }, coverTitle(window)));
       if (counted.has(window)) share.set(window.owner, Math.max(share.get(window.owner) ?? 0, window.fraction));
     }
   }
-  return { readings: readings.length, errors, covering: [...share].map(([owner, fraction]) => ({ owner, fraction })), seen: [...seen.values()] };
+  return { ...(readings.at(-1)?.window && { lastWindow: readings.at(-1).window }),
+    readings: readings.length, errors, covering: [...share].map(([owner, fraction]) => ({ owner, fraction })), seen: [...seen.values()] };
 }
 
 // Reads the cover every `every` ms while the agent runs and once more at stop, one read at a time. A window can come over the
 // browser's after the task starts: the Claude app's did in Firefox codex-sleight-sol b16-r2 (form-settings-helium, 2026-10-19),
 // where the start reading was clean. It only reads the window list: nothing is moved, raised or activated.
-export function watchCover(pid, { every = 5000, read = windowCover } = {}) {
+export function watchCover(pid, { every = 5000, read = windowCover, auditAtStop = read === windowCover } = {}) {
   const readings = [];
   let chain = Promise.resolve(), busy = false;
-  const take = () => {
+  const take = (audit = false) => {
     if (busy) return chain;
     busy = true;
-    chain = chain.then(async () => { readings.push(await read(pid)); }).catch(error => { readings.push({ error: String(error.message) }); })
+    chain = chain.then(async () => { readings.push(await (audit && auditAtStop ? read(pid, { audit }) : read(pid))); })
+      .catch(error => { readings.push({ error: String(error.message) }); })
       .finally(() => { busy = false; });
     return chain;
   };
   const timer = setInterval(take, every);
   timer.unref?.();
-  return { async stop() { clearInterval(timer); await chain; await take(); return summarizeCover(readings); } };
+  return { async stop() { clearInterval(timer); await chain; await take(true); return summarizeCover(readings); } };
 }

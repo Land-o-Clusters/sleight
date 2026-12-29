@@ -18,7 +18,10 @@ lines.on('line', line => {
     log({ event: 'initialize', clientInfo: msg.params.clientInfo });
     result = { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'offline fixture', version: '1' } };
   } else if (msg.method === 'tools/list') result = { tools: ['js', 'js_reset', 'turn_ended'].map(name => ({ name, inputSchema: { type: 'object' } })) };
-  else if (msg.params?.name === 'js') {
+  else if (msg.params?.name === 'js' && /^sleight-(?:native-)?warm-\d+$/.test(msg.id)) {
+    // Preparation is app-free and has no approval event in this fixture.
+    result = { content: [] };
+  } else if (msg.params?.name === 'js') {
     const code = msg.params.arguments.code;
     if (process.env.SLEIGHT_TEST_CARD_MODE && code.includes('cua.getApp("TextEdit")')) {
       paymentCall = msg.id;

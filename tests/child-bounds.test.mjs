@@ -51,6 +51,7 @@ test('CommonJS aliases, default namespaces and dynamic imports are checked', () 
     "const cp = await import('node:child_process'); cp.spawnSync('tool', []);",
     "import {spawnSync} from 'node:child_process'; let run; run = spawnSync; run('tool', []);",
     "import {execFileSync} from 'node:child_process'; const run = execFileSync.bind(null); run('tool', []);",
+    "import {spawnSync as run} from './helpers/native-launch.mjs'; run('tool', []);",
   ]) assert.equal(boundViolations(childCalls(source)).length, 1, source);
 });
 

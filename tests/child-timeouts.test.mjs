@@ -109,7 +109,7 @@ test('plutil timeout tries defaults, and two timeouts stop setup before installe
   assert.equal(serverFromChatGPTApp({ app }).version, 'bundle');
   const lines = [];
   const forbidden = () => assert.fail('setup continued after failed version lookup');
-  assert.equal(await setup({ env: { SLEIGHT_CHATGPT_APP: app }, log: line => lines.push(line),
+  assert.equal(await setup({ env: { SLEIGHT_RUNTIME: 'engine', SLEIGHT_CHATGPT_APP: app }, log: line => lines.push(line),
     open: forbidden, execFile: forbidden, doctor: forbidden, resolveServer: forbidden }), 1);
   assert.match(lines.join('\n'), /version check timed out \(plutil and defaults/);
   assert.doesNotMatch(lines.join('\n'), /not found/);

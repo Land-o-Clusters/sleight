@@ -195,7 +195,7 @@ test('local helper transport uses one driver method, never a script fallback aft
 test('an uncertain Escape spends the episode without claiming a delivered key', async () => {
   const target = { appId: 'org.test.editor', title: 'Draft', url: null };
   const identity = async () => ({ ...target, status: 'ok', epoch: 'fixture', window: 1, pid: 321,
-    processStart: 42, matches: 1, hidIdleSeconds: 20 });
+    processStart: 42, matches: 1, escapeQuietSeconds: 20 });
   for (const code of ['DEADLINE_EXCEEDED', 'DRIVER_CLOSED', 'DRIVER_VERSION_MISMATCH', 'DRIVER_EXIT']) {
     const tools = createMacDriverTools({ driver: { ping: async () => ({}), request: async () => { throw Object.assign(new Error(code), { code }); } } });
     assert.equal(tools.stuckEscape({ identity, env: { SLEIGHT_STUCK_ESCAPE: '0' } }), undefined);
@@ -321,7 +321,7 @@ test('SA1C native menu helper rejects mismatched and missing caller tags', { ski
   }
 });
 
-test('native status menus, notifications and tap filters use fixture data only', { skip: nativeToolsSkip }, () => {
+test('native status menus, notifications and tap filters use fixture data only', { skip: nativeToolsSkip }, async t => {
   const menu = { AXRole: 'AXMenu', AXChildren: [
     { AXTitle: 'Checked', AXMenuItemMarkChar: '✓', AXEnabled: false }, { AXTitle: '' },
     { AXTitle: 'Nested', AXChildren: [{ AXRole: 'AXMenu', AXChildren: [{ AXTitle: 'Leaf' }] }] },
@@ -331,7 +331,9 @@ test('native status menus, notifications and tap filters use fixture data only',
   ] } };
   const call = (args, fixture = { apps: [app] }) => {
     const input = localInputFixture();
-    return nativeLocal('menubar.js', { ...input.args, caller: ['notifications', 'notify-press'].includes(args.op) ? 'notifications' : 'menu_bar', ...args }, { ...input.fixture, ...fixture });
+    const state = { ...input.fixture, ...fixture };
+    const preceding = args.op === 'notify-press' ? [{ script: 'menubar.js', args: { caller: 'notifications', op: 'notifications' }, fixture: state }] : [];
+    return nativeLocal('menubar.js', { ...input.args, caller: ['notifications', 'notify-press'].includes(args.op) ? 'notifications' : 'menu_bar', ...args }, state, preceding);
   };
   // Listing is read-only and needs neither a driver identity nor an input lease.
   const listed = nativeLocal('menubar.js', { caller: 'menu_bar', op: 'apps' }, { apps: [app] });
@@ -354,7 +356,9 @@ test('native status menus, notifications and tap filters use fixture data only',
     { title: 'Nested', submenu: [{ title: 'Leaf' }] } ]);
   assert.equal(opened.events.at(-1)[2], 'AXCancel');
   const closed = call({ op: 'close', app: 'Fixture' });
-  assert.equal(closed.result.closed, true); assert.equal(closed.events.at(-1)[2], 'AXCancel');
+  // D111: close reports the Cancel it sent and a read requirement, never closure.
+  assert.equal(closed.result.closed, undefined); assert.equal(closed.result.cancel, 'sent'); assert.equal(closed.result.requiresRead, true);
+  assert.equal(closed.events.at(-1)[2], 'AXCancel');
   assert.equal(call({ op: 'choose', app: 'Fixture', path: ['Nested', 'Leaf'] }).result.ok, true);
   const missing = call({ op: 'choose', app: 'Fixture', path: ['Missing'] });
   assert.match(missing.result.error, /no menu item/); assert.equal(missing.events.at(-1)[2], 'AXCancel');
@@ -371,19 +375,29 @@ test('native status menus, notifications and tap filters use fixture data only',
       { AXRole: 'AXStaticText', AXValue: 'secret descendant' },
     ] },
   ] }] } };
+  await t.test('D194: off-desktop status-item lease refuses open, choose and press before AXPress or HID', () => {
+    for (const op of ['open', 'choose', 'press']) {
+      const { fixture } = localInputFixture();
+      fixture.spaceInventory.windows[0].onScreen = false;
+      const denied = call({ op, app: 'Fixture', path: ['Nested', 'Leaf'], element: 0 },
+        { ...fixture, apps: [op === 'press' ? popover : app] });
+      assert.deepEqual(denied.events, []);
+      assert.equal(denied.result.ok, false);
+    }
+  });
   const window = call({ op: 'open', app: 'Fixture' }, { apps: [popover] });
   assert.equal(window.events.filter(e => e[0] === 'post').length, 2);
   assert.equal(window.result.opened, 'window');
   assert.deepEqual(window.result.elements, [{ element: 0, role: 'Button', text: 'Button at (10, 15)' }]);
   assert.doesNotMatch(JSON.stringify(window.result), /secret/);
   const windowClosed = call({ op: 'close', app: 'Fixture' }, { apps: [popover] });
-  assert.equal(windowClosed.result.closed, true); assert.equal(windowClosed.result.windowStillOpen, true);
+  assert.equal(windowClosed.result.closed, undefined); assert.equal(windowClosed.result.click, 'sent'); assert.equal(windowClosed.result.requiresRead, true);
   assert.equal(windowClosed.events.filter(e => e[0] === 'post').length, 2);
   const pressed = call({ op: 'press', app: 'Fixture', element: 0 }, { apps: [popover] });
   assert.equal(pressed.result.pressed, 0); assert.deepEqual(pressed.events[0], ['action', 'popover-button', 'AXPress']);
   const noElement = call({ op: 'press', app: 'Fixture', element: 1 }, { apps: [popover] });
   assert.equal(noElement.result.ok, false); assert.deepEqual(noElement.events, []);
-  const banners = { apps: [{ name: 'NotificationCenter', tree: { AXWindows: [{ AXChildren: [
+  const banners = { apps: [{ name: 'NotificationCenter', pid: 42, tree: { AXWindows: [{ AXChildren: [
     { actions: ['Name:Close\nTarget:1', 'AXPress'], AXChildren: [{ AXRole: 'AXStaticText', AXValue: 'Fixture alert' }] },
   ] }] } }] };
   const notifications = nativeLocal('menubar.js', { caller: 'notifications', op: 'notifications' }, banners);
@@ -410,25 +424,24 @@ test('native status menus, notifications and tap filters use fixture data only',
   assert.ok(!delayedEscape.events.some(e => e[0] === 'key'));
 });
 
-test('local Escape and real click share the fail-closed Space gate before any input', { skip: nativeToolsSkip }, async t => {
+test('local Escape and real click require a visible leased window and still stop on person input', { skip: nativeToolsSkip }, async t => {
   for (const [name, patch, allowed, reason, idle = 20] of [
     ['current Space', () => {}, true],
-    ['other Space', f => { f.windows[0].onScreen = false; }, false, /another Space or off screen/],
-    ['omitted CG key', f => { delete f.windows[0].onScreen; }, false, /another Space or off screen/],
-    ['unreadable CG value', f => { f.windows[0].onScreen = null; }, false, /could not be verified/],
-    ['hidden', f => { f.windows[0].hidden = true; }, false, /hidden/],
-    ['minimized', f => { f.trees[7].AXMinimized = true; }, false, /minimized/],
+    ['other Space', f => { f.windows[0].onScreen = false; }, false, /visible on this desktop/],
+    ['omitted CG key', f => { delete f.windows[0].onScreen; }, false, /visible on this desktop/],
+    ['unreadable CG value', f => { f.windows[0].onScreen = null; }, false, /visible on this desktop/],
+    ['hidden', f => { f.windows[0].hidden = true; }, true],
+    ['minimized', f => { f.trees[7].AXMinimized = true; }, false, /visible on this desktop/],
     ['current full screen', f => { f.trees[7].AXFullScreen = true; }, true],
-    ['Split View tile', f => { f.trees[7].AXFullScreen = true; f.displays[0].width *= 2; }, false, /Split View/],
-    ['unreadable full-screen geometry', f => { f.trees[7].AXFullScreen = true; delete f.displays; }, false, /could not be verified/],
-    ['no window', f => { f.windows = []; }, false, /WINDOW_NOT_FOUND/],
-    // OS1D binds window 7 explicitly, so an unrelated sibling is now admitted.
+    ['Split View tile', f => { f.trees[7].AXFullScreen = true; f.displays[0].width *= 2; }, true],
+    ['unreadable full-screen geometry', f => { f.trees[7].AXFullScreen = true; delete f.displays; }, true],
+    ['no window', f => { f.windows = []; }, false, /visible on this desktop/],
     ['verified window among siblings', f => { f.windows.push({ ...f.windows[0], windowId: '8' }); }, true],
-    ['ambiguous AX matches', f => { f.axWindows = [{ ...f.trees[7] }, { ...f.trees[7] }]; }, false, /IDENTITY_UNVERIFIED/],
-    ['missing AX window', f => { f.axWindows = []; }, false, /IDENTITY_UNVERIFIED/],
-    ['off-Space AX missing', f => { delete f.windows[0].onScreen; f.axWindows = []; }, false, /another Space or off screen/],
-    ['unknown minimized', f => { delete f.trees[7].AXMinimized; }, false, /could not be verified/],
-    ['unknown full screen', f => { delete f.trees[7].AXFullScreen; }, false, /could not be verified/],
+    ['ambiguous AX matches', f => { f.axWindows = [{ ...f.trees[7] }, { ...f.trees[7] }]; }, true],
+    ['missing AX window', f => { f.axWindows = []; }, true],
+    ['off-Space AX missing', f => { delete f.windows[0].onScreen; f.axWindows = []; }, false, /visible on this desktop/],
+    ['unknown minimized', f => { delete f.trees[7].AXMinimized; }, false, /visible on this desktop/],
+    ['unknown full screen', f => { delete f.trees[7].AXFullScreen; }, true],
     ['user input during Space checks', () => {}, false, /User input at the Mac/, [20, 0]],
   ]) for (const script of ['real-click', 'stuck-escape.js']) await t.test(`${script}: ${name}`, () => {
     const input = localInputFixture(); patch(input.fixture.spaceInventory);
@@ -508,8 +521,13 @@ test('real client and native registrar preserve framing, session refusal and arg
   t.after(() => escapeClient.close());
   const escapeTools = createMacDriverTools({ driver: escapeClient });
   const escape = escapeTools.stuckEscape({ env: {}, binding: () => window });
+  // No listening monitor covers `since`. An instantaneous quiet fixture read
+  // cannot authorize the automatic Escape, even when the menu looks stuck.
+  const person = await escapeClient.request('personState', { windowId: '1', processStart: '100.25' });
+  assert.ok(person.quietSeconds > 0.5);
+  assert.equal(person.escapeQuietSeconds, null);
   assert.deepEqual(await escape.send(target, { path: '/fixture', token: 'owned' }, { since: 0, clock: () => 100 }),
-    { posted: true, selected: false });
+    { posted: false, reason: 'user input since the result' });
   for (const args of [[], ['not-a-helper.js', {}], ['menubar.js', null], ['menubar.js', {}, 'extra']]) {
     await assert.rejects(client.request('localTool', { args }), { code: 'INVALID_PARAMS' });
   }
@@ -545,4 +563,25 @@ test('GL1A 9: driver tools refuse their current and stale identities and omit th
   assert.throws(() => context.nativeHover().resolve('Helper'), { message: line });
   assert.deepEqual(nativeLocal('menubar.js', { caller: 'menu_bar', op: 'apps' }, { apps: apps.map(app => ({ ...app,
     tree: { AXChildren: [{ AXRole: 'AXMenuBar' }, { AXRole: 'AXMenuBar', AXChildren: [{ key: app.name }] }] } })) }).result.apps, ['Chess']);
+});
+
+test('native open_file admits OpenAI document handlers and keeps runnable-file refusals', { skip: nativeToolsSkip }, t => {
+  const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-openai-document-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'fixture.txt'); writeFileSync(path, 'fixture');
+  for (const appId of ['com.openai.chat', 'com.openai.codex', 'com.openai.atlas']) {
+    const result = nativeLocal('open-file-window.js', { op: 'open', appId, path }, {});
+    assert.deepEqual(result.result, { ok: true });
+    assert.deepEqual(result.events, [['open', appId, path]]);
+    for (const suffix of ['sh', 'command', 'app', 'pkg', 'scpt']) {
+      const refused = nativeLocal('open-file-window.js', { op: 'open', appId, path: path + '.' + suffix }, {});
+      assert.equal(refused.result.ok, false);
+      assert.deepEqual(refused.events, []);
+    }
+  }
+  for (const appId of ['com.apple.Terminal', 'com.googlecode.iterm2', 'com.apple.installer']) {
+    const refused = nativeLocal('open-file-window.js', { op: 'open', appId, path }, {});
+    assert.equal(refused.result.ok, false);
+    assert.deepEqual(refused.events, []);
+  }
 });

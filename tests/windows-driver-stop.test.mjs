@@ -85,7 +85,7 @@ function assertCancel(s) {
   assert.match(driver, /WaitHandle.WaitAny\(new WaitHandle\[\] \{ job.Done, invalid \}/);
   assert.equal((driver.match(/Console.Out.WriteLine\(/g) ?? []).length, 2);
   assert.equal((driver.match(/lock \(writer\) \{ Console.Out.WriteLine\(line\); \}/g) ?? []).length, 2);
-  assert.match(driver, /WriteResponse\(response\); return 70/);
+  assert.match(driver, /WriteResponse\(response, job\); return 70/);
 }
 function assertCheckpoints(s) {
   const input = s['DriverInput.cs'];
@@ -110,16 +110,13 @@ function assertCheckpoints(s) {
 }
 function assertReadLocals(s) {
   const all = Object.values(s).join('\n');
-  assert.equal((all.match(/new DriverSession.ReadProbe\(\)/g) ?? []).length, 2);
+  assert.equal((all.match(/new DriverSession.ReadProbe\(\)/g) ?? []).length, 1);
   assert.doesNotMatch(all, /(?:^|\n)\s*(?:(?:static|readonly|private|internal|public)\s+)*(?:DriverSession\.)?ReadProbe\s+\w+\s*[;=]/);
   assert.doesNotMatch(s['DriverInput.cs'], /ReadProbe/);
-  for (const [file, start, end] of [['DriverUia.cs', 'internal object Read(', 'public void Dispose('],
-    ['DriverActions.cs', 'string Snapshot(', null]]) {
-    const method = region(s[file], start, end);
-    assert.equal((method.match(/var session = new DriverSession.ReadProbe\(\);/g) ?? []).length, 1);
-    assert.equal((s[file].match(/new DriverSession.ReadProbe\(\)/g) ?? []).length, 1);
-    assert.match(method, /\(\) => \{ session.Require\(\); return nodes.Count/);
-  }
+  const method = region(s['DriverUia.cs'], 'internal object Read(', 'public void Dispose(');
+  assert.equal((method.match(/var session = new DriverSession.ReadProbe\(\);/g) ?? []).length, 1);
+  assert.match(method, /\(\) => \{ session.Require\(\); return nodes.Count/);
+  assert.doesNotMatch(s['DriverActions.cs'], /ReadProbe/);
 }
 const allowlist = JSON.parse(readFileSync(new URL('./fixtures/windows-driver-interop.json', import.meta.url)));
 function assertInterop(s, list = allowlist, built = windowsDriverSources) {

@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: the canonical manifest contains every RT1 row and the stricter LAWS requirements
+ok 1 - the canonical manifest contains every RT1 row and the stricter LAWS requirements
+  ---
+  duration_ms: 1.129834
+  type: 'test'
+  ...
+# Subtest: one untested parity row makes the combined verdict incomplete and is listed in Markdown
+ok 2 - one untested parity row makes the combined verdict incomplete and is listed in Markdown
+  ---
+  duration_ms: 12.185458
+  type: 'test'
+  ...
+# Subtest: both steps plus every bound runtime-side parity proof are required
+ok 3 - both steps plus every bound runtime-side parity proof are required
+  ---
+  duration_ms: 13.0995
+  type: 'test'
+  ...
+# Subtest: a failed parity row fails even if other rows or steps are unproven
+ok 4 - a failed parity row fails even if other rows or steps are unproven
+  ---
+  duration_ms: 5.160458
+  type: 'test'
+  ...
+# Subtest: a generic pass, stale build, engine, commit or engine-side proof is unproven
+ok 5 - a generic pass, stale build, engine, commit or engine-side proof is unproven
+  ---
+  duration_ms: 23.125
+  type: 'test'
+  ...
+# Subtest: runtime receipt requires the serving driver nonce echo, version, build and request counter
+ok 6 - runtime receipt requires the serving driver nonce echo, version, build and request counter
+  ---
+  duration_ms: 0.222584
+  type: 'test'
+  ...
+# Subtest: step 2 accepts only a complete step-1 report for its source and unchanged engine build
+ok 7 - step 2 accepts only a complete step-1 report for its source and unchanged engine build
+  ---
+  duration_ms: 175.344375
+  type: 'test'
+  ...
+# Subtest: step 2 rejects a sitting-marked file even with every canonical qualification receipt intact
+ok 8 - step 2 rejects a sitting-marked file even with every canonical qualification receipt intact
+  ---
+  duration_ms: 9.804042
+  type: 'test'
+  ...
+# Subtest: release parity enforces all eight per-group limits, two-pass loss, ABBA and total speed
+ok 9 - release parity enforces all eight per-group limits, two-pass loss, ABBA and total speed
+  ---
+  duration_ms: 34.080083
+  type: 'test'
+  ...
+# Subtest: zero-pass groups and forged summary labels cannot supply release medians or ABBA order
+ok 10 - zero-pass groups and forged summary labels cannot supply release medians or ABBA order
+  ---
+  duration_ms: 16.0485
+  type: 'test'
+  ...
+# Subtest: release runs require their own receipts, unique nonces and step-1 build and engine evidence
+ok 11 - release runs require their own receipts, unique nonces and step-1 build and engine evidence
+  ---
+  duration_ms: 18.41825
+  type: 'test'
+  ...
+# Subtest: a completed zero-pass mechanism fails the combined gate after the fix round
+ok 12 - a completed zero-pass mechanism fails the combined gate after the fix round
+  ---
+  duration_ms: 0.106792
+  type: 'test'
+  ...
+# Subtest: static imports never import the live claim runner
+ok 13 - static imports never import the live claim runner
+  ---
+  duration_ms: 1.229417
+  type: 'test'
+  ...
+# Subtest: parity proofs require a matching runtime-side artifact and record its hash
+ok 14 - parity proofs require a matching runtime-side artifact and record its hash
+  ---
+  duration_ms: 11.6875
+  type: 'test'
+  ...
+# Subtest: runtime parity results bind the named producer, raw test output, build, engine and nonce receipt
+ok 15 - runtime parity results bind the named producer, raw test output, build, engine and nonce receipt
+  ---
+  duration_ms: 3.267084
+  type: 'test'
+  ...
+# Subtest: parity rejects a self-consistent driver that differs from the step-1 identity
+ok 16 - parity rejects a self-consistent driver that differs from the step-1 identity
+  ---
+  duration_ms: 2.32075
+  type: 'test'
+  ...
+# Subtest: release TAP binds the exact scored groups and every per-run receipt
+ok 17 - release TAP binds the exact scored groups and every per-run receipt
+  ---
+  duration_ms: 19.567292
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 407.742333

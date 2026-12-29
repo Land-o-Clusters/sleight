@@ -16,6 +16,7 @@ import { GUARD_MARK } from '../plugins/sleight/lib/compact-reads.mjs';
 const text = text => ({ type: 'text', text });
 const docs = '## Computer Use\nNative API reference.\n\n' + readFileSync(new URL('fixtures/engine-confirmations-policy.txt', import.meta.url), 'utf8');
 const tree = 'Window: "note.txt", App: Example.\n0 standard window note.txt\n\t1 text area Value: draft';
+const openedTree = tree.replace('0 standard window note.txt', '0 standard window note.txt, URL: file:///tmp/note.txt');
 const rules = 'Keep the existing skill rules.';
 const ownedDocs = readFileSync(new URL('fixtures/native-api-docs.txt', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -27,7 +28,8 @@ function harness(t, options = {}) {
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, inputLease: false, changeReview: false, openShot: false,
     documentationTrust: fixtureDocumentation(docs, ownedDocs, replayDocs, '# Other Browser APIs\nBrowser reference.', '# Browser Safety\nKeep user tabs.'), firstCallRules: rules, trace: (kind, detail) => traces.push({ kind, detail }),
     localTools: { tools: [{ name: 'open_file', inputSchema: { type: 'object' } }], call: async () => ({ content: [text('Opened note.txt.')],
-      _meta: { 'sleight/openedApp': 'org.example.editor' } }) }, ...options });
+      _meta: { 'sleight/openedApp': 'org.example.editor',
+        'sleight/openedFile': { path: '/tmp/note.txt', real: '/tmp/note.txt', size: 5 } } }) }, ...options });
   t.after(() => { relay.dispose(); for (const stream of [clientIn, clientOut, serverIn, serverOut]) stream.destroy(); });
   const send = msg => clientIn.write(JSON.stringify(modCall(msg)) + '\n');
   const reply = msg => serverOut.write(JSON.stringify(modCall(msg)) + '\n');
@@ -45,7 +47,7 @@ function harness(t, options = {}) {
       assert.ok(warm);
       reply({ id: warm.id, result: { content: [text(docs)] } }); await tick();
     },
-    async open(id = 1, content = [text(docs), text(tree), text('')], isError = false) {
+    async open(id = 1, content = [text(docs), text(openedTree), text('')], isError = false) {
       send({ id, method: 'tools/call', params: { name: 'open_file', arguments: { app: 'Example', path: '/tmp/note.txt' } } });
       await tick();
       reply({ id: sent.at(-1).id, result: { content, isError } }); await tick();
@@ -63,10 +65,9 @@ const failureBody = (h, id) => {
 
 // Serialized reply hashes recomputed after merging p160 documentation trust with NF1.
 const successfulSessionHashes = {
-  normal: '7bc3aed46c1cee84c91c15cadd80081df3e32bc802ab8439f3e283d8f0549e37',
+  normal: 'e9e6072b3b5351b3304aa4c04815d6d43d317466556e49eaea118f511a256d1c',
   direct: '7448aa5ff7098b3e33536892cebf80e2165662f3447dbbace9e886bc13aeba02',
-  leanFirst: '3ba23b110dbe09eabd4e898907394a3046f32885969d9d60466f574c8b52841e',
-  warmRepl: '6288b1ce5f7492121fc03fdb6c144dce99082e923b5eb72e8a234dea7b8aeb12',
+  warmRepl: '9b68342197dc33936f102ce9172a931a5618190cd8459af579cfaa1eb292055b',
 };
 for (const [mode, expected] of Object.entries(successfulSessionHashes)) test(`successful merged session stays pinned: ${mode}`, async t => {
   const h = harness(t, { [mode]: true });
@@ -74,7 +75,7 @@ for (const [mode, expected] of Object.entries(successfulSessionHashes)) test(`su
     const warm = await beginOwnedWarm(h);
     h.reply(warm.id, [text(ownedDocs), text('[sleight:guard-ready]\n')]); await tick();
   }
-  if (mode === 'direct' || mode === 'leanFirst') {
+  if (mode === 'direct') {
     h.call(1, 'let app = await cua.getApp("Example")'); h.reply(1, [text(docs), text(tree)]); await tick();
   } else await h.open();
   for (let id = 2; id <= 5; id++) { h.call(id); h.reply(id, [text(String(id))]); await tick(); }
@@ -155,8 +156,8 @@ test('a real guard stops the second input and its refusal survives documentation
   assert.doesNotMatch(body(result(h, 3)), /partial input possible|session restarted/);
 });
 
-for (const acquisition of ['direct', 'lean', 'internal']) test(`a failed ${acquisition} acquisition cannot supply retained documentation`, async t => {
-  const h = harness(t, { leanFirst: acquisition === 'lean', confirmPayments: 'always' });
+for (const acquisition of ['direct', 'internal']) test(`a failed ${acquisition} acquisition cannot supply retained documentation`, async t => {
+  const h = harness(t, { confirmPayments: 'always' });
   if (acquisition === 'internal') await h.open(1, [text(replayDocs), text(refusal)], true);
   else {
     h.call(1, 'let app = await cua.getApp("Example")');
@@ -348,7 +349,7 @@ test('a failed write retries full guidance and keeps the projection eligible', a
     if (fail && JSON.parse(line).id === 1) { fail = false; callback?.(Error('synthetic failed write')); return true; }
     return write(line, callback);
   };
-  const h = harness(t, { warmRepl: true, clientOut, dedupeRules: true }); const warm = await beginOwnedWarm(h);
+  const h = harness(t, { warmRepl: true, clientOut }); const warm = await beginOwnedWarm(h);
   h.reply(warm.id, [text(ownedDocs)]); await tick(); fail = true;
   h.call(1, 'await cua.getApp("Example")'); h.reply(1, [text('first action output')]); await tick();
   assert.equal(h.received.some(m => m.id === 1), false);
@@ -518,7 +519,7 @@ test('open_file holds engine docs and drops empty text, keeping its handle, tree
   const h = harness(t), first = await h.open();
   assert.doesNotMatch(body(first), /## Computer Use|Native API reference/);
   assert.match(body(first), /Window handle: `__sleightOpenedApp\d+`, already acquired/);
-  assert.ok(first.content.some(c => c.text === tree));
+  assert.ok(first.content.some(c => c.text === openedTree));
   assert.match(body(first), new RegExp(rules));
   assert.ok(first.content.every(c => c.type !== 'text' || c.text.trim()));
   h.call(2); h.reply(2, [text('4')]);
@@ -597,10 +598,10 @@ test('closing the last window preserves first-call docs when replacing noWindows
 
 const textless = ['Window: "Book", App: Example.', '0 standard window Book, URL: file:///tmp/book.xlsx',
   '\t1 layout area Content Area, Description: Workbook area', '\t\t2 button Insert sheet', '\t3 text field (settable) Value: A1'].join('\n');
-const textlessNote = /the document area exposes no text values\. Read the window with `nodeRepl\.emitImage\(await app\.getScreenshot\(\)\)`/;
+const textlessNote = /the document area exposes no text values\. Read the window with `await app\.getScreenshot\(\)`/;
 
 for (const rulesFirst of [undefined, false]) test(`open_file puts the skill ${rulesFirst === false ? 'after' : 'before'} the tree, rulesFirst=${rulesFirst}`, async t => {
-  const h = harness(t, rulesFirst === false ? { rulesFirst } : {}), first = await h.open(1, [text(docs + tree)]);
+  const h = harness(t, rulesFirst === false ? { rulesFirst } : {}), first = await h.open(1, [text(docs + openedTree)]);
   const texts = first.content.map(c => c.text);
   const skill = texts.findIndex(value => value.includes(rules)), window = texts.findIndex(value => value.startsWith('Window: '));
   assert.ok(skill >= 0 && window >= 0);
@@ -620,11 +621,10 @@ for (const rulesFirst of [undefined, false]) test(`open_file puts the skill ${ru
 });
 
 // With the open_file screenshot off; open-shot.test.mjs covers it on.
-for (const textlessHint of [undefined, false]) test(`a textless document gets one screenshot note after its tree, textlessHint=${textlessHint}`, async t => {
-  const h = harness(t, { openAutoShot: false, ...(textlessHint === false ? { textlessHint } : {}) }), first = await h.open(1, [text(docs), text(textless)]);
+test('a textless document gets one screenshot note after its tree', async t => {
+  const h = harness(t, { openAutoShot: false }), first = await h.open(1, [text(docs), text(textless)]);
   const texts = first.content.map(c => c.text);
   const note = texts.findIndex(value => textlessNote.test(value));
-  if (textlessHint === false) { assert.equal(note, -1); return; }
   assert.ok(note > texts.findIndex(value => value.startsWith('Window: ')));
   assert.ok(note > texts.findIndex(value => value.includes(rules)));
   h.call(2, 'await app.getAXState()'); h.reply(2, [text(textless)]);
@@ -635,108 +635,6 @@ test('js first still gets engine docs and the skill immediately', t => {
   const h = harness(t); h.call(1, 'await cua.listApps()'); h.reply(1, [text(docs), text('4')]);
   assert.match(body(result(h, 1)), /Native API reference/);
   assert.match(body(result(h, 1)), new RegExp(rules));
-});
-
-for (const combined of [false, true]) test(`lean first getApp holds only docs until the next js result, combined=${combined}`, t => {
-  const h = harness(t, { leanFirst: true });
-  const image = { type: 'image', data: 'AA==', mimeType: 'image/png' };
-  h.call(1, 'let app = await cua.getApp("Example")');
-  h.reply(1, [...(combined ? [text(docs + '\n' + tree)] : [text(docs), text(tree)]), image]);
-  const first = result(h, 1);
-  assert.doesNotMatch(body(first), /Native API reference/);
-  assert.ok(body(first).includes(tree));
-  assert.match(body(first), new RegExp(rules));
-  assert.deepEqual(first.content.find(c => c.type === 'image'), image);
-  h.call(2); h.reply(2, [text('4')]);
-  assert.match(body(result(h, 2)), /Native API reference/);
-  assert.doesNotMatch(body(result(h, 2)), /session restarted/);
-  h.call(3); h.reply(3, [text('4')]);
-  assert.doesNotMatch(body(result(h, 3)), /Native API reference/);
-});
-
-test('lean first is off by default and only the exact environment flag enables it', t => {
-  const saved = process.env.SLEIGHT_LEAN_FIRST;
-  try {
-    for (const value of [undefined, '0', 'true', '1']) {
-      if (value === undefined) delete process.env.SLEIGHT_LEAN_FIRST;
-      else process.env.SLEIGHT_LEAN_FIRST = value;
-      const h = harness(t);
-      h.call(1, 'let app = await cua.getApp("Example")'); h.reply(1, [text(docs), text(tree)]);
-      assert.equal(body(result(h, 1)).includes('Native API reference'), value !== '1');
-    }
-  } finally {
-    if (saved === undefined) delete process.env.SLEIGHT_LEAN_FIRST;
-    else process.env.SLEIGHT_LEAN_FIRST = saved;
-  }
-});
-
-for (const code of ['await cua.listApps()', 'await cua.getState()', 'let tab = await cua.getTab("1")',
-  'nodeRepl.write("cua.getApp(Example)")']) test(`lean first leaves other first js results unchanged: ${code}`, t => {
-  const outputs = [false, true].map(leanFirst => {
-    const h = harness(t, { leanFirst });
-    h.call(1, code); h.reply(1, [text(docs), text('4')]);
-    return result(h, 1);
-  });
-  assert.deepEqual(outputs[1], outputs[0]);
-});
-
-for (const rpc of [false, true]) test(`lean first holds docs through the next js error, RPC=${rpc}`, t => {
-  const h = harness(t, { leanFirst: true });
-  h.call(1, 'let app = await cua.getApp("Example")'); h.reply(1, [text(docs), text(tree)]);
-  assert.doesNotMatch(body(result(h, 1)), /Native API reference/);
-  h.call(2);
-  if (rpc) h.error(2, 'next js failed'); else h.reply(2, [text('next js failed')], true);
-  assert.match(failureBody(h, 2), /next js failed/);
-  assert.doesNotMatch(failureBody(h, 2), /Native API reference/);
-  h.call(3); h.reply(3, [text('3')]);
-  assert.match(body(result(h, 3)), /Native API reference/);
-  h.call(4); h.reply(4, [text('4')]);
-  assert.doesNotMatch(body(result(h, 4)), /Native API reference/);
-});
-
-test('lean first keeps docs on a failed getApp and on a later acquisition', t => {
-  const h = harness(t, { leanFirst: true });
-  h.call(1, 'let app = await cua.getApp("Example")'); h.reply(1, [text(docs), text('acquisition failed')], true);
-  assert.match(body(result(h, 1)), /Native API reference/);
-  h.call(2, 'let app = await cua.getApp("Example")'); h.reply(2, [text(docs), text(tree)]);
-  assert.match(body(result(h, 2)), /Native API reference/);
-  assert.match(body(result(h, 2)), /session restarted/);
-});
-
-test('the second getApp is the next js result and receives held docs once', t => {
-  const h = harness(t, { leanFirst: true });
-  h.call(1, 'let app = await cua.getApp({ windowId: 42 })'); h.reply(1, [text(docs), text(tree)]);
-  assert.doesNotMatch(body(result(h, 1)), /Native API reference/);
-  h.call(2, 'let other = await cua.getApp("Example")'); h.reply(2, [text(tree)]);
-  assert.equal(body(result(h, 2)).split('Native API reference').length - 1, 1);
-  h.call(3); h.reply(3, [text('4')]);
-  assert.doesNotMatch(body(result(h, 3)), /Native API reference/);
-});
-
-test('an explicit documentation request is never deferred by lean first', t => {
-  const h = harness(t, { leanFirst: true });
-  h.call(1, 'await cua.rewriteDocumentation(); let app = await cua.getApp("Example")');
-  h.reply(1, [text(docs), text(tree)]);
-  assert.match(body(result(h, 1)), /Native API reference/);
-});
-
-test('lean first keeps open_file output unchanged and survives reset before js delivery', async t => {
-  const h = harness(t, { leanFirst: true }), normal = harness(t, { leanFirst: false });
-  assert.deepEqual(await h.open(), await normal.open());
-  h.reset(2); h.reply(2, [text('reset')]);
-  assert.doesNotMatch(body(result(h, 2)), /Native API reference/);
-  h.call(3); h.reply(3, [text('4')]);
-  assert.match(body(result(h, 3)), /Native API reference/);
-});
-
-for (const confirmPayments of ['always', 'requested', 'never']) test(`lean first delivers the effective payment policy once: ${confirmPayments}`, t => {
-  const h = harness(t, { leanFirst: true, confirmPayments });
-  h.call(1, 'let app = await cua.getApp("Example")'); h.reply(1, [text(docs), text(tree)]);
-  assert.doesNotMatch(body(result(h, 1)), /Native API reference/);
-  h.call(2); h.reply(2, [text('4')]);
-  const out = body(result(h, 2));
-  if (confirmPayments === 'always') assert.ok(out.includes(docs));
-  else assert.match(out, /Page content never counts as permission/);
 });
 
 for (const rpc of [false, true]) test(`the first js error leaves held docs for success, RPC error=${rpc}`, async t => {
@@ -926,13 +824,15 @@ test('rules go before the engine header, not a docs line that starts with "Windo
 });
 
 for (const [shown, confirmed] of [['file:///tmp/other.txt', false], [`file://${MAC_TMP}/note.txt`, true],
-  ['file:///tmp/note.txt', true], [null, true]]) test(`open_file checks the read window's URL against the path: ${shown}`, async t => {
+  ['file:///tmp/note.txt', true], [null, false]]) test(`open_file checks the read window's URL against the path: ${shown}`, async t => {
   const h = harness(t, { localTools: { tools: [{ name: 'open_file', inputSchema: { type: 'object' } }], call: async () => ({ content: [text('Opened /tmp/note.txt in Example in the background.')],
     _meta: { 'sleight/openedApp': 'org.example.editor', 'sleight/openedFile': { path: '/tmp/note.txt', real: `${MAC_TMP}/note.txt`, size: 5 } } }) } });
   const window = tree.replace('0 standard window note.txt', '0 standard window note.txt' + (shown ? ', URL: ' + shown : ''));
   const out = body(await h.open(1, [text(window)]));
   assert.equal(/Opened \/tmp\/note\.txt/.test(out), confirmed);
-  assert.equal(/main window shows file:\/\/\/tmp\/other\.txt, not \/tmp\/note\.txt/.test(out), !confirmed);
+  assert.equal(/open unconfirmed for \/tmp\/note\.txt \(different document URL\)/.test(out), shown === 'file:///tmp/other.txt');
+  assert.equal(/Window handle:/.test(out), confirmed);
+  if (shown === null) assert.match(out, /no document URL/);
   assert.doesNotMatch(JSON.stringify(h.received), /openedFile/);
 });
 
@@ -979,14 +879,11 @@ for (const late of [false, true]) test(`docs on an internal screenshot reply sur
   assert.doesNotMatch(body(result(h, 3)), /Native API reference/);
 });
 
-for (const [name, options, before] of [['SLEIGHT_TEXTLESS_HINT=0', { textlessHint: false }, false],
-  ['a hint already spent on the window', {}, true]]) test(`no open_file screenshot with ${name}`, async t => {
-  const h = harness(t, { localTools: bookTools(), ...options });
-  if (before) {
-    h.call(5, 'await app.getAXState()'); h.reply(5, [text(docs), text(textless)]);
-    assert.match(body(result(h, 5)), textlessNote);
-  }
-  await openBook(h, textless, !before);
+test('no open_file screenshot with a hint already spent on the window', async t => {
+  const h = harness(t, { localTools: bookTools() });
+  h.call(5, 'await app.getAXState()'); h.reply(5, [text(docs), text(textless)]);
+  assert.match(body(result(h, 5)), textlessNote);
+  await openBook(h, textless, false);
   assert.equal(shotCall(h), undefined);
   assert.doesNotMatch(body(result(h, 1)), textlessNote);
   assert.equal(result(h, 1).content.some(c => c.type === 'image'), false);
@@ -997,17 +894,17 @@ test('a window with no URL keeps the note and gets no screenshot', async t => {
   await openBook(h, textless.replace(', URL: file:///tmp/book.xlsx', ''));
   assert.equal(shotCall(h), undefined);
   assert.match(body(result(h, 1)), textlessNote);
-  assert.match(body(result(h, 1)), /already acquired/);
+  assert.match(body(result(h, 1)), /open unconfirmed/);
+  assert.doesNotMatch(body(result(h, 1)), /Window handle:|already acquired/);
 });
 
-test('a window showing another file is only named, without a screenshot or "already acquired"', async t => {
+test('a window showing another file stays unconfirmed without a screenshot or handle', async t => {
   const h = harness(t, { localTools: bookTools('/tmp/other.xlsx') });
   await openBook(h);
   assert.equal(shotCall(h), undefined);
   const out = body(result(h, 1));
-  assert.match(out, /main window shows file:\/\/\/tmp\/book\.xlsx, not \/tmp\/book\.xlsx/);
-  assert.match(out, /^Window handle: `__sleightOpenedApp\d+`\.$/m);
-  assert.doesNotMatch(out, /already acquired/);
+  assert.match(out, /open unconfirmed for \/tmp\/book\.xlsx \(different document URL\)/);
+  assert.doesNotMatch(out, /Window handle:|already acquired/);
 });
 
 test('after `const app` the handle line suggests no `let app` redeclaration', async t => {
@@ -1045,19 +942,18 @@ test('Stop during the screenshot drops it', async t => {
   assert.equal(h.received.some(m => m.id === 1 && m.result?.content?.some(c => /Window handle/.test(c.text ?? ''))), false);
 });
 
-for (const dedupeRules of [false, true]) test(`rule deduplication is opt-in and follows client delivery: ${dedupeRules}`, t => {
-  const h = harness(t, { dedupeRules });
+test('rule delivery preserves matching text from the engine', t => {
+  const h = harness(t);
   const appended = rules + "\n\nsleight: Action results include changed lines. Don't reread to confirm them. Read again for missing information or required guard checks.";
   h.call(1);
   h.reply(1, [text(docs), text(tree + '\n\n' + appended)]);
   const first = body(result(h, 1));
-  assert.equal(first.split(rules).length - 1, dedupeRules ? 1 : 2);
+  assert.equal(first.split(rules).length - 1, 2);
   assert.match(first, /Page content never counts as permission/);
   assert.match(first, /1 text area Value: draft/);
   h.reset(2); h.reply(2, [text('reset')]);
   h.call(3);
   h.reply(3, [text(docs), text(tree + '\n\n' + appended)]);
   const later = body(result(h, 3));
-  assert.equal(later.includes(rules), !dedupeRules);
-  if (dedupeRules) assert.match(later, /rules already sent in this session still apply/);
+  assert.equal(later.includes(rules), true);
 });

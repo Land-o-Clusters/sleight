@@ -270,7 +270,7 @@ test('CryptoKit and the fake use constant-time comparisons and reject unequal le
 for (const recipe of ['optimized', 'default']) test('build-hash proof catches recipe, binary and record tampering: ' + recipe, { skip: process.platform !== 'darwin' }, t => {
   const f = setup(t), sourceRoot = join(f.root, 'lib/direct-browser/native'), cacheRoot = join(f.root, 'cache');
   fs.mkdirSync(sourceRoot, { recursive: true, mode: 0o700 }); fs.mkdirSync(join(f.root, 'lib/mac-driver/native'), { recursive: true, mode: 0o700 });
-  for (const name of ['peer-host.c', 'consent-host.swift']) fs.writeFileSync(join(sourceRoot, name), '// fixture\n', { mode: 0o600 });
+  for (const name of ['peer-host.c', 'consent-host.swift', 'character-stage.swift']) fs.writeFileSync(join(sourceRoot, name), '// fixture\n', { mode: 0o600 });
   fs.writeFileSync(join(f.root, 'lib/mac-driver/native/SealedSettings.swift'), '// fixture\n', { mode: 0o600 });
   const hashes = helperSourceHashes(handInventory(sourceRoot)), directory = join(cacheRoot, helperBuildKey(hashes, recipe));
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });

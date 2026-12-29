@@ -129,14 +129,23 @@ export function judgeHelperResend({ sawStartupFailure = false, resends = 0, kill
 }
 
 export function judgeMenuBar(recorded) {
+  const attempted = ['cancel', 'click', 'requiresRead'].some(key => Object.hasOwn(recorded, key));
+  const closeAccepted = attempted
+    ? recorded.cancel === 'sent' && recorded.requiresRead === true && !Object.hasOwn(recorded, 'closed')
+    : recorded.closed === true;
   const passed = STATUS_APPS.includes(recorded.app)
     && recorded.apps?.includes(recorded.app)
     && (recorded.opened === 'menu' || recorded.opened === 'window')
-    && recorded.closed === true
+    && closeAccepted
     && !recorded.windowStillOpen
     && recorded.chose === undefined
     && recorded.pressed === undefined;
   return { passed };
+}
+
+function menuCloseFacts(reply) {
+  return Object.fromEntries(['cancel', 'click', 'requiresRead', 'closed', 'windowStillOpen']
+    .filter(key => Object.hasOwn(reply, key)).map(key => [key, reply[key]]));
 }
 
 function scrub(value) {
@@ -237,7 +246,7 @@ async function statusApproval(params, fallback) {
 }
 
 async function connect(traces, { launcher = false } = {}) {
-  const { resolveServer } = await import('../plugins/sleight/lib/launch.mjs');
+  const { resolveServer } = await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs');
   const { probeClient, benchmarkApproval } = await import('./double-keys-client.mjs');
   // menu_bar is one of sleight's local tools, which only the launcher registers: through a bare
   // relay the call failed with "unknown tool: menu_bar" (2026-10-10).
@@ -335,13 +344,13 @@ export async function runMenuBar(client, report, state, grant = accessibilityGra
     report.menuItems = opened.menu?.length;
     report.elements = opened.elements?.length;
     const closed = toolJson(await client.call('menu_bar', { op: 'close', app }));
-    report.closed = closed.closed === true;
-    report.windowStillOpen = closed.windowStillOpen === true;
+    const close = menuCloseFacts(closed);
+    Object.assign(report, close);
     const judgment = judgeMenuBar({
-      apps: names, app, opened: opened.opened, closed: report.closed, windowStillOpen: report.windowStillOpen,
+      apps: names, app, opened: opened.opened, ...close,
     });
     report.passed = judgment.passed;
-    if (!judgment.passed) throw new Error('menu bar item was not opened and closed read-only');
+    if (!judgment.passed) throw new Error('menu bar open or Cancel did not produce the expected receipt');
     if (report.windowStillOpen) throw new Error('status item stayed open');
   } catch (error) {
     const needs = await grant(error.message);
@@ -376,11 +385,11 @@ async function runDriving(check) {
   const traces = [];
   let unlock, client;
   const finish = runOnce(async () => {
-    if (state.statusApp && client) {
+    if (state.statusApp && client && report.requiresRead !== true) {
       try {
         const closed = toolJson(await client.call('menu_bar', { op: 'close', app: state.statusApp }));
         if (closed.windowStillOpen) state.cleanup = false;
-        report.finalClose = { closed: closed.closed === true, windowStillOpen: closed.windowStillOpen === true };
+        report.finalClose = menuCloseFacts(closed);
       } catch (error) {
         state.cleanup = false;
         report.cleanupError = error.message;

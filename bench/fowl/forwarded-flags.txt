@@ -1,0 +1,27 @@
+# The product switches a benchmark arm takes from the caller's environment into the sleight server's mcp.json env.
+# bench/fowl/rounds.sh passes each one that is set through its `env -i`; bench/fowl/real-gate-setup.mjs (traceEnv) and
+# bench/release-ab/v200/runner.mjs (childEnv) read this file too, so a new switch is added here once (gfw1: the
+# 2026-11-22 speed3 canaries' browser slots ran without SLEIGHT_GLIDE_DIRECT and SLEIGHT_GLIDE_VERIFY_AFTER).
+#
+# Columns: name, accepted values, scope.
+#   values: `set` (any value, even empty), `nonempty` (any nonempty value) or a list such as `0|1`.
+#   scope:  `glide` changes only Glide: the real gate drops it when SLEIGHT_RUNTIME=engine, and the release runner passes
+#           it from the caller to the Glide side. `glide-row` is the same, except that the release runner sets it per row
+#           itself (verify-after on paired rows, the settings route on form-settings) and never takes it from the caller.
+SLEIGHT_TRACE                 nonempty
+SLEIGHT_BROWSER_CORE          1
+SLEIGHT_RS                    set
+SLEIGHT_WORKFLOW_DOCS         0
+SLEIGHT_RUNTIME               own|engine
+SLEIGHT_GLIDE_DECISIONS       0|1          glide
+SLEIGHT_GLIDE_OPERATIONS      0|1          glide
+SLEIGHT_GLIDE_D55             1            glide
+SLEIGHT_GLIDE_LEAN_NAV        1            glide
+SLEIGHT_GLIDE_BIND            nonempty     glide
+SLEIGHT_GLIDE_READ_REUSE      nonempty     glide
+SLEIGHT_GLIDE_COMPACT_READS   nonempty     glide
+SLEIGHT_GLIDE_RECORD_AX       nonempty     glide
+SLEIGHT_LAUNCH_REREAD         nonempty     glide
+SLEIGHT_GLIDE_SETTLE_DIAGNOSTICS 1         glide
+SLEIGHT_GLIDE_VERIFY_AFTER    1            glide-row
+SLEIGHT_SETTINGS_SELECT_ROUTE nonempty     glide-row

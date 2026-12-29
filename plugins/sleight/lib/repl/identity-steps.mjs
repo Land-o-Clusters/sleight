@@ -2,11 +2,11 @@
 const steps = new Set([
   'pid', 'process-start', 'window-id', 'bundle-id', 'title', 'bounds', 'app', 'url',
   'header-parse', 'read-id', 'expected-missing', 'observed-missing', 'lease-app', 'surface',
-  'guard-runtime', 'guard-timeout', 'guard-refused', 'window-root', 'window-role',
-  'window-inventory', 'window-metadata', 'capture-target', 'capture-window', 'capture-tree',
+  'guard-runtime', 'guard-timeout', 'guard-refused', 'window-root', 'window-role', 'document',
+  'window-inventory', 'window-metadata', 'window-bounds', 'window-shown', 'capture-target', 'capture-window', 'capture-tree',
   'renderer-lease', 'renderer-process', 'renderer-parent', 'renderer-window', 'renderer-bounds',
   'renderer-token', 'release-pid', 'keyboard-pid', 'keyboard-field-pid', 'modifier-binding',
-  'compound-recipient', 'compound-binding', 'drag-binding', 'drag-destination', 'drag-app',
+  'compound-recipient', 'compound-binding', 'drag-binding', 'drag-source', 'drag-destination', 'drag-app',
   'drag-window', 'drag-pid', 'epoch', 'window', 'window-number', 'native-identity',
 ]);
 export const macIdentityDiagnostics = () => [...steps].map(step => " step=" + step + ";");

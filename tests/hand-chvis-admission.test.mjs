@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { exposure } from '../plugins/sleight/lib/hand/planner.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { callLocalTool } from './fixtures/local-tools.mjs';
 import { handWireFrame } from '../plugins/sleight/lib/hand/client.mjs';
 

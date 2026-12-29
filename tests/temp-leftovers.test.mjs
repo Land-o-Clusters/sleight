@@ -105,7 +105,8 @@ function leftoverAfter(file, prefix) {
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync(process.execPath, ['--test', fileURLToPath(new URL(file, import.meta.url))], {
     encoding: 'utf8', cwd: ROOT, env,
-   timeout: 60000, killSignal: 'SIGKILL' });
+    // Native fixture compilation has a 240 s bound, plus child tests and cleanup.
+    timeout: 300000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr + result.stdout);
   return listPrefix(prefix).filter(path => !before.includes(path));
 }

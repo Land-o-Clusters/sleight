@@ -1,0 +1,16 @@
+[
+  {
+    "source": "as3-safari-survey-p09-G-r1/transcript.jsonl:54,60,62",
+    "field": "\t\t\t\t\t\t\t\t\t19 text field (collapsed, settable) Reference code",
+    "call": "await app.fill(19, \"p09\");",
+    "ledger": "1 fill(19) → 19 stopped ACTION_UNCONFIRMED [1 reads, 0 keys]",
+    "fault": "sleight: action 1 setValue: ACTION_UNCONFIRMED: Input was attempted, but its effect could not be confirmed. delivery=unknown; retry=read-first; clipboard=untouched; valueReadback=unchanged; next=read-again: Call app.getAXState() and choose a number from that read. Read the app state before repeating any input."
+  },
+  {
+    "source": "safari-haiku-form-travel-G-r1/transcript.jsonl:46,52,54",
+    "field": "\t\t\t\t\t\t\t\t\t32 text field (collapsed, settable) Reference code",
+    "call": "await app.fill(32, \"p01\");",
+    "ledger": "1 fill(32) → 32 stopped ACTION_UNCONFIRMED [1 reads, 0 keys]",
+    "fault": "sleight: action 1 setValue: ACTION_UNCONFIRMED: Input was attempted, but its effect could not be confirmed. delivery=unknown; retry=read-first; clipboard=untouched; valueReadback=unchanged; next=read-again: Call app.getAXState() and choose a number from that read. Read the app state before repeating any input."
+  }
+]

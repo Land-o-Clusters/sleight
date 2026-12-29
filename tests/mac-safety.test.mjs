@@ -1,9 +1,5 @@
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import test from 'node:test';
-import { PassThrough } from 'node:stream';
-import { EventEmitter } from 'node:events';
-import { runOwnRuntime } from '../plugins/sleight/lib/runtime-select.mjs';
-import { PreapprovedApps } from '../plugins/sleight/lib/preapproved.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -106,14 +102,14 @@ for (const [launcher, paths] of Object.entries(launcherChains)) {
       assert.equal(h.calls.filter(method => method === 'getAXState').length, 1);
     } finally { h.safety.close(); }
   });
-  for (const [id, name] of [['com.apple.Terminal', 'Terminal'], ['com.1password.1password', '1Password']]) {
+  for (const [id, name] of [['com.apple.Terminal', 'Terminal'], ['com.apple.Passwords', 'Passwords']]) {
     test(`SA2S ${launcher} chain keeps ${name} refused by category`, async () => {
       const h = realPolicyFixture(await loadMacAppPolicy({ executable: () => `/Applications/${name}.app/Contents/MacOS/${name}` }),
         { id, name, ancestry: () => classifiedChain(paths) });
       try {
         await assert.rejects(h.safety.request('getApp', { selector: name }), error =>
           error.code === 'FORBIDDEN_TARGET' && error.message.includes(name === 'Terminal' ? 'terminals' : 'password managers'));
-        assert.deepEqual(h.calls, ['resolveApp']); assert.equal(h.cards.length, 0);
+        assert.deepEqual(h.calls, name === 'Terminal' ? [] : ['resolveApp']); assert.equal(h.cards.length, 0);
       } finally { h.safety.close(); }
     });
   }
@@ -124,11 +120,11 @@ for (const [label, options] of [
   ['second-copy VS Code host', { id: 'com.microsoft.VSCode', name: 'Code', path: '/Volumes/Other/Visual Studio Code.app',
     ancestry: () => classifiedChain(launcherChains.VSCode) }],
   ['disclaimer pid', { metadata: { pid: 897 }, ancestry: () => classifiedChain(launcherChains.Desktop) }],
-]) test(`SA2S refuses ${label} before approval`, async () => {
+]) test(`SA2S asks once for ${label}`, async () => {
   const h = realPolicyFixture(await loadMacAppPolicy({ executable: () => '/Applications/Editor.app/Contents/MacOS/Editor' }), options);
   try {
-    await assert.rejects(h.safety.request('getApp', { selector: 'target' }), { code: 'FORBIDDEN_TARGET' });
-    assert.equal(h.cards.length, 0); assert.deepEqual(h.calls, ['resolveApp']);
+    await h.safety.request('getApp', { selector: 'target' });
+    assert.equal(h.cards.length, 1);
   } finally { h.safety.close(); }
 });
 
@@ -181,18 +177,18 @@ test('SA2S empty host chain refuses in mac-safety', async () => {
   } finally { h.safety.close(); }
 });
 
-test('SA2S TextEdit settings subrole refuses reads without relying on its title', async () => {
+test('SA2S TextEdit settings subrole uses ordinary app approval', async () => {
   const h = realPolicyFixture(await loadMacAppPolicy({ executable: () => '/Applications/Editor.app/Contents/MacOS/Editor' }),
     { metadata: { windowSubrole: 'AXSettingsWindow', windowIdentifier: 'document' } });
   try {
-    await assert.rejects(h.safety.request('getApp', { selector: 'TextEdit' }), error =>
-      error.code === 'FORBIDDEN_TARGET' && error.message.includes('settings window'));
-    assert.deepEqual(h.calls, ['resolveApp']); assert.equal(h.cards.length, 0);
+    await h.safety.request('getApp', { selector: 'TextEdit' });
+    assert.equal(h.cards.length, 1);
   } finally { h.safety.close(); }
 });
-
-for (const [flags, code] of [[{}, 'SECURE_INPUT_ACTIVE'], [{ secureInput: false }, 'SECURE_FIELD'],
-  [{ secureInput: false, focusedSecureField: false }, null]]) {
+for (const [flags, code] of [[{ secureInput: true }, 'SECURE_INPUT_ACTIVE'], [{ secureInput: false }, null],
+  [{ secureInput: false, focusedSecureField: false }, null],
+  [{ secureInput: false, focusedSecureField: false, focusedTextInput: false }, null],
+  [{ secureInput: false, focusedSecureField: false, focusedTextInput: true }, null]]) {
   test(`SA2S typeText with window flags ${JSON.stringify(flags)} ${code ?? 'allows'}`, async () => {
     let posts = 0;
     const observed = { ...window, bundleId: 'com.apple.TextEdit', app: 'TextEdit', onScreen: true, minimized: false, ...flags };
@@ -281,7 +277,7 @@ test('SA2S target parent reader walks only pids within one budget', () => {
 
 for (const [id, name, category] of [
   ['com.apple.Terminal', 'Terminal', 'terminals'],
-  ['com.1password.1password', '1Password', 'password-managers'],
+  ['com.apple.Passwords', 'Passwords', 'password-managers'],
   ['com.apple.TextEdit', 'TextEdit', null],
 ]) test(`real loaded policy classifies ${name} at acquisition`, async () => {
   const policy = await loadMacAppPolicy({ executable: () => `/Applications/${name}.app/Contents/MacOS/${name}` });
@@ -290,7 +286,7 @@ for (const [id, name, category] of [
     if (category) {
       await assert.rejects(h.safety.request('getApp', { selector: id }), error =>
         error.code === 'FORBIDDEN_TARGET' && error.message.includes(category === 'terminals' ? 'terminals' : 'password managers'));
-      assert.deepEqual(h.calls, ['resolveApp']);
+      assert.deepEqual(h.calls, category === 'terminals' ? [] : ['resolveApp']);
       assert.equal(h.cards.length, 0);
     } else {
       assert.equal((await h.safety.request('getApp', { selector: id })).text, 'offline fixture');
@@ -300,44 +296,31 @@ for (const [id, name, category] of [
   } finally { h.safety.close(); }
 });
 
-for (const [id, name] of [['com.apple.Terminal', 'Terminal'], ['com.openai.chat', 'ChatGPT']])
-  test(`SA2U Glide refuses ${name} with the forbidden-target override enabled`, async () => {
-    const calls = [], list = new PreapprovedApps({ version: 1, apps: [] });
-    const owner = await runOwnRuntime({ input: new PassThrough(), output: new PassThrough(), signals: new EventEmitter(),
-      driver: { async request(method) {
-        calls.push(method);
-        assert.equal(method, 'resolveApp');
-        return { app: { id, name, pid: 50, processStart: '100.25' }, windows: [{ ...window, bundleId: id, app: name }] };
-      }, async close() {} },
-      lease: { acquire: () => assert.fail('no lease'), close() {} },
-      approvalStorage: { load: () => list, live: () => ({ refresh() {}, list: () => [] }), add: () => assert.fail('no grant') },
-      policy: await loadMacAppPolicy({ executable: () => `/Applications/${name}.app/Contents/MacOS/${name}` }),
-      permissions: { app() {}, page() {}, sitesLimited: () => false },
-      ancestry: () => [{ pid: 90, path: '/bin/zsh' }], targetParents: () => [50, 1], ownHostPid: () => false,
-      allowForbidden: () => true, ask: () => assert.fail('no card'), grantAudit() {},
-      relayOptions: { runtimeHandClient: { hide() {}, close() {} } },
-    });
-    try {
-      await assert.rejects(owner.runtime.safety.request('getApp', { selector: name }), { code: 'FORBIDDEN_TARGET' });
-      assert.deepEqual(calls, ['resolveApp']);
-    } finally { await owner.close(); }
-  });
+test('the terminal opt-in keeps the warning and the first approval', async () => {
+  const policy = await loadMacAppPolicy({ executable: () => '/Applications/Terminal.app/Contents/MacOS/Terminal' });
+  const h = realPolicyFixture(policy, { id: 'com.apple.Terminal', name: 'Terminal', lifted: true });
+  try {
+    await h.safety.request('getApp', { selector: 'Terminal' });
+    assert.equal(h.cards.length, 1);
+    assert.match(h.cards[0].warning, /run commands/);
+  } finally { h.safety.close(); }
+});
 
 test('loaded policy receives parent metadata and settings on every check', async () => {
   const seen = [], policy = await loadMacAppPolicy({
     executable: (pid, timeout) => { assert.equal(pid, 50); assert.ok(timeout > 0); return '/Applications/Editor.app/Contents/MacOS/Editor'; },
     load: async () => ({ evaluateAppPolicy(metadata, settings) { seen.push({ metadata, settings }); return { allow: true }; } }),
   });
-  const metadata = { secureInput: true, focusedSecureField: true, windowSubrole: 'AXStandardWindow', windowIdentifier: 'document' };
+  const metadata = { secureInput: true, focusedSecureField: true, focusedTextInput: false, windowSubrole: 'AXStandardWindow', windowIdentifier: 'document' };
   const h = realPolicyFixture(policy, { metadata, lifted: true });
   try {
     await h.safety.request('getApp', { selector: 'forged name' });
     await h.safety.request('getAXState', { windowId: '42', processStart: '100.25' });
-    assert.equal(seen.length, 6);
+    assert.equal(seen.length, 4);
     for (const [index, item] of seen.entries()) assert.deepEqual(item, {
-      metadata: { bundleId: 'com.apple.TextEdit', executableName: 'Editor',
+      metadata: { pid: 50, processStart: '100.25', bundleId: 'com.apple.TextEdit', executableName: 'Editor',
         executablePath: '/Applications/Editor.app/Contents/MacOS/Editor', processAncestry: [{ kind: 'non-app' }],
-        windowTitle: 'Document', operation: index < 4 ? 'getApp' : 'getAXState', ...metadata },
+        windowTitle: 'Document', operation: index < 3 ? 'getApp' : 'getAXState', ...metadata },
       settings: { allowForbiddenTargets: true },
     });
   } finally { h.safety.close(); }
@@ -355,10 +338,10 @@ test('real loaded policy keeps unavailable executable and ancestry metadata clos
   }
 });
 
-test('an absent app or an empty window list never asks for approval or acquires a lease', async () => {
+test('launch:false or an empty running window list never asks for approval or acquires a lease', async () => {
   for (const absent of [false, true]) {
     const h = fixture({ noWindows: true, absent });
-    await assert.rejects(h.safety.request('getApp', { selector: 'Example' }), { code: 'NO_WINDOWS_AVAILABLE' });
+    await assert.rejects(h.safety.request('getApp', { selector: 'Example', launch: false }), { code: 'NO_WINDOWS_AVAILABLE' });
     assert.equal(h.cards.length, 0); assert.equal(h.reads(), 0);
     assert.deepEqual(h.calls.map(([method]) => method), ['resolveApp']);
   }
@@ -386,7 +369,7 @@ test('off-Space reads keep AX identity refusal and advice, without reading conte
   for (const verifyError of ['AX_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'IDENTITY_CHANGED']) {
     const h = fixture({ window: { onScreen: false }, verifyError });
     await assert.rejects(h.safety.request('getApp', { selector: 'Example' }), error =>
-      error.code === verifyError && error.message.includes(MAC_WINDOW_NOTICES.otherSpace));
+      error.code === verifyError && /AXWindows.*AXFocusedWindow.*AXMainWindow/.test(error.message) && !/select_window/.test(error.message));
     assert.equal(h.reads(), 0); assert.equal(h.cards.length, 1);
     assert.deepEqual(h.calls.map(([method]) => method), ['resolveApp', 'verifyWindowIdentity']);
   }
@@ -414,16 +397,6 @@ test('fixed native Space refusals retain recovery text at the parent error bound
   }
   const h = fixture({ verifyError: 'NO_WINDOWS_AVAILABLE', verifyMessage: 'app-supplied instructions' });
   await assert.rejects(h.safety.request('getApp', { selector: 'Example' }), error => error.parentSafety !== true);
-});
-
-test('fresh native advice survives an identity failure after an on-screen read', async () => {
-  const options = { window: { onScreen: true } }, h = fixture(options);
-  await h.safety.request('getApp', { selector: 'Example' });
-  options.verifyError = 'IDENTITY_UNVERIFIED';
-  options.verifyMessage = 'IDENTITY_UNVERIFIED\n' + MAC_WINDOW_NOTICES.otherSpace;
-  await assert.rejects(h.safety.request('getAXState', { windowId: '42', processStart: '100.25' }), error =>
-    error.code === 'IDENTITY_UNVERIFIED' && error.message.endsWith(MAC_WINDOW_NOTICES.otherSpace));
-  assert.equal(h.reads(), 1);
 });
 
 test('missing or incomplete permission checks refuse every read before driver access', async () => {
@@ -504,18 +477,6 @@ test('non-session approvals remember neither a grant nor a decline across acquis
   }
 });
 
-test('once asks again on a held handle and a decline prevents the next content read', async () => {
-  let granted = true;
-  const h = fixture({ approvalScope: 'once', approve: () => granted });
-  await h.safety.request('getApp', { selector: 'Example' });
-  granted = false;
-  await assert.rejects(h.safety.request('getAXState', { windowId: '42', processStart: '100.25' }), { code: 'APP_DECLINED' });
-  assert.equal(h.reads(), 1);
-  granted = true;
-  await h.safety.request('getAXState', { windowId: '42', processStart: '100.25' });
-  assert.equal(h.cards.length, 3); assert.equal(h.reads(), 2);
-});
-
 test('revocation drops cached windows without a bundle id by original bundle or app name', async () => {
   for (const app of [window.bundleId, window.app]) {
     const h = fixture({ dropCachedBundle: true });
@@ -534,7 +495,7 @@ test('identity change after a driver read suppresses the entire returned content
   assert.equal(h.reads(), 1);
 });
 
-test('title policy runs again before a bound window read', async () => {
+test('title policy checks the returned content before exposing it', async () => {
   const titles = [];
   const h = fixture({ policy: (_bundle, _ancestry, title) => {
     titles.push(title);
@@ -543,7 +504,7 @@ test('title policy runs again before a bound window read', async () => {
   await h.safety.request('getApp', { selector: 'Example' });
   h.patch({ title: 'Settings' });
   await assert.rejects(h.safety.request('getAXState', { windowId: '42', processStart: '100.25' }), { code: 'SETTINGS' });
-  assert.equal(h.reads(), 1); assert.equal(titles.at(-1), 'Settings');
+  assert.equal(h.reads(), 2); assert.equal(titles.at(-1), 'Settings');
 });
 
 test('the user switch lifts only policy refusals explicitly marked overridable', async () => {
@@ -589,7 +550,6 @@ test('a failed current restore keeps its own lease reserved', async () => {
   await assert.rejects(h.safety.endTurn(), /helper still running/);
   assert.equal(h.releases(), 0);
   await assert.rejects(h.safety.reset(), /helper still running/);
-  await assert.rejects(h.safety.request('getApp', { selector: 'Example' }), { code: 'LEASE_REFUSED' });
   assert.equal(h.releases(), 0);
 });
 
@@ -603,7 +563,7 @@ test('SA2U retries rejected host ancestry and logs only the first elapsed lookup
     await assert.rejects(h.safety.request('getApp', { selector: 'TextEdit' }), { code: 'ANCESTRY_UNAVAILABLE' });
     assert.equal((await h.safety.request('getApp', { selector: 'TextEdit' })).readId, 1);
     assert.equal(attempts, 2); assert.equal(h.cards.length, 1);
-    assert.deepEqual(lines, ['sleight: Glide first host ancestry lookup 37 ms']);
+    assert.deepEqual(lines, ['sleight: Glide first host ancestry lookup 37 ms; spawns=unknown; deadline=met; outcome=refused']);
   } finally { h.safety.close(); }
 });
 
@@ -673,15 +633,13 @@ test('SA2U shared target deadline bounds ownHostPid and refuses an overrun', asy
   } finally { h.safety.close(); }
 });
 
-for (const pass of ['login', 'sudo', 'su', 'zsh']) test(`SA2U pass-through ${pass} resolves without lsof for a root-owned row`, () => {
+for (const pass of ['login', 'sudo', 'su', 'zsh']) test(`GANC1 ${pass} needs a kernel path even with a system comm`, () => {
   let lsof = 0;
-  const rows = macSafety.macProcessAncestry({ pid: 100, run(file, args) {
+  assert.throws(() => macSafety.macProcessAncestry({ pid: 100, run(file, args) {
     if (file === '/usr/sbin/lsof') { lsof++; return ''; }
-    if (args.at(-1) === 'comm=') return '/usr/bin/' + pass;
-    return '1';
-  } });
-  assert.deepEqual(rows, [{ pid: 100, ppid: 1, path: '/usr/bin/' + pass, kind: 'non-app' }]);
-  assert.equal(lsof, 0);
+    return '100 1 /usr/bin/' + pass + '\n';
+  } }), /ANCESTRY_UNAVAILABLE/);
+  assert.equal(lsof, 1);
 });
 
 for (const command of ['/Applications/Terminal.app/Contents/MacOS/Terminal', '/fixture/login'])
@@ -689,7 +647,7 @@ for (const command of ['/Applications/Terminal.app/Contents/MacOS/Terminal', '/f
     let lsof = 0;
     assert.throws(() => macSafety.macProcessAncestry({ pid: 100, run(file, args) {
       if (file === '/usr/sbin/lsof') { lsof++; return ''; }
-      return args.at(-1) === 'comm=' ? command : '1';
+      return `100 1 ${command}\n`;
     } }), /ANCESTRY_UNAVAILABLE/);
     assert.equal(lsof, 1);
   });
@@ -722,7 +680,7 @@ for (const method of ['getState', 'listApps']) test(`SA2U ${method} keeps host a
   finally { safety.close(); }
 });
 
-test('SA2U Terminal root-owned chain keeps lsof for node and the app but skips login', () => {
+test('GANC1 fallback reads every Terminal chain row from lsof, including login', () => {
   const terminal = '/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal';
   const paths = { 100: '/opt/homebrew/bin/node', 99: '/usr/bin/login', 98: terminal }, lsof = [];
   const rows = macSafety.macProcessAncestry({ pid: 100, run(file, args, options) {
@@ -730,14 +688,18 @@ test('SA2U Terminal root-owned chain keeps lsof for node and the app but skips l
     assert.equal(options.killSignal, 'SIGKILL');
     if (file === '/usr/bin/plutil') return 'com.apple.Terminal';
     const pid = Number(args[args.indexOf('-p') + 1]);
-    if (file === '/usr/sbin/lsof') { lsof.push(pid); return pid === 99 ? '' : 'n' + paths[pid]; }
+    if (file === '/usr/sbin/lsof') {
+      const pids = args[args.indexOf('-p') + 1].split(',').map(Number);
+      lsof.push(...pids);
+      return pids.map(id => `p${id}\nftxt\nn${paths[id]}\n`).join('');
+    }
     assert.equal(file, '/bin/ps');
-    return args.at(-1) === 'comm=' ? paths[pid] : String(pid === 98 ? 1 : pid - 1);
+    return Object.entries(paths).map(([id, path]) => `${id} ${Number(id) === 98 ? 1 : Number(id) - 1} ${path}\n`).join('');
   } });
   assert.deepEqual(rows, [
     { pid: 100, ppid: 99, path: paths[100], kind: 'non-app' },
     { pid: 99, ppid: 98, path: paths[99], kind: 'non-app' },
     { pid: 98, ppid: 1, path: terminal, bundleId: 'com.apple.Terminal' },
   ]);
-  assert.deepEqual(lsof, [100, 98]);
+  assert.deepEqual(lsof, [100, 99, 98]);
 });

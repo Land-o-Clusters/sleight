@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { trackApp } from '../bench/h2h/ownership.mjs';
 import { webBrowsers } from '../bench/tasks-web.mjs';
 import { REAL_APPS } from '../bench/tasks.mjs';
 
@@ -20,6 +21,7 @@ for (const [app, bundle, opens, initialStage] of [
     .replace(/^import .*;\n/gm, '').replace(/^export /gm, '')
     .replaceAll('import.meta.url', '"file:///fixture/bench/real-fixture.mjs"');
   const { openFixture } = runInNewContext(`${source}\n({ openFixture })`, {
+    trackApp,
     execFile() {}, promisify: () => () => assert.fail('no real process'),
     runOwned: () => assert.fail('no real helper'), heliumHelper: async () => '/fixture/retained-browser-helper',
     renameSync, writeFileSync, join, fileURLToPath, URL, AbortController, AbortSignal, setTimeout, clearTimeout,

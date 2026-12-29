@@ -3,6 +3,7 @@
 // neither the engine's Escape, a click nor Cancel freed it; one Escape posted to the pid did (2026-10-17 cleanup).
 // Like the Shift settle in settle-text-write.js, it goes to one verified pid. SLEIGHT_STUCK_ESCAPE=0 turns it off.
 import { verifyWindowIdentity } from './window-identity.mjs';
+import { verifyWindowIdentity as verifyDriverIdentity } from './repl/identity.mjs';
 
 // The engine's own typeText and pressKey reset macOS's HID idle time (3 of 3, docs/known-problems.md), so idle can't
 // cover a call that typed. It must cover the time since the stuck result arrived, and the helper waits up to WAIT_S
@@ -49,18 +50,31 @@ const verified = async (target, identity) => {
   return { observed, checked: verifyWindowIdentity(target, observed) };
 };
 
+function escapeTarget(checked, nativeBinding) {
+  const fallback = { appId: checked.appId, pid: checked.pid, processStart: checked.processStart };
+  if (!nativeBinding || checked.driverIdentity === undefined) return fallback;
+  const driverIdentity = verifyDriverIdentity(checked.driverIdentity, checked.driverIdentity, 'darwin');
+  if (driverIdentity.pid !== checked.pid || driverIdentity.bundleId !== checked.appId ||
+      driverIdentity.windowId !== String(checked.windowNumber) || driverIdentity.title !== checked.title) {
+    throw new Error('The leased window changed');
+  }
+  return { ...fallback, processStart: driverIdentity.processStart, driverIdentity };
+}
+
 // `target` is the lease's window; the pid is the one its identity check names, and the helper checks the running
 // app, its launch time and the lease file again before posting. `since` is when the stuck result arrived.
-export async function sendStuckEscape(target, grant, { identity, run, since, clock = () => performance.now() }) {
+export async function sendStuckEscape(target, grant, { identity, run, since, clock = () => performance.now(), nativeBinding = false }) {
   if (typeof identity !== 'function' || typeof run !== 'function') return { posted: false, reason: 'helper unavailable' };
   if (!Number.isFinite(since)) return { posted: false, reason: 'result time unknown' };
   let observed, checked;
   try { ({ observed, checked } = await verified(target, identity)); }
   catch (error) { return { posted: false, reason: String(error?.message ?? error) }; }
-  if (!(observed.hidIdleSeconds >= (clock() - since) / 1000)) return { posted: false, reason: 'user input since the result' };
+  const elapsed = clock() - since;
+  if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(observed.escapeQuietSeconds) ||
+      observed.escapeQuietSeconds < elapsed / 1000) return { posted: false, reason: 'user input since the result' };
   let result;
   try {
-    result = await run('stuck-escape.js', { appId: target.appId, pid: checked.pid, processStart: checked.processStart, lease: grant,
+    result = await run('stuck-escape.js', { ...escapeTarget(checked, nativeBinding), lease: grant,
       quietSeconds: QUIET_S, waitSeconds: WAIT_S });
   } catch (error) { return { posted: false, reason: String(error?.message ?? error) }; }
   if (result?.ok === true && result.posted === true) return { posted: true, selected: typeof result.selected === 'boolean' ? result.selected : null };
@@ -70,10 +84,10 @@ export async function sendStuckEscape(target, grant, { identity, run, since, clo
 }
 
 // The app's own menu bar ({ selected, open }), or undefined when it can't be read.
-export async function checkStuckMenu(target, { identity, run }) {
+export async function checkStuckMenu(target, { identity, run, nativeBinding = false }) {
   try {
     const { checked } = await verified(target, identity);
-    const result = await run('stuck-escape.js', { op: 'check', appId: target.appId, pid: checked.pid, processStart: checked.processStart });
+    const result = await run('stuck-escape.js', { op: 'check', ...escapeTarget(checked, nativeBinding) });
     return result?.ok === true ? { selected: result.selected ?? null, open: result.open ?? null } : undefined;
   } catch { return undefined; }
 }

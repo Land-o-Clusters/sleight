@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: lists old sleight folders without removing them and skips sleight-bench
+ok 1 - lists old sleight folders without removing them and skips sleight-bench
+  ---
+  duration_ms: 700.153959
+  type: 'test'
+  ...
+# Subtest: refuses a path that is not a sleight- folder
+ok 2 - refuses a path that is not a sleight- folder
+  ---
+  duration_ms: 85.108375
+  type: 'test'
+  ...
+# Subtest: --remove deletes only old sleight folders and leaves a held-open one
+ok 3 - --remove deletes only old sleight folders and leaves a held-open one
+  ---
+  duration_ms: 565.912625
+  type: 'test'
+  ...
+# Subtest: open-file test leaves no sleight-open-file folder
+ok 4 - open-file test leaves no sleight-open-file folder
+  ---
+  duration_ms: 17750.883625
+  type: 'test'
+  ...
+# Subtest: skill-rules test leaves no sleight-skill folder
+ok 5 - skill-rules test leaves no sleight-skill folder
+  ---
+  duration_ms: 259.956792
+  type: 'test'
+  ...
+# Subtest: preapproved-always test leaves no sleight-always folder
+ok 6 - preapproved-always test leaves no sleight-always folder
+  ---
+  duration_ms: 301.031625
+  type: 'test'
+  ...
+# Subtest: test files that create sleight-* temp dirs import trackTemp or removeTemp
+ok 7 - test files that create sleight-* temp dirs import trackTemp or removeTemp
+  ---
+  duration_ms: 261.151167
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 19999.184709

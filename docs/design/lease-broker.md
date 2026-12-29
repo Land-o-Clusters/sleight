@@ -1,5 +1,7 @@
 # Lease broker
 
+gcut1 deleted the broker on 2026-12-07 because no production code called it. This page records the design as it was.
+
 The broker lets an outside agent reserve the same window that sleight reserves.
 It uses the existing SQLite coordinator and JSON records under
 `~/Library/Application Support/sleight/leases`. It doesn't start the engine or

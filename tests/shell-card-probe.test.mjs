@@ -1,3 +1,4 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import test from 'node:test';
 import { macCommandSkip } from './requirements.mjs';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { shellCardSource, compileShellCard, attemptVerdict, acquireAdmission, runShellCard } from '../bench/shell-card-probe.mjs';
 
-const production = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const production = readConsentHostSource();
 const block = (source, name) => source.split(`// BEGIN ${name}\n`)[1].split(`// END ${name}`)[0];
 test('shell fixture keeps production panel and person guard, with receipt-only instrumentation', () => {
   const source = shellCardSource(production);

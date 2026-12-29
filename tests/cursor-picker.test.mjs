@@ -74,7 +74,8 @@ test('menu import uses VC3 validation, writes the selection, returns VC3 callout
   const catalog = await controller.catalog(); assert.equal(catalog.pets.length, 1);
   const result = await controller.apply({ op: 'import', key: catalog.pets[0].key });
   assert.equal(result.ok, true, result.text); assert.deepEqual(writes, [{ style: 'sprite', character: 'my-cat' }]);
-  assert.equal(result.text, characterCallout(prepareCharacterImport(source), { installed: true }));
+  assert.match(result.text, /^Selected my-cat\..*Ghost Hand/);
+  assert.equal(result.text.slice(result.text.indexOf('\n') + 1), characterCallout(prepareCharacterImport(source), { installed: true }));
   assert.deepEqual(fs.readFileSync(join(source, 'pet.json')), before);
   assert.equal((await controller.catalog()).pets.length, 0);
   assert.equal((await controller.catalog()).installed[0].id, 'my-cat');

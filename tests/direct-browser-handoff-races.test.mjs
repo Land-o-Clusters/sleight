@@ -1,3 +1,4 @@
+import { stallHost } from './helpers/replay-stall.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
@@ -23,6 +24,7 @@ const calls = [
 ];
 
 async function harness(t, name, args, { fast = false, afterApproval = false, runLocal } = {}) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
   const approval = deferred(), presence = deferred(), handoffPresence = deferred(), target = deferred(), cards = [], dismissed = [], actions = [];
   let asked = 0, presenceReads = 0, releaseHandoff;
   const child = new EventEmitter(), channel = new EventEmitter();
@@ -177,7 +179,9 @@ test('a local call completed before handoff remains valid and new calls are refu
   h.handoff(); h.handoffPresence.resolve({ locked: false, idleSeconds: 0 });
   for (let i = 0; i < 30 && !h.cards.length; i++) await tick();
   assert.equal(h.cards.length, 1); assert.equal(h.bridge.handoffPending(), true);
+  await stallHost(60);
   h.local('during-card');
+  await stallHost(150);
   const refused = await h.reply('during-card');
   assert.equal(refused.isError, true); assert.equal(refused.content[0].text, handoffMessages.pending);
   assert.deepEqual(h.actions, ['hover.js']);

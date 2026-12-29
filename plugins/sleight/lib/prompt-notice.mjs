@@ -6,6 +6,7 @@ export function promptNotice(text, prompt) {
   return text
     .replace('Raw CR/U+2028/U+2029 outside strings/templates, or ambiguous regex/division, <!--/--> or deep nesting. Use LF source. Escape literal CR/U+2028/U+2029 as \\r/\\u2028/\\u2029. Split ambiguous expressions into separate calls.', 'CR/U+2028/U+2029 or regex/division, <!--/-->, nesting. Use LF; escape literal terminators.')
     .replace('app_handoff needs a confirmed native app read with an input lease. Browser and document-scoped surfaces must stop for the user.', 'app_handoff needs a leased native app read. Browser/document-scoped: stop for user.')
+    .replace("app_handoff can't rule out a browser until sleight has listed this Mac's browsers. Try again in a few seconds. If it still refuses, stop for the user.", 'Browser list not ready. Retry app_handoff in seconds, else stop for user.')
     .replace('another call is pending or this session is stopped.', 'Call pending or session stopped.')
     .replace('handoff pending; the user must finish in the app.', 'handoff pending; wait for user.')
     .replace('Handoff not resumed; app kept for the user.', 'Handoff not resumed; app kept.')
@@ -71,8 +72,7 @@ export function promptNotice(text, prompt) {
     // The read compactor's notes (compact-reads.mjs) and the stop notes (menu-continuation.mjs).
     .replace(/ An app handle's [^ ]+ takes the ([^ ]+) first: /, ' App handle: $1 first: ')
     .replace('sleight: 3 calls in a row scrolled this list. In one call, click a row, then `await app.pickFromList("<whole row text>")`, which pages by key and clicks that row. If it stops, loop up to a fixed count: scroll, read with getAXState(), and stop when the target shows or the rows stop changing.',
-      'sleight: 3 scroll calls in a row. In one call, click a row, then `await app.pickFromList("<whole row text>")`. If it stops, loop scroll and getAXState() (fixed count) until the target shows or rows stop.')
-    .replace(/^sleight: (\S+) is a sorted list\. Pick its row in one call: (`[^`]*`)\.$/, 'sleight: sorted list: $2.')
+      '3 scrolls. Click a row, then `await app.pickFromList("<whole row text>")`. If it stops, loop scroll/getAXState to a limit or match.')
     .replace(', not the document; click the document before typing.', '; click the document first.')
     .replace('sleight: keyboard focus is on the window itself, so typed keys have no target.', 'sleight: window has focus; keys have no target.')
     .replace('sleight: typing reached nothing; menu-bar item ', 'sleight: typing lost; menu-bar item ')
@@ -164,7 +164,7 @@ export function promptNotice(text, prompt) {
     .replace('; keys may be lost. Check typing landed, then use a toolbar control or shortcut, not more Escape or clicks.', '; keys may be lost. Check typing landed; use a toolbar control or shortcut.')
     .replace(" If that fails too, tell the user; `sleight-mcp --doctor` prints a fix when macOS won't relaunch the helper.", ' If that fails, tell the user to run `sleight-mcp --doctor`.')
     .replace('Any action in this call may or may not have run, so read the app before you repeat one. A read alone is safe to repeat.', 'Actions may or may not have run; read the app before repeating one. Reads are safe to repeat.')
-    .replace('sleight-warning: native window identity inconclusive or no Accessibility permission; using the engine header and window guards, without equal-title replacement detection.', 'sleight-warning: native window identity unavailable; no equal-title replacement detection.')
+    .replace('sleight-warning: Window identity unverified, so same-title swaps may go undetected. To recheck, use await cua.getApp("<app>").', 'sleight-warning: Window identity unverified. Recheck with await cua.getApp("<app>").')
     .replace('Document scope stopped: window or URL changed, or no full header; the call may have acted.', 'Document scope stopped (window, URL or header); the call may have acted.')
     .replace('Read the intended window with one standalone cua.getApp call, then ask the user', 'Read it with a standalone cua.getApp call, then ask the user')
     .replace('The engine browser path is available. Check turbo settings and run sleight-mcp --doctor before retrying turbo.', 'Use the engine browser path; run sleight-mcp --doctor before retrying turbo.')
@@ -183,8 +183,8 @@ export function promptNotice(text, prompt) {
       'Copy/Cut used the native clipboard, unrestored; Paste, pbpaste and browser pastes get it.')
     .replace(" sleight can't see whether Cut took effect: an app that disables Cut for the selection ignores the key, and its Edit menu shows Cut disabled. Copy works there.",
       " sleight can't see if Cut worked; it's ignored where Edit shows Cut disabled. Copy works there.")
-    .replace('sleight-warning: native window identity is inconclusive or lacks Accessibility permission. Continuing with the engine header and existing window guards; equal-title replacement detection is unavailable.',
-      'sleight-warning: native window identity inconclusive or no Accessibility permission; using the engine header and window guards, without equal-title replacement detection.')
+    .replace('sleight-warning: Could not verify window identity or detect a replacement with the same title. To check the target, use await cua.getApp("<app>").',
+      'sleight-warning: Window identity unverified, so same-title swaps may go undetected. To recheck, use await cua.getApp("<app>").')
     .replace('Window or URL changed, or a full header is missing. That call may already have acted. Stop', 'window or URL changed, or no full header; the call may have acted. Stop')
     .replace("sleight: Action results include changed lines. Don't reread to confirm them. Read again for missing information or required guard checks.", "sleight: results show changed lines; don't reread to confirm. Read again only for missing information or guard checks.")
     .replace(/^sleight: nothing from this call ran\. (.*)'s window changed since the last call \(it was /, "sleight: nothing ran; $1's window changed since the last call (was ")
@@ -220,8 +220,6 @@ export function promptNotice(text, prompt) {
     .replace(' End a call after an action that opens a tab or page; this window keeps its app handle: send the rest on it after reading.', ' End after opening a tab/page. Keep this window\'s handle; read the result, then send the rest.')
     .replace('a bundle ID and full window header are required. Missing target identity: ', 'Need bundle ID and full window header; missing: ')
     .replace(' To look up apps or windows, send one expression with plain quotes, such as ', ' Look up apps/windows with one plain-quoted expression, e.g. ')
-    .replace('sleight: 3 scroll calls in a row. In one call, click a row, then `await app.pickFromList("<whole row text>")`. If it stops, loop scroll and getAXState() (fixed count) until the target shows or rows stop.',
-      'sleight: 3 scroll calls. In one call, click a row, then `await app.pickFromList("<whole row text>")`. If it stops, loop scroll/getAXState() with a fixed bound until target shows or rows stop.')
     .replace('Screenshot added: no text in tree. Window handle: ', 'Screenshot (textless tree). Handle: ')
     .replace(', acquired; start the next call with `let app = ', ', acquired; next call: `let app = ')
     .replace('Check typing landed; use a toolbar control or shortcut.', 'Check typing landed; use toolbar/shortcut.')

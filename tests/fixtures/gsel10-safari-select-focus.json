@@ -1,0 +1,16 @@
+{
+  "source": "gint34-glide-r1/safari-haiku-form-travel-G-r1/transcript.jsonl:148,202,204,206",
+  "trace": "gint34-glide-r1/safari-haiku-form-travel-G-r1/observations/tasks/form-travel/trace-49940.jsonl:215,276",
+  "header": "Window: \"sleight benchmark — Book a trip · Skyway\", App: Safari.",
+  "beforeFirstChoose": "\t\t\t\t\t\t\t\t\t32 pop up button (collapsed) Country, Value: Choose a country",
+  "beforeRetry": "\t\t\t\t\t\t\t\t\t32 pop up button (focused, collapsed) Country, Value: Choose a country",
+  "focusFooter": "The focused UI element is 32 pop up button (focused, collapsed) Country, Value: Choose a country",
+  "retryCall": "await app.choose(32, \"Japan\");\nlet r22 = await app.getAXState({disableDiffing: true});\nr22",
+  "retryRefusal": "choose 32 \"Japan\" -> not done: the option refused the press (LIST_STILL_OPEN, select-keys refused select-focus, open, press-option refused AX_UNAVAILABLE, close refused AX_UNAVAILABLE)",
+  "focusRefusals": [
+    "{\"t\":\"2026-12-07T06:19:41.276Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"ax-refusal\",\"version\":1,\"call\":257,\"operation\":7,\"kind\":2,\"site\":70542,\"ax\":1,\"attribute\":0}}",
+    "{\"t\":\"2026-12-07T06:20:11.289Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"ax-refusal\",\"version\":1,\"call\":342,\"operation\":7,\"kind\":2,\"site\":70542,\"ax\":1,\"attribute\":0}}"
+  ],
+  "comparisonSource": "gint34-glide-r1/cc-haiku-cc-dropdown-safari-G-r1/observations/tasks/cc-dropdown-safari/trace-86661.jsonl:59,60",
+  "comparison": "{\"t\":\"2026-12-07T06:31:02.893Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"ax-compare\",\"version\":1,\"call\":27,\"operation\":7,\"site\":70292,\"compare\":32,\"mismatch\":0,\"index\":0,\"relation\":0,\"expectedRole\":0,\"sampledRole\":0,\"expectedSubrole\":0,\"sampledSubrole\":0,\"focusFailure\":0,\"focusSource\":3,\"focusAttribute\":0,\"focusAppState\":1,\"focusWindowState\":1,\"focusWebState\":1,\"focusAppRole\":0,\"focusWindowRole\":0,\"focusWebRole\":0,\"focusActive\":0,\"focusAX\":1,\"focusMs\":1.4060416724532843}}"
+}

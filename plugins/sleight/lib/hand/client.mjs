@@ -6,10 +6,9 @@
 // Caller frames: { kind, pid, windowId, at: [x, y], path: [[x, y], ...], delayMs, beats } in global top-left screen points
 // (kCGWindowBounds and AX frames). kind is click, double, right, key, type, drag or scroll. The hand glides along path into at
 // and flourishes there beats times; a drag grabs at at and carries along path. path defaults to [at], delayMs to 0 and beats to 1.
-import { createEdgeChips } from './edge-chips.mjs';
 import { narrationLine } from '../../hooks/narration.mjs';
 import { randomBytes } from 'node:crypto';
-import { MAC_DRIVER_LOCAL_ERRORS } from '../mac-driver/errors.mjs';
+import { MAC_DRIVER_LOCAL_ERRORS, stopStartingMessage } from '../mac-driver/errors.mjs';
 import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync, watch as fsWatch } from 'node:fs';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { CURSOR_STYLES as handCursorStyles } from './settings.mjs';
@@ -63,9 +62,12 @@ export function handWireFrame(frame) {
   const marks = { ...typeof frame.retry === 'boolean' ? { retry: frame.retry } : {}, ...frame.kind === 'key' && ['take', 'give'].includes(frame.transfer) ? { transfer: frame.transfer } : {} };
   const detail = ['approval', 'payment', 'page', 'handoff', 'person'].includes(frame.detail) ? { detail: frame.detail } : {};
   const label = typeof frame.label === 'string' && !/[\x00-\x1f\x7f]/.test(frame.label) ? [...frame.label].slice(0, 40).join('') : undefined;
-  if (frame.hand === 'status') return ['waiting', 'error', 'done', 'handback', 'thinking', 'paused'].includes(frame.state)
-    ? { hand: 'status', ...measured, state: frame.state, ...area ? { area } : {}, ...detail, pid, windowId, ...spoken, ...at ? { at } : {}, ...frame.state === 'done' && typeof frame.ok === 'boolean' ? { ok: frame.ok } : {} } : 'state';
   const rect = Array.isArray(frame.rect) && frame.rect.length === 4 && frame.rect.every(v => Number.isFinite(v) && Math.abs(v) <= 100000) && frame.rect[2] > 0 && frame.rect[3] > 0 ? frame.rect.map(round) : undefined;
+  const cue = area === 'window' && frame.state === 'thinking' && (kinds.has(frame.kind) || ['select', 'navigate'].includes(frame.kind))
+    ? { kind: frame.kind, ...frame.kind === 'type' && frame.detail === 'setValue' ? { detail: 'setValue' } : {},
+      ...rect ? { rect } : {} } : {};
+  if (frame.hand === 'status') return ['waiting', 'error', 'done', 'handback', 'thinking', 'paused'].includes(frame.state)
+    ? { hand: 'status', ...measured, ...cue, state: frame.state, ...area ? { area } : {}, ...detail, pid, windowId, ...spoken, ...at ? { at } : {}, ...frame.state === 'done' && typeof frame.ok === 'boolean' ? { ok: frame.ok } : {} } : 'state';
   if (frame.hand === 'aim') {
     // The host's aim draws the same for every kind and its kind list has no move, so a move aim goes as click.
     if (frame.kind !== 'move' && !kinds.has(frame.kind)) return 'kind';
@@ -107,6 +109,8 @@ function packGeometry(frame) {
   line = JSON.stringify({ ...frame, geometry: { ...frame.geometry, references } }) + '\n';
   return Buffer.byteLength(line) <= 65536 ? line : undefined;
 }
+const terminal = frame => frame?.hand === 'status' && (frame.state === 'handback' || frame.state === 'done' && frame.ok !== true);
+
 /** Private, collection-only producer transport. A capture is an opaque acquisition ticket, never wire JSON.
  * @typedef {{call: string, action: number, attempt: number, ordinal: number}} GeometryPrefix
  * @typedef {{seq: number, rects: number[][], departed: boolean}} GeometryReference
@@ -227,7 +231,6 @@ function createGeometryChannel({ nonce, allocate, running, write, project, remem
     },
     get state() { return { session, turn, active: turn !== undefined, poisoned, pending: pending.size, epoch, after, prefix, admitted: [...admitted].map(([seq, ref]) => ({ seq, ...ref })) }; },
   });
-  const terminal = frame => frame.hand === 'status' && (frame.state === 'handback' || frame.state === 'done' && frame.ok !== true);
   return { channel, acknowledge, poison,
     publicFrame(wire) {
       // A refused private frame must still reach ordinary host admission on the plain wire.
@@ -421,7 +424,6 @@ export function usageFrame(value) {
  *  usage: the menu's usage row ({ native?, turbo?, saved } or undefined), read at most every usageMs, or null for none. */
 export function createHandClient({ env = process.env, platform = process.platform, setting = () => handSetting({ env, platform }),
   built = options => getPlatform(platform).nativeHost.built(options), prepare = options => getPlatform(platform).nativeHost.prepare(options),
-  openReplay = async (run, first) => (await import('../runs/command.mjs')).runsCommand(['open', run], { atSeq: first, out: () => {} }),
   menuOnly = false, onMenuReady = () => {}, trace = () => {}, onPause = () => {}, now = Date.now, defer = setImmediate, recheckMs = 60000, killAfterMs = 2000,
   setHand = async enabled => (await import('./command.mjs')).writeHandSetting({ enabled }),
   permissions = { menu: async () => (await command()).permissionsMenu(), apply: async (event, offered) => (await command()).applyMenuEvent(event, offered) },
@@ -430,42 +432,66 @@ export function createHandClient({ env = process.env, platform = process.platfor
   watch = (folder, listener) => getPlatform(platform).hand.supported ? fsWatch(folder, { persistent: false }, listener) : undefined } = {}) {
   if (cursorStyle !== undefined && !handCursorStyles.includes(cursorStyle)) throw Error('HAND_CURSOR_STYLE_INVALID');
   const nonce = randomBytes(32).toString('hex'), queue = [];
+  // With SLEIGHT_TRACE the host also says where its glove and Stop are (stop-report lines), for the trace alone.
+  const reportStop = !!env.SLEIGHT_TRACE;
   // host: none, starting, running or dead (failed or closed this session; final). hand: the settings allow the hand.
-  const recording = () => { try { return setting()?.record_runs === true; } catch { return false; } };
-  const chips = createEdgeChips({ now, send: data => { if (host === 'running') write(JSON.stringify({ hand: 'edge', nonce, ...data }) + '\n'); } });
   let seq = 0, child, host = 'none', starting, hand = false, capture = 'hidden', checked = now(), checking = false, events = '', target, wideTarget;
   let style = cursorStyle, narration = 'off', voice;
   let paused = false, closed = false, respawned = false, pauseRequest, restoreRequest, protectionLost = false, unknownApp = false;
-  const hintListeners = new Set();
+  const hintListeners = new Set(), permissionListeners = new Set();
+  let decision, observedHost, observedRecording, wantsReceipts;
+  function writeCue(wire, context, delay, urgent) {
+    if (decision && style === 'sprite') {
+      const enabled = wantsReceipts() === true;
+      if ((observedHost !== child || observedRecording !== enabled) &&
+          write(JSON.stringify({ hand: 'glide', nonce, decisions: enabled }) + '\n', { urgent: true })) {
+        observedHost = child; observedRecording = enabled;
+      }
+    }
+    const sent = write(act(wire, delay), { urgent });
+    decision?.({ seq, call: context?.call, index: context?.index, disposition: sent ? 'sent' : 'dropped',
+      phase: wire.area && wire.kind ? 'act' : wire.state ?? wire.hand ?? 'act', kind: wire.kind, detail: wire.detail,
+      window: !!wire.windowId, point: !!wire.at, rect: !!wire.rect,
+      terminal: wire.state === 'handback' || wire.state === 'done' && !wire.ok });
+  }
   const clearWaiters = new Map();
   let activityAt = -Infinity;
+  let busy = false;
+  const sendBusy = () => write(JSON.stringify({ hand: 'menu-busy', nonce, busy }) + '\n', { urgent: true });
   // Sprite options (A2): perch mode and the character's lines. The host gets them in one picker frame after a character.
   let perch = false, lines = true, size = DEFAULT_CHARACTER_SIZE, stageAttention = true, optionsSent;
   // The last sprite built and its placement options. Small in trail mode omits the perch keys, so a perch-only fault
   // never refuses that character. Larger sizes always use the placement runtime.
-  let spriteSource, spriteOptions;
+  let spriteSource, spriteOptions, pendingStage;
   let cast, session, sessionAttempted = false;
-  let buildController, buildStarted;
+  let buildController, buildStarted, building;
   const upgradeController = new AbortController();
   // Hosts with an attached worker are left to finish their consent channel before exiting.
   const attached = new WeakSet();
-  let consentClaimed = false, resetting, glideStop;
+  let consentClaimed = false, resetting, glideStop, yieldingPID = 0;
+  let sessionStop, gapOwner;
   const glideStopFailure = () => Object.assign(Error(MAC_DRIVER_LOCAL_ERRORS.HAND_HOST_UNAVAILABLE.message),
     { code: 'HAND_HOST_UNAVAILABLE', delivery: 'not-sent', retry: 'safe' });
   const stopFrame = (phase, state) => JSON.stringify({ hand: 'glide-stop', nonce, token: state.token, phase,
     ...phase === 'begin' ? { pid: state.pid, windowId: state.windowId } : {} }) + '\n';
+  const sendYielding = window => {
+    if (closed || menuOnly || host !== 'running') return;
+    const pid = window?.pid ?? 0;
+    if (window !== undefined && !id(pid, 2147483647) || pid === yieldingPID) return;
+    yieldingPID = pid;
+    write(JSON.stringify({ hand: 'yielding', nonce, pid }) + '\n', { urgent: true });
+  };
   const endGlideStop = state => {
     if (glideStop !== state) return;
     glideStop = undefined; clearTimeout(state.timer);
-    if (host === 'running') write(stopFrame('end', state), { urgent: true });
-  };
-  const unavailableGlideStop = state => {
-    state.unavailable = true;
-    endGlideStop(state);
-    state.resolve(state.end);
+    gapOwner = state.ready && !state.failure && !state.stopped ? child : undefined;
+    sendYielding();
+    if (!state.draining && host === 'running') write(stopFrame('end', state), { urgent: true });
+    state.draining?.();
   };
   const failedGlideStop = state => {
     const error = glideStopFailure();
+    state.failure = error;
     endGlideStop(state);
     state.fail(error);
     state.reject(error);
@@ -496,14 +522,17 @@ export function createHandClient({ env = process.env, platform = process.platfor
   };
   hand = read();
   const note = (direction, detail) => { try { trace(direction, detail); } catch {} };
-  const write = (line, { urgent = false, onBackpressure } = {}) => {
+  const write = (line, { urgent = false, onBackpressure, onSoftLimit } = {}) => {
     try {
       // A replacement has no old target inventory. Keep character frames out until a real turn end empties it.
       if (protectionLost && JSON.parse(line).hand === 'character') return false;
       if (child.stdin.writableLength + Buffer.byteLength(line) > 4 * 1024 * 1024) {
         protectionLost = true; die('backlog'); return false;
       }
-      if (!urgent && child.stdin.writableLength > 65536) { note('hand-dropped', { reason: 'backpressure' }); return false; }
+      if (!urgent && child.stdin.writableLength > 65536) {
+        onSoftLimit?.();
+        note('hand-dropped', { reason: 'backpressure' }); return false;
+      }
       // false means queued, with backpressure. It is not a failed write.
       if (child.stdin.write(line) === false) onBackpressure?.(child.stdin);
       return true;
@@ -569,6 +598,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
     try { ending.stdin.end(); } catch {}
   };
   const stop = () => {
+    discardStageRetry();
     queue.length = 0;
     if (!child) return;
     const ending = child; child = undefined;
@@ -592,6 +622,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
     }
     host = 'dead';
     geometry.poison();
+    gapOwner = undefined;
     stop(); events = ''; consentClaimed = false;
     for (const resolve of clearWaiters.values()) resolve(false);
     clearWaiters.clear();
@@ -605,7 +636,14 @@ export function createHandClient({ env = process.env, platform = process.platfor
     if (!permissions || event.nonce !== nonce || !(keys === 'nonce,permissions' && event.permissions === 'revoke-all' ||
         keys === 'nonce,permissions,target' && ['revoke', 'block'].includes(event.permissions) && typeof event.target === 'string' && event.target.length <= 300)) return false;
     note('permissions-click', { op: event.permissions });
-    Promise.resolve().then(() => permissions.apply(event, perms?.offered)).then(() => refreshPermissions(),
+    Promise.resolve().then(() => permissions.apply(event, perms?.offered)).then(changed => {
+      // Re-read the authoritative file before the next action, even if the
+      // menu payload is unchanged or the filesystem watcher missed the edit.
+      if (changed) for (const listener of permissionListeners) {
+        try { listener(); } catch { note('permissions-failed', { code: 'REFRESH_FAILED' }); }
+      }
+      refreshPermissions();
+    },
       error => note('permissions-failed', { code: /^[A-Z][A-Z0-9_]{0,127}$/.test(error?.message) ? error.message : 'PERMISSIONS_FAILED' }));
     return true;
   }
@@ -614,9 +652,12 @@ export function createHandClient({ env = process.env, platform = process.platfor
     const reasons = ['path', 'permissions', 'size', 'type', 'decode', 'alpha', 'pixels', 'changed', 'timeout', 'child', 'sandbox'];
     if (event.nonce !== nonce || Object.keys(event).sort().join() !== 'hand,id,loaded,nonce,reason,warnings' || typeof event.loaded !== 'boolean' ||
       typeof event.id !== 'string' || !/^[a-z0-9-]{1,48}$/.test(event.id) || !(event.loaded ? event.reason === null : reasons.includes(event.reason)) ||
-      !Array.isArray(event.warnings) || !event.warnings.every(w => ['chroma fringe', 'ink in an unused cell'].includes(w))) return false;
+      !Array.isArray(event.warnings) || !event.warnings.every(w => ['chroma fringe', 'ink in an unused cell',
+        'rig manifest', 'rig unregistered', 'rig path', 'rig permissions', 'rig size', 'rig changed', 'rig pin', 'rig parse'].includes(w))) return false;
     note(event.loaded ? 'hand-character' : 'hand-character-refused', { id: event.id, ...event.reason ? { reason: event.reason } : {},
       ...event.warnings.length ? { warnings: event.warnings } : {} });
+    if (event.loaded && event.warnings.some(w => w.startsWith('rig ')) &&
+        spriteSource?.character.rigPin && spriteSource.character.manifest.id === event.id) requestStage(true);
     if (pickerLoad === event.id) {
       pickerLoad = undefined;
       if (!event.loaded) {
@@ -638,24 +679,61 @@ export function createHandClient({ env = process.env, platform = process.platfor
   // The Windows host draws the ring trail and admits only its base character
   // schema. Mac seating settings must not change that host's wire contract.
   const currentSpriteOptions = () => platform === 'win32' ? { perch: false } : { perch: perch || size !== 'small', size, stageAttention };
-  const spriteFrame = () => {
-    const options = currentSpriteOptions();
-    const frame = { ...characterFrame(spriteSource.character, { nonce, seq: 0, resolve: spriteSource.resolve, ...options }),
+  const buildSpriteFrame = (source, options) => {
+    const frame = { ...characterFrame(source.character, { nonce, seq: 0, resolve: source.resolve, ...options }),
       ...session && platform !== 'win32' ? { sessionBadge: session.badge } : {} };
     if (platform === 'win32') delete frame.lines;
     if (Buffer.byteLength(JSON.stringify(frame)) > 32768) throw Error('CHARACTER_INVALID');
+    return frame;
+  };
+  const spriteFrame = () => {
+    const options = currentSpriteOptions(), frame = buildSpriteFrame(spriteSource, options);
     spriteOptions = JSON.stringify(options); return frame;
   };
-  const wantsStage = () => currentSpriteOptions().perch && (size === 'stage' || typeof size === 'number');
-  function requestStage() {
-    const source = spriteSource;
-    if (!wantsStage() || !source?.character.builtin || source.character.stageKey) return;
+  const wantsStage = () => currentSpriteOptions().perch && (size === 'medium' || size === 'stage' || typeof size === 'number');
+  function discardStageRetry() {
+    if (!pendingStage) return;
+    pendingStage.started.stdin.removeListener('drain', retryStage);
+    pendingStage = undefined;
+  }
+  function retryStage() {
+    const upgrade = pendingStage;
+    if (!upgrade) return;
+    pendingStage = undefined;
+    sendStageUpgrade(upgrade);
+  }
+  function sendStageUpgrade(upgrade) {
+    const { started, source, ready, medium } = upgrade;
+    if (pendingStage || host !== 'running' || child !== started || style !== 'sprite' ||
+        spriteSource !== source || character !== source.character.manifest.id ||
+        !wantsStage() || (size === 'medium') !== medium) return;
+    try {
+      const next = { ...source, original: source.original ?? source.character, mediumBank: medium, character: ready }, options = currentSpriteOptions();
+      const sprite = buildSpriteFrame(next, options);
+      // Only the relay's soft limit leaves this frame unsent. A false
+      // return from stdin.write already queued it and needs no retry.
+      if (!write(JSON.stringify({ ...sprite, seq: ++seq }) + '\n', { onSoftLimit() {
+        pendingStage = upgrade;
+        started.stdin.once('drain', retryStage);
+      } })) return;
+      spriteSource = next; spriteOptions = JSON.stringify(options);
+      sendOptions(true);
+    } catch { note('hand-stage-fallback', { reason: 'CHARACTER_INVALID' }); }
+  }
+  function requestStage(fallback = false) {
+    const source = spriteSource, started = child, medium = size === 'medium';
+    if (pendingStage && pendingStage.medium !== medium) {
+      discardStageRetry();
+      fallback = true;
+    }
+    if (!wantsStage()) { discardStageRetry(); return; }
+    if (pendingStage || !source?.character.builtin || source.character.stageKey && !!source.mediumBank === medium) return;
+    // Native rigs are ready with the first character frame, at every rung.
+    if (source.character.rigPin && !source.character.stageKey && !fallback) return;
     stageCache ??= createCharacterStageCache();
-    stageCache.ensure(source.character).then(ready => {
-      if (!ready || host !== 'running' || style !== 'sprite' || spriteSource !== source || !wantsStage()) return;
-      spriteSource = { ...source, character: ready };
-      try { const sprite = spriteFrame(); pickerLoad = sprite.id; write(JSON.stringify({ ...sprite, seq: ++seq }) + '\n'); sendOptions(true); }
-      catch { note('hand-stage-fallback', { reason: 'CHARACTER_INVALID' }); }
+    const original = source.original ?? source.character;
+    stageCache.ensure(original, { medium }).then(ready => {
+      if (ready) sendStageUpgrade({ started, source, ready, medium });
     }).catch(() => note('hand-stage-fallback', { reason: 'STAGE_RENDER_FAILED' }));
   }
   const sendOptions = (force = false) => {
@@ -663,7 +741,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
     requestStage();
     // Placement changed: rebuild the character frame before sending the perch and lines options.
     if (spriteSource && spriteOptions !== JSON.stringify(currentSpriteOptions())) {
-      try { const sprite = spriteFrame(); pickerLoad = sprite.id; write(JSON.stringify({ ...sprite, seq: ++seq }) + '\n'); force = true; }
+      try { const sprite = spriteFrame(); write(JSON.stringify({ ...sprite, seq: ++seq }) + '\n'); force = true; }
       catch (error) { note('hand-sprite-fallback', { reason: 'CHARACTER_INVALID' }); }
     }
     const options = { perch: currentSpriteOptions().perch, lines }, text = JSON.stringify(options);
@@ -690,12 +768,14 @@ export function createHandClient({ env = process.env, platform = process.platfor
   async function pickerFallback(picker, id) {
     // Serialize recovery with choices. A late refusal must never replace a newer choice.
     if (host !== 'running' || style !== 'sprite' || character !== id) return;
+    discardStageRetry();
     style = 'ring'; pickerLoad = undefined;
     pickerFrame({ op: 'style', style });
     const result = await picker.apply({ op: 'select', style: 'ring' });
     if (!result.ok) pickerNotice(`Showing the ring, but the saved cursor choice could not update. ${result.text ?? ''}`);
   }
   async function pickerStyle(next, picker) {
+    discardStageRetry();
     style = next.style; if (next.character) character = next.character;
     pickerLoad = undefined;
     let sprite;
@@ -753,7 +833,8 @@ export function createHandClient({ env = process.env, platform = process.platfor
         if (result.ok && result.lines) { lines = result.lines === 'on'; sendOptions(); }
         else if (result.ok && CHARACTER_SIZES.includes(result.size)) { size = result.size; sendOptions(); }
         else if (result.ok) await pickerStyle(result, picker);
-        if (result.text) pickerNotice(result.text);
+        // A failed load already reported the fallback and changed the selection to the ring.
+        if (result.text && (!result.ok || result.style !== 'sprite' || style === 'sprite')) pickerNotice(result.text);
       }
       await pickerCatalog(picker, event.op === 'refresh');
     }).catch(error => { if (host === 'running') pickerNotice(`The Cursor menu could not update: ${error.message}`); })
@@ -770,12 +851,32 @@ export function createHandClient({ env = process.env, platform = process.platfor
       const text = events.slice(0, end); events = events.slice(end + 1);
       let event;
       try { event = JSON.parse(text); } catch {}
+      if (event?.hand === 'stop-report') {
+        const { hand: _, nonce: from, item, onScreen, action, stop, ...more } = event;
+        if (reportStop && from === nonce && !Object.keys(more).length && ['shown', 'hidden'].includes(item) &&
+            typeof onScreen === 'boolean' && typeof action === 'boolean' && ['square', 'corner', 'none'].includes(stop))
+          note('stop-report', { pid: owner.pid, item, onScreen, action, stop });
+        continue;
+      }
       if (event?.hand === 'glide-stop') {
-        if (event.nonce !== nonce || Object.keys(event).sort().join() !== 'hand,nonce,phase,token' ||
+        // One session press per completed action. A begin may already be in
+        // flight when this arrives, so the next ready closes the gap.
+        const keys = Object.keys(event).sort().join();
+        const stamped = Number.isSafeInteger(event.pressedUs) && event.pressedUs >= 0;
+        if (event.phase === 'session-stop') {
+          if (gapOwner === owner && event.nonce === nonce &&
+              (keys === 'hand,nonce,phase' || stamped && keys === 'hand,nonce,phase,pressedUs')) {
+            gapOwner = undefined;
+            sessionStop?.();
+          }
+          continue;
+        }
+        const activePress = event.phase === 'stop' && stamped && keys === 'hand,nonce,phase,pressedUs,token';
+        if (event.nonce !== nonce || (!activePress && keys !== 'hand,nonce,phase,token') ||
             !glideStop || event.token !== glideStop.token) continue;
         const state = glideStop;
-        if (event.phase === 'ready') { clearTimeout(state.timer); state.resolve(state.end); }
-        else if (event.phase === 'control-unavailable') unavailableGlideStop(state);
+        if (event.phase === 'ready' && !state.draining) { gapOwner = undefined; clearTimeout(state.timer); state.ready = true; state.resolve(state.end); }
+        else if (event.phase === 'ended' && state.draining) endGlideStop(state);
         else if (event.phase === 'unavailable') failedGlideStop(state);
         else if (event.phase === 'stop' && !state.stopped) { state.stopped = true; state.stop(); }
         continue;
@@ -785,14 +886,14 @@ export function createHandClient({ env = process.env, platform = process.platfor
       if (event?.hand === 'narration-check' && event.nonce === nonce && Object.keys(event).sort().join() === 'hand,nonce,secure,token' && typeof event.secure === 'boolean') {
         const done = narrationChecks.get(event.token); narrationChecks.delete(event.token); done?.(!event.secure); continue;
       }
-      if (event?.hand === 'replay' && event.nonce === nonce && Object.keys(event).sort().join() === 'first,hand,nonce,run' &&
-          recording() && Number.isSafeInteger(event.first) && chips.consume(event.run, event.first)) {
-        Promise.resolve().then(() => openReplay(event.run, event.first)).catch(() => note('hand-replay-failed', {})); continue;
-      }
       if (event?.hand === 'consent-ready' && event.nonce === nonce && Object.keys(event).sort().join() === 'hand,nonce,token') {
         resetWaiters.get(event.token)?.(); continue;
       }
       if (event && typeof event === 'object' && Object.hasOwn(event, 'permissions') && permissionEvent(event)) continue;
+      if (event?.hand === 'decision') {
+        if (event.nonce === nonce && Number.isSafeInteger(event.seq) && event.seq > 0 && event.seq <= seq) decision?.(event);
+        continue;
+      }
       if (event?.hand === 'character' && characterEvent(event)) continue;
       if (event?.hand === 'hint') {
         const at = point(event.at);
@@ -867,7 +968,11 @@ export function createHandClient({ env = process.env, platform = process.platfor
     if (cold) note('hand-building', { reason: 'cold-cache', timeoutMs: 600000 });
     try {
       buildStarted = now(); buildController = new AbortController();
-      const result = await prepare({ signal: buildController.signal, upgradeSignal: upgradeController.signal, onProgress: detail => note('hand-build', detail) });
+      const result = await prepare({ signal: buildController.signal, upgradeSignal: upgradeController.signal, waitForBuild: true,
+        onProgress(detail) {
+          if (!detail.status && (detail.stage === 'lock' || detail.stage === 'compile')) building.resolve(detail);
+          note('hand-build', detail);
+        } });
       buildController = undefined;
       if (cold) note('hand-built', { status: result?.status, code: result?.code, ...result?.detail ? { detail: result.detail } : {} });
       if (host === 'dead') return undefined;
@@ -895,7 +1000,8 @@ export function createHandClient({ env = process.env, platform = process.platfor
         }
         if (host === 'dead') return undefined;
       }
-      const started = result.spawn({ capture, consent, ...menuOnly ? { menuOnly: true } : {}, ...cursorStyle !== undefined || style !== 'glove' ? { cursorStyle: style } : {} });
+      const started = result.spawn({ capture, consent, ...menuOnly ? { menuOnly: true } : {}, ...cursorStyle !== undefined || style !== 'glove' ? { cursorStyle: style } : {},
+        ...reportStop ? { report: true } : {} });
       started.on('error', error => { if (child === started) die('spawn', { code: error?.code }); });
       started.stdin.on('error', error => { if (child === started) die('pipe', { code: error?.code }); });
       started.stdout?.on('data', chunk => { if (child === started) onEvents(chunk, started); });
@@ -906,6 +1012,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
       setHandPid(started.pid);
       note('hand-started', { pid: started.pid, consent });
       write(menu());
+      if (busy) sendBusy();
       if (geometry.active) geometry.quarantine();
       if (child !== started) return undefined;
       if (paused) {
@@ -915,14 +1022,30 @@ export function createHandClient({ env = process.env, platform = process.platfor
         if (child !== started) return undefined;
         if (!geometry.active && target && style !== 'glove') write(act({ hand: 'status', state: 'paused', ...target }));
       }
+      // Expired startup frames cannot be replayed. Withhold the sprite
+      // until a real terminal if any current protection would be missing.
+      const readyAt = now();
+      const expired = (wire, at) => cold && readyAt - at > (wire.delayMs ?? 0) + 1500;
+      if (sprite && decision && cold) {
+        let lost = false;
+        for (const { wire, at, urgent } of queue) {
+          if (wire.hand === 'status' && (wire.state === 'handback' || wire.state === 'done' && !wire.ok)) lost = false;
+          else if (urgent && expired(wire, at)) lost = true;
+        }
+        if (lost) protectionLost = true;
+      }
       // The character frame goes once, before any queued act, on the acts' sequence counter.
       if (sprite) { write(JSON.stringify({ ...sprite, seq: ++seq }) + '\n'); sendOptions(true); }
       statsAt = -Infinity;
       refreshUsage();
-      for (const { wire, at } of queue.splice(0)) {
+      for (const { wire, at, context, urgent } of queue.splice(0)) {
         if (geometry.active) { geometry.poison(); continue; }
-        if (cold && now() - at > (wire.delayMs ?? 0) + 1500) { note('hand-dropped', { reason: 'build-delay' }); continue; }
-        write(act(wire, Math.max(0, (wire.delayMs ?? 0) - (now() - at))));
+        if (expired(wire, at)) {
+          note('hand-dropped', { reason: 'build-delay' });
+          decision?.({ ...context, disposition: 'dropped', phase: wire.state ?? wire.hand ?? 'act', hide: 'build-delay' });
+          continue;
+        }
+        writeCue(wire, context, Math.max(0, (wire.delayMs ?? 0) - (now() - at)), urgent);
       }
       return started;
     } catch (error) { buildController = undefined; die('spawn', { code: error?.code ?? error?.message }); return undefined; }
@@ -937,6 +1060,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
   const begin = next => {
     if (host !== 'running') {
       host = 'starting';
+      building = Promise.withResolvers();
       const pending = next.then(Boolean).finally(() => { if (starting === pending) starting = undefined; });
       starting = pending;
     }
@@ -959,7 +1083,6 @@ export function createHandClient({ env = process.env, platform = process.platfor
       checking = false; checked = now();
       const before = JSON.stringify([hand, capture, narration, voice]);
       hand = read();
-      chips.recording(recording());
       if (!hand) queue.length = 0;
       if (host === 'running' && before !== JSON.stringify([hand, capture, narration, voice])) {
         if (!hand) { write(JSON.stringify({ hand: 'hide', nonce }) + '\n'); note('hand-off', { reason: 'setting' }); }
@@ -982,19 +1105,51 @@ export function createHandClient({ env = process.env, platform = process.platfor
   catch {} // no settings folder yet: the minute's recheck covers it
 
   const client = Object.freeze({
+    yieldForPerson: sendYielding,
+    setGlideSessionStop(handler) { sessionStop = handler; },
+    cursorSetting: setting,
+    onCharacterDecision(listener, enabled = () => true) { decision = listener; wantsReceipts = enabled; },
     async beginGlideStop(window, stop) {
-      if (closed || menuOnly || !id(window?.pid, 2147483647) || !id(Number(window?.windowId), 4294967295) || typeof stop !== 'function')
+      // Windowless local input names only its process. Stop no longer follows window geometry.
+      const processOnly = window?.windowId === undefined;
+      if (closed || menuOnly || !id(window?.pid, 2147483647) || !processOnly && !id(Number(window?.windowId), 4294967295) || typeof stop !== 'function')
         throw glideStopFailure();
-      if (!await ensure() || host !== 'running' || glideStop) throw glideStopFailure();
+      // Never queue an input behind a cold build. Keep the launch alive for
+      // the next request, including when this input triggered the launch.
+      const ready = ensure();
+      if (host === 'starting') {
+        const status = await Promise.race([ready, building.promise]);
+        if (status && host === 'starting' && buildController) {
+          const { expectedCompileMs } = status;
+          throw Object.assign(Error(stopStartingMessage(expectedCompileMs)),
+            { code: 'HAND_HOST_STARTING', delivery: 'not-sent', retry: 'safe', expectedCompileMs });
+        }
+      }
+      if (!await ready || host !== 'running' || glideStop) throw glideStopFailure();
       return new Promise((resolve, reject) => {
-        const state = { token: randomBytes(16).toString('hex'), pid: window.pid, windowId: Number(window.windowId), resolve, reject, stop };
+        const state = { token: randomBytes(16).toString('hex'), pid: window.pid,
+          windowId: processOnly ? undefined : Number(window.windowId), resolve, reject, stop };
         state.end = () => endGlideStop(state);
+        // The host orders accepted mouse-downs before ended. Keep the
+        // token current up to that exact frame, including on success.
+        state.end.drain = () => state.drainPromise ??= (async () => {
+          if (glideStop === state) await new Promise(done => {
+            state.draining = done;
+            state.timer = setTimeout(() => failedGlideStop(state), 1000);
+            if (!write(stopFrame('end', state), { urgent: true })) failedGlideStop(state);
+          });
+          if (state.failure && !state.stopped) throw Object.assign(state.failure, { delivery: 'unknown', retry: 'read-first' });
+        })();
         state.end.failure = new Promise(fail => { state.fail = fail; });
-        Object.defineProperty(state.end, 'controlUnavailable', { get: () => state.unavailable === true });
         glideStop = state;
         state.timer = setTimeout(() => failedGlideStop(state), 1000);
         if (!write(stopFrame('begin', state), { urgent: true })) failedGlideStop(state);
       });
+    },
+    onPermissionChange(listener) {
+      if (typeof listener !== 'function' || closed) return () => {};
+      permissionListeners.add(listener);
+      return () => permissionListeners.delete(listener);
     },
     onHint(listener) {
       if (typeof listener !== 'function' || closed) return () => {};
@@ -1002,6 +1157,11 @@ export function createHandClient({ env = process.env, platform = process.platfor
       return () => hintListeners.delete(listener);
     },
     startMenu() { return menuOnly ? ensure() : Promise.resolve(false); },
+    menuBusy(value) {
+      if (menuOnly || closed || busy === value) return;
+      busy = value;
+      if (host === 'running') sendBusy();
+    },
     // Admission only primes an existing host. Its ordinary lazy start point is unchanged.
     primeCall() {
       const began = performance.now();
@@ -1019,7 +1179,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
       activityAt = now();
       ensure('activity').then(ok => { if (ok && host === 'running') write(JSON.stringify({ hand: 'activity', nonce }) + '\n'); });
     },
-    send(frame) {
+    send(frame, context) {
       recheck();
       const stale = geometry.active && geometry.stale(frame);
       // A stale terminal cannot close the current turn. A stale action still has a target to protect.
@@ -1027,7 +1187,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
       if (host === 'dead') { geometry.droppedTerminal(frame); return; }
       // A new app to act in changes the menu's Never Act in row.
       if (host === 'running' && currentApp()?.bundleId !== permsApp) refreshPermissions();
-      const turnEnd = frame?.hand === 'status' && (frame.state === 'handback' || frame.state === 'done' && frame.ok !== true);
+      const turnEnd = terminal(frame);
       if (menuOnly || !hand || host === 'dead') return;
       if (style === 'glove' && ['aim', 'status', 'wide'].includes(frame?.hand)) return;
       const wire = handWireFrame({ ...frame, say: narration === 'off' ? undefined : frame.say });
@@ -1056,30 +1216,38 @@ export function createHandClient({ env = process.env, platform = process.platfor
       if (geometry.ending && wire.hand === 'status') { delete wire.at; delete wire.windowRect; note('hand-status-anchor', { reason: 'closing-turn' }); }
       if (wire.hand !== 'status' || wire.area) target = { pid: wire.pid, windowId: wire.windowId, at: wire.at,
         ...wire.area ? { area: wire.area } : {}, ...wire.windowRect ? { windowRect: wire.windowRect } : {} };
-      if (host === 'running') { write(act(wire), { urgent: wire.area !== undefined || wire.at !== undefined || wire.windowRect !== undefined }); return; }
-      if (queue.length < 32) queue.push({ wire, at: now() });
+      const urgent = wire.area !== undefined || wire.at !== undefined || wire.windowRect !== undefined;
+      if (host === 'running') { writeCue(wire, context, wire.delayMs, urgent); return; }
+      if (queue.length < 32) queue.push({ wire, at: now(), context: { call: context?.call, index: context?.index }, urgent });
+      else if (decision) {
+        if (urgent && style === 'sprite') protectionLost = true;
+        decision({ call: context?.call, index: context?.index, disposition: 'dropped', hide: 'backlog' });
+      }
       ensure('frame');
     },
     // Records already passed the cursor privacy projection. Aim and status share act's nonce and sequence.
     // An aim without a point and window (the admission preview) has nothing to draw and is no dropped frame.
-    cursor(event) {
+    cursor(event, anchor) {
       if (geometry.active && geometry.stale(event) && event?.type !== 'action') return;
       if (host === 'dead' && event?.type === 'status') {
         geometry.droppedTerminal({ ...event, hand: 'status', ok: event.call ? true : undefined });
         return;
       }
-      if (style === 'sprite' && hand && host !== 'dead' && !geometry.stale(event)) chips.receive(event, recording());
       if (style === 'glove' || !hand || host === 'dead') return;
       if (event?.type === 'action' && event.phase === 'aim') {
         if (!event.point || !event.window?.pid || !event.window?.id) return;
         client.send({ hand: 'aim', kind: ['select', 'navigate'].includes(event.kind) ? 'click' : event.kind, pid: event.window.pid, windowId: event.window.id,
-          at: event.point, windowRect: event.window.rect, retry: event.retry, transfer: event.transfer, rect: event.rect, label: event.label, say: event.say, turn: event.turn });
-      } else if (event?.type === 'status' && (target || wideTarget) && event.state !== 'idle') {
+          at: event.point, windowRect: event.window.rect, retry: event.retry, transfer: event.transfer, rect: event.rect, label: event.label, say: event.say, turn: event.turn }, event);
+      } else if (event?.type === 'status' && event.state !== 'idle') {
+        if (!anchor && !target && !wideTarget) {
+          decision?.({ call: event.call, disposition: 'no-target', phase: event.state }); return;
+        }
         const terminal = event.state === 'handback' || event.state === 'done' && !event.call;
-        if (!target && !terminal) return;
+        if (!anchor && !target && !terminal) return;
         if (unknownApp && !geometry.active && (!terminal || host !== 'running')) return;
+        if (anchor && !terminal) target = anchor;
         // A call's done is its success; the ring bursts for it.
-        client.send({ hand: 'status', state: event.state, ...(target ?? wideTarget), ...target?.windowId === 0 ? { area: 'app' } : {}, detail: event.detail, say: event.say, turn: event.turn, ...event.state === 'done' && event.call ? { ok: true } : {} });
+        client.send({ hand: 'status', state: event.state, ...(anchor ?? target ?? wideTarget), ...!anchor && target?.windowId === 0 ? { area: 'app' } : {}, detail: event.detail, say: event.say, turn: event.turn, ...event.state === 'done' && event.call ? { ok: true } : {} }, event);
       }
     },
     hide(reason) {
@@ -1112,7 +1280,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
           finish(false);
         }, remaining);
         clearWaiters.set(token, (value, kind) => { if (!value) finish(false); else if (kind === (frame ? 'placed-ready' : 'clear-ready')) { acknowledged = true; ready(); } });
-        written = write(JSON.stringify({ hand: 'clear', nonce, token, ...frame ? { placed: true, placementSeq: seq } : {}, ...style === 'sprite' && currentSpriteOptions().perch && size !== 'small' ? { keepStage: true } : {} }) + '\n', {
+        written = write(JSON.stringify({ hand: 'clear', nonce, token, ...frame ? { placed: true, placementSeq: seq } : {}, ...style === 'sprite' && currentSpriteOptions().perch ? { keepStage: true } : {} }) + '\n', {
           urgent: true,
           onBackpressure: stdin => { drained = false; pipe = stdin; pipe.once('drain', onDrain); },
         });
@@ -1121,10 +1289,11 @@ export function createHandClient({ env = process.env, platform = process.platfor
     },
     close() {
       upgradeController.abort();
-      if (glideStop) {
+        if (glideStop) {
         failedGlideStop(glideStop);
       }
-      hintListeners.clear();
+      sessionStop = gapOwner = undefined;
+      hintListeners.clear(); permissionListeners.clear();
       for (const done of narrationChecks.values()) done(false); narrationChecks.clear();
       geometry.poison();
       closed = true;
@@ -1146,7 +1315,7 @@ export function createHandClient({ env = process.env, platform = process.platfor
     get controlLost() { return paused && host === 'dead'; },
     get pid() { return child?.pid; },
     get enabled() { return hand && host !== 'dead'; },
-    get areaProtectionEnabled() { return hand && host !== 'dead' && style === 'sprite' && size !== 'small'; },
+    get areaProtectionEnabled() { return hand && host !== 'dead' && style === 'sprite' && currentSpriteOptions().perch; },
   });
   // Keep the parent's descriptors until session close. A worker ending then cannot end the host.
   // Reattachment requires the old worker's exit and a nonce-bound reset acknowledged by the host.

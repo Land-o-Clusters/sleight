@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { auditVerdict, postRun } from '../post-run.mjs';
 import { benchEvidencePath } from '../runtime-options.mjs';
 // Scores the browser race from real-gate round folders with bench/claim-score.mjs's rules: per browser, arm and task the
 // passes/runs, expected seconds (mean attempt / pass rate), median and range of passes, p90 at 5 runs, the pairs within 20%
@@ -26,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { SAME_MODEL, claim, sameModel, score } from '../claim-score.mjs';
 import { timingSummary, hasAgentSeconds } from '../agent-time.mjs';
 import { ANSWER_GRADER_FILE, answerProblems, browserEvidence, coverEvidence, coverExclusions, currentAnswerGraders, graderId, harnessFailure, isAnswerProblem,
-  raceProblems, runErrorClass, runnerGradesAnswer } from './real-gate-grade.mjs';
+  evidenceProblems, raceProblems, runErrorClass, runnerGradesAnswer } from './real-gate-grade.mjs';
 import { currentTimeline, dayRange, engineForRun, engineMix, engineNote, engineText, loadTimeline, summarizeEngines } from '../engine-version.mjs';
 
 const DEFAULT = benchEvidencePath('race-1017/*');
@@ -61,11 +62,25 @@ export function regradeRow(row, { eventsText = '', stderr = '', graders } = {}) 
   const problems = swap ? [...recorded.filter(p => !isAnswerProblem(p)), ...answerProblems(wanted, row.run?.result?.result)] : recorded;
   const calls = eventsText ? browserEvidence(eventsText).successfulCalls : row.successfulBrowserCalls ?? row.run?.evidence?.successfulCalls ?? null;
   if (!(calls >= 1) && !problems.includes('no successful browser tool call')) problems.push(calls == null ? 'browser calls not recorded' : 'no successful browser tool call');
-  problems.push(...raceProblems({ task: row.task, site: row.site, answer: row.run?.result?.result }).filter(p => !problems.includes(p)));
+  const siteProblems = raceProblems({ task: row.task, site: row.site, answer: row.run?.result?.result });
+  // Older Firefox receipts credited a URL in the tool input. Replay the gate's
+  // actual start/end comparison even if the saved outcome said the lookup passed.
+  if (row.task.name === 'mdn' && row.task.browser === 'firefox')
+    siteProblems.push(...evidenceProblems({ task: row.task, start: row.start,
+      observed: row.observation?.observed === true, after: row.observation?.tabs }));
+  problems.push(...siteProblems.filter(p => !problems.includes(p)));
+  const audit = row.postRun ? auditVerdict(row.postRun, row.outcome?.ok)
+    : eventsText ? postRun({ events: eventsText, passed: row.outcome?.ok }) : undefined;
   const passed = problems.length === 0;
+  const voidReason = audit?.voidReason;
   // Rows saved before the cover watch have only the start reading; a saved row without events keeps what the gate recorded.
   const cover = eventsText ? coverEvidence({ eventsText, readings: [row.cover, row.coverRun] }) : row.coverEvidence ?? null;
-  return { task: row.task.name, arm: row.surface, seconds: row.wallMs / 1000, passed, problems, successfulCalls: calls,
+  return { task: row.task.name, arm: row.surface, seconds: row.wallMs / 1000, passed,
+    ...(audit && { postRun: audit }), ...(voidReason && { voidReason }), problems, successfulCalls: calls,
+    ...(typeof row.outcome?.legacyPassed === 'boolean' ? {
+      legacyPassed: row.outcome.legacyPassed && calls >= 1 && siteProblems.length === 0,
+      missingFields: row.outcome.missingFields,
+    } : {}),
     ...((row.agentSeconds ?? row.run?.agentSeconds) != null && { agentSeconds: row.agentSeconds ?? row.run.agentSeconds }),
     ...((row.agentTiming ?? row.run?.agentTiming) && { agentTiming: row.agentTiming ?? row.run.agentTiming }),
     ...((row.secondsTiming ?? row.run?.secondsTiming) && { secondsTiming: row.secondsTiming ?? row.run.secondsTiming }),
@@ -123,7 +138,7 @@ export function scoreRounds(rounds, { excludeCovered = false, agentSeconds = fal
   // The results hub marks its whole pool once, so a study's subset keeps the pool's verdicts.
   if (excludeCovered && !rounds.every(round => round.coverMarked)) markCover(rounds);
   const browsers = {};
-  for (const round of rounds) if (!round.excluded) for (const row of round.rows) if (!(excludeCovered && row.harnessCover)) (browsers[round.browser] ??= []).push({ ...row, file: round.name });
+  for (const round of rounds) if (!round.excluded) for (const row of round.rows) if (!row.voidReason && !(excludeCovered && row.harnessCover)) (browsers[round.browser] ??= []).push({ ...row, file: round.name });
   const out = {};
   for (const [browser, rows] of Object.entries(browsers)) {
     const me = sleightArm(browser), tasks = [...new Set(rows.map(r => r.task))], seen = [...new Set(rows.map(r => r.arm))];
@@ -167,6 +182,8 @@ function print(rounds, scored, { current = false, excludeCovered = false } = {})
   const roundEngine = e => (e.version ? `engine ${e.version} ${e.provenance}` : `engine ${e.provenance}${e.candidates ? ` (${e.candidates.join(' or ')})` : ''}`) +
     (e.startedAt ? `, ${dayRange(e.startedAt, e.endedAt)}${e.dated === 'inferred' ? ' (date inferred)' : ''}` : ', no date');
   for (const r of rounds) console.log(`  ${r.name} (${r.browser}, ${r.arm ?? 'no arm'}, ${r.rows.length} rows${r.commits?.build?.commit ? `, build ${r.commits.build.commit.slice(0, 8)}` : ''}, ${roundEngine(r.engine)}): ${r.excluded ? `excluded, ${r.excluded}` : 'scored'}`);
+  for (const r of rounds) for (const row of r.rows) if (row.voidReason)
+    console.log(`  ${r.name} ${row.arm} ${row.task} void ${row.voidReason}`);
   const grid = (s, arms, stats, fastest, totals, short) => {
     console.log('task'.padEnd(22) + arms.map(col).join(''));
     for (const task of s.tasks) console.log(task.padEnd(22) + arms.map(a => {
@@ -220,7 +237,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const excludeCovered = args.includes('--exclude-covered');
   const agentSeconds = args.includes('--agent-seconds');
   const scored = scoreRounds(rounds, { excludeCovered, agentSeconds });
-  const timingRows = rounds.filter(r => !r.excluded).flatMap(r => r.rows).filter(r => !excludeCovered || !r.harnessCover);
+  const timingRows = rounds.filter(r => !r.excluded).flatMap(r => r.rows).filter(r => !r.voidReason && (!excludeCovered || !r.harnessCover));
   if (args.includes('--json')) console.log(JSON.stringify({ coverExclusions: excludeCovered, graders: current ? `current ${ANSWER_GRADER_FILE}` : 'saved', rounds,
     browsers: scored, flipped: flipped(rounds), covered: coveredRows(rounds), ...(current ? { regraded: regraded(rounds) } : {}),
     ...(agentSeconds && { timing: 'agentSeconds where present; seconds otherwise; consult timingByArm for boundaries',

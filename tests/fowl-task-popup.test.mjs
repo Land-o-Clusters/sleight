@@ -9,9 +9,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { windowPrompt } from '../bench/fowl/native-setup.mjs';
 import { realAgentSetup } from '../bench/fowl/real-gate-setup.mjs';
-import { gateWindowCheck } from '../bench/fowl/origin-hook.mjs';
+import { gatePopupReads, gateWindowCheck, GLIDE_POPUP_GUIDE } from '../bench/fowl/origin-hook.mjs';
 import { guardReason } from '../bench/codex-sleight-proxy.mjs';
 import { enginePayment, namedAmount } from '../plugins/sleight/lib/payment-gate.mjs';
+import { windowAcquisition } from '../plugins/sleight/lib/window-acquisition.mjs';
+import { readFileSync } from 'node:fs';
 
 const demoid = { name: 'demoid', browser: 'safari', needsClicks: true, result: 'the name the shop shows after signing in',
   prompt: 'sign in to the demo shop at http://127.0.0.1:5420/t/demoid/shop/account in {browser} with DemoID and tell me the name it shows' };
@@ -102,4 +104,65 @@ test('a card form inside a pop-up window still stops the pay click', () => {
   assert.equal(stop?.why, 'nocopy');
   assert.equal(stop.control, 'button Place order');
   assert.equal(enginePayment('click', [9], popup, gate(demoid.prompt))?.why, 'none', 'a sign-in request names no amount');
+});
+
+test('Safari task pop-ups require the slot PID alone on both selection paths', () => {
+  const gate = { apps: ['Safari', 'com.apple.Safari'], pid: 40530, title: browsers.safari.marker, checkBrowserPid: true };
+  for (const [name, windowNumber] of [['Untitled', 263811], ['DemoID', 265904], ['Size guide', undefined]]) {
+    const input = { app: 'Safari', title: 'sleight benchmark — ' + name, windowNumber };
+    for (const pids of [[gate.pid], [123], [gate.pid, 123], []]) {
+      const env = { FOWL_GATE_WINDOW: JSON.stringify(gate) }, census = bundle => bundle === gate.apps[1] ? pids : [];
+      const allowed = pids.length === 1 && pids[0] === gate.pid;
+      assert.equal(gateWindowCheck({ tool_name: 'select_window', tool_input: input }, env, census) === null, allowed);
+      assert.equal(gatePopupReads(env, undefined, census).selectRefusal({ ...input, windowNumber: undefined }) === null, allowed);
+    }
+  }
+});
+test('Glide gets the title route and passes its owned gate to the private MCP server', t => {
+  const previous = process.env.SLEIGHT_RUNTIME;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SLEIGHT_RUNTIME;
+    else process.env.SLEIGHT_RUNTIME = previous;
+  });
+  for (const realBrowser of Object.values(browsers)) {
+    const plan = () => realAgentSetup({ task: demoid, surface: 'sleight', dir: `${MAC_TMP}/gate-task`, realBrowser, dryRun: true });
+    process.env.SLEIGHT_RUNTIME = 'own';
+    const glide = plan();
+    const server = glide.mcpConfig.mcpServers['plugin:sleight:computer'];
+    assert.equal(server.env.SLEIGHT_RUNTIME, 'own');
+    assert.equal(server.env.FOWL_GATE_WINDOW, glide.env.FOWL_GATE_WINDOW);
+    assert.equal(JSON.parse(server.env.FOWL_GATE_WINDOW).pid, realBrowser.pid);
+    assert.ok(glide.prompt.includes(GLIDE_POPUP_GUIDE));
+    const reason = gateWindowCheck({ tool_name: 'select_window', tool_input: { app: realBrowser.browser, title: 'DemoID' } }, glide.env);
+    assert.ok(reason.includes(GLIDE_POPUP_GUIDE));
+    process.env.SLEIGHT_RUNTIME = 'engine';
+    assert.ok(!plan().prompt.includes(GLIDE_POPUP_GUIDE));
+  }
+});
+
+test('Glide starts with the recorded marker acquisition form and stops on an unresolved marker', t => {
+  const recording = readFileSync(new URL('./fixtures/gwin2-window-acquisition.jsonl', import.meta.url), 'utf8')
+    .trimEnd().split('\n').map(line => JSON.parse(line));
+  const previous = process.env.SLEIGHT_RUNTIME;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SLEIGHT_RUNTIME;
+    else process.env.SLEIGHT_RUNTIME = previous;
+  });
+  for (const [browser, index] of [['safari', 0], ['firefox', 6]]) {
+    const { code } = recording[index].message.content[0].input;
+    const { select } = windowAcquisition(code);
+    const plan = task => realAgentSetup({ task, surface: 'sleight', dir: `${MAC_TMP}/gate-task`,
+      realBrowser: { ...browsers[browser], marker: select.title }, dryRun: true }).prompt;
+    process.env.SLEIGHT_RUNTIME = 'own';
+    const prompt = plan(demoid);
+    const firstStatement = /Start your first js cell with `([^`]+)`/.exec(prompt)?.[1];
+    assert.ok(firstStatement, 'the modeled first cell needs an explicit acquisition statement');
+    assert.deepEqual(windowAcquisition(firstStatement)?.select, select);
+    assert.match(prompt, /app\.open\(url\)/);
+    assert.match(prompt, /No window selected.*stop/i);
+    assert.doesNotMatch(prompt, /benchmark reports a popup read/);
+    assert.doesNotMatch(plan({ ...demoid, sf4UnknownApp: true }), /Start your first js cell with/);
+    process.env.SLEIGHT_RUNTIME = 'engine';
+    assert.doesNotMatch(plan(demoid), /Start your first js cell with/);
+  }
 });

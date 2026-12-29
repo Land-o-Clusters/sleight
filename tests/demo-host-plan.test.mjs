@@ -1,3 +1,5 @@
+import { consentHostInputs, cursorTestFlags } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +14,7 @@ import { characterFrame } from '../plugins/sleight/lib/hand/character-frame.mjs'
 
 test('demo characters decode and the seven recipes validate in the production host without windows', { skip: macCommandSkip('xcrun') }, t => {
   const dir = registerTemp(t, privateWork()), host = join(dir, 'consent-host');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), 'plugins/sleight/lib/direct-browser/native/consent-host.swift', '-o', host], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...cursorTestFlags, ...consentHostInputs(dir), '-o', host], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const nonce = 'a'.repeat(64), pet = makePet(dir);
   const env = { ...process.env, SLEIGHT_CURSOR_TEST: '1', SLEIGHT_CURSOR_CHARACTERS_ROOT: pet.root, SLEIGHT_BUILTIN_CHARACTERS: builtinCharactersDirectory() };

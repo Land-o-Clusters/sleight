@@ -24,8 +24,8 @@ while let line = readLine() {
                             return bounds.contains(point)
                         }.flatMap { driverInteger($0[kCGWindowOwnerPID as String]) }
                     } else { pid = DriverPersonProviders.pointerPID(rows: rows, point: point) }
-                    return DriverPersonSample(at: 100, hidIdle: 10, frontmostPID: 1, pointerPID: pid)
-                })
+                    return DriverPersonSample(at: 100, quietAge: 10, frontmostPID: 1, pointerPID: pid)
+                }, now: { 100 })
                 let frame: DriverObject = ["x": 0.0, "y": 0.0, "width": 10.0, "height": 10.0]
                 let window: DriverObject = ["windowId": "7", "pid": 42, "processStart": "start", "bounds": frame,
                     "onScreen": true, "layer": 0, "hidden": false]
@@ -93,7 +93,7 @@ while let line = readLine() {
     }
     let owner = DriverFocusSnapshot(pid: 1, processStart: "owner", window: "owner" as CFString)
     let focus = DriverFocusBelief(providers: DriverFocusProviders(
-        secureInput: { false }, heldModifiers: { 0 }, snapshot: { budget in
+        heldModifiers: { 0 }, snapshot: { budget in
             try read("snapshot", budget: budget); return owner
         }, belief: { _, budget in
             try read("belief", budget: budget)
@@ -106,7 +106,7 @@ while let line = readLine() {
         frontmost: { owner }, personInputSince: { _ in false }), trace: { records.append($0) })
     var output: DriverObject
     do {
-        let result = try focus.run(pid: 42, check: {}, identity: {}, remaining: { max(0, callEnd - time) },
+        let result = try focus.run(pid: 42, background: false, check: {}, identity: {}, remaining: { max(0, callEnd - time) },
             cleanupReserve: { (control["reserveMs"] as? Double ?? 20) / 1000 }) { guardInput, _ in
             phase = "body"; time += (control["bodyMs"] as? Double ?? 0) / 1000
             try guardInput(); keys += 1

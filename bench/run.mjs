@@ -3,7 +3,7 @@
 // plugin loaded, checked outside the agent. Writes bench/results/<stamp>.json
 // and prints a table.
 //
-//   node bench/run.mjs [--arm sleight|lcu|codex|all|a,b] [--suite default|real] [--tasks id,id] [--runs N] [--model M] [--effort E]
+//   node bench/run.mjs [--arm sleight|lcu|codex|freefall|all|a,b] [--suite default|real] [--tasks id,id] [--runs N] [--model M] [--effort E]
 //     [--codex-model M] [--codex-effort E] [--dry-run] [--setup-only] [--owner-away] [--owner-present] [--clean-arms] [--analytics-config BANK]
 //
 // --clean-arms publishes the CPU comparison without the owner's setup (LAWS, 2026-10-10): the
@@ -27,6 +27,9 @@
 // tasks without a model call. Every run first checks that each arm loads its
 // own tool and not the other's.
 
+import { allowCloudCall, beginCloudCall, cloudAudit, cloudCLI, redactCloud, takeCloudKey } from './cloud-slot.mjs';
+import { cloudSlotPermission } from './cloud-setup.mjs';
+import { cloudTextEditTask } from './cloudlive.mjs';
 import { waitForBenchmark, runTaskWithHold, benchmarkStopCode, benchmarkHeld } from './hold.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -37,16 +40,20 @@ import { fileURLToPath } from 'node:url';
 import { BENCH_APPS, REAL_APPS, closeBenchTextEdit, quitChess, quitSimApp, getTasks } from './tasks.mjs';
 import { selectSuiteTasks, assertShopSmokeRuns } from './shop.mjs';
 import { CODEX_HOME, approveOnly, codexReady, codexConfigServers, codexExecPlan, runCodex } from './codex-arm.mjs';
+import { armDir as freefallArmDir, freefallDryPlan, freefallReady, runFreefall } from './freefall-arm.mjs';
 import { CODEX_SLEIGHT_HOME, ensureCodexSleightHome, writeCodexSleightConfig, codexSleightRunConfig, approvalSummary, assertOnlyServers } from './codex-sleight.mjs';
 import { startFootprint, cpuSplit } from './footprint.mjs';
 import { watchAppWindows } from './app-windows.mjs';
-import { runTiming, traceTiming, withStamps } from './timing.mjs';
+import { runTiming, traceTiming, withStamps, runtimeChildReceipt } from './timing.mjs';
+import { prepareGlide, glidePreparationSummary } from './glide-preflight.mjs';
+import { windowCover } from './fowl/window-cover.mjs';
 import { executeRealTask, cleanupContained, releaseFixtureLock } from './real-run.mjs';
 import { mergeArmHooks } from './arm-hooks.mjs';
 import { observePermission } from './real-permission.mjs';
 import { runOwned } from './preapproved-process.mjs';
-import { acquireLiveLock } from './live-lock.mjs';
+import { acquireLiveLock, liveLockCommand } from './live-lock.mjs';
 import { runDriver, privateDriverEnvironment } from './driver.mjs';
+import { startStateConfig, startStateSession, startStateHookArgs } from './glf5-start-state.mjs';
 import { privateMailResult, publicPrivateMailRows, publishPrivateMailResults } from './private-mail.mjs';
 import { assertPrivateClaudePolicy } from './private-policy.mjs';
 import { CONFIG_DIR, LEDGER_FILE, DEFAULT_CAP_USD, addSpend, benchAuth, runCost } from './api-auth.mjs';
@@ -70,11 +77,26 @@ import { analyticsArm, writeAnalyticsMcp } from './analytics-validation.mjs';
 import { actionLogPath } from '../plugins/sleight/lib/action-outcomes.mjs';
 import { refreshHub } from './hub-refresh.mjs';
 import { sleightPluginLaunch } from './sleight-plugin-launch.mjs';
+import { benchmarkApprovalServer } from './approval-plan.mjs';
 import { mcpCatalogProblems } from './mcp-catalog.mjs';
+import { nativePreparation } from './h2h/computer.mjs';
+import { drive as driveH2H, ready as readyH2H } from './h2h/drive.mjs';
+import { armPath as h2hPath, pins as h2hPins } from './h2h/install.mjs';
 import { routeRuntimeArms } from './runtime-arm.mjs';
 import { loadReceipt, loadWarnings } from './load.mjs';
 import { loadCheck4Bench, check4BenchDescriptor, delegatedCheck4Lock, writeCheck4BenchResult, check4FinderObservation } from './hand/check4-bench.mjs';
+import { loadHandBench, handBenchDescriptor } from './hand/glide-ab-config.mjs';
 
+const cloud = process.argv.includes('--cloud') ? cloudCLI(option('claude-bin'), option('claude-version')) : null;
+if ((option('auth') === 'api-env') !== !!cloud) throw Error('--auth api-env requires --cloud and vice versa');
+const cloudKey = cloud && !process.argv.includes('--dry-run') ? takeCloudKey(process.env) : undefined;
+if (cloud) delete process.env.ANTHROPIC_API_KEY;
+if (cloud && (option('arm') !== 'sleight' || option('suite') !== 'world' || option('runs') !== '1' ||
+    !['textedit-edit', 'finder-rename', 'cc-new-tab-safari'].includes(option('tasks')) ||
+    option('model') !== 'claude-haiku-5-5' || process.env.SLEIGHT_RUNTIME !== 'own' ||
+    !process.env.CLAUDE_CONFIG_DIR || !process.env.SLEIGHT_DELEGATED_LIVE_LOCK))
+  throw Error('Cloud requires a delegated Glide slot');
+const permissionObserver = cloud ? cloudSlotPermission : observePermission;
 // RT13's second sleight arm reuses this runner once per task and arm, with ABBA rounds.
 if (await routeRuntimeArms(process.argv.slice(2))) process.exit(process.exitCode ?? 0);
 
@@ -148,6 +170,9 @@ if (analytics && ['', '.1', '.2', '.lock'].some(suffix => existsSync(actionLogPa
   throw new Error('ANALYTICS_BANK_USED: prepare a fresh bank for each pass');
 }
 const ARM_HOME = process.env.BENCH_ARM_HOME || join(homedir(), 'Library', 'Caches', 'sleight-bench');
+const handBench = loadHandBench(option('hand-config', undefined), { suite, arm: armOption, task: option('tasks', ''),
+  runs: Number(option('runs', '1')), auth: authMode, ownerAway });
+if (handBench && (check4 || analytics)) throw Error('HAND_BENCH_CONFIG_CONFLICT');
 const ARMS = {
   // Each arm runs from its own empty folder outside any git repo, so neither
   // gets this repo's CLAUDE.md or project memory. Until 2026-10-03 the sleight
@@ -184,7 +209,20 @@ const ARMS = {
       check: () => existsSync(join(dir, '.mcp.json')) || `no LCU registration in ${dir}`,
     };
   })(),
+  // Freefall's released build as a black box, on Glide's model through Anthropic's API (LAWS D164). See freefall-arm.mjs.
+  freefall: { cwd: freefallArmDir(ARM_HOME), freefall: true, check: () => freefallReady({ dir: freefallArmDir(ARM_HOME) }) },
 };
+// Arms that run their own agent loop rather than Claude Code: no Claude login, settings, MCP catalog or --no-chrome.
+const h2hName = armOption.startsWith('h2h-') ? armOption.slice(4) : null;
+if (h2hName) {
+  const task = option('tasks');
+  if (!Object.hasOwn(h2hPins, h2hName) || h2hName === 'chrome-devtools' || !world || !cleanArms ||
+      !['textedit-edit', 'finder-rename', 'cc-new-tab-safari'].includes(task) ||
+      authMode !== 'api' || option('model') !== 'claude-haiku-5-5' || option('effort') !== 'high' ||
+      option('runs') !== '1' || !ownerAway) throw Error('H2H_NATIVE_SCOPE');
+  ARMS[armOption] = { cwd: h2hPath(h2hName), h2h: driveH2H, check: () => readyH2H(h2hName) };
+}
+const ownLoop = arm => Boolean(arm?.codex || arm?.freefall || arm?.h2h);
 // The Codex arm matches Haiku's class: gpt-6-luna at Claude's effort (owner, 2026-10-11). A second Codex arm runs gpt-6.1-sol
 // (LAWS, 2026-10-18). Each model scores as its own arm: `--arm codex --codex-model gpt-6.1-sol` is recorded as codex-sol, so the
 // claim scorer (it keys on the arm name) never mixes the two.
@@ -192,6 +230,7 @@ const CODEX_SOL = 'gpt-6.1-sol';
 const codexModelOption = option('codex-model', undefined);
 const armNames = (armOption === 'all' ? ['sleight', 'lcu'] : armOption.split(','))
   .map(name => name === 'codex' && codexModelOption === CODEX_SOL ? 'codex-sol' : name === 'codex-sleight' && codexModelOption === CODEX_SOL ? 'codex-sleight-sol' : name);
+if (armNames.includes('freefall') && !world) throw new Error('the freefall arm runs world tasks only: --suite world');
 if (armNames.includes('codex-sol') && codexModelOption && codexModelOption !== CODEX_SOL) throw new Error(`the codex-sol arm runs ${CODEX_SOL}, not ${codexModelOption}`);
 if (armNames.includes('codex-sleight-sol') && codexModelOption && codexModelOption !== CODEX_SOL) throw new Error(`the codex-sleight-sol arm runs ${CODEX_SOL}, not ${codexModelOption}`);
 ARMS.codex.codexModel = codexModelOption ?? 'gpt-6-luna';
@@ -226,21 +265,22 @@ for (const name of armNames) {
   if (ARMS[name].rejected || ARMS[name].unsupported) continue;
   let arm = ARMS[name];
   if (arm.interactive) continue;
-  if (world && !arm.codex) {
-    arm = ARMS[name] = worldArm(arm, name);
+  if (world && !ownLoop(arm)) {
+    arm = ARMS[name] = worldArm(arm, name, cloud);
+    if (cloud) arm.env.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
     // Keep the benchmark's existing isolated account login. A new random config has no login of its own.
     if (check4 && name === 'sleight') arm.env.CLAUDE_CONFIG_DIR = check4.loginConfig;
     if (!isDryRun) mkdirSync(arm.env.CLAUDE_CONFIG_DIR, { recursive: true, mode: 0o700 });
   }
-  if (!arm.codex && !arm.args.includes('--no-chrome')) arm.args.push('--no-chrome');
-  if (guardedPass && !arm.codex) {
+  if (!ownLoop(arm) && !arm.args.includes('--no-chrome')) arm.args.push('--no-chrome');
+  if (guardedPass && !ownLoop(arm)) {
     arm.guarded = true;
     arm.servers ??= [arm.server];
     if (!arm.generic) {
       if (name === 'sleight') {
         // Retain the plugin identity for both the model and the mod's connection.
         const mcp = join(arm.cwd, 'bench-mcp.json');
-        arm.mcp = { mcpServers: { [arm.server]: check4 ? check4BenchDescriptor(check4, ROOT) : { command: join(ROOT, 'plugins/sleight/bin/sleight-mcp') } } };
+        arm.mcp = { mcpServers: { [arm.server]: handBench ? handBenchDescriptor(handBench, ROOT) : check4 ? check4BenchDescriptor(check4, ROOT) : { command: join(ROOT, 'plugins/sleight/bin/sleight-mcp') } } };
         if (!isDryRun) writeFileSync(mcp, JSON.stringify(arm.mcp), { mode: 0o600 });
         arm.args.push('--mcp-config', mcp);
       }
@@ -261,7 +301,7 @@ for (const name of armNames) {
     // Clean arms keep the owner's user plugins, settings and MCP servers out of the CPU comparison:
     // an MCP allowlist admits sleight's server and the mod's own connection.
     const mcp = join(arm.cwd, 'bench-mcp.json');
-    arm.mcp = { mcpServers: { [arm.server]: analytics?.server ?? { command: join(ROOT, 'plugins/sleight/bin/sleight-mcp') } } };
+    arm.mcp = { mcpServers: { [arm.server]: handBench ? handBenchDescriptor(handBench, ROOT) : analytics?.server ?? { command: join(ROOT, 'plugins/sleight/bin/sleight-mcp') } } };
     if (!isDryRun) {
       if (analytics) writeAnalyticsMcp(analyticsBank, { root: ROOT });
       else writeFileSync(mcp, JSON.stringify(arm.mcp), { mode: 0o600 });
@@ -297,8 +337,16 @@ const model = option('model', 'claude-haiku-5-5');
 const effort = option('effort', 'high');
 const codexEffort = option('codex-effort', effort);
 const wanted = option('tasks', undefined)?.split(',');
-const claudeBin = world ? worldCLI(ARM_HOME) : process.env.CLAUDE_BIN || 'claude';
+const claudeBin = cloud ? cloud.claudeBin : world ? worldCLI(ARM_HOME) : process.env.CLAUDE_BIN || 'claude';
 const selected = selectSuiteTasks(suiteTasks.filter(task => task.surface !== 'extension' || realSurfaces === 'browser,computer' || wanted?.includes(task.id)), wanted);
+// Bind the native arm to the same selected-task allowlist used by approve.mjs.
+// The child creates its own temporary store. Dry runs only describe that launch.
+if (world && armNames.includes('sleight') && !check4 && !handBench) {
+  const arm = ARMS.sleight;
+  arm.mcp.mcpServers[arm.server] = benchmarkApprovalServer({ repo: ROOT, suite, taskIds: selected.map(task => task.id), ownerPresent,
+    ...(cloud && { env: { ANTHROPIC_API_KEY: '' } }) });
+  if (!isDryRun) writeFileSync(join(arm.cwd, 'bench-mcp.json'), JSON.stringify(arm.mcp), { mode: 0o600 });
+}
 if (!isDryRun && selected.some(task => task.requiredProfile && task.requiredProfile !== option('real-profile', undefined))) {
   throw new Error('CC_ISOLATED_PROFILE_REQUIRED: select --real-profile fresh');
 }
@@ -327,7 +375,9 @@ if (!isDryRun && ARMS.sleight.cleanSettings) {
 // account request on the owner's login, which shares a rate limit with their usage meter (2026-10-10).
 // Claude arms run on the owner's API key when ~/.config/sleight-bench/anthropic-api-key exists
 // (--auth api|login|auto), up to a monthly cap (bench/api-auth.mjs).
-const auth = !preparationErrors.length && !isDryRun && armNames.some(name => !ARMS[name].codex && !ARMS[name].unsupported && !ARMS[name].interactive)
+const auth = cloud ? { mode: 'api-env', env: {}, unset: ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'] }
+  : h2hName && !isDryRun ? benchAuth({ mode: 'api', prepare() {} })
+  : !preparationErrors.length && !isDryRun && armNames.some(name => !ownLoop(ARMS[name]) && !ARMS[name].unsupported && !ARMS[name].interactive)
   ? (() => {
     try { return benchAuth({ mode: authMode, capUsd: Number(process.env.SLEIGHT_BENCH_API_CAP_USD || DEFAULT_CAP_USD) }); }
     catch (error) {
@@ -354,6 +404,7 @@ const armEnv = (arm, extra = {}) => {
     ...(ownerPresent ? { BENCH_OWNER_PRESENT: '1' } : {}),
     ...(['real', 'world'].includes(suite) ? { SLEIGHT_SURFACES: realSurfaces } : {}) };
   for (const key of auth.unset) delete env[key];
+  if (cloud) delete env.SLEIGHT_DELEGATED_LIVE_LOCK;
   if (auth.mode === 'login' || arm.interactive) {
     delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; delete env.CLAUDE_CODE_OAUTH_TOKEN;
   }
@@ -369,15 +420,20 @@ const armEnv = (arm, extra = {}) => {
 function armServers(arm) {
   if (privatePass) assertPrivateClaudePolicy();
   const args = ['-p', 'hi', '--output-format', 'stream-json', '--verbose', ...arm.args,
+    ...(cloud ? ['--model', model, '--effort', effort] : []),
     ...(privatePass ? ['--no-session-persistence', '--setting-sources', ''] : []),
     '--settings', arm.settings ?? join(ROOT, 'bench', privatePass ? 'private-settings.json' : 'settings.json')];
   {
     const initialized = new AbortController();
+    const audit = cloud && cloudAudit(arm.mcp, true, () => initialized.abort());
     let buffer = '', catalog, keySource;
-    const discover = signal => runOwned(claudeBin, args, { cwd: arm.cwd, env: privatePass ? privateDriverEnvironment(armEnv(arm)) : armEnv(arm), timeoutMs: 60000,
+    const discoveryEnv = privatePass ? privateDriverEnvironment(armEnv(arm)) : armEnv(arm);
+    const discover = signal => runOwned(claudeBin, args, { cwd: arm.cwd, timeoutMs: 60000,
+      env: cloud ? { ...discoveryEnv, ANTHROPIC_API_KEY: beginCloudCall(discoveryEnv.CLAUDE_CONFIG_DIR, cloudKey) } : discoveryEnv,
       signal: AbortSignal.any([initialized.signal, signal]),
       onSpawn: pid => { armPids.push(pid); windowHygiene?.recordArm?.(pid); },
       onStdout: data => {
+        audit?.append(data);
         buffer += data;
         let i;
         while ((i = buffer.indexOf('\n')) >= 0) {
@@ -390,10 +446,14 @@ function armServers(arm) {
     // Dry discovery is collected at init, before a model or task setup. Live
     // discovery additionally requires a working system permission observer.
     return (arm.guarded ? guardGenericOperation(discover, { signal: controller.signal, stopFile: arm.stopFile,
-      held: () => false, permissionCheck: isDryRun ? undefined : observePermission }) : discover(controller.signal)).then(result => {
+      held: () => false, permissionCheck: isDryRun ? undefined : permissionObserver }) : discover(controller.signal)).then(result => {
+      if (audit && (audit.finish().refusal || !result.cancelled)) throw Error('CLOUD_DISCOVERY_UNVERIFIED');
       if (result.approvalStop) throw new Error(result.approvalStop);
       if (!result.groupClean) throw new Error('Arm preflight process group cleanup unconfirmed');
       if (!catalog) throw new Error('Arm preflight returned no init event');
+      // Only an audited, cancelled init with no assistant/result and a
+      // collected process group returns the permit for the actual task.
+      if (cloud) allowCloudCall(discoveryEnv.CLAUDE_CONFIG_DIR);
       if (auth.mode === 'api' && keySource !== 'ANTHROPIC_API_KEY') throw new Error(`Arm preflight used ${keySource ?? 'an unknown credential'}, not the benchmark API key`);
       if (world && auth.mode === 'login' && keySource === 'ANTHROPIC_API_KEY') throw new Error('Arm preflight used an API key, not the account login');
       if (privatePass) assertPrivateClaudePolicy();
@@ -407,17 +467,26 @@ function armServers(arm) {
 // install of either would otherwise leak into both arms (it did, 2026-10-03,
 // until settings.json turned off the installed sleight).
 const otherServers = Object.values(ARMS).flatMap(a => a.servers ?? [a.server]).filter(Boolean);
+let glidePreparation;
 async function checkArms() {
-if (world && !isDryRun && armNames.some(name => !ARMS[name].codex && !ARMS[name].interactive && !ARMS[name].unsupported && !ARMS[name].rejected)) {
+  // Finish compilation before discovery starts a short-lived server. Its init
+  // probe is then free to exit without abandoning a cold helper build.
+  if (!isDryRun && !isSetupOnly && armNames.includes('sleight') && armEnv(ARMS.sleight).SLEIGHT_RUNTIME === 'own') {
+    await waitForBenchmark({ signal: controller.signal });
+    glidePreparation = await prepareGlide({ signal: controller.signal });
+    console.error(glidePreparationSummary(glidePreparation).join('\n'));
+    if (glidePreparation.status !== 'ready') throw Error('GLIDE_PREPARATION_UNAVAILABLE');
+  }
+if (world && !isDryRun && armNames.some(name => !ownLoop(ARMS[name]) && !ARMS[name].interactive && !ARMS[name].unsupported && !ARMS[name].rejected)) {
   // Only check 4's runs get its login config and the 10 s bound; the default benchmark path is unchanged.
   assertWorldCLI(claudeBin, check4 ? (command, args, options) => execFileSync(command, args, { ...options,
-    env: { ...options.env, CLAUDE_CONFIG_DIR: check4.loginConfig }, timeout: 10000, killSignal: 'SIGKILL' }) : execFileSync);
+    env: { ...options.env, CLAUDE_CONFIG_DIR: check4.loginConfig }, timeout: 10000, killSignal: 'SIGKILL' }) : execFileSync, cloud);
 }
 if (!isDryRun && !isSetupOnly) {
   // Admit every selected arm before discovery can start an MCP server or a fixture. Every arm that is not
   // logged in is named, each with its own login command, so one refusal covers the whole pass.
   const notLoggedIn = [];
-  for (const name of armNames.filter(name => !ARMS[name].codex && !ARMS[name].unsupported && !ARMS[name].rejected)) {
+  for (const name of armNames.filter(name => !ownLoop(ARMS[name]) && !ARMS[name].unsupported && !ARMS[name].rejected)) {
     const arm = ARMS[name];
     try {
       if (arm.interactive) {
@@ -433,7 +502,7 @@ if (calculatorGate) {
   await waitForBenchmark({ signal: controller.signal });
   await calculatorReady('preflight');
 }
-for (const name of armNames.filter(n => !ARMS[n].codex && !ARMS[n].unsupported && !isSetupOnly && !isDryRun)) {
+for (const name of armNames.filter(n => !ownLoop(ARMS[n]) && !ARMS[n].unsupported && !isSetupOnly && !isDryRun)) {
   if (!isDryRun) await waitForBenchmark({ signal: controller.signal });
   const arm = ARMS[name];
   if (arm.interactive) {
@@ -502,14 +571,21 @@ async function runClaude(prompt, arm, env = {}, { signal, evidenceDir, onPermiss
       ...(auditDrag && { methodAudit: dragMethodAudit(events.join('\n')) }),
       ...(approvalStop && { approvalStop }) };
   }
-  const args = claudeArgs(prompt, arm, { privateMail, fixtureLifecycle });
+  const stateConfig = !privateMail && startStateConfig();
+  const baseArgs = claudeArgs(prompt, arm, { privateMail, fixtureLifecycle });
+  const args = stateConfig ? startStateHookArgs(baseArgs, stateConfig) : baseArgs;
+  const cancellation = cloud && new AbortController();
+  const audit = cloud && cloudAudit(arm.mcp, false, () => cancellation.abort());
   const drive = (driverSignal, stop) => runDriver(claudeBin, args, { cwd: arm.cwd, env: armEnv(arm, env), timeoutMs, onSpawn,
-      signal: driverSignal,
+      signal: cloud ? AbortSignal.any([driverSignal, cancellation.signal]) : driverSignal,
+      ...(cloud && { env: { ...armEnv(arm, env), ANTHROPIC_API_KEY: beginCloudCall(arm.env.CLAUDE_CONFIG_DIR, cloudKey) },
+        onStdout: audit.append, redactOutput: redactCloud }),
       evidenceDir, privateMail, auditDrag, privatePolicyCheck: privateMail ? assertPrivateClaudePolicy : undefined,
       onPermissionRefusal: arm.guarded ? () => stop('unsupported approval: permission refused') : onPermissionRefusal,
       format: suite === 'real' || guardedPass || fixtureLifecycle ? 'stream-json' : 'json' });
   const response = arm.guarded ? await guardGenericOperation(drive, { signal: signal ?? controller.signal,
     held: () => false, stopFile: arm.stopFile, onStop: onPermissionRefusal }) : await drive(signal ?? controller.signal);
+  if (audit && audit.finish().refusal) return { ...response, code: 1, approvalStop: 'CLOUD_STREAM_UNVERIFIED' };
   const approvalStop = response.approvalStop ?? (arm.guarded && response.out?.permission_denials?.length
     ? 'unsupported approval: arm requested a non-elicitation permission' : undefined);
   return { ...response, ...loadReceipt(response.stamps), ...(approvalStop && { approvalStop }) };
@@ -561,10 +637,10 @@ const sleightBuild = sleightAt();
 // The ChatGPT engine version, a pure read of the doctor's engine folder: once for the pass (again at its last save, flagging a
 // change) and once per row, so a row names the engine it ran on, dated by the UTC time it finished (LAWS, owner 2026-10-19).
 // The read is taken again once the pass holds the live lock, so a pass that waited for the lock starts its span then.
-let engineAtStart = readEngine();
+let engineAtStart = cloud ? null : readEngine();
 const publicRead = read => { if (!read) return read; const { error, ...rest } = read; return rest; };
 const sleightRow = () => { const { commit, dirty } = sleightAt();
-  return { sleightCommit: commit, sleightDirty: dirty, engineVersion: readEngine({ app: false }).version, finishedAt: new Date().toISOString(),
+  return { sleightCommit: commit, sleightDirty: dirty, engineVersion: cloud ? null : readEngine({ app: false }).version, finishedAt: new Date().toISOString(),
     // Each row says so too, so a row copied out of its pass still can't reach a claim table (claim-score.mjs excluded).
     ...(ghostHand === '1' && { ghostHand: 'on' }) }; };
 
@@ -638,18 +714,22 @@ const save = (final = false) => {
   }
   const json = JSON.stringify({ stamp, ...(['real', 'world'].includes(suite) ? { suite, surfaces: realSurfaces, ownerAway, ownerPresent } : {}),
     ...(guardedPass && { fixturePolicy: 'retained app observers for every arm', ownerAway }),
-    arms: armNames, sleight: sleightBuild, ghostHand: ghostHand === '1' ? 'on' : 'off', engine: engineSpan(engineAtStart, final ? readEngine() : undefined), ...(armNames.some(name => ARMS[name].codex) && { codexModels: Object.fromEntries(armNames.filter(name => ARMS[name].codex).map(name => [name, ARMS[name].codexModel])),
+    arms: armNames, sleight: sleightBuild, ghostHand: ghostHand === '1' ? 'on' : 'off', engine: cloud ? null : engineSpan(engineAtStart, final ? readEngine() : undefined), ...(armNames.some(name => ARMS[name].codex) && { codexModels: Object.fromEntries(armNames.filter(name => ARMS[name].codex).map(name => [name, ARMS[name].codexModel])),
       codexEffort, codexCliVersions: [...new Set(results.map(row => row.codexCliVersion).filter(Boolean))], engineAllowList: setsEngineList ? 'benchmark apps for the pass' : 'untouched' }), ...(world ? { world: true } : {}), armMetadata: Object.fromEntries(armNames.filter(name => ARMS[name].generic || ARMS[name].world || ARMS[name].interactive || ARMS[name].sleightHost).map(name => [name, ARMS[name].identity])), model, effort, claude: claudeBin, auth: auth.mode,
     armSetup: cleanArms ? 'clean' : 'normal', ...(codexCleanConfig && { codexConfig: codexCleanConfig }), results, heldAttempts,
     ...(hygieneError && { hygieneError }),
     ...(cleanupDeferred && { cleanupDeferred }),
     ...(calculatorGate && { liveConditions }), ...(passCleanupErrors.length && { passCleanupErrors }),
-    ...(hygieneResult && { hygiene: hygieneResult, leftWindows: hygieneResult.leftWindows }) }, null, 2);
+    ...(hygieneResult && { hygiene: { ...hygieneResult,
+      cancelledDialogs: realContexts.flatMap(ctx => (ctx.fixtureDiagnostics ?? []).flatMap(item => item.cancelledDialogs ?? [])) },
+      leftWindows: hygieneResult.leftWindows }) }, null, 2);
   writeFileSync(file, scrub(json) + '\n');
   writeCheck4BenchResult(check4, { cleanupConfirmed: false, row: results.find(r => r.arm === 'sleight' && r.task === check4?.task && r.run === 1) });
 };
 // The runner owns the pass lock. Real tasks reuse it, so they cannot wait on
 // themselves. This extends main's pass lock through driver collection.
+const delegatedLiveLock = process.env.SLEIGHT_DELEGATED_LIVE_LOCK;
+delete process.env.SLEIGHT_DELEGATED_LIVE_LOCK;
 let unlock, cuaDaemon, passLockIdentity, check4CleanupConfirmed = false;
 function finishRun(result) {
   if (isDryRun) return;
@@ -664,7 +744,9 @@ function finishRun(result) {
     console.error(`EFFORT ${result.arm} ${result.task} #${result.run}: asked for ${codexEffort}, Codex ran ${result.effortsRan.join(', ')}`);
   }
   if (!ARMS[result.arm]?.interactive && auth.mode === 'api' && Number.isFinite(result.costUsd)) {
-    const spent = addSpend(result.costUsd);
+    // Under the bank the watchdog charges the monthly ledger once, even
+    // if this runner is killed before it can publish a result.
+    const spent = result.h2h?.supervised ? auth.spent + result.costUsd : addSpend(result.costUsd);
     if (spent >= auth.capUsd) {
       controller.abort(new Error(`benchmark API spend reached the $${auth.capUsd} monthly cap`));
       process.exitCode = 1;
@@ -688,16 +770,20 @@ if (!controller.signal.aborted && !isDryRun) await waitForBenchmark({ signal: co
 if (!controller.signal.aborted && !isDryRun && armNames.some(name => !ARMS[name].unsupported)) {
   save();
   console.error('Acquiring /tmp/sleight-live.lock.');
-  unlock = check4 ? delegatedCheck4Lock(check4) : await acquireLiveLock(undefined, { wait: !guardedPass, signal: controller.signal, interval: 2000 });
+  const delegate = check4?.lock?.token ?? delegatedLiveLock;
+  unlock = check4 && !delegate ? delegatedCheck4Lock(check4) :
+    await acquireLiveLock(undefined, { wait: !guardedPass, signal: controller.signal, interval: 2000, delegate });
   { const { dev, ino } = statSync('/tmp/sleight-live.lock'); passLockIdentity = { dev, ino }; }
-  engineAtStart = readEngine();
-  // Without a baseline the receipts-only handle closes no window but still quits proven launches.
-  try { windowHygiene = await beginPassHygiene({ cacheDir: ARM_HOME, signal: controller.signal }); }
-  catch (error) { recordHygieneError(error); windowHygiene = error.receiptsOnly; }
-  sweepTemp({ dryRun: hygieneDryRun });
-  if (!hygieneDryRun) for (const base of new Set([tmpdir(), realpathSync(tmpdir())])) archiveOldRuns(join(base, 'sleight-bench'), join(ARM_HOME, 'runs-archive'));
-  pruneRunImages({ roots: [join(ARM_HOME, 'runs-archive'), ...evidenceRoots({ armHome: ARM_HOME })],
-    docsDir: join(ROOT, 'docs', 'benchmarks'), exclusionsFile: join(ROOT, 'bench', 'claim-exclusions.json'), dryRun: hygieneDryRun });
+  if (!cloud) {
+    engineAtStart = readEngine();
+    // Without a baseline the receipts-only handle closes no window but still quits proven launches.
+    try { windowHygiene = await beginPassHygiene({ cacheDir: ARM_HOME, signal: controller.signal }); }
+    catch (error) { recordHygieneError(error); windowHygiene = error.receiptsOnly; }
+    sweepTemp({ dryRun: hygieneDryRun });
+    if (!hygieneDryRun) for (const base of new Set([tmpdir(), realpathSync(tmpdir())])) archiveOldRuns(join(base, 'sleight-bench'), join(ARM_HOME, 'runs-archive'));
+    pruneRunImages({ roots: [join(ARM_HOME, 'runs-archive'), ...evidenceRoots({ armHome: ARM_HOME })],
+      docsDir: join(ROOT, 'docs', 'benchmarks'), exclusionsFile: join(ROOT, 'bench', 'claim-exclusions.json'), dryRun: hygieneDryRun });
+  }
   // Codex can't answer app prompts headless, so the engine's "Always allow" list holds exactly the
   // benchmark apps for the pass, then goes back to what it was (exit handler below).
   // The sleight-in-Codex arms leave the engine's list alone: their approvals are the proxy's (bench/codex-sleight-proxy.mjs).
@@ -722,14 +808,15 @@ catch (error) {
 // Arms alternate task by task, so both see the same conditions over time.
 pass: for (let run = 1; run <= runs; run++) {
   for (const originalTask of selected) {
-    const task = guardedPass && suite === 'default' ? genericTask(originalTask) : originalTask;
+    const task = cloud && originalTask.id === 'textedit-edit' ? cloudTextEditTask(originalTask)
+      : guardedPass && suite === 'default' ? genericTask(originalTask) : originalTask;
     for (const armName of armNames) {
       if (controller.signal.aborted) break pass;
       const arm = ARMS[armName];
       if (arm.unsupported || isDryRun) {
         results.push({ arm: armName, task: task.id, run,
           ...(arm.unsupported ? { unsupported: true, reason: arm.reason } : { dryRun: true,
-            ...(arm.interactive ? { runner: 'runInteractive', model, effort, auth: arm.identity.auth } : arm.codex ? codexDryPlan(arm) : {
+            ...(arm.h2h ? { runner: 'h2h', model, effort, auth: 'api' } : arm.interactive ? { runner: 'runInteractive', model, effort, auth: arm.identity.auth } : arm.codex ? codexDryPlan(arm) : arm.freefall ? freefallDryPlan({ dir: arm.cwd, model }) : {
               command: [claudeBin, ...claudeArgs('<fixture task prompt>', arm)], mcp: arm.mcp }),
             check: 'same task.check after fixture setup; not executed during planning' }) });
         save();
@@ -744,7 +831,13 @@ pass: for (let run = 1; run <= runs; run++) {
         const dir = join(suite === 'real' ? realpathSync(tmpdir()) : tmpdir(), 'sleight-bench', stamp, `${armName}-${task.id}-${run}${attempt > 1 ? `-hold-${attempt}` : ""}`);
         mkdirSync(dir, { recursive: true, mode: 0o700 });
         chmodSync(dir, 0o700);
-        const ctx = { dir, nonce, fixtureRoot: join(tmpdir(), 'sleight-bench'), ownerAway, ownerPresent, realProfile: option('real-profile', undefined), ...(guardedPass && { stopOnAppDialog: true }) };
+        const ctx = { dir, nonce, ...(cloud && { cloud: true }), fixtureRoot: join(tmpdir(), 'sleight-bench'), ownerAway, ownerPresent, realProfile: option('real-profile', undefined),
+          glide: armName === 'sleight' && armEnv(arm).SLEIGHT_RUNTIME === 'own', ...(guardedPass && { stopOnAppDialog: true }) };
+        const stateConfig = startStateConfig();
+        if (stateConfig && (suite !== 'world' || armName !== 'sleight' || stateConfig.task !== task.id || task.privateMail))
+          throw Error('START_STATE_SCOPE_MISMATCH');
+        const startState = stateConfig && startStateSession(stateConfig, { signal: controller.signal });
+        await startState?.beforeTask();
         if (check4) {
           ctx.check4RecordWindowFrames = check4.recordWindowFrames === true;
           ctx.finderObservation = fixture => check4FinderObservation(check4, fixture);
@@ -761,19 +854,22 @@ pass: for (let run = 1; run <= runs; run++) {
           if (task.privateMail) ctx.privateTask = task;
           realContexts.push(ctx);
           const evidenceDir = check4?.evidence ?? (task.privateMail || task.noScreenshot ? undefined : join(ARM_HOME, 'evidence', stamp, `${armName}-${task.id}-${run}${attempt > 1 ? `-hold-${attempt}` : ""}`));
+          if (world && evidenceDir && !task.privateMail) ctx.audit = { read: windowCover, file: join(evidenceDir, 'transcript.jsonl') };
           if (evidenceDir) mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });
           const codexHome = ARMS[armName].codex ? codexRunHome(ARMS[armName], armName, task, run, { dir, evidenceDir }) : {};
           if (!codexHome) return;
           let result;
           try { result = await executeRealTask(task, ctx, { dryRun: isDryRun, setupOnly: isSetupOnly, signal: controller.signal,
             lockHeld: !isDryRun,
+            prepareDrive: nativePreparation(h2hName, task, ctx, controller.signal),
             stop: () => controller.abort(new Error('macOS permission prompt')),
-            permissionCheck: observePermission,
+            permissionCheck: permissionObserver,
             drive: async (prompt, _ctx, callbacks) => {
+              await startState?.beforeDrive(ctx);
               if (check4) writeFileSync(check4.pids, JSON.stringify({ pids: [...new Set((ctx.windowLeases ?? []).map(lease => lease.pid).filter(Number.isSafeInteger))] }), { mode: 0o600 });
               if (calculatorGate) await calculatorReady(armName);
               const observedApps = task.observedApps ?? [ctx.sim?.app ?? task.app];
-              const cpu = footprint(task.privateMail ? [] : observedApps, ARMS[armName].codex ? 'codex' : 'claude');
+              const cpu = footprint(task.privateMail ? [] : observedApps, ARMS[armName].codex ? 'codex' : ARMS[armName].freefall ? 'freefall' : 'claude');
               const watchers = guardedPass ? observedApps.map(app => [app, watchAppWindows(app)]) : [];
               const finishWatching = async response => {
                 if (!watchers.length) return;
@@ -781,6 +877,24 @@ pass: for (let run = 1; run <= runs; run++) {
                 response.appWindows = samples[observedApps[0]];
                 if (watchers.length > 1) response.appWindowsByApp = samples;
               };
+              if (arm.h2h) {
+                const lease = ctx.windowLeases?.at(-1), window = lease?.diagnostics?.fixtureWindow;
+                const response = await arm.h2h(h2hName, prompt, { app: task.app, task: task.id, ...ctx.h2hTarget,
+                  title: ctx.h2hTarget?.title ?? (ctx.folder ? basename(ctx.folder) : window?.target && basename(window.target)),
+                  events: join(evidenceDir ?? dir, 'transcript.jsonl'),
+                  timeoutMs: task.timeoutMs ?? TIMEOUT_MS, signal: controller.signal, onSpawn: cpu.onSpawn, ...callbacks });
+                response.footprint = await cpu.finish();
+                await finishWatching(response);
+                return response;
+              }
+              if (ARMS[armName].freefall) {
+                const response = await runFreefall(prompt, { dir: ARMS[armName].cwd, model, taskApp: task.app, timeoutMs: task.timeoutMs ?? TIMEOUT_MS,
+                  signal: controller.signal, onSpawn: cpu.onSpawn });
+                Object.assign(response, loadReceipt(response.stamps));
+                response.footprint = await cpu.finish();
+                await finishWatching(response);
+                return response;
+              }
               if (ARMS[armName].codex) {
                 const response = await runCodex(prompt, { cwd: ARMS[armName].cwd, model: ARMS[armName].codexModel, effort: codexEffort, timeoutMs: task.timeoutMs ?? TIMEOUT_MS, signal: controller.signal, onSpawn: cpu.onSpawn, auditDrag: suite === 'world' && task.id === 'textedit-window-drag',
                   ...(codexHome.home && { home: codexHome.home }) });
@@ -819,6 +933,10 @@ pass: for (let run = 1; run <= runs; run++) {
           if (result.approvalStop) { result.passed = false; result.reason = result.approvalStop; controller.abort(new Error(result.approvalStop)); process.exitCode = 1; }
           const contained = !task.privateMail && cleanupContained(result);
           if (contained) { result.passed = result.taskPassed === true; result.cleanupContained = true; }
+          if ((result.fixtureDiagnostics ?? []).some(item => item.cancelledDialogs?.length || item.dialogCancelAttempts?.length)) {
+            result.dialogCancelledAtCleanup = true;
+            console.error(`CANCELLED_DIALOG ${armName} ${task.id} #${run}`);
+          }
           const { out, code, forbidden: _forbidden, ...rest } = result;
           if (task.noScreenshot) { delete rest.screenshot; delete rest.cartShot; }
           results.push(task.privateMail ? privateMailResult(task, ctx, result, { arm: armName, run }) : { arm: armName, task: task.id, run, ...rest,
@@ -827,18 +945,26 @@ pass: for (let run = 1; run <= runs; run++) {
             ...((task.surface || ctx.webKind) && { surface: task.surface ?? 'native' }),
             ...(isDryRun && ARMS[armName].generic && { command: [claudeBin, ...ARMS[armName].args, '--disallowedTools', OUTSIDE_TOOLS.join(','), '--settings', ARMS[armName].settings] }),
             reason: scrub(result.reason), cleanupError: scrub(result.cleanupError), prompt: scrub(result.prompt),
-            turns: out?.num_turns, costUsd: runCost(out), reportedCostUsd: out?.total_cost_usd, models: Object.keys(out?.modelUsage ?? {}),
+            turns: out?.num_turns, costUsd: rest.h2h?.usd ?? runCost(out), reportedCostUsd: out?.total_cost_usd, models: Object.keys(out?.modelUsage ?? {}),
             usage: out?.usage && { input: out.usage.input_tokens, cacheRead: out.usage.cache_read_input_tokens,
               cacheWrite: out.usage.cache_creation_input_tokens, output: out.usage.output_tokens },
             exitCode: code, answer: scrub(out?.result?.slice(0, 300)), stderr: code === 0 ? undefined : scrub(rest.stderr),
           });
           ctx.result = results.at(-1);
+          if (!task.privateMail && !isDryRun && !isSetupOnly && armName === 'sleight') {
+            results[results.length - 1] = runtimeChildReceipt(results.at(-1), evidenceDir,
+              { runtime: armEnv(ARMS[armName]).SLEIGHT_RUNTIME, preparation: glidePreparation });
+            ctx.result = results.at(-1);
+          }
           finishRun(results.at(-1));
           save();
           const recorded = results.at(-1);
+          if (recorded.reason === 'GLIDE_SERVING_BUILD_MISMATCH') {
+            controller.abort(Error(recorded.reason)); process.exitCode = 1;
+          }
           // A private row has no reason; its code (CHAT_…, MIMESTREAM_…) carries no content, so the local log shows it.
           const privateCode = task.privateMail && !recorded.passed ? /^[A-Z][A-Z0-9_]+\b/.exec(String(result.reason ?? result.cleanupError ?? ''))?.[0] : undefined;
-          console.error(`${recorded.passed ? 'PASS' : isDryRun ? 'DRY' : recorded.outcome ? 'STOP' : 'FAIL'} ${armName} ${task.id} #${run} ${recorded.seconds ?? 0}s${recorded.reason ? ` (${recorded.reason})` : privateCode ? ` (${privateCode})` : ''}`);
+          console.error(`${recorded.postRun?.voidReason ? `VOID ${recorded.postRun.voidReason}` : recorded.passed ? 'PASS' : isDryRun ? 'DRY' : recorded.outcome ? 'STOP' : 'FAIL'} ${armName} ${task.id} #${run} ${recorded.seconds ?? 0}s${recorded.reason ? ` (${recorded.reason})` : privateCode ? ` (${privateCode})` : ''}`);
           if (contained) console.error(`CONTINUE: ${scrub(result.cleanupError)} (every app this run launched exited)`);
           else if (result.cleanupError || result.permissionPrompt || result.permissionRefusal || result.observerError || result.appDialog || result.groupClean === false) {
             // Which check and its code only (MIMESTREAM_…): codes carry no mail content.
@@ -867,6 +993,7 @@ pass: for (let run = 1; run <= runs; run++) {
           return;
         }
         await hygieneBoundary();
+        await startState?.beforeDrive(ctx);
         const prompt = task.prompt(ctx);
 
         if (isDryRun) {
@@ -929,9 +1056,14 @@ pass: for (let run = 1; run <= runs; run++) {
             effortsRan: codexRun.effortsRan, codexCliVersion: codexRun.codexCliVersion, ...(approvals && { approvals }) }),
           stderr: code === 0 ? undefined : scrub(stderr),
         });
+        if (armName === 'sleight') results[results.length - 1] = runtimeChildReceipt(results.at(-1), dir,
+          { runtime: armEnv(ARMS[armName]).SLEIGHT_RUNTIME, preparation: glidePreparation });
         finishRun(results.at(-1));
         save();
         const r = results.at(-1);
+        if (r.reason === 'GLIDE_SERVING_BUILD_MISMATCH') {
+          controller.abort(Error(r.reason)); process.exitCode = 1;
+        }
         console.error(`${r.passed ? 'PASS' : 'FAIL'} ${armName} ${task.id} #${run} ${r.seconds}s${r.reason ? ` (${r.reason})` : ''}`);
       }, { signal: controller.signal,
         canRetry: () => retrySafe && !controller.signal.aborted,
@@ -976,12 +1108,12 @@ pass: for (let run = 1; run <= runs; run++) {
         passCleanupErrors.push({ phase: 'window hygiene', error: scrub(error.message) });
       }
     }
-    if (!isDryRun && unlock && !hygieneResult?.deferred) for (const cleanup of [closeBenchTextEdit, quitChess, quitSimApp]) {
+    if (!cloud && !isDryRun && unlock && !hygieneResult?.deferred) for (const cleanup of [closeBenchTextEdit, quitChess, quitSimApp]) {
       // Unscoped legacy tails could close windows that predate this pass.
       try { if (!hygieneDryRun && !benchmarkHeld()) await cleanup({ ownedOnly: true }); }
       catch (error) { console.error(privatePass ? 'Pass cleanup failed: PRIVATE_MAIL_CLEANUP_UNCONFIRMED' : `Pass cleanup failed: ${error.message}`); process.exitCode = 1; }
     }
-    if (!isDryRun && unlock && (hygieneResult?.deferred || benchmarkHeld())) {
+    if (!cloud && !isDryRun && unlock && (hygieneResult?.deferred || benchmarkHeld())) {
       const cleanupDir = join(resultsDir, '.cleanup');
       mkdirSync(cleanupDir, { recursive: true, mode: 0o700 });
       const receipt = join(cleanupDir, stamp + '.json');
@@ -1004,10 +1136,10 @@ pass: for (let run = 1; run <= runs; run++) {
     // An owned app a JXA helper read as gone but the kernel still runs is still this pass's, so the lock stays (real-fixture.mjs).
     const disagreements = realContexts.flatMap(ctx => ctx.exitDisagreements ?? []);
     if (unlock && disagreements.length) {
-      unlock = undefined; process.exitCode = 1;
+      process.exitCode = 1;
       console.error(privatePass ? 'STOP: PRIVATE_MAIL_EXIT_DISAGREEMENT; /tmp/sleight-live.lock kept.' :
         `STOP: ${disagreements.map(item => `${item.app} pid ${item.pid} (${item.step})`).join(', ')} still running after a JXA helper read it as gone. ` +
-        '/tmp/sleight-live.lock is kept: check those processes, then remove it.');
+        'The live lock is kept until those processes are checked.');
     }
     // Stops only a daemon this pass started; one already listening was the owner's and stays.
     try { await cuaDaemon?.stop(); }
@@ -1019,7 +1151,11 @@ pass: for (let run = 1; run <= runs; run++) {
       }
     }
     try {
-      const released = !cleanupDeferred && await releaseFixtureLock(realContexts, unlock);
+      if (cleanupDeferred && unlock?.keep) {
+        const recovery = liveLockCommand(process.execPath, join(ROOT, 'bench/resume-hygiene.mjs'), '--owner-away', cleanupDeferred.receipt);
+        await unlock.keep('cleanup deferred during benchmark hold', recovery);
+      }
+      const released = cloud ? (await unlock?.(), true) : !cleanupDeferred && await releaseFixtureLock(realContexts, unlock);
       check4CleanupConfirmed = Boolean(unlock) && released && !controller.signal.aborted && passCleanupErrors.length === 0 &&
         !results.some(row => row.liveLockKept || row.cleanupError || row.cleanupUnconfirmed || row.groupClean === false || row.permissionPrompt || row.observerError || row.appDialog || row.approvalStop);
       if (!cleanupDeferred && !released) {
@@ -1052,8 +1188,9 @@ if (!isDryRun && !privatePass) {
         console.log(`| ${armName} | ${task.id} | not supported | ${Array(14).fill('–').join(' | ')} |`);
         continue;
       }
-      const rs = results.filter(r => r.task === task.id && r.arm === armName && !r.skipped);
-      const cost = rs.reduce((sum, r) => sum + (r.costUsd ?? 0), 0);
+      const attempts = results.filter(r => r.task === task.id && r.arm === armName && !r.skipped);
+      const rs = attempts.filter(r => !r.postRun?.voidReason);
+      const cost = attempts.reduce((sum, r) => sum + (r.costUsd ?? 0), 0);
       const ms = (key, scale) => { const m = median(rs.map(r => r.timing?.[key])); return m === '–' ? m : Math.round(m / scale * 10) / 10; };
       // Each arm's own CPU (footprint split): sleight's processes, the engine, the client, other
       // group processes. The driven app and the shared totals stay in the results file.

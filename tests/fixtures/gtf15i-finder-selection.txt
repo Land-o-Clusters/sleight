@@ -1,0 +1,29 @@
+--- transcript line 8: before click ---
+		93 split group
+			94 scroll area ID: _NS:188, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+				95 outline (focused) Description: list view, ID: ListView
+					96 row (selectable) Secondary Actions: Show Default UI, Show Alternate UI
+						97 cell (focused) Secondary Actions: Open Finder item
+							98 image
+							99 text field (settable, file name) Value: alpha.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T12-45-06-292Z/sleight-finder-rename-1/Files-e2d2be12-974d7404580e7ff9/alpha.txt, Secondary Actions: Open Finder item, confirm
+						100 cell (focused)
+							101 text Today at 7:45 AM
+						102 cell (focused)
+							103 text 14 bytes
+						104 cell (focused)
+							105 text Plain Text
+				116 text Value: 1 item, 247.97 GB available, ID: statusBarText
+		129 button (disabled) Description: Share, Help: Share the selected items, Secondary Actions: Move previous, Move next, Remove from toolbar
+		130 button (disabled) Description: Edit Tags, Help: Edit Tags, Secondary Actions: Move previous, Move next, Remove from toolbar
+The focused UI element is 104 cell (focused)
+--- transcript line 16: after click, added lines ---
+					96 row (selected) Secondary Actions: Show Default UI, Show Alternate UI
+						97 cell (focused, selected) Secondary Actions: Open Finder item
+							99 text field (selected, settable, file name) Value: alpha.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T12-45-06-292Z/sleight-finder-rename-1/Files-e2d2be12-974d7404580e7ff9/alpha.txt, Secondary Actions: Open Finder item, confirm
+						100 cell (focused, selected)
+						102 cell (focused, selected)
+						104 cell (focused, selected)
+				116 text Value: 1 of 1 selected, 247.97 GB available, ID: statusBarText
+		129 button Description: Share, Help: Share the selected items, Secondary Actions: Move previous, Move next, Remove from toolbar
+		130 button Description: Add Tags, Help: Edit Tags, Secondary Actions: Move previous, Move next, Remove from toolbar
+The focused UI element is 104 cell (focused, selected)

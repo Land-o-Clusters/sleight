@@ -1,0 +1,26 @@
+[
+  {
+    "before": "",
+    "after": "    const unescapeTreeValue = function unescapeTreeValue(value) {\n  return typeof value === 'string'\n    ? value.replace(/\\\\([\\\\nrt])/g, (_, char) => ({ '\\\\': '\\\\', n: '\\n', r: '\\r', t: '\\t' })[char]) : value;\n};\n"
+  },
+  {
+    "before": "    // A row's words: its label, Description and Value. Help, ID, URL, placeholder and actions are not page text.\n    const parts = body.split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions): )/);\n    const shown = parts.filter(part => !/^(?:Help|ID|URL|Placeholder|Secondary Actions): /.test(part));\n    const description = /^Description: (.*)$/.exec(shown.find(part => part.startsWith('Description: ')) ?? '')?.[1];\n",
+    "after": "    // A row's words: its label, Description and Value. Help, ID, URL, placeholder and actions are not page text.\n    const parts = body.replace(/\\bValue: (.*?)(?=, (?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions): |$)/g,\n      (_, value) => 'Value: ' + unescapeTreeValue(value))\n      .split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions): )/);\n    const shown = parts.filter(part => !/^(?:Help|ID|URL|Placeholder|Secondary Actions): /.test(part));\n    const description = /^Description: (.*)$/.exec(shown.find(part => part.startsWith('Description: ')) ?? '')?.[1];\n"
+  },
+  {
+    "before": "    row.id = Number(m[2]); row.index = rows.size;\n    row.value = /^Value: (.*)$/.exec(parts.find(part => part.startsWith('Value: ')) ?? '')?.[1]?.trim();\n    // The name the row shows itself, without a Description the page can set on an otherwise blank control.\n",
+    "after": "    row.id = Number(m[2]); row.index = rows.size;\n    row.value = parts.find(part => part.startsWith('Value: '))?.slice(7)?.trim();\n    // The name the row shows itself, without a Description the page can set on an otherwise blank control.\n"
+  },
+  {
+    "before": "  // Only the row's own label supplies Button says. Descriptions stay attributed.\n  const controlParts = target?.body.split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions): )/) ?? [];\n  const ownLabel = controlParts[0] ?? '';\n",
+    "after": "  // Only the row's own label supplies Button says. Descriptions stay attributed.\n  const controlParts = target?.body.replace(/\\bValue: (.*?)(?=, (?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions): |$)/g,\n    (_, value) => 'Value: ' + unescapeTreeValue(value))\n    .split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions): )/) ?? [];\n  const ownLabel = controlParts[0] ?? '';\n"
+  },
+  {
+    "before": "    for (const parent of stack) if (parent.surface) {\n      parent.surface.words.push(line);\n      parent.surface.web ||= !!row && /^(?:HTML content|web area)\\b/i.test(row[3]);\n",
+    "after": "    for (const parent of stack) if (parent.surface) {\n      parent.surface.words.push(line.replace(/\\bValue: (.*?)(?=, (?:Description|Help|ID|URL|Placeholder|Secondary Actions|Frame): |$)/g,\n        (_, value) => 'Value: ' + unescapeTreeValue(value)));\n      parent.surface.web ||= !!row && /^(?:HTML content|web area)\\b/i.test(row[3]);\n"
+  },
+  {
+    "before": "    while (stack.length && stack.at(-1).depth >= m[1].length) stack.pop();\n    const body = m[3], parts = body.split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions|Frame): )/);\n    const own = parts[0].replace(/^(?:standard window|HTML content|web area|alert dialog|alertdialog|dialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form|group|container|button|link|text|heading|check box|text field|switch|image)(?: \\([^)]*\\))*(?: |$)/i, '');\n",
+    "after": "    while (stack.length && stack.at(-1).depth >= m[1].length) stack.pop();\n    const body = m[3], parts = body.replace(/\\bValue: (.*?)(?=, (?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions|Frame): |$)/g,\n      (_, value) => 'Value: ' + unescapeTreeValue(value))\n      .split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions|Frame): )/);\n    const own = parts[0].replace(/^(?:standard window|HTML content|web area|alert dialog|alertdialog|dialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form|group|container|button|link|text|heading|check box|text field|switch|image)(?: \\([^)]*\\))*(?: |$)/i, '');\n"
+  }
+]

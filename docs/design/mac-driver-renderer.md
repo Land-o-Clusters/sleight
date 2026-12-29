@@ -1,7 +1,9 @@
 # Renderer accessibility reads
 
 `DriverRenderer.swift` retries a thin accessibility tree under an approved window lease. A complete read with 1 to 20
-window nodes and no editable field gets one untouched re-walk before any attribute probe. Menu-bar nodes do not count.
+window nodes and no editable field gets one untouched re-walk before any attribute probe, unless the web page already
+exposes a button or link. A control inside the page shows that the renderer is accessible even in a small popup.
+An empty web area or a button in the window toolbar alone gives no such evidence. Menu-bar nodes do not count.
 A truncated read or an explicit depth limit below 64 skips activation.
 
 If that walk remains thin, `AXManualAccessibility` is tried first. The helper writes true only when the attribute is

@@ -1,3 +1,5 @@
+import { consentHostInputs, readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +18,34 @@ import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import { macCommandSkip } from './requirements.mjs';
 const root = t => registerTemp(t, trackTemp(fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'sleight-sm1-')))));
 const launch = new URL('../plugins/sleight/lib/launch.mjs', import.meta.url).pathname;
-const source = fs.readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const source = readConsentHostSource();
+test('a consent-only host has just review while pending and hides when idle', { skip: macCommandSkip('xcrun') }, t => {
+  const dir = root(t), swift = path.join(dir, 'main.swift'), bin = path.join(dir, 'consent-plan');
+  const plan = source.match(/struct SettingsMenuPlan \{[\s\S]*?\n\}/)[0];
+  const selection = source.match(/let plan = SettingsMenuPlan\(menuOnly: settingsMenu.*\)/)[0];
+  fs.writeFileSync(swift, plan + `
+func menu(shared: Bool, handOpen: Bool = true, pending: [String]) -> [Bool] {
+    let settingsMenu = false
+    ${selection}
+    // The host offers the cursor picker with a settings menu or a hand channel (ConsentHost.offersCursor, chrb).
+    let offersCursor = settingsMenu || (shared && handOpen)
+    return [plan.pause, plan.quit, offersCursor, plan.visible(retiring: false, owns: true)]
+}
+print(menu(shared: false, pending: []))
+print(menu(shared: false, pending: ["approval"]))
+print(menu(shared: true, pending: []))
+print(menu(shared: true, handOpen: false, pending: ["approval"]))
+`);
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', bin],
+    { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  assertChildStatus(built, 0, built.stderr);
+  const result = spawnSync(bin, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
+  assertChildStatus(result, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n').map(JSON.parse), [
+    [false, false, false, false], [false, false, false, true],
+    [true, false, true, true], [false, false, false, true],
+  ]);
+});
 for (const op of ['menu', 'link', 'unlink']) test(op + ' refuses outside an own terminal before any command work', () => {
   const run = spawnSync(process.execPath, [launch, op], { encoding: 'utf8', env: process.env, timeout: 10000, killSignal: 'SIGKILL' });
   assertChildStatus(run, 3, run.stderr); assert.equal(run.stdout, ''); assert.match(run.stderr, /run it yourself in a terminal/);
@@ -38,7 +67,7 @@ function fixture(t) {
 }
 test('shim resolves the current install, a moved update, missing record fallback, and missing installs', async t => {
   const f = fixture(t), output = [];
-  assert.equal(await linkCommand('link', [], { ...f, ask: async () => true, out: s => output.push(s), env: { PATH: '/usr/bin:/bin' } }), 0);
+  assert.equal(await linkCommand('link', [], { ...f, automatic: true, ask: async () => true, out: s => output.push(s), env: { PATH: '/usr/bin:/bin' } }), 0);
   assert.equal(managedShim(f.home), true); assert.equal(fs.readlinkSync(path.join(f.home, '.local/bin/sleight')), '.sleight-shim-v1'); assert.match(settingsDoctorLine(f.home, { PATH: path.join(f.home, '.local/bin') }), /Settings: sleight menu/);
   assert.ok(output.includes('export PATH="$HOME/.local/bin:$PATH"\n'));
   const command = path.join(f.home, '.local/bin/sleight');
@@ -79,7 +108,8 @@ test('menu compiles cold, starts once, reports an existing item and propagates s
     prepare: async () => { prepares++; return { status: 'ready' }; }, start: async () => ++starts > 1 };
   assert.equal(await menuCommand([], options), 0); assert.equal(output[0], "Compiling sleight's menu host for first use.\n"); assert.equal(output[1], menuMessage);
   output.length = 0; assert.equal(await menuCommand([], { ...options, built: () => true }), 0);
-  assert.deepEqual(output, ["sleight's menu is already in the menu bar.\n"]); assert.equal(prepares, 2); assert.equal(starts, 2);
+  assert.match(menuMessage, /character.*Cursor.*Ghost Hand/);
+  assert.match(output.join(''), /^sleight's menu is already in the menu bar\.\n.*character.*Cursor.*Ghost Hand/); assert.equal(prepares, 2); assert.equal(starts, 2);
   assert.equal(await menuCommand([], { ...options, prepare: async () => ({ status: 'unavailable', code: 'TEST' }) }), 1);
   assert.equal(await menuCommand(['extra'], options), 2);
 });
@@ -186,7 +216,7 @@ for owns in [false, true] {
 let data = try! JSONSerialization.data(withJSONObject: SettingsMenuPlan(menuOnly: true).json)
 FileHandle.standardOutput.write(data)
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', bin], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', bin], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const bank = path.join(dir, 'private'); fs.mkdirSync(bank, { mode: 0o700 });
   const result = spawnSync(bin, [path.join(bank, 'menu-presence.lock')], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' }); assertChildStatus(result, 0, result.stderr);
@@ -198,8 +228,7 @@ FileHandle.standardOutput.write(data)
 
 test('full consent host compiles and dumps the menu-only plan before creating an application', { skip: macCommandSkip('xcrun') }, t => {
   const dir = root(t), binary = path.join(dir, 'consent-host');
-  const file = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname;
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...consentHostInputs(dir), '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   t.diagnostic(`hostBytes=${fs.statSync(binary).size}`);
   const result = spawnSync(binary, ['--settings-menu-dump'], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -371,7 +400,7 @@ precondition(poll.item.isVisible)
 precondition(poll.menuRetry == nil, "successful registration stops polling")
 print("retries=1 pause-preserved=1")
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', bin], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', bin], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const bank = path.join(dir, 'private'); fs.mkdirSync(bank, { mode: 0o700 });
   const result = spawnSync(bin, [path.join(bank, 'menu-presence.lock')], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });

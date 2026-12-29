@@ -11,7 +11,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--sync-native-pins') {
     const pins = JSON.parse(fs.readFileSync(new URL('../../plugins/sleight/characters/manifest.json', import.meta.url)));
-    const source = new URL('../../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
+    const source = new URL('../../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url);
     const text = fs.readFileSync(source, 'utf8');
     if (!text.includes('// BEGIN BUILTIN CHARACTER HASHES')) throw Error('Native pin marker missing');
     fs.writeFileSync(source, text.replace(/\/\/ BEGIN BUILTIN CHARACTER HASHES[\s\S]*?\/\/ END BUILTIN CHARACTER HASHES/, () => swiftPins(pins)));

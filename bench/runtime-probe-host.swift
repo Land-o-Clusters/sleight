@@ -5,6 +5,19 @@ import Foundation
 import Vision
 import Carbon
 import Darwin
+import IOKit
+
+// IOHIDSystem is independent of Quartz's per-event totals. An unavailable
+// reading supplies no evidence of quiet.
+private func deviceIdleSeconds() -> Double {
+    let service = IOServiceGetMatchingService(0, IOServiceMatching("IOHIDSystem"))
+    guard service != 0 else { return 0 }
+    defer { IOObjectRelease(service) }
+    guard let value = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString,
+        kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return 0 }
+    let seconds = value.doubleValue / 1e9
+    return seconds.isFinite && seconds >= 0 ? seconds : 0
+}
 
 // The harness owns this process. No input is generated here, and no app receives Apple events.
 // --selftest does not initialize NSApplication or create a window.
@@ -151,7 +164,7 @@ func validEventLog(_ row: [String: Any]) -> Bool {
     case "windows":
         return keys == ["record", "timestamp", "onScreenWindows"] && probeNullable(row["onScreenWindows"], { probeNumber($0, integer: true, minimum: 0) })
     case "callback":
-        let names: Set<String> = ["performKeyEquivalent", "save", "textChange", "scroll", "dragBegin", "dragEnd", "dragEntered", "drop", "button", "probeStart", "probeStop", "fixtureReady", "secureFocus", "deliveryState", "contextMenuReady", "contextMenuClosed"]
+        let names: Set<String> = ["performKeyEquivalent", "save", "textChange", "scroll", "dragBegin", "dragEnd", "dragEntered", "drop", "button", "probeStart", "probeStop", "fixtureReady", "secureFocus", "deliveryState", "contextMenuReady", "contextMenuClosed", "siblingReady", "siblingButton", "siblingFocus", "consequence", "mouseEntered", "mouseMoved", "mouseExited", "tooltip-request", "hover-reset", "hover-state"]
         guard keys == ["record", "timestamp", "name", "target", "details"], let name = row["name"] as? String, names.contains(name),
               let target = row["target"] as? String, target.utf8.count <= 80,
               let details = row["details"] as? [String: Any], details.count <= 16 else { return false }
@@ -313,7 +326,7 @@ final class ProbeDeadline {
 func probeMaxSeconds(_ arguments: [String]) -> Double? {
     if arguments.count == 1 { return 1800 }
     guard arguments.count == 3, arguments[1] == "--max-seconds", let seconds = Double(arguments[2]),
-          seconds.isFinite, seconds > 0, seconds <= 1800 else { return nil }
+          seconds.isFinite, seconds > 0, seconds <= 3600 else { return nil }
     return seconds
 }
 final class ReceivingLog {
@@ -400,7 +413,100 @@ if CommandLine.arguments.dropFirst() == ["--selftest-invalid-log"] {
     guard let field = ProbeFocus.secureField, let window = field.window, let responder = window.firstResponder else { return false }
     return responder === field || (field.currentEditor().map { responder === $0 } ?? false)
 }
+// Arrival metadata only. Values and other applications' content are never logged.
+func probeAXArrival(_ operation: String, _ name: String, _ target: String) {
+    emit(["record": "axArrival", "timestamp": ProcessInfo.processInfo.systemUptime,
+          "operation": operation, "name": name, "target": target])
+}
+@MainActor final class ArrivalButton: NSButton {
+    override func accessibilityPerformPress() -> Bool {
+        probeAXArrival("action", "AXPress", accessibilityIdentifier()); return super.accessibilityPerformPress()
+    }
+    override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        probeAXArrival("action", action.rawValue, accessibilityIdentifier()); super.accessibilityPerformAction(action)
+    }
+}
+// Only AppKit invokes the tracking and tooltip callbacks. A string request does
+// not establish shown state, for which AppKit exposes no public callback.
+@MainActor final class HoverWitnessButton: NSButton, NSViewToolTipOwner {
+    var trialID = "setup", identity = "W1"
+    var entered = 0, moved = 0, exited = 0, requests = 0
+    var area: NSTrackingArea?
+    let tooltipText = "Owned GCS3 hover tooltip"
+    override func updateTrackingAreas() {
+        if let area { removeTrackingArea(area) }
+        let tracking = NSTrackingArea(rect: bounds, options: [.activeAlways, .mouseEnteredAndExited, .mouseMoved], owner: self, userInfo: nil)
+        area = tracking; addTrackingArea(tracking); super.updateTrackingAreas()
+    }
+    func log(_ name: String, point: NSPoint) {
+        probeCallback(name, identity, ["trialId": trialID, "windowNumber": window?.windowNumber ?? 0,
+            "x": point.x, "y": point.y, "entered": entered, "moved": moved, "exited": exited,
+            "requests": requests, "tooltipShown": NSNull()])
+    }
+    override func mouseEntered(with event: NSEvent) { entered += 1; log("mouseEntered", point: event.locationInWindow); super.mouseEntered(with: event) }
+    override func mouseMoved(with event: NSEvent) { moved += 1; log("mouseMoved", point: event.locationInWindow); super.mouseMoved(with: event) }
+    override func mouseExited(with event: NSEvent) { exited += 1; log("mouseExited", point: event.locationInWindow); super.mouseExited(with: event) }
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        requests += 1; log("tooltip-request", point: convert(point, to: nil)); return tooltipText
+    }
+    func reset(_ id: String) {
+        // Remove only this control's native tooltip registration. No entered,
+        // exited, pointer move, focus change or fixture-painted UI is injected.
+        toolTip = nil; removeAllToolTips()
+        trialID = id; entered = 0; moved = 0; exited = 0; requests = 0
+        probeCallback("hover-reset", identity, ["trialId": id, "windowNumber": window?.windowNumber ?? 0,
+            "priorStateAbsent": true, "nativeShown": NSNull(), "reset": "removeAllToolTips"])
+        toolTip = tooltipText; removeAllToolTips(); addToolTip(bounds, owner: self, userData: nil)
+    }
+    func sample() {
+        probeCallback("hover-state", identity, ["trialId": trialID, "windowNumber": window?.windowNumber ?? 0,
+            "entered": entered, "moved": moved, "exited": exited, "requests": requests, "tooltipShown": NSNull()])
+    }
+}
+@MainActor final class ArrivalPopup: NSPopUpButton {
+    override func accessibilityPerformPress() -> Bool {
+        probeAXArrival("action", "AXPress", accessibilityIdentifier()); return super.accessibilityPerformPress()
+    }
+}
+@MainActor final class ArrivalField: NSTextField {
+    override func setAccessibilityValue(_ value: Any?) {
+        probeAXArrival("set", "AXValue", accessibilityIdentifier()); super.setAccessibilityValue(value)
+    }
+    override func setAccessibilitySelectedText(_ value: String?) {
+        probeAXArrival("set", "AXSelectedText", accessibilityIdentifier()); super.setAccessibilitySelectedText(value)
+    }
+    override func setAccessibilitySelectedTextRange(_ value: NSRange) {
+        probeAXArrival("set", "AXSelectedTextRange", accessibilityIdentifier()); super.setAccessibilitySelectedTextRange(value)
+    }
+}
+@MainActor final class PaintedClickCounter: NSView {
+    var count = 0 { didSet { needsDisplay = true } }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.white.setFill(); bounds.fill()
+        ("W1 clicks: \(count)" as NSString).draw(at: NSPoint(x: 5, y: 5),
+            withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 24, weight: .bold), .foregroundColor: NSColor.black])
+    }
+}
 @MainActor final class ProbeApplication: NSApplication {
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        probeAXArrival("read", attribute.rawValue, "application")
+        return super.accessibilityAttributeValue(attribute)
+    }
+    override func accessibilityChildren() -> [Any]? {
+        probeAXArrival("read", "AXChildren", "application"); return super.accessibilityChildren()
+    }
+    override func accessibilityWindows() -> [Any]? {
+        probeAXArrival("read", "AXWindows", "application"); return super.accessibilityWindows()
+    }
+    override func accessibilityFocusedWindow() -> Any? {
+        probeAXArrival("read", "AXFocusedWindow", "application"); return super.accessibilityFocusedWindow()
+    }
+    override func accessibilityMainWindow() -> Any? {
+        probeAXArrival("read", "AXMainWindow", "application"); return super.accessibilityMainWindow()
+    }
+    override var accessibilityFocusedUIElement: Any? {
+        probeAXArrival("read", "AXFocusedUIElement", "application"); return super.accessibilityFocusedUIElement
+    }
     private let receipts = ReceivingLog()
     override func nextEvent(matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue flag: Bool) -> NSEvent? {
         let event = super.nextEvent(matching: mask, until: expiration, inMode: mode, dequeue: flag)
@@ -474,8 +580,160 @@ if CommandLine.arguments.dropFirst() == ["--selftest-invalid-log"] {
 @MainActor final class ProbeDocumentView: NSView {
     override var isFlipped: Bool { true }
 }
-@MainActor final class EventWitness: NSObject, NSTextFieldDelegate, NSApplicationDelegate, NSWindowDelegate {
+// Compare focused elements directly. Hashes alone are not identity evidence.
+final class DeliveryFocusIdentity<Value> {
+    let same: (Value, Value) -> Bool
+    var previous: Value?, revision = 0
+    init(same: @escaping (Value, Value) -> Bool) { self.same = same }
+    func observe(_ value: Value?) -> String? {
+        guard let value else { return nil }
+        if previous.map({ same($0, value) }) != true { previous = value; revision += 1 }
+        return String(revision)
+    }
+}
+if CommandLine.arguments.dropFirst() == ["--selftest-delivery-focus"] {
+    let identity = DeliveryFocusIdentity<String>(same: { $0 == $1 })
+    let values: [String?] = ["a", "a", "b", "a", nil, "a"]
+    let tokens: [Any] = values.map { boxed(identity.observe($0)) }
+    emit(["tokens": tokens, "drawing": false]); exit(0)
+}
+// Exact receiver logic is shared with the non-drawing replay. Swift String ==
+// normalizes Unicode, so typing compares UTF-16 code units instead.
+struct DeliveryReceipt {
+    let id: String, kind: String, token: String, callbackID: String
+    var callbacks: [String] = []
+    func result(text: String) -> [String: Any] {
+        let exact = kind == "type" ? Array(text.utf16) == Array(token.utf16) : callbacks == [callbackID]
+        return ["record": "deliveryReceipt", "trialId": id, "exact": exact,
+                "callbackId": callbackID, "callbacks": callbacks.count]
+    }
+}
+if CommandLine.arguments.dropFirst() == ["--replay-delivery"] {
+    eventLines { data in
+        guard let row = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = row["id"] as? String, let kind = row["kind"] as? String,
+              ["type", "click"].contains(kind), let text = row["text"] as? String,
+              let token = row["token"] as? String, let callback = row["callbackId"] as? String,
+              let callbacks = row["callbacks"] as? [String] else { exit(65) }
+        emit(DeliveryReceipt(id: id, kind: kind, token: token, callbackID: callback, callbacks: callbacks).result(text: text))
+    }
+    exit(0)
+}
+// Read-only WindowServer queries. Missing symbols or unreadable data stay null.
+// No Space setters, activation, input posting or capture is used by this observer.
+final class DeliverySpaces {
+    typealias Connection = @convention(c) () -> Int32
+    typealias WindowSpaces = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    typealias DisplaySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    let library = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY)
+    func connection() -> Int32? {
+        guard let library, let symbol = dlsym(library, "CGSMainConnectionID") else { return nil }
+        return unsafeBitCast(symbol, to: Connection.self)()
+    }
+    func window(_ id: Int) -> [NSNumber]? {
+        guard let library, let c = connection(), let symbol = dlsym(library, "CGSCopySpacesForWindows"),
+              let value = unsafeBitCast(symbol, to: WindowSpaces.self)(c, 7, [NSNumber(value: id)] as CFArray)?.takeRetainedValue() as? [NSNumber],
+              !value.isEmpty else { return nil }
+        return value.sorted { $0.uint64Value < $1.uint64Value }
+    }
+    func active() -> (ids: [NSNumber], displays: [String])? {
+        guard let library, let c = connection(), let symbol = dlsym(library, "CGSCopyManagedDisplaySpaces"),
+              let rows = unsafeBitCast(symbol, to: DisplaySpaces.self)(c)?.takeRetainedValue() as? [[String: Any]], !rows.isEmpty else { return nil }
+        var result: [NSNumber] = [], displays: [String] = []
+        for row in rows {
+            guard let current = row["Current Space"] as? [String: Any], let id = current["ManagedSpaceID"] as? NSNumber, let display = row["Display Identifier"] as? String else { return nil }
+            result.append(id); displays.append(display + "=" + id.stringValue)
+        }
+        return (result.sorted { $0.uint64Value < $1.uint64Value }, displays.sorted())
+    }
+    deinit { if let library { dlclose(library) } }
+}
+func deliveryBirth() -> UInt64? {
+    var info = proc_bsdinfo(); let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    guard proc_pidinfo(getpid(), PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+    return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+}
+func deliveryAX(_ e: AXUIElement, _ key: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(e, key as CFString, &value) == .success ? value : nil
+}
+func deliveryWindowID(_ element: AXUIElement?) -> UInt32? {
+    typealias WindowID = @convention(c) (AXUIElement, UnsafeMutablePointer<UInt32>) -> AXError
+    guard let element, let library = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY) else { return nil }
+    defer { dlclose(library) }
+    guard let symbol = dlsym(library, "_AXUIElementGetWindow") else { return nil }
+    var id: UInt32 = 0
+    return unsafeBitCast(symbol, to: WindowID.self)(element, &id) == .success && id > 0 ? id : nil
+}
+@MainActor final class EventWitness: NSObject, NSTextFieldDelegate, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     var window: ProbeWindow!
+    var sibling: ProbeWindow?, consequencePanel: NSPanel?, consequenceSheet: NSWindow?
+    var notificationTokens: [NSObjectProtocol] = []
+    let paintedCounter = PaintedClickCounter(frame: NSRect(x: 360, y: 510, width: 250, height: 40))
+    var siblingCallbacks = 0
+    var hoverButton: HoverWitnessButton?, siblingHoverButton: HoverWitnessButton?
+    var siblingField: NSTextField?, popupMenu: NSMenu?
+    func observeWindow(_ w: NSWindow) {
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+                     NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification, NSWindow.didChangeOcclusionStateNotification] {
+            notificationTokens.append(NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    emit(["record": "windowNotification", "name": name.rawValue, "windowNumber": w.windowNumber,
+                          "key": w.isKeyWindow, "main": w.isMainWindow, "onActiveSpace": w.isOnActiveSpace,
+                          "occlusion": w.occlusionState.rawValue, "timestamp": ProcessInfo.processInfo.systemUptime])
+                }
+            })
+        }
+    }
+    func openSibling() {
+        guard sibling == nil else { probeCallback("siblingReady", "W2", ["windowNumber": sibling!.windowNumber]); return }
+        let w = ProbeWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        w.setFrame(window.frame, display: false); w.title = "GCS3 W2"; w.isReleasedWhenClosed = false
+        let button = ArrivalButton(title: "W2 button", target: self, action: #selector(siblingPressed(_:)))
+        button.frame = ProbeFixture.frame("probe-button"); button.setAccessibilityIdentifier("w2-button")
+        let field = ArrivalField(frame: ProbeFixture.frame("plain")); field.setAccessibilityIdentifier("w2-field")
+        field.identifier = NSUserInterfaceItemIdentifier("w2-field"); field.delegate = self; siblingField = field
+        w.contentView!.addSubview(button); w.contentView!.addSubview(field); sibling = w
+        let hover = HoverWitnessButton(title: "W2 tooltip", target: nil, action: nil)
+        hover.identity = "W2"; hover.frame = NSRect(x: 20, y: 140, width: 250, height: 30)
+        hover.setAccessibilityIdentifier("w2-hover"); w.contentView!.addSubview(hover); siblingHoverButton = hover
+        w.acceptsMouseMovedEvents = true; hover.reset("setup")
+        observeWindow(w); w.orderFront(nil)
+        probeCallback("siblingReady", "W2", ["windowNumber": w.windowNumber])
+    }
+    @objc func siblingPressed(_ sender: NSButton) {
+        siblingCallbacks += 1; probeCallback("siblingButton", "w2-button", ["count": siblingCallbacks])
+    }
+    func focusSibling() {
+        guard let w = sibling, let field = w.contentView?.subviews.compactMap({ $0 as? NSTextField }).first else { return }
+        // Owned-app key focus only. Never activate the application or switch Space.
+        w.makeKey(); w.makeFirstResponder(field); probeCallback("siblingFocus", "W2")
+    }
+    func menuWillOpen(_ menu: NSMenu) {
+        guard menu === popupMenu else { return }
+        paintedCounter.count += 1; probeCallback("consequence", "gcs-popup")
+        let timer = Timer(timeInterval: 2, repeats: false) { _ in MainActor.assumeIsolated { menu.cancelTrackingWithoutAnimation() } }
+        RunLoop.main.add(timer, forMode: .common); RunLoop.main.add(timer, forMode: .eventTracking)
+    }
+    @objc func consequencePressed(_ sender: NSButton) {
+        let id = sender.accessibilityIdentifier()
+        paintedCounter.count += 1
+        probeCallback("consequence", id)
+        if id == "gcs-sheet" {
+            let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 220, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+            consequenceSheet = sheet; window.beginSheet(sheet)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.window.endSheet(sheet); sheet.orderOut(nil) }
+        } else if id == "gcs-panel" {
+            let panel = NSPanel(contentRect: NSRect(x: 200, y: 200, width: 220, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+            panel.title = "GCS3 owned panel"; consequencePanel = panel; panel.orderFront(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { panel.orderOut(nil) }
+        } else {
+            let menu = NSMenu(title: "GCS3 pop-up"); menu.addItem(withTitle: "Owned item", action: nil, keyEquivalent: "")
+            let timer = Timer(timeInterval: 2, repeats: false) { _ in MainActor.assumeIsolated { menu.cancelTrackingWithoutAnimation() } }
+            RunLoop.main.add(timer, forMode: .common); RunLoop.main.add(timer, forMode: .eventTracking)
+            _ = menu.popUp(positioning: nil, at: sender.frame.origin, in: window.contentView); timer.invalidate()
+        }
+    }
     var stateTimer: Timer?, windowTimer: Timer?, parentTimer: Timer?
     var scrollObserver: NSObjectProtocol?
     var saves = 0
@@ -483,18 +741,94 @@ if CommandLine.arguments.dropFirst() == ["--selftest-invalid-log"] {
     var sittingSecureInput = false
     let activity = ProbeActivity(), deadline = ProbeDeadline()
     var closing = false
+    var delivery: DeliveryReceipt?, deliveryTimer: Timer?
+    let deliverySpaces = DeliverySpaces()
+    let deliveryFocusIdentity = DeliveryFocusIdentity<AXUIElement>(same: { CFEqual($0, $1) })
+    var deliveryButton: NSButton?, deliveryPlain: NSTextField?
+    func deliverySnapshot() -> [String: Any] {
+        let front = NSWorkspace.shared.frontmostApplication
+        var frontWindow: AXUIElement?, focus: AXUIElement?
+        if let front {
+            let app = AXUIElementCreateApplication(front.processIdentifier)
+            AXUIElementSetMessagingTimeout(app, 0.03)
+            if let value = deliveryAX(app, "AXFocusedWindow"), CFGetTypeID(value) == AXUIElementGetTypeID() { frontWindow = (value as! AXUIElement) }
+            if let value = deliveryAX(app, "AXFocusedUIElement"), CFGetTypeID(value) == AXUIElementGetTypeID() { focus = (value as! AXUIElement) }
+        }
+        let pointer = CGEvent(source: nil)?.location, active = deliverySpaces.active()
+        return ["record": "deliverySnapshot", "timestamp": ProcessInfo.processInfo.systemUptime,
+            "trialId": delivery?.id ?? "setup", "pid": getpid(), "birth": boxed(deliveryBirth()), "windowNumber": window.windowNumber,
+            "onActiveSpace": window.isOnActiveSpace, "visible": window.isVisible, "miniaturized": window.isMiniaturized,
+            "witnessSpaces": boxed(deliverySpaces.window(window.windowNumber)), "activeSpaces": boxed(active?.ids), "activeSpaceMap": boxed(active?.displays),
+            "frontPID": boxed(front?.processIdentifier), "frontBundle": boxed(front?.bundleIdentifier), "frontName": boxed(front?.localizedName), "frontWindow": boxed(deliveryWindowID(frontWindow)),
+            "focusedElement": boxed(deliveryFocusIdentity.observe(focus)), "keyWindow": boxed(NSApp.keyWindow?.windowNumber),
+            "pointer": boxed(pointer.map { [$0.x, $0.y] }), "secureInput": IsSecureEventInputEnabled(),
+            "paintedClicks": paintedCounter.count, "siblingCallbacks": siblingCallbacks,
+            "siblingTextLength": siblingField?.stringValue.utf16.count ?? 0,
+            "siblingTextUTF16": Array((siblingField?.stringValue ?? "").utf16),
+            "siblingFocused": sibling.map { $0.firstResponder === siblingField || ($0.firstResponder as? NSTextView)?.delegate === siblingField } ?? false,
+            "windows": [window, sibling].compactMap { $0 }.map { w in
+                ["windowNumber": w.windowNumber, "key": w.isKeyWindow, "main": w.isMainWindow,
+                 "active": NSApp.isActive, "occlusion": w.occlusionState.rawValue, "isOnActiveSpace": w.isOnActiveSpace] as [String: Any]
+            }]
+    }
+    func sampleDelivery() { emit(deliverySnapshot()) }
+    func resetHover(_ row: [String: Any]) {
+        guard let id = row["id"] as? String, id.range(of: "^M-H-(on|off)-0[1-3]$", options: .regularExpression) != nil else {
+            probeFailure("invalid hover trial", status: 65)
+        }
+        siblingHoverButton?.reset(id); hoverButton?.reset(id)
+    }
+    func armDelivery(_ row: [String: Any]) {
+        guard delivery == nil, let id = row["id"] as? String, id.utf8.count <= 40,
+              let kind = row["kind"] as? String, ["click", "type"].contains(kind),
+              let token = row["token"] as? String, token.utf8.count <= 80,
+              let callback = row["callbackId"] as? String, callback.utf8.count <= 80 else { probeFailure("invalid delivery trial", status: 65) }
+        delivery = DeliveryReceipt(id: id, kind: kind, token: token, callbackID: callback)
+        if kind == "click", let old = deliveryButton, let content = old.superview {
+            let button = ArrivalButton(title: callback, target: self, action: #selector(buttonPressed(_:)))
+            button.frame = old.frame; button.setAccessibilityIdentifier(callback)
+            old.removeFromSuperview(); content.addSubview(button); deliveryButton = button
+        }
+        if kind == "type", let plain = deliveryPlain {
+            // End the previous edit before resetting both the cell and its editor.
+            // These responder changes stay inside the owned window.
+            window.makeFirstResponder(nil); plain.stringValue = ""
+            window.makeFirstResponder(plain)
+            if let editor = plain.currentEditor() {
+                editor.string = ""; editor.selectedRange = NSRange(location: 0, length: 0)
+            }
+        }
+        sampleDelivery()
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.sampleDelivery() } }
+        timer.tolerance = 0; deliveryTimer = timer; RunLoop.main.add(timer, forMode: .common)
+        emit(["record": "deliveryArmed", "trialId": id, "timestamp": ProcessInfo.processInfo.systemUptime])
+    }
+    func endDelivery() {
+        guard let delivery else { probeFailure("no delivery trial", status: 65) }
+        sampleDelivery(); deliveryTimer?.invalidate(); deliveryTimer = nil
+        var receipt = delivery.result(text: deliveryPlain?.stringValue ?? "")
+        receipt["timestamp"] = ProcessInfo.processInfo.systemUptime
+        emit(receipt); self.delivery = nil
+    }
     func build() {
         window = ProbeWindow(contentRect: NSRect(x: 100, y: 100, width: ProbeFixture.width, height: ProbeFixture.height),
-                             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = ProbeFixture.appName; window.isReleasedWhenClosed = false
         window.delegate = self
+        window.collectionBehavior.insert(.fullScreenPrimary)
         let content = window.contentView!
-        let button = NSButton(title: "Probe button", target: self, action: #selector(buttonPressed))
+        window.acceptsMouseMovedEvents = true
+        let hover = HoverWitnessButton(title: "Hover for owned tooltip", target: nil, action: nil)
+        hover.frame = NSRect(x: 20, y: 140, width: 250, height: 30); hover.setAccessibilityIdentifier("gcs-hover")
+        content.addSubview(hover); hoverButton = hover; hover.reset("setup")
+        let button = ArrivalButton(title: "Probe button", target: self, action: #selector(buttonPressed(_:)))
+        deliveryButton = button
         button.frame = ProbeFixture.frame("probe-button"); button.setAccessibilityIdentifier("probe-button"); content.addSubview(button)
-        for (id, field) in [("plain", NSTextField()), ("secure", NSSecureTextField())] {
+        for (id, field) in [("plain", ArrivalField()), ("secure", NSSecureTextField())] {
             field.frame = ProbeFixture.frame(id); field.placeholderString = id == "plain" ? "Plain text" : "Secure text"
             field.identifier = NSUserInterfaceItemIdentifier(id); field.setAccessibilityIdentifier(id)
             field.delegate = self; content.addSubview(field)
+            if id == "plain" { deliveryPlain = field }
             if let secure = field as? NSSecureTextField { ProbeFocus.secureField = secure }
         }
         let scroll = NSScrollView(frame: ProbeFixture.frame("scroll"))
@@ -531,10 +865,31 @@ if CommandLine.arguments.dropFirst() == ["--selftest-invalid-log"] {
         let fileItem = NSMenuItem(title: "File", action: nil, keyEquivalent: ""); fileItem.submenu = file; menu.addItem(fileItem)
         let save = NSMenuItem(title: "Save", action: #selector(savePressed), keyEquivalent: "s")
         save.keyEquivalentModifierMask = [.command]; save.target = self; file.addItem(save); NSApp.mainMenu = menu
+        content.addSubview(paintedCounter)
+        for (index, id) in ["gcs-sheet", "gcs-panel"].enumerated() {
+            let control = ArrivalButton(title: id, target: self, action: #selector(consequencePressed(_:)))
+            control.frame = NSRect(x: 15 + index * 190, y: 425, width: 180, height: 30)
+            control.setAccessibilityIdentifier(id); content.addSubview(control)
+        }
+        let popup = ArrivalPopup(frame: NSRect(x: 395, y: 425, width: 180, height: 30), pullsDown: false)
+        popup.setAccessibilityIdentifier("gcs-popup")
+        let popupItems = NSMenu(title: "GCS3 pop-up"); popupItems.addItem(withTitle: "Owned pop-up", action: nil, keyEquivalent: "")
+        popupItems.delegate = self; popup.menu = popupItems; popupMenu = popupItems; content.addSubview(popup)
+        observeWindow(window)
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            notificationTokens.append(NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: .main) { _ in
+                emit(["record": "applicationNotification", "name": name.rawValue, "timestamp": ProcessInfo.processInfo.systemUptime])
+            })
+        }
         window.orderFront(nil)
         probeCallback("fixtureReady", "fixture", ["windowNumber": window.windowNumber, "pid": getpid()])
     }
-    @objc func buttonPressed() { probeCallback("button", "probe-button") }
+    @objc func buttonPressed(_ sender: NSButton) {
+        let callback = sender.accessibilityIdentifier()
+        paintedCounter.count += 1
+        if delivery != nil { delivery!.callbacks.append(callback); sampleDelivery() }
+        probeCallback("button", "probe-button", ["callbackId": callback])
+    }
     func deliveryState() {
         // Full screen alone does not prove Split View. No Space or tiling mutation.
         var details: [String: Any] = ["onActiveSpace": window.isOnActiveSpace,
@@ -576,12 +931,13 @@ if CommandLine.arguments.dropFirst() == ["--selftest-invalid-log"] {
         guard let field = notification.object as? NSTextField else { return }
         guard !(field is NSSecureTextField) else { return }
         // The secure value is never copied into the log. Plain text is counted too.
+        if delivery != nil { sampleDelivery() }
         probeCallback("textChange", field.identifier?.rawValue ?? "unknown", ["length": field.stringValue.utf16.count])
     }
     func sampleState(recordInterval: Bool = true) {
         let now = ProcessInfo.processInfo.systemUptime
         if recordInterval { probeSummary.state.sample(now) }
-        let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!) * 1000
+        let idle = min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!), deviceIdleSeconds()) * 1000
         eventLog(["record": "state", "timestamp": now, "isActive": NSApp.isActive,
                   "keyWindow": boxed(NSApp.keyWindow?.windowNumber), "frontmostPID": boxed(NSWorkspace.shared.frontmostApplication?.processIdentifier),
                   "hidIdleMs": idle.isFinite && idle >= 0 ? idle as Any : NSNull(), "secureInput": IsSecureEventInputEnabled(),
@@ -618,7 +974,9 @@ if CommandLine.arguments.dropFirst() == ["--selftest-invalid-log"] {
     }
     func finish(_ reason: String, status: Int32 = 0) -> Never {
         if closing { exit(status) }; closing = true
-        stop(); parentTimer?.invalidate(); deadline.cancel()
+        for token in notificationTokens { NotificationCenter.default.removeObserver(token) }
+        consequencePanel?.orderOut(nil); consequenceSheet?.orderOut(nil); sibling?.orderOut(nil)
+        stop(); deliveryTimer?.invalidate(); parentTimer?.invalidate(); deadline.cancel()
         if sittingSecureInput { DisableSecureEventInput(); sittingSecureInput = false }
         if let observer = scrollObserver { NotificationCenter.default.removeObserver(observer) }
         probeSummary.finish(reason, status: status)
@@ -690,15 +1048,22 @@ if CommandLine.arguments.dropFirst().first == "--witness-events" {
     }
     DispatchQueue.global().async {
         eventLines { data in
-            guard let row = try? JSONSerialization.jsonObject(with: data) as? [String: Any], Set(row.keys) == ["op"],
-                  let op = row["op"] as? String, ["start", "stop", "quit", "focus-secure", "secure-on", "secure-off", "delivery-state", "context-menu-open", "order-back"].contains(op) else { probeFailure("invalid witness operation", status: 65) }
+            guard let row = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let op = row["op"] as? String, ["start", "stop", "quit", "focus-secure", "secure-on", "secure-off", "delivery-state", "context-menu-open", "order-back", "delivery-snapshot", "delivery-arm", "delivery-end", "sibling-open", "sibling-focus", "hover-reset", "hover-state"].contains(op),
+                  Set(row.keys) == (op == "delivery-arm" ? ["op", "id", "kind", "token", "callbackId"] : op == "hover-reset" ? ["op", "id"] : ["op"]) else { probeFailure("invalid witness operation", status: 65) }
             DispatchQueue.main.async {
                 switch op {
                 case "start": receiver.start()
                 case "stop": receiver.stop()
                 case "focus-secure": receiver.focusSecure()
                 case "order-back": receiver.window.orderBack(nil)
+                case "sibling-open": receiver.openSibling()
+                case "sibling-focus": receiver.focusSibling()
+                case "hover-reset": receiver.resetHover(row)
+                case "hover-state": receiver.hoverButton?.sample(); receiver.siblingHoverButton?.sample()
                 case "delivery-state": receiver.deliveryState()
+                case "delivery-snapshot": receiver.sampleDelivery()
+                case "delivery-arm": receiver.armDelivery(row)
+                case "delivery-end": receiver.endDelivery()
                 case "context-menu-open": receiver.openMeasurementMenu()
                 case "secure-on":
                     if !receiver.sittingSecureInput {
@@ -838,7 +1203,7 @@ let started = Date(), parent = getppid()
         case "sample", "cover":
             guard let app = live() else {
                 if let pin = pinned, NSRunningApplication.runningApplications(withBundleIdentifier: pin.bundle).isEmpty {
-                    return ["gone": true, "background": true, "idleMs": CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!) * 1000]
+                    return ["gone": true, "background": true, "idleMs": min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!), deviceIdleSeconds()) * 1000]
                 }
                 return ["error": "IDENTITY_CHANGED"]
             }
@@ -846,7 +1211,7 @@ let started = Date(), parent = getppid()
             let marker = row["marker"] as? String ?? ""
             if pinned?.bundle == "com.apple.finder" && !marker.hasPrefix("RT13-") { return ["error": "FIXTURE_IDENTITY"] }
             let matches = list.filter { item in createdWindow.map { CFEqual(item, $0) } ?? (marker.isEmpty || (attr(item, "AXTitle") as? String ?? "").contains(marker)) }
-            let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!) * 1000
+            let idle = min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!), deviceIdleSeconds()) * 1000
             let background = NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier
             if matches.isEmpty { return ["gone": true, "background": background, "idleMs": idle] }
             guard matches.count == 1, let f = frame(matches[0]) else { return ["error": "FIXTURE_WINDOW_AMBIGUOUS"] }

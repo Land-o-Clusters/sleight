@@ -1,0 +1,128 @@
+{
+  "schema": "sleight.gpb1-validation/1",
+  "sourceCommit": "de28c93d9189f7dfa52950a713f7fc568e3b044c",
+  "importerFiles": 354,
+  "skippedImportingTestFiles": 0,
+  "combined": {
+    "command": "CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) SLEIGHT_LIVE_DOM_TEST=1 nice -n 20 node --test --test-reporter=tap --test-concurrency=4 <all files in importers.txt>",
+    "exitCode": 1,
+    "output": "combined.tap",
+    "outputSha256": "41ba42f177045549e1c4494569424000e49c94744c1861b25d8f46f5224635f4",
+    "tests": 12243,
+    "passed": 12225,
+    "failed": 2,
+    "cancelled": 0,
+    "skipped": 16,
+    "skips": [
+      "    ok 2 - retained recording feedback audit DP1 # SKIP Retained benchmark recording is not installed",
+      "    ok 3 - retained recording feedback audit DP2 # SKIP Retained benchmark recording is not installed",
+      "    ok 4 - retained recording feedback audit DP7 # SKIP Retained benchmark recording is not installed",
+      "    ok 5 - retained recording feedback audit CK2 # SKIP Retained benchmark recording is not installed",
+      "    ok 6 - retained recording feedback audit CK3 # SKIP Retained benchmark recording is not installed",
+      "    ok 7 - retained recording feedback audit MC1 # SKIP Retained benchmark recording is not installed",
+      "    ok 8 - retained recording feedback audit MS1 # SKIP Retained benchmark recording is not installed",
+      "    ok 9 - retained recording feedback audit LB1 # SKIP Retained benchmark recording is not installed",
+      "    ok 4 - DPm explains all ten retained DP1d failures without claiming the old campaign passed # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped",
+      "    ok 29 - the CLI wires switch comparisons to continuation and leaves single-arm plans strict # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped",
+      "    ok 30 - all ten retained DP1c open_file results continue offline while retaining their text differences # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped",
+      "    ok 31 - the retained six-call DP1 stream uses the fresh acquired handle after changed open_file wording # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped",
+      "ok 2633 - FS1: with the recorded engine copies, the pins match and apply only with SLEIGHT_FS=1 # SKIP no ENGINE_JS_COPIES",
+      "ok 4209 - CHV6 recorded bank changes only the four valid size CPU bars # SKIP",
+      "ok 11203 - with the engine's own document, the rewrite applies and no line asks for a trailing read # SKIP no ENGINE_CORE_DOC",
+      "ok 11210 - with the engine's own document, the relay delivers the rewritten Workflow on the computer surface only # SKIP no ENGINE_CORE_DOC"
+    ],
+    "selectedPaths": 356,
+    "ignoredMissingSelections": [
+      "tests/person-confirm.test.mjs",
+      "tests/person-gate.test.mjs"
+    ],
+    "sourceState": "Source before two test corrections, confirmed by the two standalone reruns."
+  },
+  "corrections": [
+    {
+      "name": "enrollment",
+      "exitCode": 0,
+      "output": "enrollment.tap",
+      "outputSha256": "07f76559461fd2f1e380b11047f045b3d53e7178c87f94d732b527580e08ff3a",
+      "tests": 40,
+      "passed": 40,
+      "failed": 0
+    },
+    {
+      "name": "tool-list",
+      "exitCode": 0,
+      "output": "tool-list.tap",
+      "outputSha256": "2525855e6c6a06f03d611d91a61c93af6bdb23067b656e5b4000d554b966e629",
+      "tests": 11,
+      "passed": 11,
+      "failed": 0
+    }
+  ],
+  "nonTestSourceFiles": 46,
+  "postRecording": [
+    {
+      "name": "metadata-first",
+      "exitCode": 1,
+      "tests": 197,
+      "passed": 195,
+      "failed": 2,
+      "output": "metadata-first.tap",
+      "outputSha256": "90421e8e5a73fdc5ef1991eeafe8b0a2779e6b6f719a5fd509658e500d251c11"
+    },
+    {
+      "name": "metadata-gate-corrected",
+      "exitCode": 0,
+      "tests": 17,
+      "passed": 17,
+      "failed": 0,
+      "output": "metadata-gate-corrected.tap",
+      "outputSha256": "712e039ee99e7822131d92d2c755eae13c10101d2e7c32c7eafbb164922064a1"
+    },
+    {
+      "name": "metadata-results-corrected",
+      "exitCode": 0,
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "output": "metadata-results-corrected.tap",
+      "outputSha256": "2aae7b1e1a8afda6d0a9a1ce41099bb03fcee7e3d39fa8a390788fb96f6aa652"
+    },
+    {
+      "name": "final-rules",
+      "exitCode": 0,
+      "tests": 197,
+      "passed": 197,
+      "failed": 0,
+      "output": "final-rules.tap",
+      "outputSha256": "0074b436c1db0e01299aaecc710003981d639de80456b6ad1fb7e90db7b19901"
+    }
+  ],
+  "recorder": {
+    "files": 18,
+    "tests": 1017,
+    "passed": 1016,
+    "failed": 0,
+    "skipped": 1,
+    "exitCodes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "sanitization": "Repository paths become <repo>, home paths become ~, and synthetic home paths in the combined TAP are also masked."
+}

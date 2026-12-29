@@ -39,7 +39,7 @@ function fixture(t) {
   // Starting either file is a test failure. Only Node's --help may run.
   writeFileSync(script, 'throw new Error("engine must not start");');
   writeFileSync(hook, 'throw new Error("helper must not start");');
-  const env = { CODEX_HOME: root, SLEIGHT_CHATGPT_APP: join(root, 'no-app') };
+  const env = { SLEIGHT_RUNTIME: 'engine', CODEX_HOME: root, SLEIGHT_CHATGPT_APP: join(root, 'no-app') };
   const setArgs = args => writeFileSync(join(configDir, '.mcp.json'), JSON.stringify({ mcpServers: {
     cua_repl: { command: process.execPath, args, env: { PRIVATE_SENTINEL: 'never record env' } },
   } }));
@@ -178,7 +178,7 @@ test('watch logs launch shape next to the docs result on a changed version, then
     nodeHelp: HELP, open: async () => assert.fail('incompatible engine must not start'),
   };
   // Count resolution to prove unchanged runs leave the launch check alone.
-  const { resolveServer } = await import('../plugins/sleight/lib/launch.mjs');
+  const { resolveServer } = await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs');
   deps.resolve = env => { helps++; return resolveServer(env); };
   assert.equal(await compat.runWatch({ env: f.env, logs, deps }), 1);
   assert.equal(helps, 1);

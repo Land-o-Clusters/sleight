@@ -77,16 +77,18 @@ function run(argv) {
       if (hasTitle && title === request.title) exactTitle = true;
       const document = attribute(window, 'AXDocument');
       const file = document && canonical(document);
+      const validDocument = !document || !!file || /^https?:\/\//i.test(document);
       if (allowEnding && typeof title === 'string' && title.endsWith(request.title) &&
           (title.length === request.title.length || /\s/.test(title[title.length - request.title.length - 1]))) {
-        suffixes.push({ window, title, url: document || null, validDocument: !document || !!file });
+        suffixes.push({ window, title, url: document || null, validDocument });
       }
-      if (document && !file) continue;
       if ((hasTitle ? title === request.title : file && file === wantedURL) &&
           (request.windowNumber === undefined || windowNumber(window) === request.windowNumber)) {
-        selected.push({ window, title, url: document || null });
+        selected.push({ window, title, url: document || null, validDocument });
       }
     }
+    // Count internal pages too. Only a unique match can be ruled out by its document.
+    if (selected.length === 1 && !selected[0].validDocument) selected.pop();
     if (hasTitle && !exactTitle) {
       if (suffixes.length > 1) {
         const shown = suffixes.slice(0, 5);

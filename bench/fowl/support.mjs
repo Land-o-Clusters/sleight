@@ -1,7 +1,8 @@
 // Shared by the patched runner and admission. Unsupported tasks remain in the
 // runner's input so it can write their not-supported rows without agent setup.
 const BROWSER_ARMS = ['playwright-mcp', 'chrome-devtools-mcp', 'claude-in-chrome', 'claude-cu', 'browser-use'];
-export const REAL_BROWSER_ARMS = ['sleight-turbo', 'sleight', 'lcu', 'cua', 'peekaboo', 'codex', 'codex-sol', 'codex-sleight', 'codex-sleight-sol', 'fowlbrowser', 'claude-in-chrome', 'cursor-cu'];
+export const H2H_BROWSER_ARMS = ['sleight', 'axline', 'agent-desktop', 'freefall', 'cua', 'peekaboo', 'claude-cu', 'fmu'].map(name => 'h2h-' + name);
+export const REAL_BROWSER_ARMS = [...H2H_BROWSER_ARMS, 'sleight-turbo', 'sleight', 'lcu', 'cua', 'peekaboo', 'codex', 'codex-sol', 'codex-sleight', 'codex-sleight-sol', 'fowlbrowser', 'claude-in-chrome', 'cursor-cu'];
 // The Codex arms are one arm on two models (LAWS, 2026-10-18): codex = gpt-6-luna, codex-sol = gpt-6.1-sol, both at effort high
 // with the same CODEX_HOME and approvals. The surface name is the row's arm label, so the scorer keeps the two apart.
 export const CODEX_ARM_MODELS = { codex: 'gpt-6-luna', 'codex-sol': 'gpt-6.1-sol' };
@@ -24,6 +25,11 @@ export function raceApps(browser) {
   if (!RACE_BROWSERS[browser]) throw Error(`No race apps for ${browser}`);
   return [...RACE_BROWSERS[browser], 'Preview', 'com.apple.Preview', 'TextEdit', 'com.apple.TextEdit'];
 }
+// Turbo is off by default, so plain sleight in Chrome or Helium is what most people run (chromium1, 2026-12-24).
+export const plainChromium = (surface, browser) => surface === 'sleight' && ['chrome', 'helium'].includes(browser);
+// Such a round may use its own browser and no other app: the owner's own browser can be open beside it.
+const RACE_ALIASES = { chrome: ['Chrome', '/Applications/Google Chrome.app'], helium: ['/Applications/Helium.app'] };
+export const plainChromiumApps = browser => [...RACE_BROWSERS[browser], ...RACE_ALIASES[browser]];
 export const raceBundles = browser => raceApps(browser).filter(app => /^[a-z]+\.[\w.-]+$/i.test(app));
 export function taskSupport(task, surface, { world = false, remote = null, realBrowser } = {}) {
   if (realBrowser) {
@@ -42,7 +48,6 @@ export function taskSupport(task, surface, { world = false, remote = null, realB
       return null;
     }
     if (realBrowser === 'firefox' && surface === 'sleight-turbo') return 'Firefox has no turbo surface; use sleight on the engine computer surface';
-    if (realBrowser !== 'firefox' && surface === 'sleight') return 'Use sleight-turbo for Chrome/Helium real-browser gates';
     if (realBrowser === 'firefox' && task.viewport) return 'Firefox computer arms have no qualified device viewport and restoration path';
     if (realBrowser === 'firefox' && task.downloads) return 'Firefox sessionstore cannot observe completed downloads';
     if (realBrowser === 'firefox' && task.takeover) return 'Takeover requires the separate user-takeover test protocol';

@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cloudHost } from '../cloud-env.mjs';
 import { scrubCursor } from '../world/arms/cursor-cu/scrub.mjs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nativeBrowserSetup, windowPrompt, turboWindowPrompt } from './native-setup.mjs';
+import { nativeBrowserSetup, windowPrompt, turboWindowPrompt, plainWindowPrompt } from './native-setup.mjs';
 import { turboSetup } from '../turbo/setup.mjs';
 import { sleightPluginLaunch } from '../sleight-plugin-launch.mjs';
 import { codexExecPlan } from '../codex-arm.mjs';
@@ -12,22 +13,25 @@ import { worldAgentSetup, browserArmSetup, defaultArmRoot } from '../world/arms/
 import { genericSettings } from '../plugin-arm.mjs';
 import { withManifestBackup } from '../world/arms/chrome.mjs';
 import { claudeHostManifest } from './real-browser.mjs';
+import { benchmarkApprovalServer } from '../approval-plan.mjs';
+import { GLIDE_POPUP_GUIDE } from './origin-hook.mjs';
+import { glideAppPrompt, glideWindowPrompt } from '../glide-window-prompt.mjs';
+import { FORWARDED_FLAGS, accepts } from './forwarded-flags.mjs';
 
 // The sleight arm's MCP server gets an explicit env, so a trace the launching shell asked for stopped at the harness
-// (no relay trace in the 36 Firefox b3 runs, 2026-10-18). SLEIGHT_TRACE goes through, and SLEIGHT_TS3=1, SLEIGHT_FS=1 and
-// SLEIGHT_SF4=1 and SLEIGHT_BROWSER_CORE=1 for their A/Bs, SLEIGHT_MC1=0|1, SLEIGHT_RS (including invalid values so they stay strict),
-// and SLEIGHT_WORKFLOW_DOCS=0 (CC6's baseline); no other host variable does.
-const AB_FLAGS = ['SLEIGHT_TS3', 'SLEIGHT_FS', 'SLEIGHT_SF4', 'SLEIGHT_BROWSER_CORE'];
+// (no relay trace in the 36 Firefox b3 runs, 2026-10-18). Only the switches in bench/fowl/forwarded-flags.txt go through,
+// each with the values its row accepts: the A/B flags, SLEIGHT_RS (including invalid values so they stay strict),
+// SLEIGHT_RUNTIME=own or engine (without it a G browser slot served the ChatGPT engine, 2026-11-12) and the Glide
+// switches, which an engine-runtime arm drops. rounds.sh reads the same file, so the two cannot drift (gfw1).
+const AB_FLAGS = ['SLEIGHT_BROWSER_CORE'];
 export function traceEnv(host = process.env) {
-  return { ...(typeof host.SLEIGHT_TRACE === 'string' && host.SLEIGHT_TRACE ? { SLEIGHT_TRACE: host.SLEIGHT_TRACE } : {}),
-    ...Object.fromEntries(AB_FLAGS.filter(key => host[key] === '1').map(key => [key, '1'])),
-    ...(host.SLEIGHT_RS !== undefined ? { SLEIGHT_RS: host.SLEIGHT_RS } : {}),
-    ...(['0', '1'].includes(host.SLEIGHT_MC1) ? { SLEIGHT_MC1: host.SLEIGHT_MC1 } : {}),
-    ...(host.SLEIGHT_WORKFLOW_DOCS === '0' ? { SLEIGHT_WORKFLOW_DOCS: '0' } : {}) };
+  const engine = host.SLEIGHT_RUNTIME === 'engine';
+  return Object.fromEntries(FORWARDED_FLAGS.filter(flag => accepts(flag, host[flag.name]) && !(engine && flag.scope))
+    .map(flag => [flag.name, host[flag.name]]));
 }
-// The effective A/B modes for engine-arm metadata. MC1 and RS default on; the opt-in flags default off.
+// The effective A/B modes for engine-arm metadata. RS defaults on; the opt-in flags default off.
 export const abFlags = (host = process.env) => ({ ...Object.fromEntries(AB_FLAGS.map(key => [key, host[key] === '1'])),
-  SLEIGHT_RS: host.SLEIGHT_RS === undefined || host.SLEIGHT_RS === '1', SLEIGHT_MC1: host.SLEIGHT_MC1 !== '0' });
+  SLEIGHT_RS: host.SLEIGHT_RS === undefined || host.SLEIGHT_RS === '1' });
 // AS-3: with SLEIGHT_BROWSER_CORE=1 the server lists browser_open, and a user's install can call it, so the arm allows it.
 const ENGINE_TOOLS = ['js', 'js_reset', 'open_file', 'drag', 'select_window'];
 export const engineAllowed = (host = process.env) => [...ENGINE_TOOLS, ...(host.SLEIGHT_BROWSER_CORE === '1' ? ['browser_open'] : [])]
@@ -67,7 +71,7 @@ export async function withClaudeManifest(plan, run, { backup = withManifestBacku
   });
 }
 
-import { REAL_BROWSER_ARMS, CODEX_ARM_MODELS, isCodexSurface, isCodexSleightSurface, sleightKind, codexModelFor } from './support.mjs';
+import { plainChromium, plainChromiumApps, REAL_BROWSER_ARMS, CODEX_ARM_MODELS, isCodexSurface, isCodexSleightSurface, sleightKind, codexModelFor } from './support.mjs';
 import { composerPlan as cursorComposerPlan } from '../world/arms/cursor-cu/contract.mjs';
 import { CODEX_SLEIGHT_HOME, codexSleightServers, codexSleightToml } from '../codex-sleight.mjs';
 import { CODEX_HOME } from '../codex-arm.mjs';
@@ -97,24 +101,35 @@ export function codexSleightBrowserSetup({ arm, prompt, surface, kind, dir, real
     codexConfig: { home, file: join(home, 'config.toml'), toml, servers: Object.keys(servers), sleightMcp: arm.mcpServers['plugin:sleight:computer'].command }, env: { CODEX_HOME: home },
     metadata: { model, effort: 'high', host: 'codex exec', surface, sleightAs: kind, configDir: home, loginSource: CODEX_HOME,
       connectionMode: turbo ? 'turbo (bench v3 server) plus engine companion, under Codex' : 'engine-computer under Codex',
-      approvals: 'benchmark proxy (race allowlist, origin-hook.mjs); preapproved.json and the engine list untouched',
+      approvals: 'benchmark proxy and private arm store (race allowlist); owner approvals untouched',
       codexServers: Object.keys(servers), browser: realBrowser.browser, profile: realBrowser.profileName || realBrowser.profileRoot,
       profileMode: realBrowser.profileMode || 'fresh', browserVersion: realBrowser.version ?? null, headless: false,
       focus: turbo ? 'host monitor' : 'not measured' } };
 }
 // The names select_window may use for the round's own browser (origin-hook.mjs gateWindow), and its marker title.
 export function gateWindowApps(realBrowser) {
-  const names = { firefox: ['Firefox', 'org.mozilla.firefox'], safari: ['Safari', 'com.apple.Safari'] }[realBrowser.browser];
-  if (!names || !realBrowser.marker) throw Error('Gate window selection needs Firefox or Safari with a marker');
+  const plain = plainChromium('sleight', realBrowser.browser);
+  const names = plain ? plainChromiumApps(realBrowser.browser)
+    : { firefox: ['Firefox', 'org.mozilla.firefox'], safari: ['Safari', 'com.apple.Safari'] }[realBrowser.browser];
+  if (!names || !realBrowser.marker) throw Error('Gate window selection needs a real browser with a marker');
   const app = /^(\/.+?\.app)\//.exec(realBrowser.executable ?? '')?.[1];
-  return { apps: [...names, ...(app ? [app] : [])], title: realBrowser.marker };
+  return { apps: [...new Set([...names, ...(app ? [app] : [])])], title: realBrowser.marker, pid: realBrowser.pid,
+    ...(plain && { browserOnly: true }) };
 }
-export function realAgentSetup({ task, surface, dir, realBrowser, armHome, dryRun = false, allowBenchmarkAppPrompts = true, repo = repoRoot,
+export function realAgentSetup({ cloud, task, surface, dir, realBrowser, armHome, dryRun = false, allowBenchmarkAppPrompts = true, repo = repoRoot,
   model = 'haiku', effort = 'high', settings = join(dir, 'settings.json'), mcpRoot, armRoot, chromeFiles }) {
   if (!REAL_SURFACES.includes(surface)) throw Error(`Unknown real-browser arm: ${surface}`);
   const browserName = { chrome: 'Chrome', helium: 'Helium', firefox: 'Firefox', safari: 'Safari' }[realBrowser.browser];
   const prompt = task.prompt.replaceAll('{sf4Marker}', encodeURIComponent(realBrowser.marker)).replaceAll('{browser}', browserName).replaceAll('{repo}', repo).replaceAll('{out}', dir) +
     `\n\nEnd your answer with one line starting with RESULT: that states ${task.result}.`;
+  if (surface.startsWith('h2h-')) {
+    if (model !== 'claude-haiku-5-5' || effort !== 'high' ||
+        !(browserName === 'Firefox' ? ['survey-p10', 'handoff', 'mdn', 'smoke-red'] :
+          browserName === 'Safari' ? ['shipping-link', 'smoke-red'] : []).includes(task.name)) throw Error('H2H_BROWSER_SCOPE');
+    return { command: null, args: [], env: {}, prompt: windowPrompt(realBrowser) + prompt,
+      metadata: { arm: surface.slice(4), app: browserName, pid: realBrowser.pid, windowId: realBrowser.windowId,
+        title: realBrowser.marker, model, effort, auth: 'api' } };
+  }
   if (surface === 'cursor-cu') {
     if (realBrowser.browser !== 'chrome') throw Error('Cursor desktop qualification is Chrome only');
     const cursorPlan = cursorComposerPlan({ prompt, allowedApps: task.allowedApps ?? ['com.google.Chrome'],
@@ -130,10 +145,12 @@ export function realAgentSetup({ task, surface, dir, realBrowser, armHome, dryRu
   const env =Object.fromEntries(['HOME', 'USER', 'PATH', 'TMPDIR', 'LANG', 'TERM', 'SLEIGHT_REMOTE_APPROVALS'].flatMap(key =>
     typeof process.env[key] === 'string' ? [[key, process.env[key]]] : []));
   const engine = kind === 'sleight';
+  const gate = engine ? JSON.stringify({ ...gateWindowApps(realBrowser), ...(!dryRun && { checkBrowserPid: true }) }) : undefined;
+  const glide = engine && process.env.SLEIGHT_RUNTIME === 'own';
   const as3WindowPrompt = engine && process.env.SLEIGHT_BROWSER_CORE === '1' && process.env.AS3_WINDOW_PROMPT === '1';
   const extension = ['fowlbrowser', 'claude-in-chrome'].includes(surface);
-  const computer = ['firefox', 'safari'].includes(realBrowser.browser);
-  if ((engine && !computer) || (kind === 'sleight-turbo' && computer)) throw Error('Firefox/Safari use plain sleight; Chrome/Helium use sleight-turbo');
+  const computer = ['firefox', 'safari'].includes(realBrowser.browser), plain = plainChromium(kind, realBrowser.browser);
+  if ((engine && !computer && !plain) || (kind === 'sleight-turbo' && computer)) throw Error('Firefox/Safari use plain sleight');
   const common = engine ? worldAgentSetup({ surface: 'sleight', dir, hostEnv: env }) : null;
   const arm = extension ? extensionArmSetup({ task, surface, dir, realBrowser, env, mcpRoot,
     ...(armRoot ? { armRoot } : {}), ...(chromeFiles ? { chromeFiles } : {}) })
@@ -141,17 +158,27 @@ export function realAgentSetup({ task, surface, dir, realBrowser, armHome, dryRu
     settings: { ...common.settings, ...genericSettings({ servers: ['plugin:sleight:computer'] }, repo) },
     // Turbo off: the round's Firefox or Safari is reachable only on the engine path, and a turbo.json in HOME would add
     // browser_* tools that point at the owner's Chrome or Helium (real round 2026-10-17: 5 of 12 tasks stopped on them).
-    mcpServers: { 'plugin:sleight:computer': { command: join(repo, 'plugins/sleight/bin/sleight-mcp'), env: { SLEIGHT_SURFACES: 'computer', SLEIGHT_TURBO: '0', SLEIGHT_HAND: '0', ...traceEnv() } } },
-    env: { ...common.env, SLEIGHT_TURBO: '0', FOWL_GATE_WINDOW: JSON.stringify(gateWindowApps(realBrowser)) },
+    mcpServers: { 'plugin:sleight:computer': benchmarkApprovalServer({ repo, race: realBrowser.browser, browserOnly: plain,
+      env: { SLEIGHT_SURFACES: 'computer', SLEIGHT_TURBO: '0', SLEIGHT_HAND: '0', ...glide ? { FOWL_GATE_WINDOW: gate } : {}, ...traceEnv() } }) },
+    env: { ...common.env, SLEIGHT_TURBO: '0', FOWL_GATE_WINDOW: gate, ...(glide ? { SLEIGHT_RUNTIME: 'own' } : {}) },
     allowed: engineAllowed(),
     metadata: { ...common.metadata, surface, connectionMode: 'engine-computer', abFlags: abFlags(), as3WindowPrompt } }
     : kind === 'sleight-turbo' ? turboSetup({ task: { ...task, browser: realBrowser.browser }, repo, dir, prompt, realBrowser,
-      env: { ...env, ...traceEnv(), ...(process.env.SLEIGHT_LB12 === '0' || process.env.SLEIGHT_LB12 === '1' ? { SLEIGHT_LB12: process.env.SLEIGHT_LB12 } : {}),
+      env: { ...env, ...traceEnv(),
         ...(process.env.SLEIGHT_MT === '0' || process.env.SLEIGHT_MT === '1' ? { SLEIGHT_MT: process.env.SLEIGHT_MT } : {}) } })
     : nativeBrowserSetup({ surface, repo, dir, realBrowser, armHome, dryRun, env });
+  if (kind === 'sleight-turbo') {
+    const server = arm.mcpServers['plugin:sleight:computer'];
+    arm.mcpServers['plugin:sleight:computer'] = benchmarkApprovalServer({ repo, race: realBrowser.browser, env: server.env });
+  }
   // The engine arm identifies the window natively. The turbo arm cannot (its tools show tabs, not windows), so it gets its own tools' truth.
   const sf4UnknownApp = engine && task.sf4UnknownApp === true;
-  const fullPrompt = arm.promptPrefix + (engine ? windowPrompt(realBrowser, { browserCore: as3WindowPrompt, unknownApp: sf4UnknownApp }) : kind === 'sleight-turbo' ? turboWindowPrompt(realBrowser) : '') + prompt;
+  const plainName = plain ? plainChromiumApps(realBrowser.browser)[0] : undefined;
+  const glideEntry = !glide || sf4UnknownApp ? '' : plain ? glideAppPrompt(plainName)
+    : glideWindowPrompt(browserName, realBrowser.marker);
+  const fullPrompt = arm.promptPrefix + glideEntry + (glide ? (plain ? GLIDE_POPUP_GUIDE.replace(/^.*?first\. /, '') : GLIDE_POPUP_GUIDE) + '\n\n' : '') +
+    (plain ? plainWindowPrompt(realBrowser, plainName) : engine ? windowPrompt(realBrowser, { browserCore: as3WindowPrompt, unknownApp: sf4UnknownApp }) :
+      kind === 'sleight-turbo' ? turboWindowPrompt(realBrowser) : '') + prompt;
   if (isCodexSleightSurface(surface)) return codexSleightBrowserSetup({ arm, prompt: fullPrompt, surface, kind, dir, realBrowser });
   // Pinned: the same login reported "default" at 17:03 and "auto" from 20:05 on 2026-10-17, and under auto Claude in
   // Chrome sent every page action to a prompt in Chrome that nobody answers. allowedTools still lists each arm's tools.
@@ -163,11 +190,19 @@ export function realAgentSetup({ task, surface, dir, realBrowser, armHome, dryRu
     settingsOverrides: engine || surface === 'sleight-turbo' ? { ...arm.settings, hooks: { ...arm.settings.hooks,
       Elicitation: [{ matcher: 'plugin:sleight:computer', hooks: [{ type: 'command', timeout: 5,
         command: `node "${join(repo, 'bench/fowl/origin-hook.mjs')}"` }] }],
-      ...(engine ? { PreToolUse: [{ matcher: 'mcp__plugin_sleight_computer__select_window', hooks: [{ type: 'command', timeout: 5,
+      ...(engine ? { PreToolUse: [{ matcher: `mcp__plugin_sleight_computer__${plain ? '.*' : 'select_window'}`, hooks: [{ type: 'command', timeout: 5,
         command: `node "${join(repo, 'bench/fowl/origin-hook.mjs')}"` }] }] } : {}) } } : arm.settings, env: { ...arm.env, ANTHROPIC_SMALL_FAST_MODEL: modelId(model) }, allowed: arm.allowed,
     ...(arm.chrome ? { chrome: arm.chrome } : {}),
     metadata: { ...arm.metadata, ...(sf4UnknownApp ? { sf4UnknownApp: true } : {}), browser: realBrowser.browser, profile: realBrowser.profileName || realBrowser.profileRoot,
       profileMode: realBrowser.profileMode || 'fresh', ...(realBrowser.profileFolder ? { profileFolder: realBrowser.profileFolder } : {}),
       browserVersion: realBrowser.version ?? null, permissionMode: 'default', headless: false, focus: surface === 'sleight-turbo' ? 'host monitor' : 'not measured' } };
+  if (cloud) {
+    if (!glide || !computer || surface !== 'sleight') throw Error('CLOUD_GLIDE_ONLY');
+    plan.command = cloud.claudeBin;
+    plan.args.push('--no-session-persistence');
+    Object.assign(plan.env, cloudHost(process.env), { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR });
+    plan.mcpConfig.mcpServers['plugin:sleight:computer'].env.ANTHROPIC_API_KEY = '';
+    Object.assign(plan.metadata, { claudeVersion: cloud.claudeVersion, configDir: plan.env.CLAUDE_CONFIG_DIR, auth: 'api-env' });
+  }
   return engine || surface === 'sleight-turbo' ? sleightPluginLaunch(plan) : plan;
 }

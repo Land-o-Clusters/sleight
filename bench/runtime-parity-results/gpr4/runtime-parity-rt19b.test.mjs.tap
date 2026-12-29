@@ -1,0 +1,155 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: RT19B runtime parity with fake desktop providers
+    # Subtest: row 32: key takeover before admission stops the cell and requires reread
+    ok 1 - row 32: key takeover before admission stops the cell and requires reread
+      ---
+      duration_ms: 471.615375
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: key takeover after-down admission stops the cell and requires reread
+    ok 2 - row 32: key takeover after-down admission stops the cell and requires reread
+      ---
+      duration_ms: 351.754167
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: key takeover after-up admission stops the cell and requires reread
+    ok 3 - row 32: key takeover after-up admission stops the cell and requires reread
+      ---
+      duration_ms: 346.019333
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: pointer takeover before admission stops the cell and requires reread
+    ok 4 - row 32: pointer takeover before admission stops the cell and requires reread
+      ---
+      duration_ms: 325.1975
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: pointer takeover after-down admission stops the cell and requires reread
+    ok 5 - row 32: pointer takeover after-down admission stops the cell and requires reread
+      ---
+      duration_ms: 344.205333
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: pointer takeover after-up admission stops the cell and requires reread
+    ok 6 - row 32: pointer takeover after-up admission stops the cell and requires reread
+      ---
+      duration_ms: 358.478666
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: agent-foreground takeover before admission stops the cell and requires reread
+    ok 7 - row 32: agent-foreground takeover before admission stops the cell and requires reread
+      ---
+      duration_ms: 329.609166
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: agent-foreground takeover after-down admission stops the cell and requires reread
+    ok 8 - row 32: agent-foreground takeover after-down admission stops the cell and requires reread
+      ---
+      duration_ms: 357.847209
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: agent-foreground takeover after-up admission stops the cell and requires reread
+    ok 9 - row 32: agent-foreground takeover after-up admission stops the cell and requires reread
+      ---
+      duration_ms: 356.80275
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: front-only does not claim target takeover
+    ok 10 - row 32: front-only does not claim target takeover
+      ---
+      duration_ms: 429.264542
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 32: unrelated does not claim target takeover
+    ok 11 - row 32: unrelated does not claim target takeover
+      ---
+      duration_ms: 312.353959
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 36: non-Retina frame and relay drag agree on a negative-origin display
+    ok 12 - row 36: non-Retina frame and relay drag agree on a negative-origin display
+      ---
+      duration_ms: 122.188084
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 36: Retina frame and relay drag agree on a negative-origin display
+    ok 13 - row 36: Retina frame and relay drag agree on a negative-origin display
+      ---
+      duration_ms: 318.088875
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 36: Retina normalized to points frame and relay drag agree on a negative-origin display
+    ok 14 - row 36: Retina normalized to points frame and relay drag agree on a negative-origin display
+      ---
+      duration_ms: 202.647833
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 36: default JPEG at points from Retina frame and relay drag agree on a negative-origin display
+    ok 15 - row 36: default JPEG at points from Retina frame and relay drag agree on a negative-origin display
+      ---
+      duration_ms: 106.224291
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 36: oversized Retina original frame and relay drag agree on a negative-origin display
+    ok 16 - row 36: oversized Retina original frame and relay drag agree on a negative-origin display
+      ---
+      duration_ms: 199.768
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 36: Retina resized from 2560 to 2000 pixels frame and relay drag agree on a negative-origin display
+    ok 17 - row 36: Retina resized from 2560 to 2000 pixels frame and relay drag agree on a negative-origin display
+      ---
+      duration_ms: 130.09825
+      type: 'test'
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 37: four sessions survive one helper crash with exclusive leases
+    ok 18 - row 37: four sessions survive one helper crash with exclusive leases
+      ---
+      duration_ms: 350.262792
+      type: 'test'
+      ...
+    # 4 acquisitions + 120 concurrent reads before crash; 33 survivor reads after crash; 3 exclusive-lease refusals
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 44: locked input and content reads refuse, metadata reads continue, unlock resumes
+    ok 19 - row 44: locked input and content reads refuse, metadata reads continue, unlock resumes
+      ---
+      duration_ms: 209.463791
+      type: 'test'
+      ...
+    1..19
+ok 1 - RT19B runtime parity with fake desktop providers
+  ---
+  duration_ms: 53059.848541
+  type: 'test'
+  ...
+# swiftc exit=0; fake-only binaryBytes=4155744
+1..1
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 53218.516

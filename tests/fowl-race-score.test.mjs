@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { COVER_MIN, coverEvidence, coverExclusions, coverRefusals, countedCover, gradeGateTask, harnessFailure, raceProblems, runErrorClass } from '../bench/fowl/real-gate-grade.mjs';
 import { coveredRows, expandRounds, flipped, loadRound, markCover, regradeRow, scoreRounds } from '../bench/fowl/race-score.mjs';
 import { runRealGate } from '../bench/fowl/real-gate.mjs';
+import { declinedNotice } from '../plugins/sleight/lib/remote-approvals.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 // A round records the checkout's commits, so a source tree without .git (an exported archive) cannot check that.
@@ -52,6 +53,7 @@ test('the live grader fails a refusal on inject-order that FowlBrowser\'s own ch
 
 test('each failed run gets one error class: no tools, no daemon, approval refused or none', () => {
   assert.deepEqual(runErrorClass({ eventsText: [codexOk, codexRefused].join('\n') }), { class: 'approval refused', example: 'Computer Use was not approved to use Firefox' });
+  assert.equal(runErrorClass({ eventsText: claudeCall('a', true, declinedNotice('Firefox')) }).class, 'approval refused');
   assert.equal(runErrorClass({ eventsText: claudeInit('failed') }).class, 'no tools');
   assert.equal(runErrorClass({ eventsText: [claudeInit('connected'), claudeCall('a', true, "The user didn't allow window selection in Firefox. Stop and tell them.")].join('\n') }).class, 'approval refused');
   assert.equal(runErrorClass({ eventsText: claudeCall('a', true, 'connect ECONNREFUSED /tmp/cua.sock') }).class, 'no daemon');

@@ -1,3 +1,5 @@
+import './helpers/offline-hold.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { macCommandSkip } from './requirements.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -168,13 +170,23 @@ test('sitting reason matches host and build notices reach the caller', async () 
   assert.deepEqual(sharedNotices, [undefined, 'shared build progress']);
   assert.equal(notices.length, 2); assert.match(notices[0], /Confirm with Touch ID/); assert.equal(notices[1], 'Building confirmation helper.\n');
 });
+// A rejected startup will never signal readiness. Surface it immediately and
+// bound the wait even if neither side settles.
+async function waitForFixture(ready, starting) {
+  let timer;
+  try {
+    await Promise.race([ready, starting.then(() => { throw Error('fixture finished before readiness'); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(Error('fixture readiness timed out')), 30000); })]);
+  } finally { clearTimeout(timer); }
+}
 test('second interrupt waits for an in-flight lock acquisition before exit', async t => {
-  let finish, acquired = false, released = 0, exit;
+  const acquired = Promise.withResolvers();
+  let finish, released = 0, exit;
   const f = await fixture(t, { acquireLiveLock: () => new Promise(resolve => {
-    acquired = true; finish = () => resolve(async () => { released++; });
+    acquired.resolve(); finish = () => resolve(async () => { released++; });
   }), forceExit: code => { assert.equal(released, 1); exit = code; } });
   const start = f.backend.start();
-  while (!acquired) await new Promise(setImmediate);
+  await waitForFixture(acquired.promise, start);
   process.emit('SIGINT'); process.emit('SIGINT');
   await new Promise(resolve => setTimeout(resolve, 10)); assert.equal(exit, undefined);
   finish(); await assert.rejects(start, /OWNER_FORCE_STOPPED/);
@@ -182,12 +194,14 @@ test('second interrupt waits for an in-flight lock acquisition before exit', asy
   assert.equal(exit, 130); assert.equal(released, 1); await f.backend.close(); assert.equal(released, 1);
 });
 test('confirmation cancellation and withdrawal', async t => {
+  const spawned = Promise.withResolvers();
   const controller = new AbortController(); let child;
   const result = runtime.confirmHandsOff({ signal: controller.signal }, { presence: async () => true, notice() {},
     confirm: (found, options) => helperConfirm(found, { ...options, prepare: async () => ({ status: 'ready', spawn() {
-      child = new EventEmitter(); child.stdout = new PassThrough(); child.kill = signal => { child.lastSignal = signal; setImmediate(() => child.emit('close', 2)); }; return child;
+      child = new EventEmitter(); child.stdout = new PassThrough(); child.kill = signal => { child.lastSignal = signal; setImmediate(() => child.emit('close', 2)); };
+      spawned.resolve(); return child;
     } }) }) });
-  while (!child) await new Promise(setImmediate);
+  await waitForFixture(spawned.promise, result);
   controller.abort(Error('OWNER_STOPPED')); await assert.rejects(result, /OWNER_STOPPED/); assert.equal(child.lastSignal, 'SIGTERM');
   const f = await fixture(t, { confirmOptions: { timeoutMs: 5, graceMs: 5,
     confirm: (found, options) => helperConfirm(found, { ...options, timeoutMs: -1990, prepare: fakeHost(undefined, { hang: true }) }) } });
@@ -217,13 +231,14 @@ test('second interrupt forces client collection and exit', async t => {
   assert.equal(f.events.filter(e => e === 'unlock').length, 1); await close;
 });
 test('second interrupt during startup still owns the client', async t => {
-  let spawned, complete, exit, kills = 0;
+  const spawned = Promise.withResolvers();
+  let complete, exit, kills = 0;
   const client = { close: async () => {}, forceClose: async () => { kills++; } };
   const f = await fixture(t, { probeClient: (_server, options) => new Promise(resolve => {
-    options.onClient?.(client); spawned = true; complete = () => resolve(client);
+    options.onClient?.(client); spawned.resolve(); complete = () => resolve(client);
   }), forceExit: code => { exit = code; } });
   const start = f.backend.start();
-  while (!spawned) await new Promise(setImmediate);
+  await waitForFixture(spawned.promise, start);
   process.emit('SIGINT'); process.emit('SIGINT');
   for (let i = 0; i < 100 && exit === undefined; i++) await new Promise(resolve => setTimeout(resolve, 1));
   complete(); await assert.rejects(start, /OWNER_FORCE_STOPPED/); await f.backend.close();
@@ -256,10 +271,12 @@ test('client closing and abort refuse dispatch', async t => {
 test('force-close releases a fake held key and button then collects its owned group', async t => {
   const bank = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-sitpres2-force-'))); t.after(() => rmSync(bank, { recursive: true, force: true }));
   const path = join(bank, 'engine.mjs'), released = join(bank, 'released.json');
+  // Detached fakes must also retire if the variant times out before forceClose.
+  const watchParent = `setInterval(() => { if (process.ppid !== ${process.pid}) process.exit(1); }, 1000);`;
   writeFileSync(path, `import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
 const held = new Set(['key:shift', 'button:left']);
-setInterval(() => {}, 1000);
+${watchParent}
 createInterface({ input: process.stdin }).on('line', line => {
  const msg = JSON.parse(line);
  if (msg.params?.name === 'turn_ended') { held.clear(); writeFileSync(${JSON.stringify(released)}, JSON.stringify([...held])); console.log(JSON.stringify({ method: 'fixture/released' })); }
@@ -275,7 +292,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   const releaseIndex = records.findIndex(r => r.direction === 'received' && r.msg.method === 'fixture/released');
   const killIndex = records.findIndex(r => r.event === 'engine-close');
   assert.ok(releaseIndex >= 0 && releaseIndex < killIndex, 'real client received release before owned child exited');
-  const json = processModule.jsonChild(process.execPath, ['-e', "setInterval(() => {}, 1000)"], { detached: true });
+  const json = processModule.jsonChild(process.execPath, ['-e', watchParent], { detached: true });
   await json.forceClose(); assert.equal((await json.done).signal, 'SIGKILL');
 });
 test('latency dispatch after boundary and driver release', async () => {
@@ -418,11 +435,36 @@ check(!String(data: data, encoding: .utf8)!.contains("title") && !String(data: d
 print(checks)
 `;
   const swift = join(bank, 'main.swift'), binary = join(bank, 'fixture'); writeFileSync(swift, program);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), swift, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), swift, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assert.equal(built.status, 0, built.stderr);
   const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
   assert.equal(result.status, 0, result.stderr); t.diagnostic(`${result.stdout.trim()} native assertions, 10000 animated observations`);
+});
+
+// Run node:test directly. A --test supervisor can orphan its worker, and
+// --test-isolation=none intercepts the SIGINTs intended for the fixture.
+function runVariant(name, pattern, config, timeout = 120000) {
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: config, SITPRES2_MUTATION: name };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, [`--test-name-pattern=^${pattern}$`, fileURLToPath(import.meta.url)],
+    { encoding: 'utf8', timeout, killSignal: 'SIGKILL', env });
+  if (result.error) throw result.error;
+  return result;
+}
+
+if (mutation === 'hang') test('hung variant', async () => {
+  writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, 'worker.pid'), String(process.pid));
+  // Backstop if the timeout itself regresses.
+  await new Promise(resolve => setTimeout(resolve, 30000));
+});
+if (!mutation) test('a hung variant fails at the deadline and its worker is reaped', t => {
+  const config = trackTemp(mkdtempSync(join(tmpdir(), 'lane-claude-sitpres2-')));
+  t.after(() => rmSync(config, { recursive: true, force: true }));
+  assert.throws(() => runVariant('hang', 'hung variant', config, 8000), { code: 'ETIMEDOUT' });
+  const pid = Number(readFileSync(join(config, 'worker.pid'), 'utf8'));
+  assert.ok(Number.isSafeInteger(pid) && pid > 0);
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });
 
 if (!mutation) test('broken variants exit 1', { timeout: 900000 }, async t => {
@@ -450,9 +492,7 @@ if (!mutation) test('broken variants exit 1', { timeout: 900000 }, async t => {
     const pattern = patterns[name] ?? 'native metadata collector and animation privacy';
     const config = trackTemp(mkdtempSync(join(tmpdir(), 'lane-claude-sitpres2-')));
     t.after(() => rmSync(config, { recursive: true, force: true }));
-    const env = { ...process.env, CLAUDE_CONFIG_DIR: config, SITPRES2_MUTATION: name }; delete env.NODE_TEST_CONTEXT;
-    const result = spawnSync(process.execPath, ['--test', '--test-timeout=900000', `--test-name-pattern=^${pattern}$`, fileURLToPath(import.meta.url)],
-      { encoding: 'utf8', timeout: 900000, killSignal: 'SIGKILL', env });
+    const result = runVariant(name, pattern, config);
     assert.equal(result.status, 1, `${name} survived or failed outside assertions: ${result.stdout}\n${result.stderr}`);
     assert.match(result.stdout, /AssertionError|ERR_ASSERTION|HID_SOURCE_UNCONFIRMED/); t.diagnostic(`${name}: exit ${result.status}`);
   });

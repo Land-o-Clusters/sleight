@@ -51,40 +51,136 @@ check(stops == 2, "person key refused")
 _ = window.makeFirstResponder(nil)
 button.keyDown(with: key(pid: 0))
 check(stops == 2, "unfocused key accepted")
-let target = CGRect(x: 100, y: 100, width: 600, height: 500)
-let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
-let rect = glideStopRect(target: target, screens: [screen])
-check(rect != nil && screen.contains(rect!) && !rect!.intersects(target), "Stop covers target")
-check(glideStopRect(target: screen, screens: [screen]) != nil, "full-screen control missing")
-check(glideStopRect(target: screen, screens: [CGRect(x: 0, y: 0, width: 100, height: 30)]) == nil, "tiny display admitted")
-let frame = GlideStopFrame(nonce: String(repeating: "a", count: 64), token: String(repeating: "b", count: 32), phase: "begin", pid: 42, window: 7)
-for lostTarget in [false, true] {
-    var sent: [[String: Any]] = []
-    let tracker = GlideStopTracker(frame) { sent.append($0) }
-    check(tracker.refresh(target: target, screens: [screen], place: { _ in }), "initial placement failed")
-    check(!tracker.refresh(target: lostTarget ? nil : target, screens: [], place: { _ in }), "unavailable placement accepted")
-    check(sent.count == 1 && sent[0]["phase"] as? String == "control-unavailable", "geometry manufactured Stop")
-    check(!tracker.refresh(target: target, screens: [screen], place: { _ in }), "unavailable control revived")
-    check(sent.count == 1, "geometry emitted twice")
+// GLF6: windowless local input names only its process.
+let nonce = String(repeating: "a", count: 64), token = String(repeating: "b", count: 32)
+let processOnly = GlideStopFrame.parse(["hand": "glide-stop", "nonce": nonce, "token": token, "phase": "begin", "pid": 42])
+check(processOnly?.pid == 42 && processOnly?.window == 0, "process-only begin refused")
+check(GlideStopFrame.parse(["hand": "glide-stop", "nonce": nonce, "token": token, "phase": "begin", "pid": 42, "windowId": 0]) == nil, "window 0 admitted")
+check(GlideStopFrame.parse(["hand": "glide-stop", "nonce": nonce, "token": token, "phase": "begin"]) == nil, "begin without pid admitted")
+check(GlideStopFrame.parse(["hand": "glide-stop", "nonce": nonce, "token": token, "phase": "begin", "pid": 42, "windowId": 7])?.window == 7, "window begin changed")
+
+let screen = CGRect(x: -1000, y: 200, width: 1000, height: 800)
+let corner = glideStopCorner(screen, top: 976)
+check(corner.maxX == -8 && corner.maxY == 968 && screen.contains(corner), "corner misplaced")
+final class FakeSurface: GlideStopSurface {
+    var press: (() -> Void)?
+    var visible = true
+    var label: String?
+    func showStop(pid: Int32, desktop: String?, stop: @escaping () -> Void) { label = desktop; press = stop }
+    func hideStop() { press = nil }
+    var stopVisible: Bool { visible }
+    var itemShown: Bool { visible }
+    var itemOnScreen: Bool { visible }
 }
-// The 40 Hz window poll uses a fake window provider and placement sink here.
-// This measures poll/geometry overhead, excluding WindowServer and drawing.
-let tracker = GlideStopTracker(frame) { _ in }
-var polls = 0
-var usageBefore = rusage(), usageAfter = rusage()
-getrusage(RUSAGE_SELF, &usageBefore)
-let started = ProcessInfo.processInfo.systemUptime
-let pollTimer = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: true) { timer in
-    _ = tracker.refresh(target: target, screens: [screen], place: { _ in polls += 1 })
-    if polls >= 100 { timer.invalidate(); CFRunLoopStop(CFRunLoopGetCurrent()) }
+let frame = GlideStopFrame(nonce: nonce, token: token, phase: "begin", pid: 42, window: 7)
+func row(_ pid: Int, _ number: Int, layer: Int, x: Double) -> [String: Any] {
+    [kCGWindowOwnerPID as String: NSNumber(value: pid), kCGWindowNumber as String: NSNumber(value: number)]
 }
-CFRunLoopRun()
-pollTimer.invalidate()
-let elapsed = ProcessInfo.processInfo.systemUptime - started
-getrusage(RUSAGE_SELF, &usageAfter)
-func cpu(_ u: rusage) -> Double {
-    Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1_000_000
+let rows = [row(9, 1, layer: 0, x: 1), row(42, 2, layer: 25, x: 2), row(42, 3, layer: 0, x: 3), row(42, 4, layer: 0, x: 4)]
+let away = row(42, 7, layer: 0, x: 7)
+check(frame.desktopLabel(rows: rows + [away], name: "TextEdit") == "Working in TextEdit on another desktop", "other desktop missing")
+check(frame.desktopLabel(rows: rows, name: "TextEdit") == nil, "wrong number")
+check(frame.desktopLabel(rows: [row(9, 7, layer: 0, x: 7)], name: "TextEdit") == nil, "wrong owner")
+var visible = away; visible[kCGWindowIsOnscreen as String] = true
+check(frame.desktopLabel(rows: [visible], name: "TextEdit", all: { [away] }) == nil, "visible window")
+check(frame.desktopLabel(rows: [], name: "TextEdit", all: { rows + [away] }) == "Working in TextEdit on another desktop", "missing CG fallback")
+check(frame.desktopLabel(rows: [], name: "TextEdit", all: { [row(9, 7, layer: 0, x: 7)] }) == nil, "foreign fallback")
+let surface = FakeSurface()
+var phases = [String]()
+final class FakeCorner: GlideCornerSurface {
+    var available = true
+    var press: (() -> Void)?
+    var label: String?
+    func show(desktop: String?, stop: @escaping () -> Void) -> Bool { label = desktop; press = stop; return available }
+    func dismiss() { press = nil }
 }
-print("polls=\(polls) wallMs=\(elapsed * 1000) cpuMs=\((cpu(usageAfter) - cpu(usageBefore)) * 1000) cpuPercent=\((cpu(usageAfter) - cpu(usageBefore)) / elapsed * 100)")
+let fallback = FakeCorner()
+let control = GlideStopControl(corner: fallback, desktopLabel: {
+    $0.desktopLabel(rows: [], name: "TextEdit", all: { [away] })
+}) { message in
+    let phase = message["phase"] as! String
+    if phase == "session-stop" {
+        check(Set(message.keys) == ["hand", "nonce", "phase"] && message["nonce"] as? String == nonce &&
+            message["hand"] as? String == "glide-stop", "wrong session frame")
+    }
+    phases.append(phase)
+}
+control.surface = surface
+control.receive(processOnly!)
+check(phases == ["ready"], "windowless begin refused")
+let end = GlideStopFrame(nonce: nonce, token: token, phase: "end")
+control.receive(end)
+check(surface.press != nil && phases == ["ready", "ended"], "icon blinked between actions")
+let next = GlideStopFrame(nonce: nonce, token: String(repeating: "c", count: 32), phase: "begin", pid: 42, window: 7)
+control.receive(next)
+control.receive(end)
+check(phases.suffix(2) == ["ready", "ended"], "stale end changed active control")
+for state in [CGEventSourceStateID.privateState, .combinedSessionState, .hidSystemState] {
+    let posted = event(state, pid: Int64(getpid()), type: .leftMouseDown)
+    if glideStatusPress(posted, in: window) { surface.press?() }
+    check(phases.last == "ended", "posted status press accepted")
+    check(!glideMenuPress(event(state, pid: Int64(getpid()), type: .leftMouseUp), in: window, highlighted: true), "posted menu press accepted")
+}
+let start = ProcessInfo.processInfo.systemUptime
+let click = event(.hidSystemState, pid: 0, type: .leftMouseDown)
+if glideStatusPress(click, in: window) { surface.press?() }
+let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
+check(phases.last == "stop" && elapsed < 500 && surface.press == nil, "status stop missed bound")
+check(!glideStatusPress(click, in: window), "replay accepted")
+control.receive(next)
+if glideMenuPress(event(.hidSystemState, pid: 0, type: .leftMouseUp), in: window, highlighted: true) { surface.press?() }
+check(phases.suffix(2) == ["ready", "stop"], "menu did not stop")
+var lost = [String]()
+for (press, begin) in [(0.2, 0.5), (0.95, 1.10), (0.2, 2.2), (0.5, 6.0)] {
+    control.receive(processOnly!)
+    control.receive(end)
+    let ended = Date()
+    RunLoop.main.run(until: ended.addingTimeInterval(press))
+    check(surface.press != nil, "no square at \(press)")
+    phases.removeAll()
+    surface.press?()
+    if phases != ["session-stop"] { lost.append("no immediate Stop at \(press)") }
+    RunLoop.main.run(until: ended.addingTimeInterval(begin))
+    phases.removeAll()
+    control.receive(next)
+    if phases != ["ready"] { lost.append("\(press)/\(begin): \(phases)") }
+    control.close()
+}
+check(lost.isEmpty, "gap click lost \(lost)")
+control.receive(processOnly!)
+control.receive(end)
+RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+check(surface.press != nil, "grace expired early")
+RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+check(surface.press == nil, "icon failed to return to idle")
+control.close()
+let safe = CGRect(x: -400, y: 976, width: 400, height: 24)
+let item = CGRect(x: -100, y: 976, width: 30, height: 24)
+let work = CGRect(x: -1000, y: 200, width: 1000, height: 776)
+func onBar(_ rect: CGRect, _ visible: CGRect, hidden: Bool = false, safeAreas: [CGRect] = [safe]) -> Bool {
+    glideStopOnBar(rect, screen: screen, visible: visible, hidden: hidden, notch: true, safeAreas: safeAreas)
+}
+check(onBar(item, work), "reachable item lost")
+check(!onBar(item, screen) && !onBar(item, work, hidden: true), "auto-hidden bar trusted")
+check(!onBar(item.offsetBy(dx: -310, dy: 0), work) && !onBar(item, work, safeAreas: []), "notch overlap trusted")
+check(!onBar(item.offsetBy(dx: 90, dy: 0), work), "overflow trusted")
+check(alwaysAllowedTitle(["Safari"]) == "Always allowed: Safari", "short title changed")
+let title = alwaysAllowedTitle(Array(repeating: String(repeating: "a", count: 80), count: 24))
+check(title.count == 60 && title.hasSuffix("…"), "title not capped")
+surface.visible = false
+control.receive(next)
+check(fallback.press != nil && phases.last == "ready", "missing corner")
+check(surface.label == "Working in TextEdit on another desktop" && fallback.label == surface.label, "desktop label lost")
+surface.visible = true
+RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+check(fallback.press == nil, "corner stayed after reveal")
+surface.visible = false
+RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+check(fallback.press != nil, "corner missing after auto-hide")
+fallback.press?()
+check(phases.last == "stop" && fallback.press == nil, "corner failed to stop")
+fallback.available = false
+control.receive(next)
+check(phases.last == "unavailable", "missing surfaces admitted input")
 check(!window.isVisible, "fixture showed a window")
-print("AX=2 posted=4 person=2 replay=2 focus=1 placement=4 lost=2 visible=0")
+print("statusDownToStopMs=\(elapsed) visible=0")

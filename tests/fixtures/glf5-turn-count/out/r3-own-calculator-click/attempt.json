@@ -1,0 +1,12 @@
+{
+  "task": "calculator-click",
+  "run": 3,
+  "runtime": "own",
+  "runNonce": "glc1-r3-own-calculator-click",
+  "code": 0,
+  "signal": null,
+  "pid": 64987,
+  "cancelled": false,
+  "log": "OUT/r3-own-calculator-click/command.log",
+  "resultFile": "FIXTURE/results/2026-11-08T07-32-14-638Z.json"
+}

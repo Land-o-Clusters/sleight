@@ -73,21 +73,25 @@ test('startup probe writes control settings without an MCP allowlist', () => {
       { enabledPlugins: { 'sleight@sleight': false } });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
-function checkLaunch(plan, servers) {
+function checkLaunch(plan, servers, race) {
   assert.equal(plan.args.includes('--strict-mcp-config'), false, 'strict mode refuses the mod connection');
   assert.equal(plan.args[plan.args.indexOf('--setting-sources') + 1], '');
   assert.equal(plan.args[plan.args.indexOf('--plugin-dir') + 1], join(repo, 'plugins/sleight'));
   assert.equal(Object.hasOwn(plan.settingsOverrides, 'allowedMcpServers'), false);
   assert.equal(plan.env.ENABLE_CLAUDEAI_MCP_SERVERS, 'false');
   assert.deepEqual(Object.keys(plan.mcpConfig.mcpServers).sort(), [...servers].sort());
-  assert.equal(plan.mcpConfig.mcpServers[own].command, join(repo, 'plugins/sleight/bin/sleight-mcp'));
+  const server = plan.mcpConfig.mcpServers[own];
+  if (race) {
+    assert.equal(server.command, join(repo, 'bench/approval-server.sh'));
+    assert.deepEqual(server.args, ['--race', race]);
+  } else assert.equal(server.command, join(repo, 'plugins/sleight/bin/sleight-mcp'));
 }
 
 for (const browser of ['firefox', 'safari', 'chrome', 'helium']) test(`${browser} launch permits the mod and only its arm servers`, () => {
   const surface = ['chrome', 'helium'].includes(browser) ? 'sleight-turbo' : 'sleight';
   const plan = realAgentSetup({ task, surface, repo, dir: join(tmpdir(), 'bm1-plan'),
     realBrowser: { browser, marker: 'Sleight Gate fixture', pid: 123, profileRoot: '/fixture/profile' } });
-  checkLaunch(plan, surface === 'sleight' ? [own] : [own, 'sleight-turbo']);
+  checkLaunch(plan, surface === 'sleight' ? [own] : [own, 'sleight-turbo'], browser);
 });
 
 test('the rounds.sh patch isolates plugin launches for plain, combined and turbo surfaces', async t => {

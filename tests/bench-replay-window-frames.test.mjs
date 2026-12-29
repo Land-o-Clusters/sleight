@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { withWindowFrames, windowFrameOutput } from '../bench/replay/window-frames.mjs';
 import { TargetMapper } from '../bench/replay/mapping.mjs';
@@ -13,9 +10,11 @@ import { check4Options, check4Plan } from '../bench/hand/check4.mjs';
 import { options } from '../bench/replay/run.mjs';
 import { getTasks } from '../bench/tasks.mjs';
 import { recordingPreflight } from '../bench/hand/check4-live.mjs';
+const MAC_TMP = ['', 'private', 'tmp'].join('/');
 
+// This synthetic URL models a benchmark document within the observer's permitted roots.
 const receipt = (id, title = 'Source-1234abcd.txt') => ({ ok: true,
-  target: { appId: 'com.apple.TextEdit', app: 'TextEdit', title, url: pathToFileURL(join(tmpdir(), 'sleight-bench/stamp/task', title)).href },
+  target: { appId: 'com.apple.TextEdit', app: 'TextEdit', title, url: new URL(title, `file://${MAC_TMP}/sleight-bench/stamp/task/`).href },
   identity: { pid: 42, windowNumber: id } });
 const frame = { x: 16, y: 49, width: 720, height: 560 };
 const selected = receipt(7);

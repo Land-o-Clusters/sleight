@@ -37,22 +37,6 @@ export function noOutputNotice(code, content) {
   if (final && bareValue(final.expression)) return NOTE;
 }
 
-function pure(expression) {
-  // Templates, regexes, calls and writes keep their original behavior in this A/B.
-  if (expression.includes('`')) return false;
-  const source = expression.replace(/"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\/\/[^\n\r\u2028\u2029]*|\/\*[\s\S]*?\*\//g, '0');
-  if (!/^[\w$\s.[\]()?:,+*%<>&|!~^-]+$/.test(source) ||
-      /\b(?:await|new|delete|yield|function|class|import|super|this)\b|\+\+|--/.test(source)) return false;
-  return !/[\w$)\]]\s*(?:\?\.)?\s*\(/.test(source);
-}
-
-export function autoPrintCode(code, enabled = false) {
-  if (!enabled) return code;
-  const final = finalExpression(code);
-  if (!final || !bareValue(final.expression) || !pure(final.expression)) return code;
-  return code.slice(0, final.start) + '\n' + printValueCode(final.expression) + code.slice(final.end);
-}
-
 export function printValueCode(expression) {
   return `await (async (__sleightValue) => {
   const { inspect } = await import('node:util');

@@ -1,0 +1,396 @@
+{
+  "rules": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7",
+    "S8",
+    "S9",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "P7",
+    "P8",
+    "R1",
+    "R2",
+    "R3",
+    "R4"
+  ],
+  "cases": [
+    {
+      "case": 1,
+      "rules": [
+        "S8",
+        "R2"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 1",
+      "mutants": [
+        "retry"
+      ]
+    },
+    {
+      "case": 2,
+      "rules": [
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 2",
+      "mutants": [
+        "setValue-focus"
+      ]
+    },
+    {
+      "case": 3,
+      "rules": [
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 3",
+      "mutants": [
+        "role-only"
+      ]
+    },
+    {
+      "case": 4,
+      "rules": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 4",
+      "mutants": [
+        "guess"
+      ]
+    },
+    {
+      "case": 5,
+      "rules": [
+        "S5"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 5",
+      "mutants": [
+        "web-set"
+      ],
+      "anchor": "[5, "
+    },
+    {
+      "case": 6,
+      "rules": [
+        "S5"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 6",
+      "mutants": [
+        "nested-chain"
+      ],
+      "anchor": "[6, "
+    },
+    {
+      "case": 7,
+      "rules": [
+        "S2",
+        "S5"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 7",
+      "mutants": [
+        "chain-frame"
+      ],
+      "anchor": "[7, "
+    },
+    {
+      "case": 8,
+      "rules": [
+        "S7"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "S guard secure",
+      "mutants": [
+        "secure-once"
+      ],
+      "anchor": "'secure'"
+    },
+    {
+      "case": 9,
+      "rules": [
+        "S2",
+        "S7",
+        "S9"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "S guard script",
+      "mutants": [
+        "once",
+        "in-map"
+      ],
+      "anchor": "'script'"
+    },
+    {
+      "case": 10,
+      "rules": [
+        "S1",
+        "S2"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "S guard window",
+      "mutants": [
+        "root"
+      ],
+      "anchor": "'window'"
+    },
+    {
+      "case": 11,
+      "rules": [
+        "S6"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "S guard web-missing",
+      "mutants": [
+        "web-target"
+      ],
+      "anchor": "'web-missing'"
+    },
+    {
+      "case": 12,
+      "rules": [
+        "S9",
+        "R1"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "case 12",
+      "mutants": [
+        "keep-N"
+      ],
+      "anchor": "[12, "
+    },
+    {
+      "case": 13,
+      "rules": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7",
+        "P8"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 13",
+      "mutants": [
+        "check2-S"
+      ],
+      "anchor": "[13, "
+    },
+    {
+      "case": 14,
+      "rules": [
+        "P3",
+        "P4",
+        "P5",
+        "P7"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 14",
+      "mutants": [
+        "tol16"
+      ],
+      "anchor": "[14, "
+    },
+    {
+      "case": 15,
+      "rules": [
+        "P1"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 15",
+      "mutants": [
+        "skip-S"
+      ],
+      "anchor": "[15, "
+    },
+    {
+      "case": 16,
+      "rules": [
+        "P2",
+        "P4"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 16",
+      "mutants": [
+        "skip2"
+      ],
+      "anchor": "[16, "
+    },
+    {
+      "case": 17,
+      "rules": [
+        "P4",
+        "P7"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 17",
+      "mutants": [
+        "tol16"
+      ],
+      "anchor": "[17, "
+    },
+    {
+      "case": 18,
+      "rules": [
+        "P1",
+        "P2",
+        "P4"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 18",
+      "mutants": [
+        "F2-baseline"
+      ],
+      "anchor": "[18, "
+    },
+    {
+      "case": 19,
+      "rules": [
+        "P3",
+        "P4"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 19",
+      "mutants": [
+        "web"
+      ],
+      "anchor": "[19, "
+    },
+    {
+      "case": 20,
+      "rules": [
+        "P3",
+        "P4",
+        "P8"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 20",
+      "mutants": [],
+      "anchor": "[20, "
+    },
+    {
+      "case": 21,
+      "rules": [
+        "P5",
+        "P6"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 21",
+      "mutants": [
+        "hit"
+      ],
+      "anchor": "[21, "
+    },
+    {
+      "case": 22,
+      "rules": [
+        "P5",
+        "P6"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 22",
+      "mutants": [
+        "hit"
+      ],
+      "anchor": "[22, "
+    },
+    {
+      "case": 23,
+      "rules": [
+        "P7"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 23",
+      "mutants": [
+        "region"
+      ],
+      "anchor": "[23, "
+    },
+    {
+      "case": 24,
+      "rules": [
+        "P3",
+        "P4"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "case 24",
+      "mutants": [
+        "unknown"
+      ],
+      "anchor": "[24, "
+    },
+    {
+      "case": 25,
+      "rules": [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      "test": "tests/mac-safety-outcomes.test.mjs",
+      "oracle": "GBR3 case 25",
+      "retiredBy": "c59d75892",
+      "mutants": [
+        "own-call"
+      ]
+    },
+    {
+      "case": 26,
+      "rules": [
+        "R4"
+      ],
+      "test": "tests/mac-safety-outcomes.test.mjs",
+      "oracle": "GBR3 case 26",
+      "mutants": [
+        "a tool-supplied URL has no prompt authority"
+      ]
+    },
+    {
+      "case": 27,
+      "rules": [
+        "R2"
+      ],
+      "test": "tests/gbr3-keys.test.mjs",
+      "oracle": "read-id",
+      "mutants": [
+        "read-id"
+      ]
+    },
+    {
+      "case": 28,
+      "rules": [
+        "S7",
+        "P8",
+        "R4"
+      ],
+      "test": "tests/gbr3-pixels.test.mjs",
+      "oracle": "PRIVATE_SENTINEL",
+      "mutants": []
+    }
+  ],
+  "mergeGate": [
+    "security review",
+    "27 active offline cases and named mutants",
+    "safari-haiku once on gbr3-live",
+    "firefox-haiku once on gbr3-live"
+  ]
+}

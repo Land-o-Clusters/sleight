@@ -1,3 +1,4 @@
+import './helpers/offline-hold.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -585,37 +586,38 @@ test('menu that cannot open in the background reports zero samples and a null ra
   });
 });
 function deliveryFake({ active = false, received = true, stop, change = false } = {}) {
-  const rows = [], actions = []; let checks = 0, states = 0, length = 0;
-  return { actions, options: { engineOnly: true, records: () => rows,
-    check: async () => { if (stop && ++checks === 3) throw Error(stop); },
-    state: async () => ({ onActiveSpace: change && ++states > 2 ? true : active, visible: true, miniaturized: false, windowNumber: 10 }),
-    action: async (method, value) => {
-      actions.push(method);
-      if (received && method === 'click' && value.id === 'probe-button') rows.push({ record: 'callback', name: 'button', target: 'probe-button' });
-      if (received && method === 'typeText') { length += value.length; rows.push({ record: 'callback', name: 'textChange', target: 'plain', details: { length } }); }
-    },
+  const actions = []; let checks = 0, states = 0, trial;
+  const snapshot = timestamp => ({ timestamp, trialId: trial?.id, pid: 12, windowNumber: 10,
+    onActiveSpace: change && ++states > 3 ? true : active, visible: true, miniaturized: false,
+    frontPID: 99, frontWindow: 20, focusedElement: 'one', keyWindow: null, pointer: [1, 2],
+    activeSpaces: [1], activeSpaceMap: ['display1=1'], witnessSpaces: [2], secureInput: false });
+  return { actions, options: { engineOnly: true,
+    check: async () => { if (stop && ++checks === 3) throw Error(stop); }, state: async () => snapshot(0),
+    arm: async t => { trial = t; return snapshot(0); },
+    finish: async t => ({ trialId: t.id, exact: received, callbackId: t.callbackId ?? '', callbacks: received ? 1 : 0, timestamp: 0.1 }),
+    timeline: () => [snapshot(0), snapshot(0.05), snapshot(0.1)],
+    action: async method => { actions.push(method); },
   } };
 }
-for (const received of [true, false]) test(`engine-only off-Space delivery reports arrivals ${received}`, async () => {
+for (const received of [true, false]) test(`engine-only off-Space delivery reports exact arrivals ${received}`, async () => {
   const fake = deliveryFake({ received }), value = await measureEngineDelivery(fake.options);
-  assert.equal(value.engineCalls, 9); assert.equal(value.trials.length, 3);
-  assert.deepEqual(value.states.map(s => s.attempts), [3, 0]);
+  assert.equal(value.engineCalls, 6); assert.equal(value.trials.length, 6);
+  assert.deepEqual(value.states.map(s => s.attempts), [6, 0]);
   assert.deepEqual(value.unmeasured, ['split-view']); assert.equal(value.deliveryMeasured, true);
   assert.equal(value.states[0].clicksReceived, received ? 3 : 0); assert.equal(value.states[0].typesReceived, received ? 3 : 0);
-  assert.deepEqual(fake.actions, Array(3).fill(['click', 'click', 'typeText']).flat());
+  assert.deepEqual(fake.actions, Array(3).fill(['click', 'typeText']).flat());
 });
-test('active Space and Split View list attended steps with zero engine inputs', async () => {
+test('active Space and Split View are inconclusive with zero engine inputs', async () => {
   const fake = deliveryFake({ active: true }), value = await measureEngineDelivery(fake.options);
   assert.equal(value.engineCalls, 0); assert.equal(fake.actions.length, 0);
-  assert.ok(value.states.every(s => s.status === 'attended' && s.attempts === 0));
-  assert.deepEqual(value.unmeasured, ['off-space', 'split-view']);
-  assert.equal(value.deliveryMeasured, false);
+  assert.ok(value.trials.every(t => t.outcome === 'inconclusive'));
+  assert.deepEqual(value.unmeasured, ['off-space', 'split-view']); assert.equal(value.deliveryMeasured, false);
 });
-test('delivery refuses runtime input and unknown state before dispatch', async () => {
+test('delivery refuses runtime input and marks unknown state inconclusive before dispatch', async () => {
   const fake = deliveryFake();
   await assert.rejects(measureEngineDelivery({ ...fake.options, engineOnly: false }), /ENGINE_ONLY_REQUIRED/);
-  await assert.rejects(measureEngineDelivery({ ...fake.options, state: async () => ({}) }), /DELIVERY_STATE_UNAVAILABLE/);
-  assert.equal(fake.actions.length, 0);
+  const value = await measureEngineDelivery({ ...fake.options, state: async () => ({}) });
+  assert.equal(value.deliveryMeasured, false); assert.equal(fake.actions.length, 0);
 });
 for (const stop of ['TIMED_WINDOW_HOLD', 'PERSON_ACTIVE', 'FOREIGN_WINDOW', 'PERMISSION_PROMPT']) {
   test(`delivery stops on ${stop} without replay`, async () => {
@@ -624,10 +626,11 @@ for (const stop of ['TIMED_WINDOW_HOLD', 'PERSON_ACTIVE', 'FOREIGN_WINDOW', 'PER
     assert.ok(fake.actions.length <= 1);
   });
 }
-test('Space change during delivery stops before typing and retains the attempted click', async () => {
+test('Space change during delivery is inconclusive and stops the next input', async () => {
   const fake = deliveryFake({ change: true }), evidence = { trials: [] };
-  await assert.rejects(measureEngineDelivery({ ...fake.options, evidence }), /DELIVERY_STATE_CHANGED/);
+  await measureEngineDelivery({ ...fake.options, evidence });
   assert.deepEqual(fake.actions, ['click']); assert.equal(evidence.trials[0].engineCalls, 1);
+  assert.equal(evidence.trials[0].outcome, 'inconclusive');
 });
 
 for (const reason of ['APP_ALREADY_RUNNING', 'APP_NOT_INSTALLED']) test(`optional Chrome skips ${reason} without acquisition or quit`, async () => {
@@ -687,7 +690,9 @@ test('optional Chrome refuses acquisition when its new owned window never become
 
 test('lost engine reply retains one attempted call and prevents replay', async () => {
   const fake = deliveryFake(), evidence = { trials: [] };
-  await assert.rejects(measureEngineDelivery({ ...fake.options, evidence, action: async () => { throw Error('ENGINE_CALL_FAILED'); } }), /ENGINE_CALL_FAILED/);
+  await measureEngineDelivery({ ...fake.options, evidence, action: async () => { throw Error('ENGINE_CALL_FAILED'); } });
+  assert.equal(evidence.trials[0].outcome, 'inconclusive');
+  assert.equal(evidence.trials[0].error, 'ENGINE_CALL_FAILED');
   assert.equal(evidence.engineCallsAttempted, 1); assert.equal(evidence.engineCalls, 0);
   assert.equal(evidence.trials[0].engineCallsAttempted, 1);
 });

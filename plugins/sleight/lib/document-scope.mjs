@@ -1,3 +1,6 @@
+import { TREE_FIELD_KEY, unescapeTreeValue } from './repl/tree-value.mjs';
+import { treeRowFields } from './tree-fields.mjs';
+import { MAC_DRIVER_ROLES } from './mac-driver/roles.mjs';
 import { promptNotice } from './prompt-notice.mjs';
 import { elementWait } from './element-wait.mjs';
 import { listPickerCode } from './native-list-pick.mjs';
@@ -6,15 +9,18 @@ import { settleTyping } from './typing-settle.mjs';
 import { literalElements } from './literal-elements.mjs';
 import { actionOutcome, outcomeRecord } from './action-outcomes.mjs';
 import { moneyFigures, moneyConflicts } from './payment-figures.mjs';
-import { enginePayment, paymentAction } from './payment-gate.mjs';
+import { basePayment, enginePayment, isPaymentTarget, paymentAction, paymentKey, typedActivation } from './payment-gate.mjs';
 import { quitKeyToken, quitKeyBlocked, heldKeyChange, quitAppAllowed, QUIT_KEY_REFUSAL } from './quit-key.mjs';
 import { policyLinkText, resetsCookies, cookieWording, consentManager, declinesCookies, acceptsCookies, consentSurface, engineConsent } from './consent-wall.mjs';
-import { paymentWords, refundableName } from './direct-browser/rules.mjs';
+import { refundableName } from './direct-browser/rules.mjs';
+import { enginePaymentWords } from './direct-browser/payment-signals.mjs';
 import { tabChromeRefusal, tabProbeRefusal } from './tab-probe.mjs';
 import { verifyWindowIdentity } from './window-identity.mjs';
 import { tabFocusRefusal } from './menu-continuation.mjs';
-import { nativeArgumentError, engineTypeTextNeedsPaste, engineTypeTextField } from './native-arguments.mjs';
+import { nativeArgumentError, glideArgumentError, engineTypeTextNeedsPaste, engineTypeTextField } from './native-arguments.mjs';
 import { withoutTitles } from './dp1-trace.mjs';
+
+export { isPaymentTarget } from './payment-gate.mjs';
 // Header identity is a cooperative runtime observation, not an OS capability.
 // Mark full trees the guard writes, which the relay compacts (compact-reads.mjs).
 export const GUARD_MARK = '[sleight:guard-read]\n';
@@ -127,7 +133,7 @@ function elementContexts(text) {
     const menuTree = /^menu(?: |,|$)/.test(m[3]) || !!parent?.menuTree;
     // barItem: a title directly under the menu bar, which opens its menu.
     contexts.set(Number(m[2]), { parent: parent?.line ?? 'unknown (root)', menu, menuTree, content, barItem: !!parent?.bar });
-    const label = m[3].split(/(?:, | )(?=(?:Value|ID|Help|Secondary Actions):)/)[0];
+    const { prefix: label } = treeRowFields(m[3]);
     stack.push({ depth, line: label, menu, menuTree, bar, content, window: /^(?:standard window|sheet|dialog)(?: |,|$)/.test(m[3]) });
   }
   return contexts;
@@ -137,29 +143,23 @@ function elementContexts(text) {
 // ending the line or followed by a comma. Identifiers can hold colons and
 // semicolons ("Mode: scientific; unitConversion: false").
 export function hasIdentifier(line, id) {
-  for (let at = line.indexOf('ID: ' + id); at >= 0; at = line.indexOf('ID: ' + id, at + 1)) {
-    const end = at + 4 + id.length;
-    if ((at === 0 || line[at - 1] === ' ') && (end === line.length || line[end] === ',')) return true;
-  }
-  return false;
+  return treeRowFields(line).fields.some(([name, value]) => name === 'ID' && value === id);
 }
 
 // Whether an element line is labeled this, by its description
 // ("button Description: 7, ID: Seven") or its title after the lowercase role
 // ("button Multiply", "toggle button Bold").
 export function hasLabel(line, label) {
-  const ends = at => at === line.length || line[at] === ',';
+  const { prefix, fields } = treeRowFields(line);
   // A menu bar item's line is its name alone ("Edit"), with no role (finder-files, 2026-10-09).
-  if (line.startsWith(label) && ends(label.length)) return true;
-  const described = line.indexOf('Description: ' + label);
-  if (described >= 0 && ends(described + 13 + label.length)) return true;
+  if (prefix === label || fields.some(([name, value]) => name === 'Description' && value === label)) return true;
   // The role is one or more lowercase words, so try each space in that run. States in parentheses
   // can come between the role and the title: "text field (settable) Email" (safari-form).
-  const role = /^[a-z][a-z ]*/.exec(line)?.[0] ?? '';
+  const role = /^[a-z][a-z ]*/.exec(prefix)?.[0] ?? '';
   for (let at = role.indexOf(' '); at >= 0; at = role.indexOf(' ', at + 1)) {
     let start = at + 1;
-    for (let state; (state = /^\([^()]*\) /.exec(line.slice(start)));) start += state[0].length;
-    if (line.startsWith(label, start) && ends(start + label.length)) return true;
+    for (let state; (state = /^\([^()]*\) /.exec(prefix.slice(start)));) start += state[0].length;
+    if (prefix.slice(start) === label) return true;
   }
   return false;
 }
@@ -248,13 +248,6 @@ export function samePlace(before, number, after) {
   return hit && hit.line === line && hit.number === number + (at < start ? 0 : size) ? [[hit.number, line]] : [];
 }
 
-// Both CK2 recoveries exclude payment and credential targets, including their non-root ancestors.
-export function isPaymentTarget(line, parents = []) {
-  const watched = /\b(?:pay|card|cc-|credit|debit|cvv|cvc|expir|exp\b|mm\/yy|iban|routing|account|ssn|social security|passw|passcode|pin|otp|secret|security code|billing|bank|secure)/i;
-  return [line, ...parents.slice(1)].some(text => paymentWords(text) || watched.test(String(text ?? '')) ||
-    /^(?:AXSecureTextField|secure (?:text )?field|password (?:text )?field)(?: |,|$)/i.test(String(text ?? '')));
-}
-
 // CK2 keeps the engine read and its integer mapping. Only a plain field may move after setValue.
 // Compare the complete settable inventory, not just its count: a removed field plus a new one is not unchanged.
 export function plainFieldRemap(before, number, after, seen, parent) {
@@ -271,7 +264,7 @@ export function plainFieldRemap(before, number, after, seen, parent) {
   };
   const old = rows(before), current = rows(after), target = old.find(r => r.number === number);
   const plain = /^text field \(settable\) .+/;
-  if (!target || target.line !== seen || !plain.test(seen) || /\b(?:ID|Description|Help): /.test(seen) ||
+  if (!target || target.line !== seen || !plain.test(seen) || treeRowFields(seen).fields.some(([key]) => ['ID', 'Description', 'Help'].includes(key)) ||
       isPaymentTarget(seen, target.parents) || typeof parent !== 'string' || /^[a-z][a-z ]*(?: \([^)]*\))*$/.test(parent) ||
       target.parents.at(-1) !== parent ||
       [...old, ...current].some(r => /^(?:sheet|dialog|alert|system dialog)(?: |,|$)/.test(r.line))) return [];
@@ -279,8 +272,10 @@ export function plainFieldRemap(before, number, after, seen, parent) {
       current.filter(r => r.line === parent).length !== 1) return [];
   const matches = current.filter(r => r.line === seen);
   if (matches.length !== 1 || JSON.stringify(matches[0].parents) !== JSON.stringify(target.parents)) return [];
-  const inventory = all => all.filter(r => /\(settable\)/.test(r.line)).map(r =>
-    JSON.stringify([r.line.replace(/, Value: .*?(?=, (?:ID|Description|Help|URL|Secondary Actions): |$)/g, ''), r.parents])).sort();
+  const inventory = all => all.filter(r => /\(settable\)/.test(r.line)).map(r => {
+    const { prefix, fields } = treeRowFields(r.line);
+    return JSON.stringify([prefix, fields.filter(([key]) => key !== 'Value'), r.parents]);
+  }).sort();
   if (JSON.stringify(inventory(old)) !== JSON.stringify(inventory(current))) return [];
   return [[matches[0].number, matches[0].line]];
 }
@@ -605,7 +600,7 @@ async function closedLastWindow(state, record, stopMessage) {
 export function guardedCode(code, window, reason = /* notice */ 'Document scope stopped this action: window or URL changed. Read the window and ask the user with document_scope.', lease, options = {}) {
   // The lease needs a full header after the call. A read Claude made after its
   // last action already wrote one, so the guard reads again only without it.
-  const { reuseSetup, acknowledge, prompt, outcomes, completeness, kernel, writeTracing, quitApps, dp1 = false, ...checks } = options;
+  const { reuseSetup, acknowledge, prompt, outcomes, kernel, writeTracing, quitApps, dp1 = false, ...checks } = options;
   const ck = ((checks.ck1 ?? process.env.SLEIGHT_CK1 !== '0') ? 1 : 0) |
     ((checks.ck2 ?? process.env.SLEIGHT_CK2 !== '0') ? 2 : 0);
   delete checks.ck1; delete checks.ck2;
@@ -618,7 +613,7 @@ export function guardedCode(code, window, reason = /* notice */ 'Document scope 
   const literalOrder = checks.literalOrder ?? literalElements(code);
   // Keep the pre-DP1 tail comment only on the off path for byte parity. The DP1
   // tail omits it to keep compact calls within the existing byte budget.
-  return guardSetup({ window, reason, lease, ...checks, ...(dp1 ? { dp1: true } : {}), literalOrder: literalOrder.length ? literalOrder : undefined }, { reuseSetup, acknowledge, prompt, outcomes, completeness, kernel, writeTracing, quitApps, dp1 }) +
+  return guardSetup({ window, reason, lease, ...checks, ...(dp1 ? { dp1: true } : {}), literalOrder: literalOrder.length ? literalOrder : undefined }, { reuseSetup, acknowledge, prompt, outcomes, kernel, writeTracing, quitApps, dp1 }) +
     (options.browserCandidate ? '\nglobalThis.__sleightDocumentGuard.activeApp = undefined;' : '') + /* generated code */ `\n${code}
 {
   const guard = globalThis.__sleightDocumentGuard, last = await guard.settle?.() ?? (guard.activeApp && guard.reads.get(guard.activeApp));
@@ -639,7 +634,7 @@ ${dp1 ? '' : "  // The call finished, so any failed action was one it didn't awa
 }
 
 // outcomes: the session records action outcomes (SLEIGHT_OUTCOMES or SLEIGHT_ACTION_LOG); without it the guard is unchanged.
-function guardSetup(update, { reuseSetup = false, acknowledge = false, prompt, outcomes = false, completeness = false, kernel, writeTracing = false, quitApps = [], dp1 = process.env.SLEIGHT_DP1 !== '0' } = {}) {
+function guardSetup(update, { reuseSetup = false, acknowledge = false, prompt, outcomes = false, kernel, writeTracing = false, quitApps = [], dp1 = process.env.SLEIGHT_DP1 !== '0' } = {}) {
   const O = outcomes, T = writeTracing || update?.timing;
   // Notice text the guard throws or writes, in its SLEIGHT_PROMPT wording.
   const quoted = text => JSON.stringify(promptNotice(text, prompt));
@@ -648,8 +643,17 @@ function guardSetup(update, { reuseSetup = false, acknowledge = false, prompt, o
   const install = reuseSetup ? '' : /* generated code */ `globalThis.__sleightDocumentGuardSetup = (update, quitApps) => {
     const parse = ${windowFromText.toString()};
     const isCancel = ${isCancelAction.toString()};
-    const argumentError = ${nativeArgumentError.toString()};
-    const needsPaste = ${engineTypeTextNeedsPaste.toString()};
+    const argumentError = ${update?.nativeDialect === 'glide' ? `(name, args) =>
+      (${glideArgumentError.toString()})(name, args, ${nativeArgumentError.toString()})` : nativeArgumentError.toString()};
+    const needsPaste = ${update?.nativeDialect === 'glide' ? '() => false' : engineTypeTextNeedsPaste.toString()};
+    const TREE_FIELD_KEY = ${JSON.stringify(TREE_FIELD_KEY)}, MAC_DRIVER_ROLES = ${JSON.stringify(MAC_DRIVER_ROLES)};
+    const treeRowFields = ${treeRowFields.toString()};
+    const namedRow = body => treeRowFields(body ?? '').fields.some(([key]) => ['ID', 'Description', 'Help'].includes(key));
+    const panelRoot = text => {
+      const root = /^0 (.*)$/m.exec(text ?? '')?.[1] ?? '';
+      const id = treeRowFields(root).fields.find(([key]) => key === 'ID')?.[1];
+      return /^(?:save|open)-panel\\b/.test(id ?? '');
+    };
     const typingField = ${engineTypeTextField.toString()};
     const quitKeyToken = ${quitKeyToken.toString()};
     const quitKeyBlocked = ${quitKeyBlocked.toString()};
@@ -923,11 +927,14 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
     state.noteFocus = text => { if (focusOn(text) === 'element' && captureKey(parse(text))) state.docFocus.add(captureKey(parse(text))); };
     state.noteFocus(state.prior?.text);
     const wait = ${elementWait.toString()};
-    const pickList = ${listPickerCode(completeness)};
+    const pickList = ${listPickerCode(update?.nativeDialect === 'glide')};
+    const unescapeTreeValue = ${unescapeTreeValue.toString()};
     const moneyFigures = ${moneyFigures.toString()};
     const moneyConflicts = ${moneyConflicts.toString()};
-    const paymentWords = ${paymentWords.toString()};
+    const paymentWords = ${enginePaymentWords.toString()};
     const refundableName = ${refundableName.toString()};
+    const paymentKey = ${paymentKey.toString()};
+    const typedActivation = ${typedActivation.toString()};
     const paymentAction = ${paymentAction.toString()};
     const resetsCookies = ${resetsCookies.toString()};
     const policyLinkText = ${policyLinkText.toString()};
@@ -937,6 +944,7 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
     const acceptsCookies = ${acceptsCookies.toString()};
     const consentSurface = ${consentSurface.toString()};
     const engineConsent = ${engineConsent.toString()};
+    const basePayment = ${basePayment.toString()};
     const enginePayment = ${enginePayment.toString()};
     const checkNative = () => { if (state.nativeDenied) throw new Error(state.nativeDenied); };
     // After Return, Enter, Tab, Escape or Space, typeText or paste goes ahead without the settled tree
@@ -1139,7 +1147,7 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
               return current.title === base || file === base;
             });
             if (!adoptedUrl && !panel && !(opener && (hasModal(text) ? modal :
-                /^0 [^\\n]*\\bID: (?:save|open)-panel\\b/m.test(text) ||
+                panelRoot(text) ||
                 (!current.url && /^Untitled(?: \\d+)?$/.test(current.title)) || named))) return false;
             state.expected = current;
             return true;
@@ -1524,7 +1532,7 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
               return observed.title === base || file === base;
             });
             if (state.adoptUrl && opener && observed && state.expected && observed.app === state.expected.app &&
-              (hasModal(text) ? modal : /^0 [^\\n]*\\bID: (?:save|open)-panel\\b/m.test(text ?? '') || (!observed.url && /^Untitled(?: \\d+)?$/.test(observed.title)) || named)) {
+              (hasModal(text) ? modal : panelRoot(text) || (!observed.url && /^Untitled(?: \\d+)?$/.test(observed.title)) || named)) {
               state.expected = observed;
             }
             // A relay without a lease, document scope or change review forwards actions
@@ -1616,7 +1624,7 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
           // bare role ("row", "group") names no month either: the month can sit in a heading beside the table, or twin groups
           // can swap their children, so that line stops.
           const sameParent = (n, number, tree) => {
-            if (/\\b(?:ID|Description|Help): /.test(state.seenLines?.[n] ?? '')) return true;
+            if (namedRow(state.seenLines?.[n])) return true;
             const was = state.seenParents?.[n], now = parentsOf(tree ?? '').get(number);
             if (typeof was === 'string' && /^[a-z][a-z ]*(?: \\([^)]*\\))*$/.test(was)) return false;
             return was === null ? now === null : was !== undefined && sameElement(was, now);
@@ -1722,7 +1730,7 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
             // line, with an ID, description or help, is in the new tree exactly once, act on it there.
             // A line without them must also keep its place in the call's first tree (samePlace).
             let moved = sameElement(was, now) || typeof was !== 'string' ? []
-              : /\\b(?:ID|Description|Help): /.test(was) ? [...elements(text)].filter(([, line]) => sameElement(was, line))
+              : namedRow(was) ? [...elements(text)].filter(([, line]) => sameElement(was, line))
               : bound === undefined ? samePlace(state.callTrees.get(proxy), args[0], text) : [];
             // Both CK2 paths use the same plain-field, ancestor, payment and inventory checks.
             if (!moved.length && state.ck2 && typeof was === 'string' && !sameElement(was, now) &&
@@ -1748,11 +1756,11 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
             // A numbered target is resolved against the tree the model last saw, so that tree decides, and ordinary
             // numbered clicks in browsers pay no extra read. Keys act on current focus, and points, labels and handles
             // resolve now, so those (and any wall the last tree shows) get a fresh read.
-            const keyedActivation = name === 'pressKey' && /(?:^|\\+)(?:enter|return|numpadenter|space| |\\r|\\n)$/i.test(String(args[0])) ||
-              name === 'typeText' && /^(?: |\\n|\\r\\n?)$/.test(String(args[0]));
+            const keyedActivation = name === 'pressKey' && paymentKey(args[0]) ||
+              name === 'typeText' && typedActivation(args[0]);
             const numbered = !/^(?:pressKey|typeText|paste)$/.test(name) && Number.isInteger(args[0]);
             if (text === undefined && typeof newest === 'string' && (consent?.blocked || consent?.decline || keyedActivation || !numbered && !/^(?:pressKey|typeText|paste)$/.test(name)) &&
-                /^\\t*\\d+ (?:HTML content|dialog|sheet|alert|region)\\b/im.test(newest)) {
+                /^\\t*\\d+ (?:HTML content|web area|dialog|sheet|alert|region)\\b/im.test(newest)) {
               text = await timedRead(raw, 'consent').catch(error => {
                 // Only named unavailable reads may fall back to a plain native alert.
                 if (consentSurface(newest) || !/\\b(?:AXError\\.(?:cannotComplete|invalidUIElement)|timeoutReached)\\b/.test(String(error?.message ?? error))) throw error;
@@ -1805,21 +1813,21 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
           }
           // The payment gate's decision on one tree, for the action's own check and for a resend after a refusal: a
           // resend goes to an element of a fresh tree, which may be a payment page the action's tree was not (review, X5).
-          const payGate = (tree, at) => {
-            const paid = enginePayment(name, args, tree, state.payment);
+          const payGate = (paid, at) => {
+            if (paid?.why === 'unconfirmed') throw stop('sleight stopped this payment. Ask the user to pay themselves.', at);
             // A payment that goes through spends this request's one payment (an allowance from the card goes with it), and
             // the relay hears of it under the private mark.
             if (paid?.allowed) {
               const spent = state.payment.spent;
               state.payment = { ...state.payment, allow: paid.allowed === 'card' ? null : state.payment.allow,
                 spent: !paid.payment ? spent : paid.allowed === 'dialog' && spent ? { ...spent, dialog: true }
-                  : { site: paid.site, shown: paid.shown, control: paid.control, modal: paid.modal, at: state.payment.now ?? Date.now() } };
+                  : { site: paid.site, siteKnown: paid.siteKnown, windowLine: paid.windowLine, shown: paid.shown, control: paid.control, modal: paid.modal, at: state.payment.now ?? Date.now() } };
               if (state.guardStopMark) nodeRepl.write(state.guardStopMark + JSON.stringify({ paid }) + '\\n');
             } else if (paid?.why === 'point') {
               throw stop(${quoted(/* lean notice */ "sleight stopped this click: the page shows a payment, and a click at a point can't be checked. Use the element number.")}, at);
             } else if (paid) {
-              attempt.payment = { why: paid.why, site: paid.site, shown: paid.shown, control: paid.control };
-              const head = /* notice */ 'sleight stopped this payment: the page shows ' + (paid.shown ?? ${quoted(/* lean notice */ 'no amount')});
+              attempt.payment = paid;
+              const head = /* notice */ 'sleight stopped this payment: the largest price on the page is ' + (paid.shown ?? ${quoted(/* lean notice */ 'no amount')});
               if (paid.why === 'nocopy') throw stop(head + ${quoted(/* lean notice */ " and sleight has no copy of the user's message to check it against. Ask the user to pay themselves.")}, at);
               const why = paid.why === 'none' ? ${quoted(/* lean notice */ "the user's message named no amount")}
                 : paid.why === 'several' ? ${quoted(/* lean notice */ "the user's message named more than one amount")}
@@ -1839,11 +1847,32 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
             // After this call has acted, the page may have changed step under the same window (review N4): a submit-shaped action
             // on a web page or dialog reads again rather than trusting the call's first tree.
             if (text === undefined && paymentAction(name, args) && (newest === undefined ||
-                !firstAction && /^\\t*\\d+ (?:HTML content|sheet|dialog|alert)\\b/im.test(newest) ||
+                !firstAction && /^\\t*\\d+ (?:HTML content|web area|sheet|dialog|alert)\\b/im.test(newest) ||
                 enginePayment(name, args, newest.replace(/^The focused UI element is .*$/m, ''), state.payment, true))) {
               text = await timedRead(raw, 'payment');
             }
-            payGate(text);
+            let paid = enginePayment(name, args, text, state.payment);
+            // An explicit authorizer can stop on a reused binding before a dispatch would
+            // expose its staleness. Read the current terms while keeping the refusal.
+            if (attempt.bound && paid?.why && paid.why !== 'unconfirmed' && enginePayment(name, args, text, state.payment, 'authorization')) {
+              const fresh = await timedRead(raw, 'payment').catch(() => undefined);
+              const current = fresh && parse(fresh);
+              if (current && observed && ['title', 'app', 'url'].every(key => current[key] === observed[key])) {
+                const line = elements(text).get(args[0]);
+                const previousParent = parentsOf(text).get(args[0]);
+                const matches = [...elements(fresh)].filter(([, body]) => body === line);
+                if (matches.length === 1 && sameLine(line).length === 1 && previousParent !== undefined &&
+                    sameElement(previousParent, parentsOf(fresh).get(matches[0][0]))) {
+                  const latest = enginePayment(name, [matches[0][0], ...args.slice(1)], fresh, state.payment);
+                  if (latest) {
+                    const { allowed, ...terms } = latest;
+                    paid = allowed ? { ...terms, why: paid.why, named: paid.named } : latest;
+                    text = attempt.text = fresh;
+                  }
+                }
+              }
+            }
+            payGate(paid);
           }
           await checkLease();
           if (nativeTab && (state.touches !== tabTouches || Date.now() < nativeTab.sampledEnd ||
@@ -1977,7 +2006,7 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
                   attempt.text = fresh;
                   attempt.refused = false;${O ? ' attempt.sent = false;' : ''}
                   state.payment = paymentBefore;
-                  payGate(fresh, fresh);
+                  payGate(enginePayment(name, args, fresh, state.payment), fresh);
                   attempt.refused = true;${O ? ' attempt.sent = true;' : ''}
                 }
                 if (to[0][0] !== from) renumbered(to[0][0], to[0][1], from);
@@ -2106,11 +2135,4 @@ ${O ? `    // What each action did (action-outcomes.mjs), for SLEIGHT_OUTCOMES a
 }`;
 }
 
-export const DOCUMENT_TOOL = {
-  name: 'document_scope',
-  description: 'Ask the user to approve the last observed document or window for this session. ' +
-    'First use js with only let app = await cua.getApp("App") or let app = await cua.getApp({ windowId: 123 }). ' +
-    'Actions require an approved matching Window and URL. Window changes stop further actions. ' +
-    'This is a mistake guard, not isolation from arbitrary JavaScript.',
-  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-};
+export { DOCUMENT_TOOL } from './catalog-tools.mjs';

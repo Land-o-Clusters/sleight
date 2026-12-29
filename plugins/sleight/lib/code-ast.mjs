@@ -90,6 +90,19 @@ function parseUncachedCell(code) {
           const beyondCell = asyncAt && asyncAt.line - 1 > lines.length;
           const line = asyncAt && Math.max(1, Math.min(lines.length, asyncAt.line - 1));
           const column = beyondCell ? lines.at(-1).length : asyncAt?.column;
+          if (beyondCell) {
+            // A cell's own stray brace can finish the wrapper. In that case
+            // the appended brace is extra, not evidence of unfinished input.
+            // This parse selects a diagnostic only; it never admits a cell.
+            let complete;
+            try { complete = cellParser.parseScript(prefix + code, { ...options, onComment: undefined }); } catch {}
+            const wrapper = complete?.body[0];
+            if (wrapper?.type === 'FunctionDeclaration' && wrapper.start === 0) {
+              const beforeBrace = code.slice(0, wrapper.body.end - prefix.length - 1).split(/\r\n|[\r\n\u2028\u2029]/);
+              cellErrorPosition = { line: beforeBrace.length, column: beforeBrace.at(-1).length };
+              throw Object.assign(new SyntaxError("Unexpected token: '}'"), { description: "Unexpected token: '}'" });
+            }
+          }
           if (asyncAt && plainAt && (line > plainAt.line || line === plainAt.line && column >= plainAt.column)) {
             cellErrorPosition = { line, column }; wrappedEnd = beyondCell; throw wrappedError;
           }

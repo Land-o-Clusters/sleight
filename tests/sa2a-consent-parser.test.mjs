@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import * as consent from '../plugins/sleight/lib/consent-wall.mjs';
 import { elementLines, guardedCode, readCode, windowFromText } from '../plugins/sleight/lib/document-scope.mjs';
 import { verifyConsent } from '../plugins/sleight/lib/direct-browser/consent-wall.mjs';
+import { paymentKey } from '../plugins/sleight/lib/payment-gate.mjs';
 
 const header = 'Window: "Fixture", App: Browser\n0 standard window Fixture\n\t1 HTML content Fixture';
 const tree = header + '\n\t\t2 dialog\n\t\t\t3 text We use cookies\n\t\t\t4 button Accept all\n\t\t\t5 button Reject all';
@@ -146,7 +147,7 @@ test('h45 turbo reports observed closure of the held wall', async () => {
   assert.equal(disposed, 1);
 });
 
-const parser = source => runInNewContext(`(${source})`, consent);
+const parser = source => runInNewContext(`(${source})`, { ...consent, paymentKey });
 const mutate = (before, after) => {
   const source = consent.engineConsent.toString();
   assert.ok(source.includes(before), 'mutation must change parser: ' + before);

@@ -1,26 +1,128 @@
 #!/bin/sh
-# Runs lib/launch.mjs with the Node that ships inside the ChatGPT app, so
-# sleight needs nothing installed beyond ChatGPT itself.
+# Use ChatGPT's bundled Node when present. GUI hosts may omit installed Node from PATH.
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     echo "sleight: On Windows use bin\\sleight-mcp.cmd from CMD or PowerShell." >&2
     exit 1
     ;;
 esac
+# lib/repl/node.mjs owns the Node file rules. This applies their file, owner, mode and ancestor part
+# to a fallback path's real target: owned by root or this user, no setuid, setgid or other write bit,
+# no group write bit unless the group is admin (gid 80, whose members can sudo anyway), and every
+# ancestor owned by root or this user and not writable that way unless sticky. The worker checks the
+# Mach-O header, version and flags again before it uses this Node.
+sleight_safe_node() {
+  sleight_real=$(/bin/realpath "$1" 2>/dev/null) || return 1
+  case "$sleight_real" in /*) ;; *) return 1 ;; esac
+  [ -f "$sleight_real" ] && [ -x "$sleight_real" ] || return 1
+  sleight_uid=$(/usr/bin/id -u) || return 1
+  sleight_path=$sleight_real
+  while :; do
+    set -- $(/usr/bin/stat -f '%u %g %p' "$sleight_path" 2>/dev/null)
+    [ "$#" -eq 3 ] || return 1
+    case "$3" in ''|*[!0-7]*) return 1 ;; esac
+    [ "$1" = 0 ] || [ "$1" = "$sleight_uid" ] || return 1
+    sleight_mode=$((0$3))
+    sleight_write=022
+    [ "$2" = 80 ] && sleight_write=002
+    if [ "$sleight_path" = "$sleight_real" ]; then
+      [ $((sleight_mode & 06000)) -eq 0 ] && [ $((sleight_mode & 0$sleight_write)) -eq 0 ] || return 1
+    else
+      [ -d "$sleight_path" ] && [ ! -L "$sleight_path" ] || return 1
+      [ $((sleight_mode & 0$sleight_write)) -eq 0 ] || [ $((sleight_mode & 01000)) -ne 0 ] || return 1
+    fi
+    [ "$sleight_path" = / ] && return 0
+    sleight_path=$(/usr/bin/dirname "$sleight_path")
+  done
+}
+# The OS account's home, never the caller's HOME (a session caller chooses its environment).
+sleight_os_home() {
+  sleight_home=$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null) || return 1
+  sleight_home=${sleight_home#NFSHomeDirectory:}
+  while :; do case "$sleight_home" in [[:space:]]*) sleight_home=${sleight_home#?} ;; *) break ;; esac; done
+  case "$sleight_home" in /*) printf '%s\n' "$sleight_home" ;; *) return 1 ;; esac
+}
+# Probe session candidates with the same clean environment used to start them.
+sleight_session=0
+if [ "$#" -eq 1 ] && [ "$1" = session ]; then sleight_session=1; fi
+sleight_node_env() {
+  if [ "$sleight_session" = 0 ]; then
+    # Version manager shims need the caller's environment, except Node's loader settings.
+    exec /usr/bin/env -u NODE_OPTIONS -u NODE_PATH "$@"
+  fi
+  # The session fills HOME/USER from the OS, keeps CODEX_HOME only when socket-bridge.mjs
+  # finds it private, and changes to its validated cache directory before starting any helpers.
+  case "$CODEX_HOME" in
+    /*) set -- "CODEX_HOME=$CODEX_HOME" "$@" ;;
+  esac
+  case "$SLEIGHT_RUNTIME" in
+    own|engine) set -- "SLEIGHT_RUNTIME=$SLEIGHT_RUNTIME" "$@" ;;
+  esac
+  exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=en_US.UTF-8 TMPDIR=/private/tmp \
+    SLEIGHT_CHATGPT_APP="${SLEIGHT_CHATGPT_APP:-/Applications/ChatGPT.app}" "$@"
+}
+sleight_old_node=
+sleight_relay_node() {
+  sleight_version=$(sleight_node_env "$1" -e '
+    try { require("node:sqlite") } catch (error) {
+      if (error.code === "ERR_UNKNOWN_BUILTIN_MODULE") console.log(process.version)
+      process.exitCode = 1
+    }' </dev/null 2>/dev/null) && return 0
+  case "$sleight_version" in
+    *[!v0-9.]*) ;;
+    v[0-9]*.[0-9]*.[0-9]*) sleight_old_node=${sleight_old_node:-$sleight_version} ;;
+  esac
+  return 1
+}
 APP_NODE="${SLEIGHT_CHATGPT_APP:-/Applications/ChatGPT.app}/Contents/Resources/cua_node/bin/node"
+NODE=
 if [ -x "$APP_NODE" ]; then
   NODE="$APP_NODE"
-elif command -v node >/dev/null 2>&1; then
-  NODE="$(command -v node)"
 else
-  echo "sleight: ChatGPT.app not found at ${SLEIGHT_CHATGPT_APP:-/Applications/ChatGPT.app}, and no node on PATH" >&2
+  # Search PATH by hand: command -v turns a relative or empty entry (the caller's folder) into an absolute path.
+  sleight_rest="$PATH:"
+  while [ -n "$sleight_rest" ]; do
+    sleight_dir=${sleight_rest%%:*}
+    sleight_rest=${sleight_rest#*:}
+    case "$sleight_dir" in /*) ;; *) continue ;; esac
+    if [ -f "$sleight_dir/node" ] && [ -x "$sleight_dir/node" ] && sleight_relay_node "$sleight_dir/node"; then NODE="$sleight_dir/node"; break; fi
+  done
+fi
+if [ -z "$NODE" ] && [ "$(uname -s)" = Darwin ]; then
+  OS_HOME="$(sleight_os_home)" || OS_HOME=
+  for candidate in /opt/homebrew/bin/node /usr/local/bin/node ${OS_HOME:+"$OS_HOME/.local/bin/node"}; do
+    if sleight_safe_node "$candidate" && sleight_relay_node "$sleight_real"; then NODE="$sleight_real"; break; fi
+  done
+  # GUI hosts often miss shell initialization. Use installed binaries, never manager shims.
+  if [ -z "$NODE" ] && [ -n "$OS_HOME" ]; then
+    for candidate in "$OS_HOME"/.nvm/versions/node/v*/bin/node \
+        "$OS_HOME"/.local/share/mise/installs/node/*/bin/node "$OS_HOME"/.volta/tools/image/node/*/bin/node \
+        "$OS_HOME"/Library/Application\ Support/fnm/node-versions/v*/installation/bin/node \
+        "$OS_HOME"/.local/share/fnm/node-versions/v*/installation/bin/node "$OS_HOME"/.fnm/node-versions/v*/installation/bin/node; do
+      [ -x "$candidate" ] || continue
+      version=${candidate%/bin/node}
+      version=${version%/installation}
+      version=${version##*/}
+      major=${version%%.*}
+      major=${major#v}
+      case "$major" in ''|*[!0-9]*) continue ;; esac
+      if [ "$major" -ge 25 ] && sleight_safe_node "$candidate" && sleight_relay_node "$sleight_real"; then NODE="$sleight_real"; break; fi
+    done
+  fi
+fi
+if [ -z "$NODE" ]; then
+  if [ -n "$sleight_old_node" ]; then
+    reason="Node $sleight_old_node is too old to run sleight."
+  else
+    reason="No usable Node in ChatGPT or on PATH and no safe Node that can run sleight in the usual install locations."
+  fi
+  echo "sleight: $reason Install Node 25 or later from nodejs.org or Homebrew, then restart your host app." >&2
   exit 1
 fi
-if [ "$#" -eq 1 ] && [ "$1" = session ]; then
-  # Clear loader variables before Node starts. The session fills HOME/USER from the OS
-  # and changes to its validated cache directory before starting any helpers.
-  exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=en_US.UTF-8 TMPDIR=/private/tmp \
-    SLEIGHT_CHATGPT_APP="${SLEIGHT_CHATGPT_APP:-/Applications/ChatGPT.app}" \
-    "$NODE" "$(dirname "$0")/../lib/launch.mjs" "$@"
+if [ "$sleight_session" = 1 ]; then
+  sleight_node_env "$NODE" "$(dirname "$0")/../lib/launch.mjs" session
+fi
+if [ "$#" -eq 0 ]; then
+  exec "$NODE" "$(dirname "$0")/../lib/mcp-front.mjs"
 fi
 exec "$NODE" "$(dirname "$0")/../lib/launch.mjs" "$@"

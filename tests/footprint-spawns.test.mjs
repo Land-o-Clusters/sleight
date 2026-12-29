@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { selectSurfaces } from '../plugins/sleight/lib/launch.mjs';
+import { selectSurfaces } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { createAppHealthHelper } from '../plugins/sleight/lib/read-failure.mjs';
 import { snapshotCode } from '../plugins/sleight/hooks/snapshot.ts';
 import { pane, loadCodec } from '../bench/footprint-spawns.mjs';

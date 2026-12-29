@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../../bench/swift-cache.mjs';
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, lstatSync, renameSync, existsSync } from 'node:fs';
@@ -101,7 +102,7 @@ function prepare() {
     if (!existsSync(receipt)) {
       const source = join(bank, 'tools.swift'), staging = join(bank, 'tools.partial');
       writeFileSync(source, text);
-      const r = spawnSync('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', staging], {
+      const r = cachedSwiftc('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', staging], {
         killSignal: 'SIGKILL', encoding: 'utf8', timeout: 240000, maxBuffer: 65536,
       });
       assert.equal(r.status, 0, r.stderr);

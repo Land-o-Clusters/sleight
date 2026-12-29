@@ -1,0 +1,30 @@
+[
+  {
+    "before": "const TREE_FIELD_KEY = \"Description|Help|Value|",
+    "after": "const TREE_FIELD_KEY = \"Description|Help|Field Label|Value|"
+  },
+  {
+    "before": "  if (target && !point && !keyed && (target.field || CHOICE.test(target.body))) return;\n",
+    "after": "  // The control's own title or Description can explicitly authorize spending, even without a visible price.\n  // An intent statement such as \"I intend to purchase later\" still takes the ordinary choice path.\n  const authorize = /\\b(?:(authori[sz]e\\s+(?:(?:(?:this|the|a)\\s+)?(?:payment|charge|purchase)|(?:(?:you|the merchant)\\s+to\\s+)?charge\\s+(?:my|the)\\s+card|and\\s+pay)|confirm\\s+(?:purchase|payment))\\b|pay\\s+now\\b(?!\\s+or\\s+(?:pay\\s+)?later\\b))/giu;\n  // A preparatory noun (payment method, details...) is inert only when the label ends there or continues past\n  // punctuation with known inert words or a card's last four. Other numbers and symbols stay authorizers.\n  const preparatoryNoun = /^\\s+(?:methods?|settings?|details?|options?|history)\\b/iu;\n  const inertWords = new Set(['saved', 'card', 'optional', 'review', 'edit', 'change', 'default', 'primary', 'on', 'file',\n    'visa', 'mastercard', 'amex', 'discover', 'ending', 'in', 'choose', 'select', 'below', 'above']);\n  const preparation = { test(tail) {\n    const noun = tail.match(preparatoryNoun);\n    if (!noun) return false;\n    const rest = tail.slice(noun[0].length);\n    if (!rest.trim()) return true;\n    if (!/^\\s*\\p{P}/u.test(rest)) return false;\n    const withoutLastFour = rest\n      .replace(/(\\bending(?:\\s+in)?\\s+)[0-9]{4}(?![\\p{L}\\p{N}])/giu, '$1')\n      .replace(/(?<![\\p{L}\\p{N}•*·])[•*xX·]{4}\\s*(?:-\\s*)?[0-9]{4}(?![\\p{L}\\p{N}])/gu, '');\n    return !/[\\p{N}\\p{S}]/u.test(withoutLastFour) &&\n      (withoutLastFour.toLowerCase().match(/\\p{L}+/gu) ?? []).every(word => inertWords.has(word));\n  } };\n  const spends = label => {\n    const words = label.normalize('NFKC').replace(/\\p{Default_Ignorable_Code_Point}/gu, '').trim();\n    for (const match of words.matchAll(authorize)) {\n      if (!match[1] || !preparation.test(words.slice(match.index + match[0].length))) return true;\n    }\n    return false;\n  };\n  const authorizes = row => (BUTTON.test(row.body) || row.link || /^(?:check ?box|radio button|switch|toggle button)\\b/i.test(row.body)) &&\n    [row.ownName, row.attributes.get('Description') ?? ''].some(spends);\n  const explicit = target && authorizes(target);\n  if (probe === 'authorization') return explicit || undefined;\n  if (target && !point && !keyed && (target.field || CHOICE.test(target.body) && !explicit)) return;\n"
+  },
+  {
+    "before": "  if (point || unresolved) gated = paymentPage || modalPayment;\n",
+    "after": "  if (point || unresolved) gated = paymentPage || modalPayment || page.some(authorizes);\n  else if (explicit && (!keyed || enter || space)) gated = pays = true;\n"
+  },
+  {
+    "before": "  const strong = cards.length > 0 || cardFrame || modalPayment ||\n",
+    "after": "  const strong = !!explicit || cards.length > 0 || cardFrame || modalPayment ||\n"
+  },
+  {
+    "before": "          const payGate = (tree, at) => {\n            const paid = enginePayment(name, args, tree, state.payment);\n",
+    "after": "          const payGate = (paid, at) => {\n"
+  },
+  {
+    "before": "            payGate(text);\n",
+    "after": "            let paid = enginePayment(name, args, text, state.payment);\n            // An explicit authorizer can stop on a reused binding before a dispatch would\n            // expose its staleness. Read the current terms while keeping the refusal.\n            if (attempt.bound && paid?.why && enginePayment(name, args, text, state.payment, 'authorization')) {\n              const fresh = await timedRead(raw, 'payment').catch(() => undefined);\n              const current = fresh && parse(fresh);\n              if (current && observed && ['title', 'app', 'url'].every(key => current[key] === observed[key])) {\n                const line = elements(text).get(args[0]);\n                const previousParent = parentsOf(text).get(args[0]);\n                const matches = [...elements(fresh)].filter(([, body]) => body === line);\n                if (matches.length === 1 && sameLine(line).length === 1 && previousParent !== undefined &&\n                    sameElement(previousParent, parentsOf(fresh).get(matches[0][0]))) {\n                  const latest = enginePayment(name, [matches[0][0], ...args.slice(1)], fresh, state.payment);\n                  if (latest) {\n                    const { allowed, ...terms } = latest;\n                    paid = allowed ? { ...terms, why: paid.why, named: paid.named } : latest;\n                    text = attempt.text = fresh;\n                  }\n                }\n              }\n            }\n            payGate(paid);\n"
+  },
+  {
+    "before": "                  payGate(fresh, fresh);\n",
+    "after": "                  payGate(enginePayment(name, args, fresh, state.payment), fresh);\n"
+  }
+]

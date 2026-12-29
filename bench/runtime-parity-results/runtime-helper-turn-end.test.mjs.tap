@@ -1,0 +1,183 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: both model and relay turn boundaries arm helper retirement after lease cleanup
+ok 1 - both model and relay turn boundaries arm helper retirement after lease cleanup
+  ---
+  duration_ms: 3.473667
+  type: 'test'
+  ...
+# Subtest: turn_ended returns while a running cell finishes, then arms retirement
+ok 2 - turn_ended returns while a running cell finishes, then arms retirement
+  ---
+  duration_ms: 4.252875
+  type: 'test'
+  ...
+# Subtest: a new cell cancels an earlier turn boundary still waiting on cleanup
+ok 3 - a new cell cancels an earlier turn boundary still waiting on cleanup
+  ---
+  duration_ms: 0.848833
+  type: 'test'
+  ...
+# Subtest: failed turn cleanup does not arm helper retirement
+ok 4 - failed turn cleanup does not arm helper retirement
+  ---
+  duration_ms: 0.255
+  type: 'test'
+  ...
+# Subtest: broken cell-finish wait is detected while turn_ended leaves the cell running
+ok 5 - broken cell-finish wait is detected while turn_ended leaves the cell running
+  ---
+  duration_ms: 7.916708
+  type: 'test'
+  ...
+# Subtest: broken boundary cancellation is detected when a newer cell starts during cleanup
+ok 6 - broken boundary cancellation is detected when a newer cell starts during cleanup
+  ---
+  duration_ms: 5.755208
+  type: 'test'
+  ...
+# Subtest: parent translates native read 1 after read 5 and an idle exit, refusing the old number before native dispatch
+ok 7 - parent translates native read 1 after read 5 and an idle exit, refusing the old number before native dispatch
+  ---
+  duration_ms: 38.083958
+  type: 'test'
+  ...
+# Subtest: driver generation checks also protect idle exits when the parent reset is omitted
+ok 8 - driver generation checks also protect idle exits when the parent reset is omitted
+  ---
+  duration_ms: 9.760583
+  type: 'test'
+  ...
+# Subtest: parent drops delivered numbers on helper restart within a turn
+ok 9 - parent drops delivered numbers on helper restart within a turn
+  ---
+  duration_ms: 1.782583
+  type: 'test'
+  ...
+# Subtest: parent drops delivered numbers on helper exit within a turn
+ok 10 - parent drops delivered numbers on helper exit within a turn
+  ---
+  duration_ms: 1.414792
+  type: 'test'
+  ...
+# Subtest: parent starts the exit deadline at turn end before lease cleanup completes
+ok 11 - parent starts the exit deadline at turn end before lease cleanup completes
+  ---
+  duration_ms: 0.278334
+  type: 'test'
+  ...
+# Subtest: broken delayed arming is detected at the turn boundary
+ok 12 - broken delayed arming is detected at the turn boundary
+  ---
+  duration_ms: 5.262375
+  type: 'test'
+  ...
+# Subtest: broken parent reset leaves stale window bindings after explicit restart
+ok 13 - broken parent reset leaves stale window bindings after explicit restart
+  ---
+  duration_ms: 2.502917
+  type: 'test'
+  ...
+# Subtest: runtime restart during input refuses queued work and colliding old handles before dispatch
+ok 14 - runtime restart during input refuses queued work and colliding old handles before dispatch
+  ---
+  duration_ms: 2.0915
+  type: 'test'
+  ...
+# Subtest: broken parent generation check fails the runtime restart race
+ok 15 - broken parent generation check fails the runtime restart race
+  ---
+  duration_ms: 7.820416
+  type: 'test'
+  ...
+# Subtest: runtime crash during input refuses queued work and colliding old handles before dispatch
+ok 16 - runtime crash during input refuses queued work and colliding old handles before dispatch
+  ---
+  duration_ms: 4.747125
+  type: 'test'
+  ...
+# Subtest: broken parent generation check fails the runtime crash race
+ok 17 - broken parent generation check fails the runtime crash race
+  ---
+  duration_ms: 1.362208
+  type: 'test'
+  ...
+# Subtest: an opted-in runtime refuses a driver without retirement notifications
+ok 18 - an opted-in runtime refuses a driver without retirement notifications
+  ---
+  duration_ms: 0.075042
+  type: 'test'
+  ...
+# Subtest: broken missing-notification assertion accepts an opted-in unsafe driver
+ok 19 - broken missing-notification assertion accepts an opted-in unsafe driver
+  ---
+  duration_ms: 5.352
+  type: 'test'
+  ...
+# Subtest: runtime close detaches its retirement observer
+ok 20 - runtime close detaches its retirement observer
+  ---
+  duration_ms: 0.142292
+  type: 'test'
+  ...
+# Subtest: broken observer detachment retains a closed runtime
+ok 21 - broken observer detachment retains a closed runtime
+  ---
+  duration_ms: 4.99975
+  type: 'test'
+  ...
+# Subtest: runtime clears all bindings through two consecutive restarts with native read ID 1
+ok 22 - runtime clears all bindings through two consecutive restarts with native read ID 1
+  ---
+  duration_ms: 2.807792
+  type: 'test'
+  ...
+# Subtest: broken parent reset fails two consecutive runtime restarts
+ok 23 - broken parent reset fails two consecutive runtime restarts
+  ---
+  duration_ms: 1.42725
+  type: 'test'
+  ...
+# Subtest: real parent approval and lease admission survives helper restart
+ok 24 - real parent approval and lease admission survives helper restart
+  ---
+  duration_ms: 3.705292
+  type: 'test'
+  ...
+# Subtest: real parent approval and lease admission survives helper crash
+ok 25 - real parent approval and lease admission survives helper crash
+  ---
+  duration_ms: 1.42
+  type: 'test'
+  ...
+# Subtest: real parent approval and lease admission survives helper idle
+ok 26 - real parent approval and lease admission survives helper idle
+  ---
+  duration_ms: 1.396583
+  type: 'test'
+  ...
+# Subtest: retirement between the real internal action read and send refuses a colliding native ID
+ok 27 - retirement between the real internal action read and send refuses a colliding native ID
+  ---
+  duration_ms: 5.85775
+  type: 'test'
+  ...
+# Subtest: broken driver generation check fails between the internal read and native send
+ok 28 - broken driver generation check fails between the internal read and native send
+  ---
+  duration_ms: 6.15475
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 254.880291

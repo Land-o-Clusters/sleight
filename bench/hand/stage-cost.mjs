@@ -11,7 +11,7 @@ import { summarize } from './cost-sampler.mjs';
 import { stageControlFigures, stageScriptDigest, stageMemoryFigures } from './stage-measurement.mjs';
 import { SOURCES } from './pixels.mjs';
 import { stageCollectionSummary, stageSummaryLine, stageUnitFailure, stageRetryable, stageHistoryError, stageInterruptionCeilings, STAGE_MAX_INTERRUPTED_ATTEMPTS } from './stage-progress.mjs';
-import { stageSurfaceChecksValid, stageRecurringWindows } from './stage-surface.mjs';
+import { stageSurfaceChecksValid, stageRecurringWindows, recordedStageSurfaces } from './stage-surface.mjs';
 
 export { SOURCES as CAPTURE_SOURCES } from './pixels.mjs';
 export const SIZES = Object.freeze(['small', 'medium', 'stage']);
@@ -112,7 +112,8 @@ export function framePacing(record = {}, budget = STAGE_BUDGET) {
   const gaps = valid ? frames.slice(1).map((f, i) => f.tMs - frames[i].tMs) : [];
   const coverage = valid && frames[0].tMs <= 1000 / requestedHz && durationMs - frames.at(-1).tMs <= 1.5 * 1000 / requestedHz;
   const repeated = valid ? frames.slice(1).filter((f, i) => f.hash === frames[i].hash).length : 0;
-  const delivered = valid && coverage && frames.length >= Math.ceil(expected * budget.uniqueFraction) && achievedHz >= requestedHz * budget.uniqueFraction;
+  const delivered = valid && coverage && frames.length >= Math.ceil(expected * budget.uniqueFraction) &&
+    achievedHz >= requestedHz * budget.uniqueFraction && achievedHz <= requestedHz * 1.05;
   const hashVerdict = !delivered ? 'not-measured' : unique >= Math.ceil(expected * budget.uniqueFraction) && !repeated &&
     max(gaps) <= 1.5 * 1000 / requestedHz ? 'pass' : 'fail';
   return { requestedHz, maximumHz, durationMs, expected, validCapture, captured: frames.length, unique, uniqueFraction: rounded(unique / expected),
@@ -145,7 +146,8 @@ export function timestampDelivery(record, budget = STAGE_BUDGET) {
   const achievedHz = valid ? (frames.length - 1) * 1000 / (frames.at(-1).tMs - frames[0].tMs) : null;
   const covered = valid && frames[0].tMs <= 1000 / hz && ms - frames.at(-1).tMs <= 1.5 * 1000 / hz;
   return { expected, captured: frames.length, onsetMs: frames[0]?.tMs ?? null, achievedHz: rounded(achievedHz),
-    verdict: valid ? covered && frames.length >= Math.ceil(expected * budget.uniqueFraction) && achievedHz >= hz * budget.uniqueFraction ? 'pass' : 'fail' : 'not-measured' };
+    verdict: valid ? covered && frames.length >= Math.ceil(expected * budget.uniqueFraction) &&
+      achievedHz >= hz * budget.uniqueFraction && achievedHz <= hz * 1.05 ? 'pass' : 'fail' : 'not-measured' };
 }
 
 /** The whole-motion character result stands separately from whether its recorder control qualified. */
@@ -308,7 +310,7 @@ export function behaviorChecks(b = {}) {
     check('reduced motion', count(b.reduced), 'at most 2 position values', all(b.reduced, p => Number.isInteger(p.positionValues) && p.positionValues >= 0 && p.positionValues <= 2)),
     check('size ladder', count(b.ladder), 'stage, 0.75 stage, medium, small, hidden', [700, 500, 300, 150, 40].every((w, i) =>
       list(b.ladder).some(p => p.width === w && p.level === ['stage', 'stage-0.75', 'medium', 'small', 'hidden'][i]))),
-    check('attention at 8 s', count(b.attention), 'medium then stage', list(b.attention).some(p => finite(p.inputAgeS) && p.inputAgeS < 8 && p.size === 'medium') &&
+    check('attention at 8 s', count(b.attention), 'small then stage', list(b.attention).some(p => finite(p.inputAgeS) && p.inputAgeS < 8 && p.size === 'small') &&
       list(b.attention).some(p => finite(p.inputAgeS) && p.inputAgeS >= 8 && p.size === 'stage')),
     check('sleep and lock stop animations', count(b.sleepLock), 0, events(b.sleepLock, ['sleep', 'lock'], p => p.animations === 0)),
     check('packs without stage art', count(b.fallbacks), '9 packs at medium, one expected warning',
@@ -525,6 +527,7 @@ export function dryRunPlan(opts = {}) {
   const { estimateMinutes, compilationMinutes, marginMinutes, pacingArms, pacingSecondsPerArm, watchdogMs } = stageRunTiming(opts);
   return [
     `ST9 stage cost (dry run, no children, windows or captures): ${sizes.join(', ')}, 3 runs per size. A published pass requires all three sizes.`,
+    'Dry run checks the host source and any supplied pack. Add --evidence FILE to replay recorded quiet controls and baselines. Only live collection checks the current display. It retries interference 30 times at one-second intervals before starting any unit.',
     'Live collection belongs to sleight-arch in an owner-away window: launch at nice 0; the measured host stays at nice 0 and the harness lowers itself to nice 19. Load average under 10, no Puddle live window held.',
     `Hold caffeinate -di -w on the harness pid, record hw.model, collect behavior before cost phases, and stop owned children at the ${watchdogMs / 60000}-minute global deadline: ${estimateMinutes} minutes collection + ${compilationMinutes} minutes compilation + ${marginMinutes} minutes margin (25% of collection, minimum 10 minutes). Record rung downgrades and foreign-window interference; those phases are not-measured and later phases continue.`,
     `Expected collection time: about ${estimateMinutes} minutes plus compilation, including ${pacingArms} pacing arms with a fresh session each at an estimated ${pacingSecondsPerArm} s per arm. Opens two owned nonactivating target windows, an animated backdrop in the changing-content pass, a ring panel and a character panel. No owner app is opened.`,
@@ -654,10 +657,30 @@ export function reportMarkdown(result) {
   if (result.units) lines.push('', stageSummaryLine(result.units));
   return lines.join('\n') + '\n';
 }
+function readEvidence(file) {
+  const input = readFileSync(file, 'utf8');
+  if (Buffer.byteLength(input) > 64 * 1024 ** 2) throw Error('evidence exceeds 64 MiB');
+  const evidence = JSON.parse(input);
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) throw Error('evidence must be an object');
+  return evidence;
+}
 export async function main(argv) {
   try {
     const opts = parseArgs(argv);
-    if (opts.dryRun) { console.log(dryRunPlan(opts).join('\n')); return 0; }
+    if (opts.dryRun) {
+      const { stageOfflinePreflight } = await import('./stage-live.mjs');
+      const pack = stageOfflinePreflight(opts.character);
+      console.log(dryRunPlan(opts).join('\n'));
+      if (pack) console.log(`ST9 supplied pack ${pack.id} SHA-256 ${pack.sha256}`);
+      if (opts.evidence) {
+        const checks = recordedStageSurfaces(readEvidence(opts.evidence)).filter(c => c.surface === 'quiet' && c.requiresPanel === false);
+        if (!checks.length) throw Error('no recorded quiet controls or baselines to replay');
+        const blocked = checks.filter(c => !c.valid);
+        console.log(`ST9 replayed ${checks.length} recorded quiet surface checks, ${blocked.length} refused.`);
+        if (blocked.length) { console.error(`ST9 recorded preflight refused: ${blocked[0].reason}`); return 1; }
+      }
+      return 0;
+    }
     if (opts.ownerAway) {
       const { runLiveStage } = await import('./stage-live.mjs');
       const evidence = await runLiveStage(opts), result = stageVerdict(evidence, STAGE_BUDGET, opts);
@@ -666,10 +689,7 @@ export async function main(argv) {
       const report = reportMarkdown(result); writeFileSync(resolve(opts.out, 'stage-cost.md'), report); console.log(report);
       return result.verdict === 'pass' ? 0 : 1;
     }
-    const input = readFileSync(opts.evidence, 'utf8');
-    if (Buffer.byteLength(input) > 64 * 1024 ** 2) throw Error('evidence exceeds 64 MiB');
-    const evidence = JSON.parse(input);
-    if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) throw Error('evidence must be an object');
+    const evidence = readEvidence(opts.evidence);
     const result = stageVerdict(evidence, STAGE_BUDGET, opts);
     console.log(reportMarkdown(result));
     return result.verdict === 'pass' ? 0 : 1;

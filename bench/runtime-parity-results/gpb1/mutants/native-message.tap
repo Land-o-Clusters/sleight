@@ -1,0 +1,41 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-20 startup payment mode default (broken variants: native-message, payment-setting)
+not ok 1 - rt1-20 startup payment mode default (broken variants: native-message, payment-setting)
+  ---
+  duration_ms: 98.254916
+  type: 'test'
+  location: '<repo>/tests/gpb1-startup.test.mjs:8:28'
+  failureType: 'testCodeFailure'
+  error: |-
+    sleight: action ledger
+    1 click(5) → 5 refused PAYMENT_REQUIRED
+    1 request arrived; no later action request reached sleight.
+    next=retry-safe: retry only the refused rows.
+    PAYMENT_REQUIRED: Stop this call and tell the user what prevented it.
+    sleight: call failed (no input was sent): PAYMENT_REQUIRED: Stop this call and tell the user what prevented it.
+    PAYMENT_REQUIRED: PAYMENT_REQUIRED: Stop this call and tell the user what prevented it.
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gpb1-startup.test.mjs:74:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 294.940291

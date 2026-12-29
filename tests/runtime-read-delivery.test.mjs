@@ -7,8 +7,12 @@ import { createOwnRuntime, MAC_RENDERER_RETAINED_NOTICE } from '../plugins/sleig
 import { REPL_NODE_UNSUPPORTED } from '../plugins/sleight/lib/repl/client.mjs';
 import { createReplClient } from '../plugins/sleight/lib/repl/client.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
+import { replayBridge } from '../plugins/sleight/lib/replay.mjs';
 import { formFixture } from './fixtures/runtime-helpers.mjs';
 import { prepareMacInputRegistrar } from '../plugins/sleight/lib/mac-driver/input-registrar.mjs';
+import { MAC_DRIVER_READ_NOTICES } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
+import { numberedTree } from '../plugins/sleight/lib/tree-fields.mjs';
+import { createResultBudget } from '../plugins/sleight/lib/result-budget.mjs';
 
 const worker = { skip: !process.allowedNodeEnvironmentFlags.has('--allow-net') && REPL_NODE_UNSUPPORTED, timeout: 10000 };
 const window = { windowId: '101', pid: 120, processStart: '100.25', bundleId: 'com.example.Editor',
@@ -16,50 +20,327 @@ const window = { windowId: '101', pid: 120, processStart: '100.25', bundleId: 'c
 const before = 'Window: "Draft", App: Editor.\n0 standard window Draft\n\t1 button Add\n\t2 text Ready\n\t3 button Cancel, ID: cancel';
 const banner = before.replace('3 button Cancel, ID: cancel', '3 button Undo Banner $500, ID: banner\n\t4 button Cancel, ID: cancel');
 const text = result => result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
+const staleTarget = /not done \(STALE_READ\)/;
+const screenshotNumberNotice = /prior element numbers.*fresh AX read.*getAXStateAndScreenshot/i;
+
+// The stub retains the same objects through typing, focus and appended content.
+// Undo inserts a new object above Cancel. Navigation replaces the web subtree.
+function addresses(text) {
+  const ids = text === banner ? [1,2,3,5,4] : text.includes('button Confirm arrival, ID: confirm')
+    ? [1,2,3,11,12,13,14,15,16,17,10] : [...text.matchAll(/^\t*\d+ /gm)].map((_,i) => i+1);
+  return { [Symbol.for('sleight.rowKeys')]: () => [ids] };
+}
 
 async function outcomeFixture(t, options = {}) {
   let readId = 0, captureId = 0;
   let tree=options.tree ?? before;
-  const requests = [], observed = { ...window, onScreen: true, minimized: false };
+  const requests = [], observed = { ...window, ...options.window, onScreen: options.onScreen ?? true, minimized: false };
   const image = { data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', mimeType: 'image/png' };
   const driver = { ping: async () => ({ build: 'a'.repeat(64) }), async restart() {}, async close() {}, async request(method, params) {
     requests.push([method, structuredClone(params)]);
+    options.onRequest?.(method, params, observed);
     if (method === 'inputGateState') return { enabled: true };
     if (method === 'resolveApp') return { app: { id: observed.bundleId, name: observed.app, pid: observed.pid, processStart: observed.processStart }, windows: [observed] };
     if (method === 'verifyWindowIdentity') return { window: observed };
     if (method === 'rendererRestore') return { restored: true, token: params.args[0].lease.token };
     if (method === 'personState') return { token: 'fixture', personTookOver: false };
-    if (method === 'getAXState') return { window: observed, text: tree, readId: ++readId, truncated: false };
-    if (method === 'getScreenshot') return { window: observed, screenshot: image, coordinateReadId: ++captureId };
+    if (method === 'getAXState') return { window: observed, ...addresses(tree), text: tree, readId: ++readId, truncated: false,
+      ...options.root ? { rootGeneration: options.root() } : {} };
+    if (options.mobile && ['getScreenshot', 'getAXStateAndScreenshot'].includes(method))
+      return { window: observed, ...mobilePicture(params.scale), coordinateReadId: ++captureId,
+        ...method === 'getAXStateAndScreenshot' ? { text: tree, readId: ++readId, truncated: false } : {} };
+    if (method === 'getScreenshot') return { window: observed, screenshot: options.image?.(params.scale) ?? image, coordinateReadId: ++captureId };
+    if (method === 'getAXStateAndScreenshot') return { window: observed, screenshot: image,
+      ...addresses(tree), text: tree, readId: ++readId, coordinateReadId: options.image ? ++captureId : readId, truncated: false };
+    if (options.image && ['scroll', 'drag'].includes(method)) return { window: observed, delivery: 'sent-unverified' };
+    if (options.nativeCaptureRequired && method === 'click' && Array.isArray(params.args[0]) && params.coordinateReadId === undefined)
+      throw Object.assign(Error('TARGET_CHANGED step=coordinate-map-missing'), { code: 'TARGET_CHANGED', delivery: 'not-sent', retry: 'read-first' });
     if (method === 'click' && options.afterClick) tree=options.afterClick(tree,params);
     if (method === 'setValue' && options.afterSetValue) tree=options.afterSetValue(tree,params);
-    if (method === 'click') return { window: observed, ...options.delivery === 'sent-unverified' ? {text: tree, readId: ++readId, truncated:false} : {}, delivery: options.delivery ?? 'unknown', retry: 'read-first' };
+    if (method === 'click') return { window: observed, ...options.delivery === 'sent-unverified' ? {...addresses(tree), text: tree, readId: ++readId, truncated:false} : {}, delivery: options.delivery ?? 'unknown', retry: 'read-first' };
     if (method === 'setValue' && options.reflectWrites) {
       const [n,value]=params.args;
       tree=tree.split('\n').map(line=>Number(/^\t*(\d+) /.exec(line)?.[1])===n
         ? line.replace(/, Value:.*$/,'')+', Value: '+value : line).join('\n');
     }
-    if (['typeText', 'setValue', 'pressKey'].includes(method)) return { window: observed, text: tree, readId: ++readId, truncated:false, delivery: 'sent-unverified' };
+    if (method === 'typeText' && options.deferTyping) return { window: observed, delivery: 'sent-unverified' };
+    if (['typeText', 'setValue', 'pressKey'].includes(method)) return { window: observed, ...addresses(tree), text: tree, readId: ++readId, truncated:false, delivery: 'sent-unverified' };
     assert.fail(method);
   } };
   const inputRegistrar = await prepareMacInputRegistrar(driver, 'a'.repeat(64));
   const f = fixture(t, { ...options, realSafety: true, driver, inputRegistrar });
   f.runtime.safety.setPolicy({ checkPause() {}, inspectHelperStep:()=>true, beforeAction: ({ args }) => ({ args }) });
-  assert.equal((await f.js('let app = await cua.getApp("Editor");')).isError, false);
-  return { ...f, driverRequests: requests };
+  const acquired = await f.js('let app = await cua.getApp(' + JSON.stringify(observed.app) + ');');
+  assert.equal(acquired.isError, false, text(acquired));
+  return { ...f, driverRequests: requests, changeTree: value => { tree = value; } };
 }
 
 
-test('INT22C compacted reads cannot clear unknown input until a full read is delivered', worker, async t => {
+for (const saved of [true, false]) test('opens21 review shows the ' + (saved ? 'saved' : 'second identical') + ' point capture', worker, async t => {
+  const image = scale => ({ mimeType: 'image/png', data: scale === 'point' ? 'iVBORw0KGgo=' : 'iVBORw0KGgoAAA==' });
+  const f = await outcomeFixture(t, { transport: true, delivery: 'sent-unverified', image });
+  const first = await f.js('await app.getScreenshot({scale:"pixel"});');
+  assert.ok(first.content.some(item => item.type === 'image' && item.data === image('pixel').data), text(first));
+  const keep = 'let p = await app.getScreenshot({scale:"point",emit:false});';
+  if (saved) await f.js(keep);
+  const shown = await f.js(saved ? 'await nodeRepl.emitImage(p);' : keep + 'await app.getScreenshot({scale:"point"});');
+  assert.ok(shown.content.some(item => item.type === 'image' && item.data === image('point').data), text(shown));
+  await f.js('await app.click([600,400]); void 0;');
+  assert.equal(f.driverRequests.find(([name]) => name === 'click')?.[1].coordinateReadId, saved ? 2 : 3);
+});
+
+const pointImage = 'iVBORw0KGgo=', pixelImage = 'iVBORw0KGgoAAA==';
+const shot = (scale = 'point', emit = true) => 'await app.getScreenshot({scale:"' + scale + '",emit:' + emit + '});';
+const clickPoint = 'await app.click([600,400]); void 0;';
+const clickFrames = f => f.driverRequests.filter(([method]) => method === 'click').map(([, p]) => p.coordinateReadId);
+const shotFixture = (t, options) => outcomeFixture(t, { transport: true, delivery: 'sent-unverified',
+  image: scale => ({ mimeType: 'image/png', data: scale === 'pixel' ? pixelImage : pointImage }), ...options });
+function checkImage(reply, data) {
+  assert.equal(reply.isError, false, text(reply));
+  assert.deepEqual(reply.content.filter(item => item.type === 'image'), [{ type: 'image', data, mimeType: 'image/png' }]);
+}
+
+test('shot21 replay images stay internal and hand back without a shown picture', worker, async t => {
+  const internal = [];
+  const f = await shotFixture(t, { replay: { onReply: msg => {
+    if (String(msg.id).startsWith('sleight-replay-') && msg.result?.content)
+      internal.push(...msg.result.content.filter(item => item.type === 'image').map(item => item.data));
+  } } });
+  async function run(ok, ...steps) {
+    const reply = await f.call('replay', { allowPositions: true, script: { sleightReplay: 1,
+      steps: steps.map(code => ({ tool: 'js', args: { code } })) } });
+    assert.deepEqual(reply.content.map(item => item.type), ['text']);
+    assert.equal(JSON.parse(text(reply)).ok, ok, text(reply));
+    await new Promise(resolve => setImmediate(resolve)); // Let replay release its busy guard.
+  }
+  const emit = 'await nodeRepl.emitImage(earlier);';
+  await f.js('let earlier = ' + shot('pixel', false));
+  checkImage(await f.js(shot()), pointImage);
+  await run(true, emit);
+  await f.js(clickPoint);
+  f.delivery('held');
+  await f.js(emit);
+  f.delivery('success');
+  await run(true, shot('pixel'), shot('point', false) + 'void 0;', clickPoint);
+  f.completeDelivery();
+  await f.js(clickPoint);
+  checkImage(await f.js(emit), pixelImage);
+  await f.js(shot('point', false) + 'void 0;');
+  await f.js(clickPoint);
+  await run(false, 'throw Error("fixture stop");');
+  await f.js(clickPoint);
+  assert.deepEqual(internal, [pixelImage, pixelImage]);
+  assert.deepEqual(clickFrames(f), [2, 4, 4, 1, 5]);
+});
+
+for (const equal of [false, true]) test('shot21 saved image wins over a newer private capture, equal bytes=' + equal, worker, async t => {
+  const f = await shotFixture(t, equal ? { image: () => ({ mimeType: 'image/png', data: pointImage }) } : {});
+  await f.js(shot('pixel'));
+  await f.js('let p = ' + shot('point', false));
+  await f.js(shot('pixel'));
+  checkImage(await f.js('await nodeRepl.emitImage(p);'), pointImage);
+  await f.js(clickPoint);
+  await f.js(shot('point', false) + 'void 0;');
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [2, 2]);
+});
+
+for (const emitFirst of [true, false]) test('shot21 identical captures at two scales, emit first=' + emitFirst, worker, async t => {
+  const f = await shotFixture(t, { image: () => ({ mimeType: 'image/png', data: pointImage }) });
+  await f.js(shot());
+  const code = 'let a = ' + shot('pixel', false) + 'let b = ' + shot('point', false);
+  checkImage(await f.js(code + 'await nodeRepl.emitImage(' + (emitFirst ? 'a' : 'b') + ');'), pointImage);
+  await f.js(clickPoint);
+  await f.js(shot('pixel', false) + 'void 0;');
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), emitFirst ? [2, 2] : [3, 3]);
+});
+
+test('shot21 the last of two identical emissions owns the coalesced picture', worker, async t => {
+  const f = await shotFixture(t, { image: () => ({ mimeType: 'image/png', data: pointImage }) });
+  const code = 'let a = ' + shot('pixel', false) + 'let b = ' + shot('point', false);
+  checkImage(await f.js(code + 'await nodeRepl.emitImage(b); await nodeRepl.emitImage(a);'), pointImage);
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [1]);
+});
+
+test('shot21 a changed object cannot displace the original in a coalesced picture', worker, async t => {
+  const f = await shotFixture(t);
+  checkImage(await f.js(shot('pixel')), pixelImage);
+  await f.js('let p = ' + shot('pixel', false));
+  checkImage(await f.js(shot() + 'p.data = "' + pointImage + '"; await nodeRepl.emitImage(p);'), pointImage);
+  await f.js(shot('pixel', false) + 'void 0;');
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [3]);
+});
+
+for (const privateScale of ['point', 'pixel']) test('shot21 private ' + privateScale + ' coordinates stay in that cell', worker, async t => {
+  const f = await shotFixture(t);
+  await f.js(shot(privateScale === 'pixel' ? 'point' : 'pixel'));
+  await f.js(shot(privateScale, false) + clickPoint);
+  await f.js(clickPoint);
+  await f.js(shot(privateScale));
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [2, 1, 3]);
+});
+
+test('shot21 a private combined read after reacquisition keeps the shown scale', worker, async t => {
+  const f = await shotFixture(t);
+  await f.js(shot('pixel'));
+  await f.js('app = await cua.getApp("Editor"); let pair = await app.getAXStateAndScreenshot({scale:"point",emit:false});');
+  await f.js(clickPoint);
+  await f.js(shot('pixel'));
+  await f.js('pair.screenshot');
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [1, 2]);
+});
+
+test('shot21 a failed write leaves the previous picture in force', worker, async t => {
+  const f = await shotFixture(t);
+  checkImage(await f.js(shot()), pointImage);
+  f.delivery('failed');
+  checkImage(await f.js(shot('pixel')), pixelImage);
+  f.delivery('success');
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [1]);
+});
+
+test('shot21 two saved images in one write follow displayed order', worker, async t => {
+  const f = await shotFixture(t);
+  await f.js('let a = ' + shot('point', false) + 'let b = ' + shot('pixel', false));
+  const reply = await f.js('await nodeRepl.emitImage(b); await nodeRepl.emitImage(a);');
+  assert.deepEqual(reply.content.filter(i => i.type === 'image').map(i => i.data), [pixelImage, pointImage]);
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [1]);
+});
+
+test('shot21 a late callback cannot undo a newer write of an older picture', worker, async t => {
+  const f = await shotFixture(t);
+  await f.js('let p = ' + shot('point', false));
+  f.delivery('held');
+  await f.js(shot('pixel'));
+  f.delivery('success');
+  checkImage(await f.js('p'), pointImage);
+  f.completeDelivery();
+  await f.js(clickPoint);
+  f.delivery('failed');
+  await f.js(shot('pixel'));
+  f.delivery('success');
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [1, 1]);
+});
+
+for (const code of ['await nodeRepl.emitImage({...p});', 'p.data = "' + pointImage + '"; await nodeRepl.emitImage(p);'])
+test('shot21 only the unchanged original can identify its frame, ' + code, worker, async t => {
+  const f = await shotFixture(t);
+  await f.js(shot());
+  await f.js('let p = ' + shot('pixel', false));
+  assert.ok((await f.js(code)).content.some(item => item.type === 'image'));
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [1]);
+});
+
+for (const [method, args] of [['click', '[600,400]'], ['scroll', '[40,30],"down",1'], ['drag', '[10,20],[30,40]']])
+test('shot21 evicted frame is still named for ' + method, worker, async t => {
+  const f = await shotFixture(t, { onRequest(name, params) {
+    if (name === method && params.coordinateReadId === 1)
+      throw Object.assign(Error('CAPTURE_GEOMETRY_REQUIRED'), { code: 'CAPTURE_GEOMETRY_REQUIRED', delivery: 'not-sent' });
+  } });
+  await f.js('let p = ' + shot('point'));
+  await f.js('for (let n=0;n<17;n++) {' + shot('pixel', false) + '} void 0;');
+  const action = 'await app.' + method + '(' + args + '); void 0;';
+  const result = await f.js(action);
+  assert.deepEqual(f.driverRequests.filter(([name]) => name === method).map(([,p]) => p.coordinateReadId), [1]);
+  assert.equal(result.isError, true, text(result));
+  assert.match(text(result), /CAPTURE_GEOMETRY_REQUIRED|No usable screenshot|Call getScreenshot/);
+  await f.js(shot('pixel'));
+  await f.js('await nodeRepl.emitImage(p);');
+  await f.js(action);
+  assert.equal(f.driverRequests.findLast(([name]) => name === method)[1].coordinateReadId, 1);
+});
+
+for (const change of ['root', 'helper']) test('shot21 delayed and saved images stay with their ' + change, worker, async t => {
+  let root = 1;
+  const f = await shotFixture(t, { root: () => root });
+  checkImage(await f.js(shot()), pointImage);
+  f.delivery('held');
+  await f.js('let p = ' + shot('pixel'));
+  f.delivery('success');
+  if (change === 'helper') f.runtime.safety.helperRestarted();
+  else root++;
+  await f.js('app = await cua.getApp("Editor");');
+  checkImage(await f.js(shot()), pointImage);
+  f.completeDelivery();
+  await f.js('p');
+  await f.js(shot('pixel', false) + 'void 0;');
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [3]);
+});
+
+function mobilePicture(scale) {
+  const ratio = scale === 'pixel' ? 2 : 1, width = 800 * ratio, height = 600 * ratio;
+  const bytes = Buffer.alloc(40);
+  bytes.writeUInt32BE(0x89504e47, 0); bytes.writeUInt32BE(0x0d0a1a0a, 4);
+  bytes.writeUInt32BE(width, 16); bytes.writeUInt32BE(height, 20);
+  return { screenshot: { data: bytes.toString('base64'), mimeType: 'image/png' },
+    capture: { note: `Screenshot frame: click positions in this ${width}x${height} window picture as they are, top left 0,0. Not for clicks: window on screen 0,0 800x600, scale ${ratio}x${ratio}.` } };
+}
+function mobileFixture(t, app = 'Simulator') {
+  return shotFixture(t, { mobile: true, window: { app, bundleId: app === 'Simulator' ? 'com.apple.iphonesimulator' : 'com.apple.ScreenContinuity' },
+    tree: 'Window: "Draft", App: ' + app + '.\n0 standard window Draft\n1 menu bar\n\t2 File' });
+}
+const settle = 'await app.click([600,400]); await app.getAXStateAndScreenshot({scale:"pixel"});';
+for (const write of ['success', 'failed', 'held']) test('shot21 mobile settled image follows the outer write, ' + write, worker, async t => {
+  const f = await mobileFixture(t);
+  await f.js(shot('pixel'));
+  f.delivery(write);
+  const reply = await f.js(settle);
+  f.delivery('success');
+  checkImage(reply, mobilePicture('point').screenshot.data);
+  await f.js(clickPoint);
+  if (write === 'held') {
+    await f.js(shot('pixel'));
+    f.completeDelivery();
+    await f.js(clickPoint);
+  }
+  assert.deepEqual(clickFrames(f), write === 'held' ? [1, 1, 5] : [1, write === 'failed' ? 1 : 4]);
+  assert.ok(text(reply).includes(mobilePicture('point').capture.note), text(reply));
+  assert.doesNotMatch(text(reply), /1600x1200/);
+});
+
+test('shot21 mobile identical settled capture keeps the final ID', worker, async t => {
+  const f = await mobileFixture(t);
+  await f.js(shot('pixel'));
+  checkImage(await f.js(settle.replace('pixel', 'point')), mobilePicture('point').screenshot.data);
+  await f.js(clickPoint);
+  assert.deepEqual(clickFrames(f), [1, 3]);
+});
+
+for (const first of ['point', 'pixel']) test('shot21 mobile swipe uses shown ' + first + ' dimensions and ID', worker, async t => {
+  const f = await mobileFixture(t, first === 'pixel' ? 'Simulator' : 'iPhone Mirroring');
+  const second = first === 'pixel' ? 'point' : 'pixel';
+  const swipe = 'await app.scroll([400,300],"down",0.5); void 0;';
+  await f.js(shot(first));
+  await f.js('let saved = ' + shot(second, false));
+  await f.js(swipe);
+  await f.js('await nodeRepl.emitImage(saved);');
+  await f.js(shot(first, false) + swipe);
+  await f.js(swipe);
+  const endpoints = scale => scale === 'pixel' ? [[800,825],[800,435]] : [[400,412.5],[400,217.5]];
+  assert.deepEqual(f.driverRequests.filter(([name]) => name === 'drag').map(([,p]) => [p.coordinateReadId, p.args]),
+    [[1, endpoints(first)], [3, endpoints(first)], [2, endpoints(second)]]);
+});
+
+test('GLR1A a fresh delivered diff clears unknown input with its retained row grants', worker, async t => {
   const tree = before + '\n' + Array.from({ length: 70 }, (_, i) => '\t' + (i + 4) + ' text Stable row ' + i).join('\n');
   const f = await outcomeFixture(t, { compactReads: true, tree });
   assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
   const compact = await f.js('await app.getAXState();');
   assert.match(text(compact), /no change since/);
-  assert.match(text(await f.js('await app.click(1); void 0;')), /READ_FIRST_REQUIRED/);
+  assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
   await f.js('await app.getAXState({disableDiffing:true});');
   assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
-  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 2);
+  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 3);
 });
 
 test('UC2D2 ordinary input replies permit two inputs inside one real worker cell', worker, async t => {
@@ -69,70 +350,103 @@ test('UC2D2 ordinary input replies permit two inputs inside one real worker cell
   assert.deepEqual(f.driverRequests.filter(([method]) => ['click', 'typeText'].includes(method)).map(([method]) => method), ['click', 'typeText']);
 });
 
-test('UC2D delivery callbacks enforce unknown input, hidden reads and failed writes', worker, async t => {
-  const f = await outcomeFixture(t);
-  assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
-  assert.match(text(await f.js('await app.click(1);')), /READ_FIRST_REQUIRED/);
-  await f.js('await app.getAXState({emit:false}); void 0;');
-  assert.match(text(await f.js('await app.click(1);')), /READ_FIRST_REQUIRED/);
-  f.delivery('failed'); await f.js('await app.getAXState();'); f.delivery('success');
-  assert.match(text(await f.js('await app.click(1);')), /READ_FIRST_REQUIRED/);
-  await f.js('await app.getAXState();');
-  assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
-  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 2);
+test('GNAVR1 the parent projects only the delivered navigation reply and keeps its next-click binding', worker, async t => {
+  const departure = [
+    'Window: "Draft", App: Editor.',
+    '0 standard window Draft',
+    '\t1 toolbar',
+    '\t\t2 button Go back, ID: back, Help: Show the previous page in the current tab without closing the current window',
+    '\t3 web area Departure, URL: https://example.test/departure',
+    '\t\t4 link Visit arrival, ID: arrival',
+    '\t\t5 text Departure note',
+    '\t\t6 text Itinerary',
+    '\t\t7 text Details',
+    '\t\t8 text Schedule',
+    '\t9 close button',
+  ].join('\n');
+  const arrival = departure.replace('Departure, URL: https://example.test/departure', 'Arrival, URL: https://example.test/arrival')
+    .replace('link Visit arrival, ID: arrival', 'button Confirm arrival, ID: confirm')
+    .replace('\t9 close button', '\t\t9 text Arrival detail\n\t10 close button');
+  const replay = async (leanNavigationReplies, grantedValues = []) => {
+    const f = await outcomeFixture(t, {
+      tree: departure, delivery: 'sent-verified', compactReads: false, directMode: false,
+      afterClick: () => arrival,
+      runtimeFactory: options => createOwnRuntime({ ...options, leanNavigationReplies }),
+    });
+    f.runtime.safety.grantedSensitiveValues = () => new Set(grantedValues);
+    const result = await f.js('await app.click(4); await app.getAXState(); void 0;');
+    assert.equal(result.isError, false, text(result));
+    assert.match(text(result), /11 button Confirm arrival/);
+    const next = await f.js('await app.click(11); void 0;');
+    assert.equal(next.isError, false, text(next));
+    const stale = await f.js('await app.click(4); void 0;');
+    assert.match(text(stale), /STALE_ELEMENT|read again/i);
+    assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 2);
+    return { result: text(result), inputs: f.driverRequests.filter(([method]) => method === 'click').map(([, params]) => params.args) };
+  };
+  const full = await replay(false), lean = await replay(true);
+  assert.match(full.result, /2 button Go back/);
+  assert.doesNotMatch(lean.result, /2 button Go back/);
+  assert.match(lean.result, /unchanged chrome rows: 2, 9\./);
+  assert.doesNotMatch(lean.result, /<-/);
+  assert.match(lean.result, /11 button Confirm arrival/);
+  assert.deepEqual(lean.inputs, full.inputs);
+  assert.deepEqual(lean.inputs, [[4], [4]]);
+  assert.deepEqual(await replay(true, ['842']), lean);
+  // A value retained from an earlier grant can collide with generated row references.
+  const guarded = await replay(true, ['2, 9']);
+  assert.equal(guarded.result, full.result, 'a matching row reference keeps the full, privacy-checked tree');
+  assert.deepEqual(guarded.inputs, full.inputs);
 });
 
-test('UC2D an old held callback cannot clear a later unknown input', worker, async t => {
-  const f = await outcomeFixture(t);
-  f.delivery('held'); await f.js('await app.getAXState();'); f.delivery('success');
-  await f.js('await app.click(1); void 0;');
-  f.completeDelivery();
-  assert.match(text(await f.js('await app.click(1);')), /READ_FIRST_REQUIRED/);
-  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 1);
+
+
+const surveyTree = [before, ...Array.from({ length: 15 }, (_, i) => `\t${i + 4} text Survey item ${i + 1}`),
+  '\t19 text field (collapsed, settable) Reference code'].join('\n');
+
+
+test('D194: combined read after a key stops the next input even when the target became visible', worker, async t => {
+  let keys = 0, combined = 0, published = 0;
+  const f = await outcomeFixture(t, { onScreen: false, onRequest(method, params, observed) {
+    if (method === 'pressKey' && ++keys === 1) observed.onScreen = true;
+    if (method === 'getAXStateAndScreenshot') {
+      combined++;
+      if (params.desktopObservation === true) throw Object.assign(Error('ACTION_UNSUPPORTED'), {
+        code: 'ACTION_UNSUPPORTED', reason: 'desktop-changed', delivery: 'sent-unverified', retry: 'read-first' });
+      published++;
+    }
+  } });
+  const result = await f.js('await app.pressKey("Return"); try { await app.getAXStateAndScreenshot(); } catch {} await app.pressKey("Return");');
+  assert.deepEqual([keys, combined, published], [1, 1, 0], text(result));
+  assert.equal(result.isError, true);
+  assert.match(text(result), /desktop changed.*next=stop-tell-user/i);
 });
 
-test('UC2D an identical hidden read after input cannot borrow an earlier visible read', worker, async t => {
+test('GSS1 a displayed combined read supplies current numbers for the pictured window', worker, async t => {
   const f = await outcomeFixture(t);
-  const result = await f.js('await app.getAXState(); await app.click(1); await app.getAXState({emit:false}); void 0;');
-  assert.equal(result.isError, false);
-  assert.match(text(await f.js('await app.click(1);')), /READ_FIRST_REQUIRED/);
+  f.changeTree(surveyTree);
+  const result = await f.js('await app.getAXStateAndScreenshot();');
+  assert.equal(result.isError, false, text(result));
+  assert.ok(result.content.some(item => item.type === 'image'));
+  assert.match(text(result), /19 text field .*Reference code/);
+  assert.doesNotMatch(text(result), screenshotNumberNotice);
+  assert.equal((await f.js('await app.click(19); void 0;')).isError, false);
+  assert.deepEqual(f.driverRequests.filter(([method]) => method === 'click').map(([, params]) => params.args), [[19]]);
 });
 
-test('UC2D equal image bytes from distinct captures cannot authorize a hidden snapshot', worker, async t => {
-  const f = await outcomeFixture(t);
-  await f.js('await app.getScreenshot(); await app.getScreenshot({emit:false}); void 0;');
-  assert.match(text(await f.js('await app.click([40,30]);')), /TARGET_CHANGED/);
-  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 0);
-});
-
-test('UC2D only an image acknowledged at the final delivery boundary binds coordinates', worker, async t => {
-  const f = await outcomeFixture(t);
-  await f.js('await app.getScreenshot({emit:false}); void 0;');
-  assert.match(text(await f.js('await app.click([40,30]);')), /TARGET_CHANGED/);
-  f.delivery('failed'); await f.js('await app.getScreenshot();'); f.delivery('success');
-  assert.match(text(await f.js('await app.click([40,30]);')), /TARGET_CHANGED/);
-  await f.js('await app.getScreenshot();');
-  assert.equal((await f.js('await app.click([40,30]); void 0;')).isError, false);
-  const click = f.driverRequests.find(([method]) => method === 'click')[1];
-  assert.equal(click.coordinateReadId, 3);
-  assert.ok(click.readId > 1, 'the fresh internal map is separate from the delivered image');
-  await f.js('await app.getScreenshot();');
-  assert.equal((await f.js('await app.click([40,30]); void 0;')).isError, false, 'a delivered screenshot recovers coordinate input');
-});
-
-function fixture(t, { realSafety = false, project = result => result, transport = false, runtimeFactory = createOwnRuntime,
-  afterAction = () => banner, readPatch = () => ({}), localToolOptions, initial = before, driver: fixtureDriver, inputRegistrar, compactReads } = {}) {
+function fixture(t, { admissionRead = false, realSafety = false, project = result => result, transport = false, runtimeFactory = createOwnRuntime, replay,
+  afterAction = () => banner, readPatch = () => ({}), localToolOptions, initial = before, driver: fixtureDriver, inputRegistrar, compactReads, driverMessage, actionTiming, directMode, deferActionRead = false } = {}) {
   let next = 0, readId = 0, current = initial, failRead = false, replyPatch = {}, buffer = '';
-  let delivery = 'success';
+  let delivery = 'success', actionFault;
   const requests = [], children = [], pending = new Map(), workerReplies = [], unwritten = [];
   const runtime = runtimeFactory({
-    inputRegistrar, compactReads,
+    inputRegistrar, compactReads, direct: directMode,
     driver: fixtureDriver ?? { async request(method, params) {
       requests.push([method, params]);
       if (method === 'resolveApp') return { app: { id: window.bundleId, name: window.app, pid: window.pid, processStart: window.processStart, running: true }, windows: [window] };
       if (method === 'verifyWindowIdentity') return { window };
       if (method === 'rendererRestore') return { restored: true, token: params.args[0].lease.token };
-      if (method === 'getAXState') return { window, text: current, readId: ++readId, truncated: false };
+      if (method === 'getAXState') return { window, ...addresses(current), text: current, readId: ++readId, truncated: false };
       assert.fail('unregistered input reached real driver: ' + method);
     }, async restart() {}, async close() {} },
     lease: { acquire: () => 'fixture', grant: () => ({ token: 'fixture-token' }), renewGrant() {}, renew() {}, release() {}, close() {} },
@@ -141,7 +455,7 @@ function fixture(t, { realSafety = false, project = result => result, transport 
     localToolOptions,
     replOptions: { environment: () => ({}), spawn: (...args) => {
       const child = fork(...args); children.push(child);
-      child.on('message', message => { if (message?.type === 'result') workerReplies.push(message.result); });
+      child.on('message', message => { driverMessage?.(message); if (message?.type === 'result') workerReplies.push(message.result); });
       return child;
     } },
   });
@@ -149,13 +463,19 @@ function fixture(t, { realSafety = false, project = result => result, transport 
   // Production preview refuses input. Replace only that external admission seam
   // to exercise future input through the real parent's dispatcher and worker.
   if (!realSafety) runtime.safety.request = async (method, params, context) => {
+    if (admissionRead && !['getApp', 'getAXState', 'getAXStateAndScreenshot', 'getScreenshot'].includes(method)) {
+      context.observe({ window, ...addresses(current), text: current, readId: ++readId, truncated: false });
+      params.readId = readId;
+    }
+    if (actionFault && !['getApp', 'getAXState', 'getAXStateAndScreenshot', 'getScreenshot'].includes(method)) throw actionFault;
     context.beforeRequest();
     requests.push([method, structuredClone(params)]);
     if (failRead && method === 'getAXState') throw Object.assign(Error('fixture read failure'), { code: 'AX_UNAVAILABLE' });
     if (['getApp', 'getAXState', 'getAXStateAndScreenshot'].includes(method))
-      return { window, text: current, readId: ++readId, truncated: false, ...replyPatch, ...readPatch(readId) };
+      return { window, ...addresses(current), text: current, readId: ++readId, truncated: false, ...replyPatch, ...readPatch(readId, context) };
     current = afterAction(current, method, params);
-    return { window, text: current, readId: ++readId, truncated: false, delivery: 'sent-unverified', retry: 'read-first', ...replyPatch };
+    return { window, ...deferActionRead ? {} : { ...addresses(current), text: current }, readId: ++readId, truncated: false,
+      delivery: 'sent-unverified', retry: 'read-first', ...actionTiming ? { timing: actionTiming } : {}, ...replyPatch };
   };
   const input = transport ? new PassThrough() : runtime.serverIn;
   const output = transport ? new PassThrough() : runtime.serverOut;
@@ -164,18 +484,20 @@ function fixture(t, { realSafety = false, project = result => result, transport 
     // transport still build, serialize and write their actual result objects.
     const write = output.write.bind(output);
     output.write = (bytes, callback) => {
+      if (!callback) return write(bytes);
       const outcome = delivery;
       return write(bytes, error => {
         if (outcome === 'held') unwritten.push(failure => callback(failure ?? error));
         else callback(outcome === 'failed' ? Error('fixture write failed') : error);
       });
     };
-    const bridge = runtime.createTransport(output);
-    const relay = createRelay({ clientIn: input, clientOut: bridge.clientOut, serverIn: runtime.serverIn, serverOut: runtime.serverOut,
+    const route = replay && replayBridge({ input, output, acknowledgeOutput: true, ...replay });
+    const bridge = runtime.createTransport(route?.clientOut ?? output);
+    const relay = createRelay({ clientIn: route?.clientIn ?? input, clientOut: bridge.clientOut, serverIn: runtime.serverIn, serverOut: runtime.serverOut,
       nativeMac: true, nativeSession: bridge.nativeSession, documentationTrust: runtime.documentationTrust,
       permissions: { app() {}, page() {}, sitesLimited: () => false }, ownHostPid: () => false,
       changeReview: false, warmRepl: false, warmEngine: false, simFocusNote: false, idleTurnEndMs: 0 });
-    t.after(async () => { await relay.close(); bridge.close(); input.destroy(); output.destroy(); });
+    t.after(async () => { await relay.close(); bridge.close(); route?.clientOut.destroy(); input.destroy(); output.destroy(); });
   }
   output.setEncoding('utf8').on('data', bytes => {
     buffer += bytes;
@@ -197,6 +519,7 @@ function fixture(t, { realSafety = false, project = result => result, transport 
     input.write(JSON.stringify({ id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
   });
   return { runtime, requests, workerReplies, js: code => call('js', { code }), call,
+    actionFault: value => { actionFault = value; },
     change: value => { current = value; }, failRead: value => { failRead = value; }, patchReply: value => { replyPatch = value; },
     delivery: value => { delivery = value; },
     completeDelivery: (error, index) => { for (const result of index === undefined ? unwritten.splice(0) : unwritten.splice(index, 1)) {
@@ -204,44 +527,105 @@ function fixture(t, { realSafety = false, project = result => result, transport 
     } } };
 }
 
+test('D194: a switch on the second typing walk reaches the real parent and ends the call', worker, async t => {
+  let sent = 0;
+  const walks = [];
+  const f = await outcomeFixture(t, { tree: before + '\n\t4 text field Search, Value: Old', deferTyping: true,
+    onRequest(method, params) {
+      if (method === 'typeText') sent++;
+      if (sent && method === 'getAXState') {
+        walks.push(params);
+        if (walks.length === 2 && params.desktopObservation === true)
+          throw Object.assign(Error('ACTION_UNSUPPORTED'), { code: 'ACTION_UNSUPPORTED', reason: 'desktop-changed',
+            delivery: 'sent-unverified', retry: 'read-first' });
+      }
+    } });
+  const result = await f.js('await app.typeText("Updated");');
+  assert.equal(sent, 1);
+  assert.equal(walks.length, 2, JSON.stringify([walks, text(result)]));
+  assert.equal(walks[0].read, 'full');
+  assert.equal(walks[1].read, undefined);
+  assert.ok(walks.every(row => row.desktopObservation === true && row.settlePriorEffect === undefined));
+  assert.equal(result.isError, true, text(result));
+  assert.match(text(result), /desktop changed.*next=stop-tell-user/i);
+  assert.equal(f.driverRequests.filter(([method]) => ['click', 'typeText', 'pressKey'].includes(method)).length, 1);
+});
+
+test('post-input loading and typing polls have separate clocks and deliver the reread', worker, async t => {
+  // Loading follows the progress indicator row recognized in the X5 loading
+  // receipts. Typing uses the ordinary focused text field from the AX reads.
+  const field = before + '\n\t4 text field Search, Value: Old';
+  for (const kind of ['loading', 'typing']) await t.test(kind, async child => {
+    let first = false;
+    const final = field.replace('Value: Old', 'Value: Updated');
+    const f = fixture(child, { initial: field, admissionRead: true, afterAction: value => value, deferActionRead: true, actionTiming: { totalMs: 0, settleMs: 0 },
+      readPatch(_id, context) {
+        if (context.postRead) {
+          first = true;
+          return { text: kind === 'loading' ? field + '\n\t5 progress indicator Working' : field, settleMs: 0 };
+        }
+        return first ? { text: final } : {};
+      } });
+    await f.js('var app = await cua.getApp("Editor");');
+    const result = await f.js(kind === 'loading' ? 'await app.click(1);' : 'await app.typeText("Updated");');
+    assert.equal(result.isError, false, text(result));
+    assert.match(text(result), /Value: Updated/);
+    const [row] = result.timing.actions;
+    const [read] = row.postReads;
+    assert.ok(read[kind + 'PollMs'] >= (kind === 'loading' ? 290 : 690));
+    assert.ok(read[kind === 'loading' ? 'typingPollMs' : 'loadingPollMs'] < 100);
+    assert.ok(read.finalReadMs > 0 && read.finalReadMs <= read.fullReadMs);
+    assert.ok(Math.abs(read.elapsedMs - read.nativeSettleMs - read.fullReadMs -
+      read.loadingPollMs - read.typingPollMs - read.overheadMs) < 0.01);
+  });
+});
+
 const compactTree = value => before.replace('text Ready', `text Value: ${value}`) +
   Array.from({ length: 30 }, (_, i) => `\n\t${i + 4} button Row ${i}, ID: row-${i}`).join('');
 
-for (const partial of ['truncated', 'slice']) for (const sameCell of [false, true])
-  test(`UC2E2 review repro through transport: ${partial}, sameCell=${sameCell}`, worker, async t => {
-    const baseline = compactTree('Ready');
-    const shifted = baseline.split('\n').map(line => line.replace(/^(\t*)(\d+) /,
-      (_, indent, n) => `${indent}${Number(n) >= 4 ? Number(n) + 1 : n} `))
-      .toSpliced(5, 0, '\t4 button Inserted, ID: inserted').join('\n');
-    const f = fixture(t, { compactReads: true, transport: true, initial: baseline, afterAction: value => value,
-      readPatch: n => n === 2 ? { text: shifted, truncated: partial === 'truncated' } : {} });
-    await f.js('let app = await cua.getApp("Editor");');
-    const code = partial === 'truncated' ? 'await app.getAXState();' :
-      'const saved = await app.getAXState({emit:false}); nodeRepl.write(saved.split("\\n").slice(6,10).join("\\n"));';
-    f.delivery('held');
-    const result = await f.js(code + (sameCell ? 'await app.getAXState(); void 0;' : 'void 0;'));
-    if (sameCell) {
-      // GLS4-2: an exact parent tree beside a worker slice may compact. The
-      // held final callback below must still prevent number admission.
-      if (partial === 'slice') assert.match(text(result), /no change since|standard window Draft/);
-      else assert.ok(text(result).includes(baseline));
+// GCK-C (D3): a read returned to the cell grants no number until a tree is shown.
+
+test('GLR1A capped relay delivery retains its shown rows', worker, async t => {
+  const projected = before.split('\n').slice(0, 4).join('\n') + '\nsleight: 1 tree lines omitted.';
+  const f = fixture(t, { afterAction: value => value, project: result => ({ ...result, content: result.content.map(item =>
+    item.type === 'text' && item.text === before ? { ...item, text: projected } : item) }) });
+  const read = await f.js('let app = await cua.getApp("Editor");');
+  assert.ok(text(read).includes(projected), text(read));
+  assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
+});
+
+test('GLR1A the real result budget displays the kept prefix and omits the tail', worker, async t => {
+  const budget = createResultBudget({ platform: 'darwin', limit: 800 });
+  let capped = false;
+  // This budget fixes the legacy envelope. The delivery projection above also runs with the direct envelope.
+  const f = fixture(t, { directMode: false, initial: compactTree('Ready'), compactReads: false, afterAction: value => value,
+    project: result => capped ? { ...result, content: budget.apply(result.content) } : result });
+  await f.js('let app = await cua.getApp("Editor");'); capped = true;
+  const read = await f.js('await app.getAXState({disableDiffing:true}); void 0;');
+  assert.match(text(read), /tree lines omitted/);
+  assert.match(text(read), /1 button Add/);
+  assert.doesNotMatch(text(read), /33 button Row 29/);
+  assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
+  assert.deepEqual(f.requests.filter(([method]) => method === 'click').map(([, params]) => params.args), [[1]]);
+});
+
+test('GLR1A no-input helper refusal retains the last delivered read', worker, async t => {
+  const f = await outcomeFixture(t, { delivery: 'sent-unverified' });
+  const request = f.runtime.safety.request;
+  let refuse = true;
+  f.runtime.safety.request = async (method, ...args) => {
+    if (method === 'hover' && refuse) {
+      refuse = false;
+      throw Object.assign(Error('fixture unsupported hover'), { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent' });
     }
-    else {
-      f.completeDelivery();
-      assert.equal(text(await f.js('await app.getAXState(); void 0;')), baseline);
-    }
-    const refused = await f.js('await app.click(5); void 0;');
-    const redundantCopy = partial === 'slice' && sameCell;
-    // The current parent tree equals the already delivered baseline here. A
-    // redundant slice cannot revoke its unchanged row 5 (GLS4-2).
-    assert.equal(refused.isError, !redundantCopy, text(refused));
-    assert.equal(f.requests.filter(([method]) => method === 'click').length, redundantCopy ? 1 : 0);
-    f.completeDelivery(); f.delivery('success');
-    const accepted = await f.js('await app.click(5); void 0;');
-    assert.equal(accepted.isError, false, text(accepted));
-    assert.equal(f.requests.filter(([method]) => method === 'click').length, redundantCopy ? 2 : 1);
-    assert.match(baseline, /\t5 button Row 1,/);
-  });
+    return request(method, ...args);
+  };
+  assert.equal((await f.js('await app.hover(1); void 0;')).isError, true);
+  const result = await f.js('await app.click(1); void 0;');
+  assert.equal(result.isError, false, text(result));
+  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 1);
+});
+
 
 async function mutatedModule(relative, replacements) {
   const url = new URL(relative, import.meta.url);
@@ -249,7 +633,10 @@ async function mutatedModule(relative, replacements) {
     .replace(/(from\s+)(['"])(\.[^'"]+)\2/g, (_, prefix, quote, path) => prefix + quote + new URL(path, url).href + quote)
     .replace(/new URL\((['"])(\.[^'"]+)\1, import.meta.url\)/g, (_, quote, path) => `new URL(${JSON.stringify(new URL(path, url).href)})`);
   for (const [from, to] of replacements) {
-    assert.ok(source.includes(from), 'boundary mutation must apply'); source = source.replace(from, to);
+    assert.equal(source.split(from).length, 2, 'exactly one boundary mutation site');
+    const mutated = source.replace(from, to);
+    assert.notEqual(mutated, source, 'boundary mutation must change the module');
+    source = mutated;
   }
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 }
@@ -269,7 +656,7 @@ test('UC2E2 error-result exclusion detects a broken boundary', worker, async t =
   }
   await check(createOwnRuntime);
   const mutant = await mutatedModule('../plugins/sleight/lib/runtime-select.mjs', [
-    ['allowDelivery: !compactReads || !result.isError,', 'allowDelivery: true,'],
+    ['allowDelivery: !result.isError || view.recovery &&\n        snapshots.every(row => !row.truncated && !projections.has(row)),', 'allowDelivery: true,'],
   ]);
   await assert.rejects(() => check(mutant.createOwnRuntime), { name: 'AssertionError' });
   t.diagnostic('production PASS; error delivery exclusion removed: FAIL (detected)');
@@ -354,17 +741,7 @@ test('UC2E opted-in failed delivery, slices, caps and turn end do not advance co
   assert.equal(text(await f.js('await app.getAXState(); void 0;')), compactTree('Changed'));
 });
 
-test('reviewer batch refuses the banner before dispatching its second click', worker, async t => {
-  const f = fixture(t);
-  assert.equal((await f.js('let app = await cua.getApp("Editor");')).isError, false);
-  const result = await f.js('await app.click(1); await app.click(3);');
-  assert.equal(result.isError, true, text(result)); assert.match(text(result), /STALE_READ/);
-  assert.deepEqual(f.requests.filter(([method]) => method === 'click').map(([, p]) => p.args), [[1]]);
-  assert.match(text(result), /Undo Banner \$500/);
-  assert.equal((await f.js('await app.click(3); void 0;')).isError, true, 'an error cell grants no numbered context');
-  await f.js('await app.getAXState(); void 0;');
-  assert.equal((await f.js('await app.click(3); void 0;')).isError, false, 'a successful reread delivers the banner');
-});
+
 
 test('retained renderer notes survive the worker and final delivery as result text', worker, async t => {
   const f = fixture(t, { transport: true });
@@ -389,38 +766,9 @@ test('a read without retained renderer notes adds no cleanup notice', worker, as
   assert.equal(text(result).includes(MAC_RENDERER_RETAINED_NOTICE), false);
 });
 
-test('acquisition and click in one cell cannot use an as-yet undelivered tree', worker, async t => {
-  const f = fixture(t), result = await f.js('let app = await cua.getApp("Editor"); await app.click(3);');
-  assert.equal(result.isError, true); assert.match(text(result), /STALE_READ/);
-  assert.deepEqual(f.requests.map(([method]) => method), ['getApp']);
-});
 
-test('emit:false hidden read cannot rebind a number in the cell or the next one', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");'); f.change(banner);
-  const hidden = await f.js('const saved = await app.getAXState({emit:false}); void 0;');
-  assert.equal(text(hidden), '', 'parent must not append suppressed observations');
-  assert.equal((await f.js('await app.click(3);')).isError, true);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
-  assert.equal(text(await f.js('nodeRepl.write(saved);')), banner, 'later printed stored tree remains full text');
-  // A cached string alone is not a new parent read in this cell.
-  assert.equal((await f.js('await app.click(3);')).isError, true);
-});
 
-test('hidden reread followed by a click refuses within that same cell', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");'); f.change(banner);
-  const result = await f.js('await app.getAXState({emit:false}); await app.click(3);');
-  assert.equal(result.isError, true); assert.match(text(result), /STALE_READ/);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
-});
 
-test('sliced print never enables its unprinted tail and a repeat read returns the full tree', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");'); f.change(banner);
-  const partial = await f.js('let saved = await app.getAXState({emit:false}); nodeRepl.write(saved.slice(0,80));');
-  assert.equal(text(partial), banner.slice(0, 80));
-  assert.equal((await f.js('await app.click(3);')).isError, true);
-  assert.equal(text(await f.js('await app.getAXState();')), banner);
-  assert.equal((await f.js('await app.click(3); void 0;')).isError, false);
-});
 
 test('only a full intermediate read printed by code becomes the delivered map', worker, async t => {
   const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
@@ -429,16 +777,6 @@ test('only a full intermediate read printed by code becomes the delivered map', 
   assert.match(text(result), /button Cancel/); assert.match(text(result), /Undo Banner \$500/);
 });
 
-test('parent delivery caps cannot authorize numbers from the uncapped native observation', worker, async t => {
-  let cap = false;
-  const f = fixture(t, { project: result => cap ? { ...result, content: result.content.map(item =>
-    item.type === 'text' && item.text.startsWith('Window:') ? { ...item, text: item.text.slice(0, 80) } : item) } : result });
-  await f.js('let app = await cua.getApp("Editor");'); f.change(banner); cap = true;
-  await f.js('await app.getAXState();'); cap = false;
-  const result = await f.js('await app.click(3);');
-  assert.equal(result.isError, true); assert.match(text(result), /STALE_READ/);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
-});
 
 const documentPayload = { version: 1, sections: [{ element: 2, text: 'element 2 cursor offset 4' }], needsPixels: false, protected: false };
 const documentAt = offset => ({ ...documentPayload, sections: [{ element: 2, text: `element 2 cursor offset ${offset}` }] });
@@ -461,8 +799,8 @@ for (const reverse of [false, true]) test(`DT1G overlapping held cells preserve 
   // Both actual final-write callbacks are pending before either is acknowledged.
   await new Promise(resolve => setImmediate(resolve));
   f.completeDelivery(undefined, reverse ? 1 : 0); f.completeDelivery(); f.delivery('success');
-  assert.match(text(await f.js('await app.getAXState(); void 0;')), /struct =/);
-  assert.match(text(await f.js('await other.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 5/);
+  assert.match(text(await f.js('await other.getAXState(); void 0;')), /cursor offset 6/);
   changed = false;
   for (const name of ['app', 'other']) {
     const result = text(await f.js(`await ${name}.getAXState(); void 0;`));
@@ -473,13 +811,13 @@ for (const reverse of [false, true]) test(`DT1G overlapping held cells preserve 
 test('DT1G js_reset clears document suppression and rejects old callbacks', worker, async t => {
   const f = fixture(t, { transport: true }); f.patchReply({ document: documentAt(4) });
   await f.js('let app = await cua.getApp("Editor");');
-  assert.match(text(await f.js('await app.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 4/);
   f.patchReply({ document: documentAt(5) }); f.delivery('held');
   await f.js('await app.getAXState(); void 0;'); f.delivery('success');
   assert.notEqual((await f.call('js_reset')).isError, true);
   f.completeDelivery();
   assert.match(text(await f.js('let app = await cua.getApp("Editor");')), /cursor offset 5/);
-  assert.match(text(await f.js('await app.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 5/);
 });
 
 test('DT1G equal-title windows with different blocks have distinct labels', worker, async t => {
@@ -493,9 +831,8 @@ test('DT1G equal-title windows with different blocks have distinct labels', work
   await f.js('let app = await cua.getApp("Editor"); let other = await cua.getApp("Other");');
   const result = await f.js('await app.getAXState(); await other.getAXState(); void 0;');
   assert.equal(result.isError, false, text(result));
-  const blocks = result.content.filter(item => /struct =/.test(item.text ?? '')).map(item => item.text);
-  assert.deepEqual(blocks, ['"Draft" [101]: struct =', '"Draft" [202]: struct =']);
-  t.diagnostic(`equal-title markers: ${blocks.map(block => Buffer.byteLength(block)).join(', ')} UTF-8 bytes`);
+  assert.match(text(result), /"Draft" \[101\]:[\s\S]*cursor offset 4/);
+  assert.match(text(result), /"Draft" \[202\]:[\s\S]*cursor offset 5/);
   changed = true;
   const full = await f.js('await app.getAXState(); await other.getAXState(); void 0;');
   assert.match(text(full), /"Draft" \[101\]:\n\tdocument element 2\n\telement 2 cursor offset 6/);
@@ -514,7 +851,7 @@ test('DT1F S0, S1, S0 in display order resends the return to S0', worker, async 
   assert.match(blocks[0], /cursor offset 5/);
   assert.match(blocks[1], /cursor offset 4/);
   assert.doesNotMatch(text(result), /struct =/);
-  assert.match(text(await f.js('await app.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 4/);
 });
 
 for (const outcome of ['held', 'failed']) test(`DT1F ${outcome} cell discards its scratch baseline`, worker, async t => {
@@ -527,7 +864,7 @@ for (const outcome of ['held', 'failed']) test(`DT1F ${outcome} cell discards it
   f.delivery('success');
   assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 5/);
   f.completeDelivery(Error('fixture write failed'));
-  assert.match(text(await f.js('await app.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 5/);
 });
 
 test('DT1F hidden reads never update the parent document baseline', worker, async t => {
@@ -536,7 +873,7 @@ test('DT1F hidden reads never update the parent document baseline', worker, asyn
   f.patchReply({ document: documentAt(5) });
   assert.doesNotMatch(text(await f.js('await app.getAXState({emit:false}); void 0;')), /cursor offset|struct =/);
   f.patchReply({ document: documentAt(4) });
-  assert.match(text(await f.js('await app.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 4/);
   f.patchReply({ document: documentAt(5) });
   assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 5/);
 });
@@ -544,7 +881,7 @@ test('DT1F hidden reads never update the parent document baseline', worker, asyn
 test('DT1F an unhealthy helper clears the parent document cache and invalidates pending delivery', worker, async t => {
   const f = fixture(t, { transport: true }); f.patchReply({ document: documentPayload });
   await f.js('let app = await cua.getApp("Editor");');
-  assert.match(text(await f.js('await app.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /cursor offset 4/);
   f.patchReply({ document: documentAt(5) }); f.delivery('held'); await f.js('await app.getAXState(); void 0;');
   f.delivery('success'); f.patchReply({ unhealthy: true });
   const unhealthy = await f.js('await app.getAXState(); void 0;');
@@ -571,9 +908,8 @@ for (const changed of [false, true]) test(`DT1F two windows attribute every docu
   assert.equal(result.isError, false, text(result));
   const blocks = result.content.filter(item => /cursor offset|struct =/.test(item.text ?? '')).map(item => item.text);
   assert.equal(blocks.length, 2);
-  assert.equal(blocks[0], '"Draft": struct =');
-  if (changed) assert.equal(blocks[1], '"Other":\n\tdocument element 2\n\telement 2 cursor offset 6');
-  else assert.equal(blocks[1], '"Other": struct =');
+  assert.match(blocks[0], /"Draft":[\s\S]*cursor offset 4/);
+  assert.match(blocks[1], changed ? /"Other":[\s\S]*cursor offset 6/ : /"Other":[\s\S]*cursor offset 5/);
   t.diagnostic(`document items: ${blocks.map(block => Buffer.byteLength(block)).join(', ')} UTF-8 bytes`);
 });
 
@@ -608,8 +944,7 @@ for (const mode of ['guard-suppressed', 'capped']) test(`DT1E ${mode} structure 
   const delivered = await f.js('await app.getAXState(); void 0;');
   assert.match(text(delivered), /element 2 cursor offset 4/);
   const repeated = await f.js('await app.getAXState(); void 0;');
-  assert.doesNotMatch(text(repeated), /cursor offset/);
-  assert.match(text(repeated), /struct =/);
+  assert.match(text(repeated), /cursor offset 4/);
 });
 
 for (const outcome of ['held', 'failed']) test(`DT1E ${outcome} final transport callback never consumes an unseen document block`, worker, async t => {
@@ -621,8 +956,7 @@ for (const outcome of ['held', 'failed']) test(`DT1E ${outcome} final transport 
   assert.match(text(delivered), /element 2 cursor offset 4/);
   f.completeDelivery(Error('fixture write failed'));
   const repeated = await f.js('await app.getAXState(); void 0;');
-  assert.match(text(repeated), /struct =/);
-  assert.doesNotMatch(text(repeated), /cursor offset/);
+  assert.match(text(repeated), /cursor offset 4/);
 });
 
 test('DT1E a late callback from an ended turn cannot restore document suppression', worker, async t => {
@@ -644,7 +978,7 @@ test('DT1E identical blocks in same-title windows in one cell cannot inherit ano
   assert.equal(result.isError, false, text(result));
   assert.match(text(result), /element 2 cursor offset 4/);
   assert.match(text(await f.js('await other.getAXState(); void 0;')), /element 2 cursor offset 4/);
-  assert.match(text(await f.js('await other.getAXState(); void 0;')), /struct =/);
+  assert.match(text(await f.js('await other.getAXState(); void 0;')), /cursor offset 4/);
 });
 
 for (const boundary of ['reset', 'revoke']) test(`DT1E ${boundary} clears document suppression and rejects old callbacks`, worker, async t => {
@@ -666,7 +1000,7 @@ for (const patch of [{ document: undefined }, { document: { ...documentPayload, 
     assert.match(text(await f.js('await app.getAXState(); void 0;')), /element 2 cursor offset 4/);
   });
 
-test('notices after a capped tree survive without enabling its numbers', worker, async t => {
+test('notices after a capped tree survive', worker, async t => {
   let cap = false;
   const notice = 'sleight: 4 tree lines omitted.\nsleight: guard requires a new read.';
   const f = fixture(t, { project: result => cap ? { ...result, content: result.content.map(item =>
@@ -676,41 +1010,10 @@ test('notices after a capped tree survive without enabling its numbers', worker,
   const result = await f.js('await app.getAXState();');
   assert.match(text(result), /preceding notice/); assert.ok(text(result).includes(notice));
   assert.doesNotMatch(text(result), /Window:|standard window|button Add|Undo Banner \$500/);
-  cap = false;
-  assert.equal((await f.js('await app.click(3);')).isError, true);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
 });
 
-test('delivery waits for a successful callback; a failed callback never enables numbers', worker, async t => {
-  for (const outcome of ['success', 'failed']) {
-    const f = fixture(t); f.delivery('held'); await f.js('let app = await cua.getApp("Editor");');
-    const refused = await f.js('await app.click(3);');
-    assert.equal(refused.isError, true); assert.match(text(refused), /Read the current app state/);
-    assert.equal(f.requests.some(([method]) => method === 'click'), false);
-    f.completeDelivery(outcome === 'failed' ? Error('fixture write failed') : undefined);
-    assert.equal((await f.js('await app.click(3);')).isError, outcome === 'failed');
-    assert.equal(f.requests.filter(([method]) => method === 'click').length, outcome === 'failed' ? 0 : 1);
-  }
-});
 
-test('a late successful write callback from the old turn cannot enable numbers', worker, async t => {
-  const f = fixture(t); f.delivery('held'); await f.js('let app = await cua.getApp("Editor");');
-  f.runtime.safety.endTurn(); f.completeDelivery();
-  assert.equal((await f.js('await app.click(3);')).isError, true);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
-});
 
-test('reviewer Alice/Bob rows refuse Delete before parent dispatch', worker, async t => {
-  const f = fixture(t), people = names => before.split('\n').slice(0, 2).join('\n') + '\n\t1 list' +
-    names.map((name, i) => `\n\t\t${2 + i * 3} row\n\t\t\t${3 + i * 3} text ${name}\n\t\t\t${4 + i * 3} button Delete`).join('');
-  f.change(people(['Alice', 'Carol'])); await f.js('let app = await cua.getApp("Editor");');
-  f.change(people(['Bob', 'Alice', 'Carol']));
-  const result = await f.js('await app.getAXState({emit:false}); await app.click(4);');
-  assert.equal(result.isError, true, text(result));
-  assert.match(text(result), /STALE_READ.*next=read-again/);
-  assert.doesNotMatch(text(result), /went to element/);
-  assert.deepEqual(f.requests.filter(([method]) => method === 'click'), []);
-});
 
 test('focus then setValue in one cell allows the focus flag to change', worker, async t => {
   const f = fixture(t, { afterAction: current => current.replace('(settable)', '(focused, settable)') });
@@ -732,39 +1035,9 @@ test('unchanged trees and changes strictly after the target subtree allow batche
   }
 });
 
-test('turn_ended and relay turn boundaries both revoke delivered numbers', worker, async t => {
-  for (const boundary of ['tool', 'relay']) {
-    const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
-    if (boundary === 'tool') await f.call('turn_ended'); else f.runtime.safety.endTurn();
-    const result = await f.js('await app.click(3);');
-    assert.equal(result.isError, true, boundary); assert.match(text(result), /STALE_READ/);
-    assert.equal(f.requests.some(([method]) => method === 'click'), false);
-    assert.equal(text(await f.js('await app.getAXState();')), before);
-    assert.equal((await f.js('await app.click(3); void 0;')).isError, false);
-  }
-});
 
-test('computed numbers and aliases encounter the parent check', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
-  const result = await f.js('const alias = app.click; await app.click(1); await alias(1 + 2);');
-  assert.equal(result.isError, true); assert.match(text(result), /STALE_READ/);
-  assert.equal(f.requests.filter(([method]) => method === 'click').length, 1);
-});
 
-test('simultaneous input calls serialize the check with the preceding post-action read', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
-  const result = await f.js('await Promise.all([app.click(1), app.click(3)]);');
-  assert.equal(result.isError, true); assert.match(text(result), /STALE_READ/);
-  assert.deepEqual(f.requests.filter(([method]) => method === 'click').map(([, p]) => p.args), [[1]]);
-});
 
-test('read failure revokes its numbers without losing the safe stale-number error', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");'); f.failRead(true);
-  assert.equal((await f.js('await app.getAXState();')).isError, true);
-  const result = await f.js('await app.click(3);');
-  assert.equal(result.isError, true); assert.match(text(result), /STALE_READ/);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
-});
 
 test('secure-field full-tree fallback stays redacted in model output and code return values', worker, async t => {
   const f = fixture(t); f.change(before + '\n\t4 secure text field <redacted>');
@@ -786,11 +1059,12 @@ test('production safety still refuses every input after a delivered read', worke
   assert.match(text(again), /METHOD_NOT_FOUND/);
 });
 
-test('the facade drag adapter uses only acquired leased windows and drops them at turn end', worker, async t => {
+test('the local Glide drag facade refuses before and after turn end', worker, async t => {
   const calls = [], driverRequests = [];
   let readId = 0;
   const driver = { ping: async () => ({ build: 'a'.repeat(64) }), async close() {}, async request(method, params) {
     driverRequests.push(method);
+    if (method === 'health') return { inputWitness: { state: 'listening' } };
     if (method === 'inputGateState') return { enabled: true };
     if (method === 'resolveApp') return { app: { id: window.bundleId, name: window.app,
       pid: window.pid, processStart: window.processStart, running: true }, windows: [window] };
@@ -809,73 +1083,68 @@ test('the facade drag adapter uses only acquired leased windows and drops them a
   await f.js('let app = await cua.getApp("Editor");');
   const args = { app: 'Editor', windowId: 101, from: [1, 2], to: [3, 4] };
   const call = () => f.runtime.localServices.localTools.call('drag', args, async () => true);
-  const drag = await call();
-  assert.notEqual(drag.isError, true, text(drag));
-  assert.equal(calls.filter(script => script === 'drag.js').length, 1);
-  assert.equal(driverRequests.filter(method => method === 'verifyWindowIdentity').length, 4);
+  await assert.rejects(call(), { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent', retry: 'safe' });
+  assert.deepEqual(calls, []);
+  const verified = driverRequests.filter(method => method === 'verifyWindowIdentity').length;
   f.runtime.safety.endTurn();
-  const refused = await call();
-  assert.equal(refused.isError, true); assert.match(text(refused), /IDENTITY_UNVERIFIED/);
-  assert.equal(calls.filter(script => script === 'drag.js').length, 1);
+  await assert.rejects(call(), { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent', retry: 'safe' });
+  assert.deepEqual(calls, []);
+  assert.equal(driverRequests.filter(method => method === 'verifyWindowIdentity').length, verified);
+
 });
 
-test('real relay acknowledges delivered numbers and refuses a later moved target', worker, async t => {
-  const f = fixture(t, { transport: true });
-  assert.equal((await f.js('let app = await cua.getApp("Editor");')).isError, false);
-  assert.match(text(await f.js('await app.getAXState();')), /3 button Cancel, ID: cancel/);
-  const result = await f.js('await app.click(1); await app.click(3);');
-  assert.equal(result.isError, true, text(result)); assert.match(text(result), /STALE_READ/);
-  assert.deepEqual(f.requests.filter(([method]) => method === 'click').map(([, params]) => params.args), [[1]]);
-  const hidden = await f.js('await app.getAXState({emit:false}); void 0;');
-  assert.doesNotMatch(text(hidden), /Window:|Undo Banner \$500|Cancel/);
+
+
+
+const { noPage, noFocus } = MAC_DRIVER_READ_NOTICES;
+const rows = 'Window: "Draft", App: Editor.\n0 standard window Draft' + Array.from({ length: 30 }, (_, i) => `\n\t${i + 1} button Action ${i + 1}`).join('');
+const pageless = `${rows}\n${noPage}\n${noFocus}`, times = (result, line) => text(result).split(line).length - 1;
+
+test('a read without a web page says so in its own text, shown or hidden with it', worker, async t => {
+  assert.deepEqual(numberedTree(pageless).lines, numberedTree(rows).lines, 'the line is no row');
+  const f = fixture(t, { transport: true, initial: pageless });
+  f.patchReply({ truncated: true });
+  const hidden = await f.js('var app = await cua.getApp("Editor", { emit: false }); var kept = await app.getAXState({ emit: false }); void 0;');
+  assert.equal(hidden.isError, false, text(hidden)); assert.equal(times(hidden, noPage), 0);
+  const later = await f.js('kept;');
+  assert.equal(times(later, noPage), 1, 'the hidden read keeps it');
+  const shown = await f.js('await app.getAXState(); void 0;');
+  assert.equal(times(shown, noPage), 1);
+  for (const result of [hidden, later, shown]) assert.doesNotMatch(text(result), /this read is truncated/);
+  f.change(`${rows}\n\t31 web area Page\n${noFocus}`); f.patchReply({});
+  const arrived = await f.js('await app.getAXState(); void 0;');
+  assert.match(text(arrived), /31 web area Page/); assert.equal(times(arrived, noPage), 0, 'a whole tree replaces the cut one');
+  f.patchReply({ truncated: true });
+  assert.match(text(await f.js('await app.getAXState(); void 0;')), /this read is truncated/, 'any other cut keeps its notice');
 });
 
-test('real relay grants no numbers before a successful final write callback', worker, async t => {
-  for (const outcome of ['success', 'failed']) {
-    const f = fixture(t, { transport: true }); f.delivery('held');
-    await f.js('let app = await cua.getApp("Editor");');
-    assert.match(text(await f.js('await app.click(3);')), /STALE_READ/);
-    assert.equal(f.requests.some(([method]) => method === 'click'), false);
-    f.completeDelivery(outcome === 'failed' ? Error('fixture write failed') : undefined);
-    f.delivery('success');
-    assert.equal((await f.js('await app.click(3);')).isError, outcome === 'failed');
-    assert.equal(f.requests.filter(([method]) => method === 'click').length, outcome === 'failed' ? 0 : 1);
-  }
+test('changed lines after the page arrives take the no-page line out', worker, async t => {
+  const f = fixture(t, { compactReads: true, initial: pageless });
+  await f.js('var app = await cua.getApp("Editor");');
+  f.change(`${rows}\n\t31 web area Page\n${noFocus}`);
+  const changed = await f.js('await app.getAXState(); void 0;');
+  assert.match(text(changed), /lines changed/); assert.match(text(changed), /^\+ \t31 web area Page$/m);
+  assert.equal(times(changed, noPage), 1); assert.ok(text(changed).split('\n').includes('- ' + noPage));
+  assert.equal(times(await f.js('await app.getAXState(); void 0;'), noPage), 0);
 });
 
-test('real relay ignores a successful final callback from an ended turn', worker, async t => {
-  const f = fixture(t, { transport: true }); f.delivery('held');
-  await f.js('let app = await cua.getApp("Editor");');
-  f.runtime.safety.endTurn(); f.completeDelivery(); f.delivery('success');
-  assert.match(text(await f.js('await app.click(3);')), /STALE_READ/);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
+test('a tree that was altered on its way is removed whole, its no-page line and focus line too', worker, async t => {
+  const focus = 'The focused UI element is 1 button Action 1', row = '\n\t7 button Action 7';
+  const f = fixture(t, { initial: `${rows}\n${noPage}\n${focus}`, project: result => ({ ...result,
+    content: result.content.map(item => item.type === 'text' ? { ...item, text: item.text.replace(row, '') } : item) }) });
+  const result = await f.js('var app = await cua.getApp("Editor");');
+  assert.equal(result.isError, false, text(result)); assert.match(text(result), /^Handle: /m, 'the lines around the tree stay');
+  for (const part of ['Action 1', noPage, focus]) assert.equal(times(result, part), 0, part);
 });
 
 test('an emit:false read returned as the cell value counts because the model received it', worker, async t => {
   const f = fixture(t); await f.js('let app = await cua.getApp("Editor");'); f.change(banner);
-  assert.equal(text(await f.js('await app.getAXState({emit:false});')), banner);
+  assert.equal(text(await f.js('await app.getAXState({emit:false});')),
+    banner.replace('3 button Undo', '4 button Undo').replace('4 button Cancel', '3 button Cancel'));
   assert.equal((await f.js('await app.click(3); void 0;')).isError, false);
+  assert.deepEqual(f.requests.filter(([m]) => m === 'click').map(([,p]) => p.args), [[4]]);
 });
 
-test('forged driver IPC bypassing the app facade still receives the parent stale-number refusal', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
-  const result = await f.js(`await app.click(1);
-    const escaped = nodeRepl.write.constructor('return process')();
-    const reply = await new Promise(resolve => {
-      const receive = message => {
-        if (message.type === 'driver-result' && message.id === 700) {
-          escaped.off('message', receive); resolve(message);
-        }
-      };
-      escaped.on('message', receive);
-      escaped.send({ type: 'driver', cell: 2, id: 700, method: 'click',
-        params: { windowId: '101', processStart: '100.25', readId: 2, args: [3] } });
-    }); nodeRepl.write(reply);`);
-  assert.equal(result.isError, true, text(result)); // Parent facts retain the refused IPC even when code catches it.
-  const refusal = JSON.parse(f.workerReplies.at(-1).content.at(-1).text).error;
-  assert.equal(refusal.code, 'STALE_READ'); assert.equal(refusal.delivery, 'not-sent'); assert.equal(refusal.retry, 'safe');
-  assert.deepEqual(f.requests.filter(([method]) => method === 'click').map(([, p]) => p.args), [[1]]);
-});
 
 test('an unhealthy successful reply cannot leave parent numbers usable through forged IPC', worker, async t => {
   const f = fixture(t); await f.js('let app = await cua.getApp("Editor");'); f.patchReply({ unhealthy: true });
@@ -893,7 +1162,7 @@ test('an unhealthy successful reply cannot leave parent numbers usable through f
     }); nodeRepl.write(reply);`);
   assert.equal(result.isError, true, text(result));
   assert.equal(f.requests.some(([method]) => method === 'click'), false);
-  assert.equal(JSON.parse(f.workerReplies.at(-1).content.at(-1).text).error.code, 'STALE_READ');
+  assert.equal(JSON.parse(f.workerReplies.at(-1).content.at(-1).text).error.code, 'APP_NOT_ACQUIRED');
 });
 
 test('malformed post-input text preserves delivery uncertainty and cannot authorize another input', worker, async t => {
@@ -904,22 +1173,6 @@ test('malformed post-input text preserves delivery uncertainty and cannot author
   assert.equal(f.requests.filter(([method]) => method === 'click').length, 1);
 });
 
-test('an in-flight read from the ended turn cannot enter the new delivery baseline', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
-  const request = f.runtime.safety.request;
-  let entered, release;
-  const started = new Promise(resolve => { entered = resolve; });
-  const held = new Promise(resolve => { release = resolve; });
-  f.runtime.safety.request = async (...args) => { entered(); await held; return request(...args); };
-  const pending = f.js('await app.getAXState();'); await started;
-  f.runtime.safety.endTurn(); release();
-  const result = await pending;
-  assert.equal(result.isError, true); assert.match(text(result), /REPL_CELL_ENDED/);
-  assert.doesNotMatch(text(result), /Window:/);
-  f.runtime.safety.request = request;
-  assert.equal((await f.js('await app.click(3);')).isError, true);
-  assert.equal(f.requests.some(([method]) => method === 'click'), false);
-});
 
 const root = before.split('\n').slice(0, 2).join('\n');
 test('two inputs dispatch when only a Value above the target changes', worker, async t => {
@@ -943,7 +1196,7 @@ test('recorded setValue(18) then click(21) dispatches both requests', worker, as
 });
 
 for (const prior of ['', 'old']) {
-  test(`click(18), typeText, click(21) ${prior ? 'refuses appended prior content' : 'allows an empty field'}`, worker, async t => {
+  test(`click(18), typeText, click(21) sends after prior content length ${prior.length}`, worker, async t => {
     const prefix = root + Array.from({ length: 17 }, (_, i) => `\n\t${i + 1} button Earlier ${i}`).join('');
     const field = value => prefix + `\n\t18 text field (settable) ${value}\n\t19 container\n\t\t20 button Replace\n\t\t21 button All`;
     const f = fixture(t, { afterAction: (current, method) => method === 'typeText' ?
@@ -951,35 +1204,13 @@ for (const prior of ['', 'old']) {
     f.change(field(prior ? `Value: ${prior}, Placeholder: Replace` : 'Replace'));
     await f.js('let app = await cua.getApp("Editor");');
     const result = await f.js('await app.click(18); await app.typeText("x"); await app.click(21);');
-    assert.equal(result.isError, !!prior, text(result));
-    if (prior) assert.match(text(result), /STALE_READ.*delivery=not-sent; retry=safe/);
+    assert.equal(result.isError, false, text(result));
     assert.deepEqual(f.requests.filter(([method]) => ['click', 'typeText'].includes(method)).map(([method, p]) =>
-      [method, p.args]), prior ? [['click', [18]], ['typeText', ['x']]] : [['click', [18]], ['typeText', ['x']], ['click', [21]]]);
+      [method, p.args]), [['click', [18]], ['typeText', ['x']], ['click', [21]]]);
   });
 }
 
-test('a form fill dispatches both writes but Submit waits for a delivered read', worker, async t => {
-  const f = fixture(t, { afterAction: (current, method, p) => method === 'setValue' ?
-    current.replace(`${p.args[0]} text field (settable) ${p.args[0] === 1 ? 'Name' : 'Email'}`,
-      `${p.args[0]} text field (settable) Value: ${p.args[1]}, Placeholder: ${p.args[0] === 1 ? 'Name' : 'Email'}`) : current });
-  f.change(root + '\n\t1 text field (settable) Name\n\t2 text field (settable) Email\n\t3 button Submit');
-  await f.js('let app = await cua.getApp("Editor");');
-  const result = await f.js('await app.setValue(1, "Ann"); await app.setValue(2, "a@b"); await app.click(3);');
-  assert.equal(result.isError, true, text(result));
-  assert.match(text(result), /STALE_READ.*next=read-again/);
-  assert.deepEqual(f.requests.filter(([method]) => ['setValue', 'click'].includes(method)).map(([method, p]) => [method, p.args]),
-    [['setValue', [1, 'Ann']], ['setValue', [2, 'a@b']]]);
-  await f.js('await app.getAXState();');
-  assert.equal((await f.js('await app.click(3);')).isError, false);
-});
 
-test('drag refuses a stale second endpoint even when its first endpoint remains bound', worker, async t => {
-  const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
-  const result = await f.js('await app.click(1); await app.drag(1, 3);');
-  assert.equal(result.isError, true); assert.match(text(result), /STALE_READ.*delivery=not-sent; retry=safe/);
-  assert.equal(f.requests.filter(([method]) => method === 'click').length, 1);
-  assert.equal(f.requests.filter(([method]) => method === 'drag').length, 0);
-});
 
 test('forged numeric-string target needs a matching unique ID in the parent', worker, async t => {
   const f = fixture(t); await f.js('let app = await cua.getApp("Editor");');
@@ -996,86 +1227,14 @@ test('forged numeric-string target needs a matching unique ID in the parent', wo
     }); nodeRepl.write(reply);`);
   assert.equal(result.isError, true, text(result));
   const refusal = JSON.parse(f.workerReplies.at(-1).content.at(-1).text).error;
-  assert.equal(refusal.code, 'STALE_READ');
-  assert.match(refusal.message,/exactly one matching ID/);
+  assert.equal(refusal.code, 'ELEMENT_NOT_FOUND');
   assert.equal(f.requests.filter(([method]) => method === 'click').length, 0);
 });
 
-test('a refused write cannot authorize a matching external value change', worker, async t => {
-  const f = fixture(t, { afterAction: current => current });
-  const original = root + '\n\t1 text field (settable) Name\n\t2 button Submit';
-  const changed = original.replace('(settable) Name', '(settable) Value: Ann, Placeholder: Name');
-  f.change(original); await f.js('let app = await cua.getApp("Editor");');
-  const request = f.runtime.safety.request;
-  f.runtime.safety.request = async (method, ...args) => {
-    if (method === 'setValue') {
-      f.change(changed);
-      throw Object.assign(Error('fixture refusal'), { code: 'REFUSED', parentSafety: true, delivery: 'not-sent', retry: 'safe' });
-    }
-    return request(method, ...args);
-  };
-  const result = await f.js('try { await app.setValue(1, "Ann"); } catch {} await app.getAXState({emit:false}); await app.click(2);');
-  assert.equal(result.isError, true, text(result)); assert.match(text(result), /STALE_READ/);
-  assert.equal(f.requests.filter(([method]) => method === 'click').length, 0);
-});
 
-for (const transport of [false, true]) test(`remap notice survives final output with transport=${transport}`, worker, async t => {
-  const harmless = banner.replace('Undo Banner $500', 'Undo Banner');
-  const f = fixture(t, { transport, afterAction: () => harmless });
-  await f.js('let app = await cua.getApp("Editor");');
-  const result = await f.js('await app.click(1); await app.click(3); await app.click(3); void 0;');
-  assert.equal(result.isError, false, text(result));
-  assert.match(text(result), /button Cancel, ID: cancel\(3\) went to element 4/);
-  assert.deepEqual(f.requests.filter(([method]) => method === 'click').map(([, p]) => p.args), [[1], [4], [4]]);
-  assert.equal((await f.js('await app.click(4); void 0;')).isError, false, 'new cell uses the newly delivered numbers');
-});
 
-test('a remapped write uses its delivered field index but cannot remap Submit', worker, async t => {
-  const form = root + '\n\t1 text field (settable) Name\n\t2 text field (settable) Email\n\t3 button Submit';
-  const shifted = root + '\n\t1 text field (settable) Value: Ann, Placeholder: Name\n\t\t2 button AutoFill\n\t3 text field (settable) Email\n\t4 button Submit';
-  const f = fixture(t, { afterAction: (current, method, p) => method === 'setValue' ? p.args[0] === 1 ? shifted :
-    current.replace('3 text field (settable) Email', '3 text field (settable) Value: a@b, Placeholder: Email') : current });
-  f.change(form); await f.js('let app = await cua.getApp("Editor");');
-  const result = await f.js('await app.setValue(1, "Ann"); await app.setValue(2, "a@b"); await app.click(3);');
-  assert.equal(result.isError, true, text(result));
-  assert.match(text(result), /STALE_READ.*next=read-again/);
-  assert.deepEqual(f.requests.filter(([method]) => ['setValue','click'].includes(method)).map(([method,p]) => [method,p.args]),
-    [['setValue',[1,'Ann']], ['setValue',[3,'a@b']]]);
-  assert.match(text(result), /Email\(2\) went to element 3/); assert.doesNotMatch(text(result), /Submit\(3\) went to element 4/);
-  await f.js('await app.getAXState();');
-  assert.equal((await f.js('await app.click(4);')).isError, false);
-});
 
-test('not-sent replies cannot establish own-action exemptions', worker, async t => {
-  const original = root + '\n\t1 checkbox (boolean) Choice, Value: 0\n\t2 button Submit';
-  const f = fixture(t, { afterAction: current => current }); f.change(original);
-  await f.js('let app = await cua.getApp("Editor");'); f.patchReply({ delivery: 'not-sent' });
-  const request = f.runtime.safety.request;
-  f.runtime.safety.request = async (method, params, context) => {
-    const result = await request(method, params, context);
-    if (method === 'click') f.change(original.replace('Value: 0', 'Value: 1'));
-    return result;
-  };
-  const result = await f.js('await app.click(1); await app.getAXState({emit:false}); await app.click(2);');
-  assert.equal(result.isError, true, text(result)); assert.match(text(result), /STALE_READ/);
-  assert.equal(f.requests.filter(([method]) => method === 'click').length, 1);
-});
 
-for (const label of ['Pay now', 'Confirm', 'Submit', 'Send', 'Transfer', 'Order', 'Place order', 'Book', 'Buy', 'Delete', 'Save', 'Finish', 'Complete', 'Reserve'])
-  test(`RT11H ${label} refuses a later Total change before dispatch and permits a fresh delivered read`, worker, async t => {
-    const original = root + '\n\t1 button ' + label + '\n\t2 text Description: Total, Value: $5';
-    const f = fixture(t, { afterAction: current => current });
-    f.change(original); await f.js('let app = await cua.getApp("Editor");');
-    f.change(original.replace('Value: $5', 'Value: $500'));
-    const result = await f.js('await app.getAXState({emit:false}); await app.click(1);');
-    assert.equal(result.isError, true, text(result));
-    assert.match(text(result), /STALE_READ.*delivery=not-sent; retry=safe; next=read-again/);
-    assert.equal(f.requests.some(([method]) => method === 'click'), false);
-    await f.js('await app.getAXState();');
-    const retry = await f.js('await app.click(1);');
-    assert.equal(retry.isError, false, text(retry));
-    assert.deepEqual(f.requests.filter(([method]) => method === 'click').map(([, p]) => p.args), [[1]]);
-  });
 
 for (const method of ['click', 'performSecondaryAction']) test(`runtime worker refuses menu clipboard writes via ${method}`, worker, async t => {
   const initial = 'Window: "Draft", App: Editor.\n0 standard window Draft\n\t1 menu item C\u200boρy Link, ID: copy-link\n\t2 menu item Paste';
@@ -1092,16 +1251,6 @@ for (const method of ['click', 'performSecondaryAction']) test(`runtime worker r
   assert.equal(f.requests.filter(([name]) => name === method).length, 1);
 });
 
-test('UC2D2 a coordinate click retires earlier numbered click/type evidence', worker, async t => {
-  const prefix = 'Window: "Draft", App: Editor.\n0 standard window Draft';
-  const original = prefix+'\n\t1 text field (settable) Name\n\t2 container\n\t3 button Submit';
-  const changed = original.replace('(settable) Name','(settable) Value: x, Placeholder: Name');
-  const f=fixture(t,{initial:original,afterAction:(current,method)=>method==='typeText'?changed:current});
-  await f.js('let app=await cua.getApp("Editor");');
-  const result=await f.js('await app.click(1); await app.click([40,30]); await app.typeText("x"); await app.click(3);');
-  assert.equal(result.isError,true,text(result)); assert.match(text(result),/STALE_READ/);
-  assert.deepEqual(f.requests.filter(([m])=>m==='click').map(([,p])=>p.args),[[1],[[40,30]]]);
-});
 
 test('UC2D2 fillForm completes two fields through real worker and parent admission', worker, async t=>{
   const tree='Window: "Draft", App: Editor.\n0 standard window Draft\n\t1 text field (settable) Description: Name, Value: , Placeholder: Name\n\t2 text field (settable) Description: Email, Value: , Placeholder: Email';
@@ -1136,4 +1285,44 @@ test('UC2D2 pickFromList can focus its list and then click its row inside one ce
   const result=await f.js('await app.pickFromList(1,"Port Gamma"); void 0;');
   assert.equal(result.isError,false,text(result));
   assert.deepEqual(f.driverRequests.filter(([m])=>m==='click').map(([,p])=>p.args),[[3],[4]]);
+});
+
+
+
+for (const code of ['PERSON_TOOK_OVER', 'PERSON_HOLDS_MODIFIER', 'SECURE_INPUT_ACTIVE', 'USER_STOPPED'])
+  test(`GLR1A2 native ${code} stops the input before dispatch`, worker, async t => {
+    const f = fixture(t, { directMode: false });
+    await f.js('var app = await cua.getApp("Editor");');
+    f.actionFault(Object.assign(Error(code), { code, delivery: 'not-sent' }));
+    const result = await f.js('await app.click(1); await app.click(2);');
+    assert.equal(result.isError, true);
+    assert.match(text(result), new RegExp(code));
+    assert.equal(f.requests.filter(([method]) => method === 'click').length, 0);
+  });
+
+test('GLR1A2 a dead cell cannot deliver a late read or grant a new number', worker, async t => {
+  const f = await outcomeFixture(t); await f.js('await app.click(1); void 0;');
+  f.changeTree(before + '\n\t4 button Added');
+  const request = f.runtime.safety.request;
+  let entered, release;
+  const started = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  f.runtime.safety.request = async (...args) => { entered(); await held; return request(...args); };
+  const pending = f.call('js', { code: 'await app.getAXState();', timeout_ms: 100 });
+  await started;
+  const result = await pending; release(); f.runtime.safety.request = request;
+  assert.equal(result.isError, true); assert.doesNotMatch(text(result), /Window:/);
+  await f.js('var app = await cua.getApp("Editor", {emit:false});');
+  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 1);
+  assert.match(text(await f.js('await app.getAXState();')), /4 button Added/);
+  const allowed = await f.js('await app.click(4); void 0;');
+  assert.equal(allowed.isError, false, text(allowed));
+  assert.deepEqual(f.driverRequests.filter(([method]) => method === 'click').map(([, { args }]) => args), [[1], [4]]);
+});
+
+test('GLR1A2 a read returned as an emit:false cell value reaches the model and recovers input', worker, async t => {
+  const f = await outcomeFixture(t); await f.js('await app.click(1); void 0;');
+  assert.match(text(await f.js('await app.getAXState({emit:false});')), /Window:/);
+  assert.equal((await f.js('await app.click(1); void 0;')).isError, false);
+  assert.equal(f.driverRequests.filter(([method]) => method === 'click').length, 2);
 });

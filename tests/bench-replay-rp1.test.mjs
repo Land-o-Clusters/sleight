@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { packageSkip } from './requirements.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { fixtureDocumentation } from './helpers/canonical-docs.mjs';
+import { declinedNotice } from '../plugins/sleight/lib/remote-approvals.mjs';
 import { readReplayEngine, engineDifference, engineIteration, campaignEngine, replayEngineEnvironment } from '../bench/replay/engine-identity.mjs';
 
 const resolved = { version: '26.1023.50603', command: '/fixture/engine/node', args: [],
@@ -237,6 +238,7 @@ describe('worktree replay fixtures', { skip: packageSkip('typescript') }, async 
   test('recognized reference and policy examples do not trigger refusal barriers', () => {
     assert.equal(replayResultStop(result(reference, policy), documentation()), null);
     assert.equal(replayResultStop({ ...result(reference), isError: true }, documentation()), 'recording or replay error');
+    assert.equal(replayResultStop(result(declinedNotice('Calculator')), documentation()), 'confirmation or approval gate');
     assert.equal(replayResultStop(result('## Computer Use\nError: unrecognized task payload'), documentation()), 'recording or replay refusal or error');
   });
 

@@ -1,10 +1,11 @@
+import { stallHost } from './helpers/replay-stall.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as launch from './fixtures/local-tools.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { dragScriptFixture } from './fixtures/drag-script.mjs';
 import { crossWindowDragFixture } from './fixtures/drag-cross-window.mjs';
 
@@ -25,7 +26,8 @@ test('CH-4 the helper streams resolved points before either a text edit or poste
     if (cross) assert.ok(frames[0].path[1][0] >= 750);
   }
 });
-test('CH-4 the parent waits for placement, caps the line buffer and ignores stale tokens', async () => {
+test('CH-4 the parent waits for placement, caps the line buffer and ignores stale tokens', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   assert.equal(typeof launch.attachPointerPlacement, 'function');
   const child = new EventEmitter(), output = [], calls = [], token = 'a'.repeat(32);
   child.stderr = new EventEmitter(); child.stdin = { write: line => output.push(JSON.parse(line)) };
@@ -39,11 +41,19 @@ test('CH-4 the parent waits for placement, caps the line buffer and ignores stal
   const line = 'sleight-place ' + JSON.stringify({ token, frame: drag, deadline }) + '\n';
   child.stderr.emit('data', line.slice(0, 40)); child.stderr.emit('data', line.slice(40));
   assert.equal(calls.length, 1); assert.deepEqual(calls[0].frame, drag); assert.equal(output.length, 0);
+  await stallHost(150);
   accept(true); await new Promise(resolve => setImmediate(resolve));
   assert.equal(output[0].token, token); assert.equal(output[0].placed, true);
+  child.stderr.emit('data', line);
+  assert.equal(calls.length, 2);
+  await stallHost(60);
+  t.mock.timers.tick(100);
+  accept(true); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(output[1], { token, placed: false });
   close(); assert.equal(child.stderr.listenerCount('data'), 0);
 });
 test('CH-4 replacing the existing clear uses the same deadline and fences late turns', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const calls = [], hides = [];
   const hand = createRelayHand({ env: {}, setting: () => ({ enabled: true, style: 'sprite', size: 'stage' }),
     locate: async () => ({ ok: false }), client: { enabled: true, send() {}, close() {}, hide: () => hides.push(1),
@@ -125,7 +135,8 @@ test('CH-4 a stopped relay aborts helper input while a missing host only hides',
     read: () => JSON.stringify({ token, placed: false, stopped: true }) + '\n' });
   assert.throws(() => place(drag), error => error.code === 'USER_STOPPED');
 });
-test('CH-4 a relay stop during placement and an asynchronous pipe error settle safely', async () => {
+test('CH-4 a relay stop during placement and an asynchronous pipe error settle safely', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const child = new EventEmitter(), output = [], token = 'a'.repeat(32);
   child.stderr = new EventEmitter(); child.stdin = new EventEmitter(); child.stdin.write = line => output.push(JSON.parse(line));
   let running = true, accept, hidden = 0;

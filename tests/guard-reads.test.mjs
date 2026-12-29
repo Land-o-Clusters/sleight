@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import { MOD_META } from './fixtures/mod-attribution.mjs';
 import { test, after } from 'node:test';
 import { PassThrough } from 'node:stream';
@@ -8,12 +9,11 @@ import { requestedQuitApps } from '../plugins/sleight/lib/quit-key.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import assert from 'node:assert/strict';
 import { runInNewContext, constants as vmConstants } from 'node:vm';
-import { mkdtempSync, writeFileSync, renameSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, renameSync } from 'node:fs';
 import { removeTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guardedCode, GUARD_MARK, GUARD_OMIT_MARK, GUARD_END, sameElement, samePlace, refusedPlace } from '../plugins/sleight/lib/document-scope.mjs';
-import { createReadCompactor } from '../plugins/sleight/lib/compact-reads.mjs';
 import { inspect } from './helpers/window-identity-fixture.mjs';
 import { visibleTypingTree } from './helpers/visible-typing-fixture.mjs';
 import { packageSkip } from './requirements.mjs';
@@ -760,67 +760,38 @@ test('DPr relay renews close observation on accepted app keys and pauses before 
   assert.equal(starts.length, sampledAtDecision);
 });
 
-test('lean calls keep a strict native handle across calls and report an unchanged action compactly', async () => {
+test('a strict native handle persists across guarded calls', async () => {
   const f = fixture({ strict: true });
   await f.run('globalThis.saved = await cua.getApp("fixture.app");');
   await f.run('await saved.click(1);');
   await f.run('await saved.pressKey("a");');
   assert.equal(f.calls.filter(c => c[0] === 'click').length, 1);
   assert.equal(f.calls.filter(c => c[0] === 'pressKey').length, 1);
-  const compactor = createReadCompactor({ leanCalls: true });
-  compactor.process([{ type: 'text', text: tree() }]);
-  const content = compactor.process([{ type: 'text', text: f.output.at(-1) }], { action: compactor.beginAction('await app.pressKey("a");') });
-  assert.match(content[0].text, /^Window: /);
-  assert.match(content[0].text, /no change since/);
-  assert.doesNotMatch(content[0].text, /1 button Save/);
+
 });
 
-test('lean action results retain changed rows, explicit full reads and stale-number refusals', () => {
-  const compactor = createReadCompactor({ leanCalls: true });
-  compactor.process([{ type: 'text', text: tree() }]);
-  const next = tree(expected, '\t2 button Save, ID: Save');
-  const marked = [{ type: 'text', text: GUARD_MARK + next + GUARD_END }];
-  const action = compactor.beginAction('await app.click(1);');
-  const content = compactor.process(marked, { action });
-  assert.match(content[0].text, /other elements have new numbers/);
-  assert.ok(compactor.staleIndex(expected, 'await app.click(1);'));
-  assert.equal(compactor.process(marked, { forceFull: true })[0].text, next);
-  const changed = tree(expected, '\t2 button Done, ID: Done');
-  const changedContent = compactor.process([{ type: 'text', text: GUARD_MARK + changed + GUARD_END }],
-    { action: compactor.beginAction('await app.click(2);') });
-  assert.match(changedContent[0].text, /\+ \t2 button Done, ID: Done/);
-  assert.match(changedContent[0].text, /- \tbutton Save, ID: Save/);
-  const defaultCompactor = createReadCompactor({ leanCalls: false });
-  defaultCompactor.process([{ type: 'text', text: tree() }]);
-  assert.equal(defaultCompactor.process([{ type: 'text', text: GUARD_MARK + tree() + GUARD_END }],
-    { action: defaultCompactor.beginAction('await app.click(1);') })[0].text, tree());
-});
-
-test('the relay selects compact native results only for lean calls and honors explicit full reads', async t => {
+test('the relay retains the full tree for unchanged action results and explicit full reads', async t => {
   const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
-  for (const leanCalls of [false, true]) {
-    const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();
-    const sent = [], received = [];
-    serverIn.on('data', data => sent.push(JSON.parse(data.toString())));
-    clientOut.on('data', data => received.push(JSON.parse(data.toString())));
-    const directory = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-lean-calls-')));
-    const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, leanCalls, changeReview: false,
-      inputLease: new InputLease({ directory, holder: 'lean-test' }) });
-    t.after(() => { relay.dispose(); for (const stream of [clientIn, clientOut, serverIn, serverOut]) stream.destroy(); removeTemp(directory); });
-    const call = (id, code) => clientIn.write(JSON.stringify({ id, method: 'tools/call', params: { name: 'js', arguments: { code } } }) + '\n');
-    const reply = (id, text) => serverOut.write(JSON.stringify({ id, result: { content: [{ type: 'text', text }],
-      _meta: { 'codex/toolSurface': { app: { appId: 'fixture.app' } } } } }) + '\n');
-    call(1, 'let app = await cua.getApp("fixture.app");'); await settle(); reply(1, tree()); await settle();
-    call(2, 'await app.click(1);'); await settle();
-    assert.ok(sent.some(message => message.id === 2), 'the saved app handle can act without acquisition');
-    reply(2, GUARD_MARK + tree() + GUARD_END); await settle();
-    const result = received.find(message => message.id === 2).result.content[0].text;
-    if (leanCalls) { assert.match(result, /no change since/); assert.doesNotMatch(result, /1 button Save/); }
-    else assert.equal(result, tree());
-    call(3, 'await app.getAXState({ disableDiffing: true });'); await settle();
-    reply(3, GUARD_MARK + tree() + GUARD_END); await settle();
-    assert.equal(received.find(message => message.id === 3).result.content[0].text, tree());
-  }
+  const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();
+  const sent = [], received = [];
+  serverIn.on('data', data => sent.push(JSON.parse(data.toString())));
+  clientOut.on('data', data => received.push(JSON.parse(data.toString())));
+  const directory = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-native-results-')));
+  const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview: false,
+    inputLease: new InputLease({ directory, holder: 'native-results-test' }) });
+  t.after(() => { relay.dispose(); for (const stream of [clientIn, clientOut, serverIn, serverOut]) stream.destroy(); removeTemp(directory); });
+  const call = (id, code) => clientIn.write(JSON.stringify({ id, method: 'tools/call', params: { name: 'js', arguments: { code } } }) + '\n');
+  const reply = (id, text) => serverOut.write(JSON.stringify({ id, result: { content: [{ type: 'text', text }],
+    _meta: { 'codex/toolSurface': { app: { appId: 'fixture.app' } } } } }) + '\n');
+  call(1, 'let app = await cua.getApp("fixture.app");'); await settle(); reply(1, tree()); await settle();
+  call(2, 'await app.click(1);'); await settle();
+  assert.ok(sent.some(message => message.id === 2), 'the saved app handle can act without acquisition');
+  reply(2, GUARD_MARK + tree() + GUARD_END); await settle();
+  const result = received.find(message => message.id === 2).result.content[0].text;
+  assert.equal(result, tree());
+  call(3, 'await app.getAXState({ disableDiffing: true });'); await settle();
+  reply(3, GUARD_MARK + tree() + GUARD_END); await settle();
+  assert.equal(received.find(message => message.id === 3).result.content[0].text, tree());
 });
 
 test('a combined observation supplies the first action and a full post-call header', async () => {
@@ -1053,6 +1024,7 @@ test('macOS listApps without windows does not disable a bound capture', async ()
   assert.deepEqual(f.calls.map(c => c[0]), ['read', 'click', 'click', 'read']);
 });
 
+tableTest("guard-reads table 1056", test => {
 for (const title of ['Delete', 'Remove Group', 'Revert', 'Discard', 'Erase', 'Empty Trash', 'Close', 'Quit', 'Exit',
   'Sign Out', 'Log Out', 'Reset', 'Clear', 'Replace', "Don't Save", 'Do Not Save', 'Save', 'OK', 'Done', 'Apply',
   'Continue', 'Proceed', 'Next', 'Back', 'Finish', 'Confirm', 'Accept', 'Cancel', 'Dismiss'])
@@ -1061,7 +1033,9 @@ for (const title of ['Delete', 'Remove Group', 'Revert', 'Discard', 'Erase', 'Em
     await f.run('await app.click(1); await app.click(2);', { bind: true });
     assert.equal(f.calls.filter(c => c[0] === 'read').length, 3);
   });
+}, 29);
 
+tableTest("guard-reads table 1065", test => {
 for (const line of ['button Delete, ID: opener', 'button Description: Delete, ID: opener',
   'button (enabled) Description: Remove Group, ID: opener', 'button ID: opener, Description: Save',
   'button Description: Delete, Help: Delete the last digit, ID: opener',
@@ -1087,6 +1061,7 @@ for (const line of ['button Delete, ID: opener', 'button Description: Delete, ID
     }
   }
 }
+}, 48);
 
 for (const line of ['button Description: Delete, ID: opener', 'button ID: opener, Description: Delete']) {
   test('a label click refreshes after the displayed confirming label: ' + line, async () => {
@@ -1524,6 +1499,7 @@ test('bind follows repeated literals through successive observed remaps', async 
 const editKeys = ['super+a', 'cmd+c', 'command+x', 'meta+z', 'super+shift+z', 'cmd+b', 'cmd+i', 'cmd+u',
   ...['Left', 'Right', 'Up', 'Down', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].flatMap(key =>
     [key, 'super+' + key, 'alt+shift+' + key, 'ctrl+' + key])];
+tableTest("guard-reads table 1527", test => {
 for (const key of editKeys) test('quiet-edits skips the next read after ' + key, async () => {
   for (const [options, reads] of [[{}, key.includes('+') ? 3 : 2], [{ quietEdits: true }, 2],
     [{ quietEdits: true, careful: true }, 4]]) {
@@ -1532,6 +1508,7 @@ for (const key of editKeys) test('quiet-edits skips the next read after ' + key,
     assert.equal(f.calls.filter(c => c[0] === 'read').length, reads, JSON.stringify(options));
   }
 });
+}, 40);
 
 for (const role of ['text field', 'text area', 'text entry area', 'search field', 'search text field', 'combo box'])
   for (const target of ['1', '{ id: "editor" }', '{ label: "Editor" }'])

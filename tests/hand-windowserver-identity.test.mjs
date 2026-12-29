@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ precondition(windowServerPID([row(Int.max)], executable: path) == nil)
 precondition(windowServerPID([row(88), row(88)], executable: path) == 88)
 print(#"{"cases":10,"windowsCreated":0}"#)
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
     { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -51,7 +52,7 @@ print(#"{"cases":10,"windowsCreated":0}"#)
 });
 test('INT26 complete capture helper compiles without launching it', native, t => {
   const root = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-capture-compile-')));
-  const result = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), fileURLToPath(sourceURL), '-o', join(root, 'capture')],
+  const result = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), fileURLToPath(sourceURL), '-o', join(root, 'capture')],
     { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr);
 });

@@ -7,8 +7,8 @@ No new engine read, screenshot, timer or filesystem write runs for an individual
 Receipts default to off and use private files in `~/Library/Logs/sleight/receipts/` when enabled.
 Each receipt contains the app, window, actions, targets, call outcome and observed changes. Literal text
 inputs and values become length markers. Computed inputs have unknown length. Raw code, trees, screenshots
-and arbitrary result text never go into the receipt. Titles become length markers by default.
-The app name and the document's file URL basename remain. Typed text is also removed from app, window
+and arbitrary result text never go into the receipt. Titles and document file names become length markers
+by default. The app name remains. Typed text is also removed from app, window
 and document names, but only where it is the whole name or a whole word in one, because a name echoes
 typed text whole (a file's Save panel takes its name from what was typed), while a minimum length
 would leave short secrets in names and still mangle a name a short input merely sits inside.
@@ -31,7 +31,7 @@ intervening work make a blind undo unsafe without another read. Saved-file revie
 existing behavior. The pane links the latest receipt returned by turn cleanup.
 
 The settings are `SLEIGHT_RECEIPTS=1` to write files, `SLEIGHT_STATE_REVIEW=1` to show review,
-and `SLEIGHT_RECEIPT_REDACT_TITLES=0` to keep scrubbed titles. Files use mode 0600 in a 0700 directory.
+and `SLEIGHT_RECEIPT_REDACT_TITLES=0` to keep scrubbed titles and file names. Files use mode 0600 in a 0700 directory.
 Symlinked directories are refused. Each write prunes regular user-owned files matching the writer's
 timestamp and UUID name pattern to seven days or 200 files, whichever is fewer. Other names,
 directories, symlinks and files owned by another user are left alone. Failed storage reports an

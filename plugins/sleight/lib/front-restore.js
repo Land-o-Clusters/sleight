@@ -1,4 +1,23 @@
-// One transaction per acquisition, held inside the existing probe helper. No pointer events.
+// Standalone JXA helpers share this read (checked by presence-clocks). Quartz HID answers unless it is stuck: over 5 s
+// older than both HIDIdleTime and the session. sleight's typing restarts HIDIdleTime but not the session, and other
+// software's posts do the opposite (live, 2026-12-22), so a stuck Mac takes the older of the two.
+function deviceIdleSeconds(type = 0xFFFFFFFF) {
+  const age = (state, of = 0xFFFFFFFF) => $.CGEventSourceSecondsSinceLastEventType(state, of);
+  const hid = age(1), session = age(0), own = type === 0xFFFFFFFF ? hid : age(1, type);
+  const seen = type === 0xFFFFFFFF ? session : age(0, type);
+  let device; // left unread, the answer is 0: input now
+  try {
+    ObjC.import('IOKit');
+    const service = $.IOServiceGetMatchingService(0, $.IOServiceMatching('IOHIDSystem'));
+    if (service) try { device = (ObjC.unwrap($.IORegistryEntryCreateCFProperty(service, $('HIDIdleTime'), null, 0)) ?? NaN) / 1e9; }
+    finally { $.IOObjectRelease(service); }
+  } catch (_) {}
+  if (![hid, session, device, own, seen].every(n => Number.isFinite(n) && n >= 0)) return 0;
+  return hid > session + 5 && hid > device + 5 ? Math.max(device, seen) : own;
+}
+
+// Only clicks choose the newly opened app.
+function clickAge() { return Math.min(...[1, 3, 25].map(type => deviceIdleSeconds(type))); }
 function frontRestoreController(io) {
   const calls = new Map();
   const identity = app => app && typeof app.bundleId === 'string' && app.bundleId &&
@@ -57,7 +76,7 @@ function run(request) {
         // HID system state observes real input without an event tap or a new permission request.
         // Only clicks count: a click can choose the launched app, while typing during a launch is
         // what this restore protects (left, right and other mouse down).
-        idleSeconds: Math.min(...[1, 3, 25].map(type => Number($.CGEventSourceSecondsSinceLastEventType(1, type)))),
+        idleSeconds: clickAge(),
       };
     },
     activate: previous => {

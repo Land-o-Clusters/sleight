@@ -7,7 +7,8 @@ import { readdirSync, readFileSync, lstatSync, statSync, unlinkSync } from 'node
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { removePreapproved, removeAllPreapproved, preapprovedStatus, PREAPPROVED_PROBLEM_NOTICE } from './preapproved.mjs';
+import { revokeReport } from './remote-approvals.mjs';
+import { removePreapproved, removeAllPreapproved, storedApps, preapprovedStatus, PREAPPROVED_PROBLEM_NOTICE } from './preapproved.mjs';
 import { writeConfigFile } from './direct-browser/turbo-setup.mjs';
 import { installedConfigPath, readInstalledConfigFile } from './direct-browser/installed-config.mjs';
 import { grantStorePath } from './direct-browser/electron-config.mjs';
@@ -133,25 +134,30 @@ export function blockSiteForUser(origin, options) {
   return blockSite(context(options), site);
 }
 
-// Revoking: an app name or bundle id takes the pre-approved entry and its Electron debugger grants; turbo writes turbo's opt-out.
-function revokeApp(o, name) {
-  let removed = 0;
-  if (removePreapproved(name, { home: o.home, uid: o.uid })) removed++;
-  const store = o.grants();
-  for (const record of store.list()) if ((record.bundleId === name || record.name === name) && store.remove(record.key)) removed++;
-  return removed;
+// Revoking: a bundle id takes the pre-approved entry, T3 threads' approvals and Electron debugger grants; turbo writes turbo's opt-out.
+function revokeApp(o, what) {
+  const took = [], store = o.grants(), records = store.list(), known = [...o.known ?? [], ...records.map(r => ({ id: r.bundleId, name: r.name }))];
+  let failed, debuggers = 0;
+  try { removePreapproved(what, { home: o.home, uid: o.uid, took, known }); } catch (error) { failed = error; }
+  for (const record of records) if (record.bundleId === what && store.remove(record.key)) debuggers++;
+  if (failed) throw failed; // after everything else that could be revoked
+  if (debuggers) took.push(count(debuggers, 'debugger grant'));
+  return revokeReport(what, { took, command: 'permissions revoke', done: 'Revoked', known,
+    rows: [...storedApps({ home: o.home, uid: o.uid }), ...store.list().map(r => r.bundleId)] });
 }
 const revokeTurbo = o => writeConfigFile(installedConfigPath(o.home), { version: 1, enabled: false }, o.uid);
 // The menu's Revoke All leaves turbo alone: Turn Turbo Off… is turbo's one path, with its one confirmation.
 function revokeAll(o, { includeTurbo = true } = {}) {
-  let debuggers = 0, turbo = false;
-  const apps = removeAllPreapproved({ home: o.home, uid: o.uid });
+  let debuggers = 0, turbo = false, apps, failed;
+  const took = [];
+  try { apps = removeAllPreapproved({ home: o.home, uid: o.uid, took }); } catch (error) { failed = error; }
   const store = o.grants(), bundles = new Set();
   for (const record of store.list()) if (store.remove(record.key)) bundles.add(record.bundleId);
   debuggers = bundles.size;
   if (includeTurbo) try { if (readInstalledConfigFile(installedConfigPath(o.home))?.enabled === true) { revokeTurbo(o); turbo = true; } } catch {}
   clearSiteMemory(o);
-  return { apps, debuggers, turbo };
+  if (failed) throw failed; // after everything else that could be revoked
+  return { apps, debuggers, turbo, took };
 }
 
 /** `permissions repair`: an unsafe permissions.json (a link, another owner, a shared mode or a bad shape) is replaced by a
@@ -227,7 +233,7 @@ function listing(o) {
   if (perms.state === 'unsafe') lines.push('Blocked: permissions.json is unsafe, so sleight acts nowhere (sleight-mcp permissions repair fixes it, keeping the valid blocks)');
   else if (perms.apps.length || perms.sites.length) lines.push('Blocked', ...perms.apps.map(app => `  ${app.name ? `${app.name} (${app.id})` : app.id}`),
     ...perms.sites.map(site => `  ${site}`), 'sleight-mcp permissions unblock <app bundle id|origin> lifts a block.');
-  lines.push(perms.only ? `Sites: only ${perms.only.join(', ')} (turbo and browser windows on the engine path)`
+  lines.push(perms.only ? `Sites: only ${perms.only.join(', ')} (turbo and browser windows)`
     : 'Sites: any site you haven\'t blocked (sleight-mcp permissions sites only <origin...> limits sleight to those)');
   try {
     const entries = new SiteMemory({ home: o.home }).list();
@@ -265,7 +271,8 @@ export function permissionsCommand(args, options) {
       const [what] = rest;
       if (what === 'all') {
         const done = revokeAll(o);
-        o.out(`Revoked everything sleight may do: ${count(done.apps, 'app')}, ${count(done.debuggers, 'debugger grant')}${done.turbo ? ' and turbo' : ''}. Blocks stay.\n`); return 0;
+        const apps = done.took.length ? [count(done.apps, 'Always approval'), ...done.took].join(', ') : count(done.apps, 'app');
+        o.out(`Revoked everything sleight may do: ${apps}, ${count(done.debuggers, 'debugger grant')}${done.turbo ? ' and turbo' : ''}. Blocks stay.\n`); return 0;
       }
       if (what === 'turbo') { revokeTurbo(o); o.out('Turbo is off. sleight-mcp turbo on turns it back on.\n'); return 0; }
       const site = what.includes('://') ? siteOrigin(what) : undefined;
@@ -281,8 +288,8 @@ export function permissionsCommand(args, options) {
         if (changed) clearSiteMemory(o, origin => sameListed(origin, site));
         o.out(changed ? `${site} is off the sites sleight may act on.\n` : `${site} isn't on an allow-only list.\n`); return 0;
       }
-      const removed = revokeApp(o, what);
-      o.out(removed ? `Revoked ${what} (${removed}). It asks again from its next action.\n` : `Nothing to revoke for ${what}.\n`); return 0;
+      const { code, text = `Nothing to revoke for ${what}.\n` } = revokeApp(o, what);
+      o.out(text); return code;
     }
     if (['block', 'unblock'].includes(op) && rest.length === 1) {
       const chosen = target(rest[0]);
@@ -292,7 +299,7 @@ export function permissionsCommand(args, options) {
         const changed = chosen.app ? blockApp(o, chosen.app) : blockSite(o, chosen.site);
         const shown = chosen.app && readPermissions(o.path, o.uid).apps.find(app => app.id === chosen.app)?.name;
         const nameless = changed && chosen.app && !shown ? " macOS gave no name for it, so a getApp by the app's name won't match this block, though the read and actions after it still stop." : '';
-        o.out(changed ? `sleight won't act ${chosen.app ? 'in' : 'on'} ${shown ? `${shown} (${name})` : name} from its next action, in every session.${nameless}\n` : `${name} is already blocked.\n`); return 0;
+        o.out(changed ? `sleight won't act ${chosen.app ? 'in' : 'on'} ${shown ? `${shown} (${name})` : name} from its next ${chosen.app ? 'action' : 'call or read'}, in every session.${nameless}\n` : `${name} is already blocked.\n`); return 0;
       }
       const changed = update(o, p => chosen.app
         ? p.apps.some(app => app.id.toLowerCase() === chosen.app.toLowerCase()) && { ...p, apps: p.apps.filter(app => app.id.toLowerCase() !== chosen.app.toLowerCase()) }
@@ -308,7 +315,7 @@ export function permissionsCommand(args, options) {
       if (sites.some(site => !site) || sites.length > 256) { o.out(usage); return 2; }
       const only = sites.filter((site, at) => sites.findIndex(other => sameListed(other, site)) === at);
       update(o, p => ({ ...p, only }));
-      o.out(`sleight acts only on ${only.join(', ')} from its next action, in turbo and in browser windows on the engine path. sleight-mcp permissions sites all lifts the limit.\n`); return 0;
+      o.out(`sleight acts only on ${only.join(', ')} from its next call or read, in turbo and in browser windows. sleight-mcp permissions sites all lifts the limit.\n`); return 0;
     }
   } catch (error) {
     if (typeof error?.line === 'string') { o.out(error.line); return 1; }

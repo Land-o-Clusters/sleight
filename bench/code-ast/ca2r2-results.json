@@ -77,6 +77,12 @@
     "leanCharacters": 33262
   },
   "liveActions": 0,
+  "sourceHashSnapshots": {
+    "tests/ca2r2-review.test.mjs": {
+      "revision": "d1d7f17ee969d35bfc629e72a03639a79b4234b0",
+      "scope": "Historical source at this revision; not a hash of the current checkout."
+    }
+  },
   "sourceHashes": {
     "bench/app-speed-map.mjs": "2a59fda233b6cbda478ad91c1125f10a5b05df27ac3257605f9f87d7e3c95752",
     "bench/code-ast/call-set-fuzz.mjs": "2bdd2785288565e79e1fd5e4931e27ef6249905dd9863c24f1764f3c43c57136",

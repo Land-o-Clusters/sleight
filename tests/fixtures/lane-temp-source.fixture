@@ -1,0 +1,12 @@
+import { mkdtempSync } from 'node:fs';
+import { trackTemp as track, removeTemp, registerTemp } from '../../scripts/temp-leftovers.mjs';
+const prefix = 'sleight-unowned-';
+const owned = track(mkdtempSync(join(tmpdir(), 'sleight-owned-')));
+const unowned = mkdtempSync(
+  join(tmpdir(), prefix));
+removeTemp(owned);
+const another = mkdtempSync(join(tmpdir(), 'sleight-registered-'));
+registerTemp(t, another);
+const removed = mkdtempSync(join(tmpdir(), 'sleight-removed-'));
+try { use(removed); } finally { removeTemp(removed); }
+const bare = mkdtempSync(join(tmpdir(), 'not-in-census-'));

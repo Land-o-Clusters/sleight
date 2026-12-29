@@ -7,20 +7,19 @@ import { runInNewContext } from 'node:vm';
 import { observePermission } from '../bench/real-permission.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
-test('probe options pass the exact opt-in value and guard every permission observation', async () => {
+test('probe options guard every permission observation', async () => {
   const { simulatorFocusProbeOptions } = await import('../bench/simulator-focus-setup.mjs');
   let held = false, reads = 0;
   const check = () => { if (held) throw new Error('Live hold exists'); };
-  for (const value of [undefined, '0', 'true', '1']) {
-    const options = simulatorFocusProbeOptions({ env: { SLEIGHT_SIM_FOCUS_NOTE: value }, check,
+  {
+    const options = simulatorFocusProbeOptions({ check,
       observe: async args => { reads++; assert.equal(args.check, check); assert.equal(args.stopOnLiveHold, true); return false; } });
-    assert.equal(options.relayOptions.simFocusNote, value === '1');
     assert.equal(await options.permissionCheck(), false);
     held = true;
     await assert.rejects(options.permissionCheck(), /Live hold/);
     held = false;
   }
-  assert.equal(reads, 4);
+  assert.equal(reads, 1);
 });
 test('permission observation rechecks hold between each host command', async t => {
   const dir = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-permission-hold-'))), inspector = `${dir}/inspector`;

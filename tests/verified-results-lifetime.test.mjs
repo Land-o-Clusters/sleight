@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { registerTemp } from '../scripts/temp-leftovers.mjs';
 import { fileURLToPath } from 'node:url';
 import { createReadCompactor, GUARD_MARK, GUARD_END } from '../plugins/sleight/lib/compact-reads.mjs';
 
@@ -12,8 +15,10 @@ const rows = Array.from({ length: 60 }, (_, i) => `\t${i + 2} link Story ${i}`);
 const window = { title: 'a.txt', app: 'TextEdit', url: 'file:///tmp/a.txt' };
 
 test('400 actions on a 3,000-line tree retain less than 12 MiB of extra heap', t => {
+  const bank = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-verified-results-')));
   const result = JSON.parse(execFileSync(process.execPath, ['--expose-gc',
-    fileURLToPath(new URL('./fixtures/verified-results-memory.mjs', import.meta.url))], { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' }));
+    fileURLToPath(new URL('./fixtures/verified-results-memory.mjs', import.meta.url)), join(bank, 'sleight-hold')],
+  { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' }));
   t.diagnostic(JSON.stringify(result));
   assert.ok(result.retainedBytes < 12 * 1024 * 1024, `${result.retainedBytes} retained bytes over ${result.actions} actions`);
 });

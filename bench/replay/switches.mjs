@@ -1,4 +1,4 @@
-export const replaySwitches = Object.freeze(['SLEIGHT_DP1', 'SLEIGHT_DP2', 'SLEIGHT_DP7', 'SLEIGHT_CK2', 'SLEIGHT_CK3', 'SLEIGHT_MC1', 'SLEIGHT_LB12']);
+export const replaySwitches = Object.freeze(['SLEIGHT_DP1', 'SLEIGHT_DP2', 'SLEIGHT_CK2']);
 
 export function parseEnv(text = '') {
   const env = {};

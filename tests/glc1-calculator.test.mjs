@@ -1,35 +1,18 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { keyedRead } from './fixtures/row-addresses.mjs';
 import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { PassThrough } from 'node:stream';
+import { assertMenuTree } from './fixtures/menu-tree.mjs';
 
-const mutations = {
-  session: ['relay.mjs', 'checkSessionMenu(action, paymentMessages.menuRequests());', ''],
-  dedup: ['runtime-select.mjs', "if (coalesceTrees(item.text) &&", "if (false &&"],
-  order: ['runtime-select.mjs', 'displayed.slice(index + 1).some', 'displayed.slice(0, index).some'],
-  window: ['runtime-select.mjs', 'JSON.stringify([row.window.windowId, row.window.pid, row.window.processStart, row.window.bundleId])', "'shared'"],
-  geometry: ['mac-safety.mjs', 'const expected = menuRead ?', 'const expected = true ?'],
-  'partial-menu': ['mac-safety.mjs', "result.truncated === false && Number.isSafeInteger(result.readId)", 'Number.isSafeInteger(result.readId)'],
-
-};
-let hook;
-if (process.env.GLC1_MUTANT) {
-  const [file, before, after] = mutations[process.env.GLC1_MUTANT];
-  const target = new URL('../plugins/sleight/lib/' + file, import.meta.url).href;
-  hook = registerHooks({ load(url, context, next) {
-    const loaded = next(url, context);
-    if (url !== target) return loaded;
-    assert.ok(String(loaded.source).includes(before), 'mutation anchor');
-    return { ...loaded, source: String(loaded.source).replace(before, after) };
-  } });
-}
+const { MAC_FIRST_GUIDE } = await import('../plugins/sleight/lib/repl/client.mjs');
+const { MAC_REPL_DOCS } = await import('../plugins/sleight/lib/repl/docs.mjs');
 const { createOwnRuntime } = await import('../plugins/sleight/lib/runtime-select.mjs');
 const { createRelay } = await import('../plugins/sleight/lib/relay.mjs');
 const { createMacReadState } = await import('../plugins/sleight/lib/mac-driver/diff.mjs');
 const { prepareMacInputRegistrar } = await import('../plugins/sleight/lib/mac-driver/input-registrar.mjs');
-process.on('exit', () => hook?.deregister());
 
 const window = { windowId: '101', processStart: '100.25', pid: 120, bundleId: 'com.apple.calculator',
   app: 'Calculator', title: 'Calculator', identityVerified: true, onScreen: true, minimized: false,
@@ -64,7 +47,7 @@ async function fixture(t, { initial = tree('735'), afterClick, menu, partial, mi
       if (method === 'verifyWindowIdentity') return { window: structuredClone(selected) };
       if (method === 'rendererRestore') return { restored: true, token: params.args[0].lease.token };
       if (method === 'personState') return { token: 'fixture', personTookOver: false };
-      if (method === 'getAXState') return { window: structuredClone(selected), text: readSequence?.[Math.min(readId, readSequence.length - 1)] ?? current, readId: ++readId, truncated: false };
+      if (method === 'getAXState') return keyedRead({ window: structuredClone(selected), text: readSequence?.[Math.min(readId, readSequence.length - 1)] ?? current, readId: ++readId, truncated: false });
       assert.equal(method, 'click');
       assert.equal(params.readId, readId, 'native input uses the current admission read');
       current = afterClick?.(current, params.args[0]) ?? current;
@@ -105,7 +88,13 @@ test('GLA1 initial getApp, getAXState and String(state) print one full tree', { 
   const result = await f.js('let app = await cua.getApp("Calculator"); let state = await app.getAXState(); nodeRepl.write(String(state));');
   assert.equal(result.isError, false, text(result));
   assert.equal(result.content.filter(item => item.text === large).length, 1);
-  assert.ok(Buffer.byteLength(JSON.stringify(result.content)) < Buffer.byteLength(large) + 3200);
+  const rules = MAC_FIRST_GUIDE;
+  assert.equal(result.content.filter(item => item.text === rules).length, 1);
+  assert.ok(!result.content.some(item => item.text === ''));
+  // gturns1: the default arm's curated reference shows once; the size bound covers everything else, as before gabl1c2.
+  assert.equal(result.content.filter(item => /^## Computer Use$/m.test(item.text)).length, MAC_REPL_DOCS === null ? 0 : 1);
+  assert.ok(Buffer.byteLength(JSON.stringify(result.content.filter(item => item.text !== rules && item.text !== MAC_REPL_DOCS))) <
+    Buffer.byteLength(large) + 3200);
   assert.equal((await f.js('await app.click({id:"Seven"}); void 0;')).isError, false, 'one complete copy establishes delivery');
 });
 test('archived GLA1 first read is complete and below the paired engine result size', { skip: replWorkerSkip }, async t => {
@@ -114,10 +103,10 @@ test('archived GLA1 first read is complete and below the paired engine result si
   const f = await fixture(t, { initial: captured });
   const result = await f.js('let app = await cua.getApp("Calculator"); let state = await app.getAXState(); nodeRepl.write(String(state));');
   assert.equal(result.isError, false, text(result));
-  assert.equal(result.content.filter(item => item.text === captured).length, 1);
+  const shownBytes = assertMenuTree(result, captured);
   const bytes = Buffer.byteLength(JSON.stringify(result.content));
   assert.ok(bytes < 27875, 'paired GLA1 ChatGPT-engine first result: 27,875 compact JSON bytes');
-  t.diagnostic(`firstReadContentBytes=${bytes}; treeBytes=${Buffer.byteLength(captured)}; copies=1`);
+  t.diagnostic(`firstReadContentBytes=${bytes}; treeBytes=${Buffer.byteLength(captured)}; shownBytes=${shownBytes}; copies=1`);
 });
 for (const hidden of [false, true]) test(`a return to an earlier tree preserves the final state, hidden middle=${hidden}`, { skip: replWorkerSkip }, async t => {
   const first = tree('7'), middle = tree('71');
@@ -125,7 +114,7 @@ for (const hidden of [false, true]) test(`a return to an earlier tree preserves 
   const result = await f.js(`let app = await cua.getApp("Calculator"); await app.getAXState(${hidden ? '{emit:false}' : ''}); await app.getAXState(); void 0;`);
   assert.equal(result.isError, false, text(result));
   const trees = result.content.filter(item => item.text?.startsWith('Window:')).map(item => item.text);
-  assert.deepEqual(trees, hidden ? [first] : [middle, first]);
+  assert.deepEqual(trees, [first], "GPM1 shows only the final complete read of this window");
 });
 
 for (const selector of ['id', 'label']) test(`E2b permits AllClear identity drift after Seven via ${selector}`, { skip: replWorkerSkip }, async t => {
@@ -146,19 +135,19 @@ test('recorded AllClear then Seven then One reaches all three unchanged controls
   assert.equal(f.calls.filter(row => row.method === 'click').length, 3);
 });
 
-test('a native menu complete post-read adopts its own resize and prints the mechanism', { skip: replWorkerSkip }, async t => {
+// D157 deleted the bounds stop after an external move, the partial or missing menu read stops, the STALE_READ
+// re-checks of a unique ID, a payment-labelled selector or a numbered target, and the relay's session-menu block
+// (Quit, Log Out, Shut Down), with the GLC1_MUTANT variants that pinned them. Payment asks stay in payment-gate.
+test('a native menu complete post-read prints the mechanism', { skip: replWorkerSkip }, async t => {
   const f = await fixture(t, { menu: true });
   await f.js('let app = await cua.getApp("Calculator");');
   const result = await f.js('await app.click({id:"Seven"}); void 0;');
   assert.equal(result.isError, false, text(result));
   assert.match(text(result), /Menu pressed via AX/);
-  f.move();
-  const stopped = await f.js('await app.click({id:"One"}); void 0;');
-  assert.equal(stopped.isError, true); assert.match(text(stopped), /IDENTITY_CHANGED.*step=bounds/);
-  assert.equal(f.calls.filter(row => row.method === 'click').length, 1, 'external movement stops the successor before input');
+  const read = await f.js('await app.getAXState({disableDiffing:true});');
+  assert.equal(read.isError, false, text(read));
 });
-for (const options of [{ menu: true, partial: true }, { menu: true, missingRead: true },
-  { menu: true, changedIdentity: { pid: 121 } }, { menu: true, changedIdentity: { processStart: 'other' } },
+for (const options of [{ menu: true, changedIdentity: { pid: 121 } }, { menu: true, changedIdentity: { processStart: 'other' } },
   { menu: true, changedIdentity: { windowId: '102' } }]) test('a menu receipt cannot adopt unproved geometry: ' + JSON.stringify(options), { skip: replWorkerSkip }, async t => {
   const f = await fixture(t, options); await f.js('let app = await cua.getApp("Calculator");');
   const result = await f.js('await app.click({id:"Seven"}); void 0;');
@@ -170,7 +159,7 @@ function selection(before, after, target) {
   const state = createMacReadState(), snapshot = state.read({ window, text: before, readId: 1 });
   state.endCell([{ type: 'text', text: before }], [snapshot]);
   state.read({ window, text: after, readId: 2 });
-  return () => state.assertCurrent('click', { ...binding, readId: 2, args: [target] }, 'cell');
+  return () => assertCurrent(state, 'click', { ...binding, readId: 2, args: [target] }, 'cell');
 }
 const closedMenu = '\n12 menu bar\n\t13 Edit\n\t\t14 menu (collapsed) Secondary Actions: cancel\n\t\t\t15 menu item (disabled, selectable, collapsed) Undo, ID: undo';
 test('an unrelated closed-menu enabled or label update leaves a unique control usable', () => {
@@ -178,33 +167,6 @@ test('an unrelated closed-menu enabled or label update leaves a unique control u
   const after = before.replace('Value: 7', 'Value: 71').replace('menu item (disabled, selectable, collapsed) Undo', 'menu item (selectable, collapsed) Undo Typing');
   assert.doesNotThrow(selection(before, after, { id: 'Seven' }));
 });
-test('a menu item selection gain still refuses a unique control', () => {
-  const before = tree('7') + closedMenu;
-  const after = before.replace('(disabled, selectable, collapsed) Undo', '(selected, collapsed) Undo');
-  assert.throws(selection(before, after, { id: 'Seven' }), { code: 'STALE_READ', delivery: 'not-sent' });
-});
-for (const [name, change] of [
-  ['label', s => s.replace('Description: Seven', 'Description: Changed')],
-  ['disabled', s => s.replace('button Description: Seven', 'button (disabled) Description: Seven')],
-  ['parent', s => s.replace('container ID: keypad', 'container ID: replaced')],
-  ['ambiguous', s => s + '\n\t12 button Description: Seven, ID: Seven'],
-  ['surface', s => s + '\n\t12 sheet Payment'],
-]) test(`unique ID refuses ${name} changes before input`, () => {
-  const before = tree('7'), after = change(before);
-  assert.throws(selection(before, after, { id: 'Seven' }), { code: 'STALE_READ', delivery: 'not-sent' });
-});
-for (const selector of [{ id: 'pay' }, { label: 'Pay now' }]) test(`consequential selector binds the whole tree: ${JSON.stringify(selector)}`, () => {
-  const before = header + '\n\t1 button Pay now, ID: pay\n\t2 text Total $5';
-  assert.throws(selection(before, before.replace('$5', '$500'), selector), { code: 'STALE_READ', delivery: 'not-sent' });
-});
-test('a changed numbered target still refuses', () => {
-  assert.throws(selection(tree('7'), tree('7').replace('Description: Seven', 'Description: Changed'), 6), { code: 'STALE_READ', delivery: 'not-sent' });
-});
-test('all broken variants retain an exact source anchor', () => {
-  for (const [file, anchor] of Object.values(mutations))
-    assert.ok(readFileSync(new URL('../plugins/sleight/lib/' + file, import.meta.url), 'utf8').includes(anchor), file);
-});
-
 test('identical trees from two distinct windows remain two observations', { skip: replWorkerSkip }, async t => {
   const f = await fixture(t, { twoWindows: true });
   const result = await f.js('let a = await cua.getApp("Calculator"); let b = await cua.getApp("Other"); void 0;');
@@ -219,12 +181,11 @@ for (const menuBounds of [{ x: 1 }, { y: 1 }, { x: 1, width: 600 }]) test('a com
   assert.equal(f.calls.filter(row => row.method === 'click').length, 1);
 });
 
-for (const [target, title, expected] of [[3, 'View', /Menu title:/], [5, 'Quit Calculator…', /Not requested/],
-  [5, 'Log Out Robin…', /Not requested/], [5, 'Shut Down…', /Not requested/]]) test('the relay blocks unrequested menu input: ' + title, { skip: replWorkerSkip }, async t => {
-  const initial = header + '\n1 button Other\n2 menu bar\n\t3 ' + (target === 3 ? title : 'View') + '\n\t\t4 menu (collapsed)\n\t\t\t5 menu item ' + (target === 3 ? 'Basic' : title);
+test('the relay permits a plain menu title inspection through the native guard', { skip: replWorkerSkip }, async t => {
+  const initial = header + '\n1 button Other\n2 menu bar\n\t3 View\n\t\t4 menu (collapsed)\n\t\t\t5 menu item Basic';
   const f = await fixture(t, { initial, realPolicy: true });
-  assert.equal((await f.js('let app = await cua.getApp("Calculator");')).isError, false);
-  const result = await f.js('await app.click(' + target + '); void 0;');
-  assert.equal(result.isError, true, text(result)); assert.match(text(result), expected);
-  assert.equal(f.calls.filter(row => row.method === 'click').length, 0);
+  await f.js('let app = await cua.getApp("Calculator");');
+  const result = await f.js('await app.click(3); void 0;');
+  assert.equal(result.isError, false, text(result));
+  assert.equal(f.calls.filter(row => row.method === 'click').length, 1);
 });

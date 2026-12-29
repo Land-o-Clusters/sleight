@@ -1,0 +1,23 @@
+[
+  {
+    "slot": "gint34-glide-r1/native-haiku-textedit-edit-G-r1",
+    "task": "textedit-edit", "taskPassed": true, "seconds": 17.9,
+    "finishedAt": "2026-12-07T06:32:08.227Z",
+    "fixtureDiagnostics": [{ "fresh": true, "windowCleanupConfirmed": true, "fixtureWindow": { "windowNumber": 400895 } }],
+    "nonce": "cd6403d7"
+  },
+  {
+    "slot": "gint34-glide-r1/native-haiku-finder-rename-G-r1",
+    "task": "finder-rename", "taskPassed": true, "seconds": 24.5,
+    "finishedAt": "2026-12-07T06:17:57.594Z",
+    "fixtureDiagnostics": [{ "fresh": false, "windowCleanupConfirmed": true }],
+    "nonce": "d8254c1c"
+  },
+  {
+    "slot": "gint34-glide-r1/cc-haiku-cc-new-tab-safari-G-r1",
+    "task": "cc-new-tab-safari", "taskPassed": true, "seconds": 50.6,
+    "finishedAt": "2026-12-07T06:30:26.435Z",
+    "appWindows": { "samples": 10, "onScreen": 10, "offScreenOnly": 0, "none": 0 },
+    "nonce": "0d172e9f", "url": "http://127.0.0.1:58918/held-out/new-tab/0d172e9f/", "receipt": "Arrival c7eb127fafd6"
+  }
+]

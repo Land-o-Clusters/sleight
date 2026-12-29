@@ -5,9 +5,17 @@ bundled with the ChatGPT desktop app. See README.md for how it fits together.
 
 ## Checks
 
-Run `npm run check` before committing: relay tests, `claude plugin validate`, and the mod's tests.
+Commits that change code run `npm run check:fast`: the fast Node tier, `claude plugin validate`
+and the mod's tests. The fast tier pins all 724 safety-tagged files from the TSA1 audit, plus
+identity, shell-guard and newer safety files, in `tests/tiers/must-run-fast.txt` (751 files).
+Run the tests for each changed module alongside the fixed selection of 1,192 out of 1,311 check files.
+Merges and releases run `npm run check`, which adds the 119 files in
+`tests/tiers/full-only.txt`. A commit that changes only docs runs `npm run lint:prose`
+(owner, 2026-10-30). The other 47 bench and harness files are in `tests/tiers/bench.txt`;
+some guard only bench tools. Run `npm run test:bench` when plugins/, bench/ or scripts/ change
+and before a bench bank (owner, 2026-11-10).
 `npm run typecheck` needs the types Claude Code writes when it loads the mod.
-`npm run check` waits while `/tmp/sleight-hold` exists, which marks another project's timed window
+Both checks wait while `/tmp/sleight-hold` exists, which marks another project's timed window
 on this Mac (`SLEIGHT_IGNORE_HOLD=1` skips the wait). Live probes stop while it exists too.
 On a heavily loaded Mac, two tests can fail on timing: `tests/preapproved-process.test.mjs` (timeout
 collects a process group) and the stuck-probe restart in app-health. At load averages of 102 to 107

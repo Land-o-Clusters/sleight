@@ -1,3 +1,5 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, realpathSync, rmSync } from 'node:fs';
@@ -15,7 +17,45 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 let binary;
 function host() {
   if (binary) return binary;
-  let source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  let source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
+  // Preserve the legacy PerchRuntime timer and mutation controls explicitly.
+  // Named sizes below exercise normal routing, including perched small.
+  source = source.replace('var stageActive: Bool { active }',
+    'var fixtureLegacy = false; var stageActive: Bool { active && !fixtureLegacy }')
+    .replace('let art = frame.perch!.table["perch"]!', 'perch.fixtureLegacy = row["legacy"] as? Bool == true; let art = frame.perch!.table["perch"]!');
+  // Exercise the live configure/unload pair without enabling mouse monitors.
+  const probe = '} else if let enabled = row["callbacks"] as? Bool {';
+  source = source.replace(probe, `} else if let phase = row["rigLoad"] as? String, var frame = perch.loaded?.frame {
+            perch.enabled = false
+            if phase != "strips" { frame.stage = nil }
+            else {
+                let art = frame.perch!.table["perch"]!
+                frame.stage = ["stage-lie": SpriteStageEntry(file: "fixture", cell: frame.cell, anchor: frame.perch!.anchor,
+                    filter: "nearest", next: [], art: art, fallback: "perch", fallbackArt: art)]
+            }
+            frame.rigWarning = phase == "rejected" ? "rig pin" : nil
+            perch.configure(replace: true)
+            perch.configure(character: SpriteCharacter(frame: frame, images: [:], stage: SpriteStageCache(frame: frame)), replace: true)
+            let journal = StageTrace()
+            perch.stage.trace = journal; perch.stage.beginTrace("observe", now: 0); perch.stage.endTrace()
+            let input = journal.rows.first?["input"] as? [String: Any]
+            probeStatus = perch.diagnostics["rigWarning"] as? String
+            probeTrace = input?["rigWarning"] as? String
+        } else if let drag = row["rigDrag"] as? Bool {
+            let url = URL(fileURLWithPath: slotRoot).deletingLastPathComponent().appendingPathComponent("mabel.json")
+            let rig = try! CharacterRig(Data(contentsOf: url), id: "mabel")
+            var applied = false
+            perch.rigRenderer.render(rig, cells: [], times: [], prior: nil, backingScale: 2, reduced: true) { _, _ in applied = true }
+            precondition(perch.rigRenderer.busy && !applied)
+            if drag { owner.beginBadgeArt() }
+            let held = perch.rigRenderer.busy
+            let deadline = Date(timeIntervalSinceNow: 2)
+            repeat { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } while perch.rigRenderer.busy && Date() < deadline
+            probeStatus = held ? "held" : "cancelled"
+            probeTrace = applied ? "attached" : "skipped"
+        ${probe}`)
+    .replace('let changed = perch.stageCall.changed', 'var probeStatus: String?, probeTrace: String?; let changed = perch.stageCall.changed')
+    .replace('"windows": owner.panel == nil', '"rigStatus": probeStatus as Any? ?? NSNull(), "rigTrace": probeTrace as Any? ?? NSNull(), "windows": owner.panel == nil');
   const mutations = {
     'ring-skips-call': ['if legacyCallBlocked() { hideLegacyCall(); return }\n        }\n        runtime.book', 'if legacyCallBlocked() { return }\n        }\n        runtime.book'],
     'changed-skips-small': ['else if !self.stageActive { self.observeLegacyCall() }', 'else if !self.stageActive { /* lost completion */ }'],
@@ -108,7 +148,7 @@ func stageBenchMain(_ args: [String]) { exit(64) }
     owner.cursorStyle`);
   source = source.replace('"windows": owner.panel == nil', '"installCauses": nativeBenchInstalls.causes, "installsPerPlan": nativeBenchInstalls.perPlan, "doubleInstalls": nativeBenchInstalls.doubleInstalls, "windows": owner.panel == nil');
   const input = join(folder, 'host.swift'); binary = join(folder, 'host'); writeFileSync(input, source);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_CALL_SELFTEST', '-D', 'SLEIGHT_STAGE_BENCH', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_CALL_SELFTEST', '-D', 'SLEIGHT_STAGE_BENCH', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   return binary;
@@ -117,9 +157,9 @@ const entry = { sheet: 'sheet', row: 0, frames: [0, 1], ms: [200, 200], loop: tr
   hotspot: [96, 104], size: [1536, 208], scale: 0.5 };
 const states = ['perch', 'perch-peek', 'perch-hop', 'perch-point-left', 'perch-point-right', 'sleep', 'high-five', 'perch-wait',
   'startle', 'jumping', 'running-right', 'running-left', 'error', 'handoff', 'paused'];
-const character = (size = 'small') => ({ character: { hand: 'character', nonce: 'a'.repeat(64), seq: 1, id: 'fixture',
+const character = (size = 'legacy') => ({ legacy: size === 'legacy', character: { hand: 'character', nonce: 'a'.repeat(64), seq: 1, id: 'fixture',
   sheet: join(folder, 'sheet.png'), extra: null, cell: [192, 208], table: { idle: { ...entry, frames: 2 } },
-  perch: { anchor: [96, 150], table: Object.fromEntries(states.map(state => [state, entry])) }, size, stageAttention: false } });
+  perch: { anchor: [96, 150], table: Object.fromEntries(states.map(state => [state, entry])) }, size: size === 'legacy' ? 'small' : size, stageAttention: false } });
 function dump(lines) {
   const result = spawnSync(host(), ['--call-host-selftest', join(folder, 'single-slots')], {
     input: lines.map(JSON.stringify).join('\n') + '\n', encoding: 'utf8', timeout: 15000, killSignal: 'SIGKILL' });
@@ -129,13 +169,28 @@ function dump(lines) {
   return rows;
 }
 const native = { skip: process.platform !== 'darwin' && 'Swift host fixture needs macOS' };
+test('rig warning survives the strip unload and refresh in status and trace until a primary load', native, () => {
+  const rows = dump([character('stage'), { rigLoad: 'rejected' }, { rigLoad: 'strips' }, { rigLoad: 'primary' }]);
+  assert.deepEqual(rows.slice(1).map(r => [r.rigStatus, r.rigTrace]), [['rig pin', 'rig pin'], ['rig pin', 'rig pin'], [null, null]]);
+});
+test('rig badge drag cancels a held completion before the main queue attaches it', native, () => {
+  writeFileSync(join(folder, 'mabel.json'), readFileSync(new URL('../plugins/sleight/characters/rigs/mabel.json', import.meta.url)));
+  const rows = dump([{ rigDrag: false }, { rigDrag: true }]);
+  assert.deepEqual(rows.map(r => [r.rigStatus, r.rigTrace]), [['held', 'attached'], ['cancelled', 'skipped']]);
+});
 test('an unloaded host stays on the legacy path while an unspecified loaded character chooses medium', native, () => {
-  const medium = character(); delete medium.character.size;
+  const medium = character('medium'); delete medium.character.size;
   const rows = dump([{ stats: true }, medium, { unloadStage: true }]);
   assert.deepEqual(rows.map(row => row.size), ['small', 'medium', 'small']);
   assert.ok(rows.every(row => row.visible === false));
 });
-test('CHV6 fixture park reaches the small runtime before its sleep deadline', native, () => {
+test('perched small uses the small stage rung and needs no display slot', native, () => {
+  const rows = dump([character('small'), { ring: true }, { ring: true, state: 'paused' }]);
+  for (const row of rows.slice(1)) {
+    assert.equal(row.rung, 'small'); assert.equal(row.slot, null); assert.equal(row.visible, true);
+  }
+});
+test('CHV6 fixture park reaches the legacy runtime before its sleep deadline', native, () => {
   const rows = dump([{ clock: 100 }, character(), { ring: true }, { benchPark: true }, { settle: true }, { dueTimer: 'sleep' }]);
   assert.equal(rows[3].pose, 'paused');
   assert.ok(!rows[3].timers.includes('sleep'));
@@ -164,10 +219,10 @@ test('CHV4Q paused host slows only after park and keeps exact animation and line
   assert.equal(rows[4].nextWake.source, 'legacy-timer:line-out'); assert.equal(rows[4].nextWake.leewayMs, 10);
   assert.equal(rows[5].poll, 0.5, 'an action resumes the awake cadence immediately');
 });
-for (const size of ['small', 'medium', 'stage']) {
+for (const size of ['legacy', 'small', 'medium', 'stage']) {
   test('CHV4Q confirmed call starting while parked hides ' + size + ' before any fallback clock step', native, () => {
     const rows = dump([{ clock: 100 }, character(size), { ring: true, state: 'paused' },
-      ...size === 'small' ? [{ settle: true }] : [],
+      ...size === 'legacy' ? [{ settle: true }] : [],
       { sample: 'input-active' }, { sample: 'timeout' }, { sample: 'unavailable' }, { sample: 'quiet' }]);
     const shown = rows[rows.length - 5], [live, timeout, unavailable, quiet] = rows.slice(-4);
     assert.equal(shown.visible, true); assert.equal(live.time, shown.time);

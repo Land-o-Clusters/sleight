@@ -1,9 +1,22 @@
 import { userInfo } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { lstatSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+
+// Only dedicated benchmark entry points install this scope. No environment or tool input selects it.
+let benchSettings;
+export function useDarwinSettingsRootForBench(root) {
+  const stat = lstatSync(root), temporary = realpathSync(tmpdir());
+  if (benchSettings || !posix.isAbsolute(root) || posix.normalize(root) !== root ||
+      !root.startsWith(temporary + '/') || realpathSync(root) !== root || !stat.isDirectory() ||
+      stat.isSymbolicLink() || stat.uid !== userInfo().uid || (stat.mode & 0o777) !== 0o700)
+    throw Error('BENCH_SETTINGS_UNSAFE');
+  benchSettings = root;
+  return () => { if (benchSettings === root) benchSettings = undefined; };
+}
 
 export function darwinPaths({ home = userInfo().homedir } = {}) {
-  const settings = posix.join(home, 'Library/Application Support/sleight'), cache = posix.join(home, 'Library/Caches/sleight');
+  const settings = benchSettings ?? posix.join(home, 'Library/Application Support/sleight'), cache = posix.join(home, 'Library/Caches/sleight');
   return Object.freeze({ settings, cache, characters: posix.join(settings, 'characters'),
     cursorRenderers: posix.join(settings, 'cursor/renderers'), helperCache: posix.join(cache, 'turbo-host') });
 }
@@ -52,6 +65,6 @@ export function win32Environment({ env } = {}) {
   return Object.freeze(result);
 }
 
-export const darwinEnvironment = (_options = {}) => ({ PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8' });
+export const darwinEnvironment = () => ({ PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8' });
 export const platformPaths = ({ platform = process.platform, ...options } = {}) => platform === 'win32' ? win32Paths(options) : darwinPaths(options);
 export const platformJoin = (platform = process.platform) => platform === 'win32' ? win32.join : posix.join;

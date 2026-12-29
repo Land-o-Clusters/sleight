@@ -64,14 +64,45 @@ function characterBank(t) {
 test('Windows PNG character plans match the Swift sprite reference without a window', windows, async t => {
   const { root } = characterBank(t);
   const reference = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/windows-ring-reference.json.gz', import.meta.url))));
-  for (const fixture of spriteCases(root)) {
+  const render = async fixture => {
     const result = spawnSync(await host(), ['--plan-dump', ...fixture.flags, '--test-character-root=' + root], {
       input: input(fixture.frames), encoding: 'utf8', timeout: 20000, maxBuffer: 64 << 20, windowsHide: true,
      killSignal: 'SIGKILL' });
     assertChildStatus(result, 0, result.stderr);
     const effects = result.stdout.trim().split('\n').map(JSON.parse).map(({ selfMaxRss, handleMs, ...record }) => record);
     assert.equal(effects.find(e => e.effect === 'character')?.loaded, true);
-    near(windowsSharedPlans(effects), windowsSharedPlans(reference.cases[fixture.name]), fixture.name);
+    return windowsSharedPlans(effects);
+  };
+  // At an exact half step, JSON conversion and atan2 can put the last bit on either
+  // side. Check both adjacent sectors independently. Compare timings only at the
+  // original coordinates, since radius 200 also lands on a 48 Hz sample boundary.
+  const below = spriteCases(root, -1e-9), above = spriteCases(root, 1e-9);
+  // Cases 3 and 4 have two different strips. The plain alternatives pin the
+  // ordinary Swift frames (case 2) and the unflipped coordinates for each path.
+  // In every other pair only the sector number changes.
+  const plain = JSON.parse(readFileSync(new URL('./fixtures/windows-sprite-ties.json', import.meta.url)));
+  const direction = plan => plan.find(e => e.effect === 'draw' && e.state === 'aim').sprite.poses[0].direction;
+  for (const [i, fixture] of spriteCases(root).entries()) {
+    const swift = windowsSharedPlans(reference.cases[fixture.name]);
+    if (fixture.name !== 'sprite-direction-' + i) {
+      near(await render(fixture), swift, fixture.name);
+      continue;
+    }
+    const sectors = [i, (i + 1) % 16];
+    assert.ok(sectors.includes(direction(swift)), fixture.name);
+    const other = sectors.find(d => d !== direction(swift));
+    const alternate = swift.map(row => {
+      if (row.effect !== 'draw' || row.state !== 'aim') return row;
+      const fields = plain[i] ?? { poses: row.sprite.poses.map(p => ({ ...p, direction: other })) };
+      return { ...row, sprite: { ...row.sprite, ...fields } };
+    });
+    assert.equal(direction(alternate), other, fixture.name);
+    const plans = new Map([[direction(swift), swift], [other, alternate]]);
+    assert.equal(direction(await render(below[i])), sectors[0], fixture.name + ' below');
+    assert.equal(direction(await render(above[i])), sectors[1], fixture.name + ' above');
+    const actual = await render(fixture);
+    assert.ok(plans.has(direction(actual)), fixture.name);
+    near(actual, plans.get(direction(actual)), fixture.name);
   }
 });
 test('Windows character check bounds PNG decode, refuses bad ink and reparse paths, and decodes lossless WebP', windows, async t => {
@@ -89,8 +120,11 @@ test('Windows character check bounds PNG decode, refuses bad ink and reparse pat
   assert.equal((await check(frame)).reason, 'size');
   const webp = join(root, 'fixture', 'sheet.webp'); writeFileSync(webp, Buffer.from('RIFF0000WEBP' + 'x'.repeat(30)));
   assert.equal((await check({ ...frame, sheet: webp })).reason, 'type');
+  writeFileSync(webp, webpCases().find(c => c.name === 'lz77-512x192').bytes);
+  assert.equal((await check({ ...frame, sheet: webp })).reason, 'pixels');
   writeFileSync(webp, fixtureWebP());
   assert.equal((await check({ ...frame, sheet: webp })).loaded, true);
+  writeFileSync(frame.sheet, fixturePng());
   const link = join(root, 'linked'); symlinkSync(join(root, 'fixture'), link, 'junction');
   assert.equal((await check({ ...frame, sheet: join(link, 'sheet.png') })).loaded, false);
 });

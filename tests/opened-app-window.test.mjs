@@ -47,7 +47,8 @@ function fixture(t, options = {}) {
     vm.runInContext(identityScript, context);
   };
   resetIdentity();
-  const snapshot = () => options.tree?.(current) ?? `Window: "${current.title}", App: ${app}.\nURL: ${current.url}\n0 standard window ${current.title}\n\t1 text area Value: sample\n\t2 text area Value: alpha move-62f9a451 omega`;
+  const snapshot = () => options.tree?.(current) ?? `Window: "${current.title}", App: ${app}.\n` +
+    (current.url ? `URL: ${current.url}\n` : '') + `0 standard window ${current.title}\n\t1 text area Value: sample\n\t2 text area Value: alpha move-62f9a451 omega`;
   let output;
   const raw = { getScreenshot: async () => 'screenshot', getAXState: async (args = {}) => {
     const text = snapshot(); if (args.emit !== false) output.push(text); return text;
@@ -350,7 +351,10 @@ for (const missing of ['URL', 'window number']) test(`OH3 a selection without ${
   let child = false;
   const h = fixture(t, { noNumber: missing === 'window number', document: missing === 'URL' ? { url: undefined } : {},
     tree: current => child ? childTree({ ...current, url: undefined }) : undefined });
-  await h.open('Source');
+  const opened = await h.call('Source', 'open_file', { app, path: '/tmp/Source.txt' });
+  const openText = opened.content.map(c => c.text ?? '').join('\n');
+  assert.equal(/Window handle:/.test(openText), missing !== 'URL');
+  if (missing === 'URL') assert.match(openText, /open unconfirmed/);
   await h.call('select', 'select_window', { app: appId, title: 'Source.txt' });
   child = true;
   const observations = h.observations.length;

@@ -32,7 +32,7 @@ input.on('line', line => {
       }) }] } });
       if (mode === 'app-approval') return send({ id: 'approval', method: 'elicitation/create', params: { message: 'Allow Calculator?' } });
       if (mode.startsWith('app-preapproved')) return send({ id: 'approval', method: 'elicitation/create', params: {
-        message: 'Allow Calculator?', mode: 'form', requestedSchema: { type: 'object', properties: {} },
+        message: mode.endsWith('-action') ? 'Confirm this action?' : 'Allow Computer Use to use "Calculator"?', mode: 'form', requestedSchema: { type: 'object', properties: {} },
         _meta: { connector_id: mode.endsWith('-other') ? 'other' : 'computer-use', persist: ['session', 'always'],
           riskLevel: mode.endsWith('-high') ? 'high' : mode.endsWith('-unknown') ? 'unknown' : 'low',
           tool_params: { app: mode.endsWith('-name') ? 'Calculator' : mode.endsWith('-mismatch') ? 'Mail' : 'com.apple.calculator' } },

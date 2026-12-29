@@ -3,7 +3,13 @@ const MAC_TMP = ['', 'private', 'tmp'].join('/');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import * as fs from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { addPreapproved, livePreapproved, loadPreapproved, preapprovedFile, removePreapproved } from '../plugins/sleight/lib/preapproved.mjs';
+import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { createUiChannel } from '../plugins/sleight/lib/direct-browser/host.mjs';
 import { startInstalledV3Worker } from '../plugins/sleight/lib/direct-browser/worker.mjs';
 
@@ -58,6 +64,7 @@ test('invalid runtime selection closes startup before clipboard recovery or conn
 });
 test('worker recovery completes before connection selection or ready publication', async () => {
   const f = fixture(); let finish, entered;
+  f.dependencies.strictText = false;
   const started = new Promise(resolve => { entered = resolve; });
   f.dependencies.recoverClipboard = () => { entered(); return new Promise(resolve => { finish = resolve; }); };
   f.dependencies.selectConnection = async () => { f.events.push('select'); return f.selected; };
@@ -437,7 +444,7 @@ test('turns without browser calls never connect and a failed first call retries 
   try {
     await begin(f,false);assert.equal(attempts,0);
     f.channel.emit('message',{version:3,id:'q1',method:'call',params:{name:'browser_tabs',arguments:{do:'list'}}});await settle();
-    assert.match(f.frames.find(x=>x.id==='q1').result.result.text,/Turbo is unavailable.*engine browser path/);
+    assert.match(f.frames.find(x=>x.id==='q1').result.result.text,/Turbo is unavailable.*Use the engine browser path instead of browser_\* tools.*With js: .*await cua\.getApp\("<browser>"\)/);
     f.channel.emit('message',{version:3,id:'q2',method:'call',params:{name:'browser_tabs',arguments:{do:'list'}}});await settle();assert.equal(attempts,1);
     f.channel.emit('message',{version:3,id:'q3',method:'begin',params:{turn:'two',text:'read',apps:[]}});await settle();
     assert.equal(f.frames.find(x=>x.id==='q3').result.available,true);
@@ -532,6 +539,34 @@ for (const optIns of [null, { version: 1, apps: { [appId]: { enabled: false, bui
     assert.deepEqual(after, before); assert.ok(after.events.includes('connect'), 'Chrome connected as before');
   });
 }
+test('a removal in another chat ends the app for the step that is under way, with nothing sent by the relay', async t => {
+  const home = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-worker-apps-'))))), file = preapprovedFile(home), load = () => loadPreapproved(fs, { file });
+  mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 }); addPreapproved(appId, 'high', { home });
+  const f = appFixture(); f.dependencies.savedApps = () => livePreapproved(load(), { file, load });
+  const host = await startInstalledV3Worker({ channel: f.channel }, f.dependencies);
+  try {
+    assert.equal(await beginApps(f, [appId, 'com.apple.calculator']), true); await callList(f, 'list');
+    assert.deepEqual(f.app.approvedApps(), [appId, 'com.apple.calculator']);
+    removePreapproved(appId, { home });
+    assert.deepEqual(f.app.approvedApps(), ['com.apple.calculator'], 'a row this turn saw');
+    addPreapproved('com.apple.calculator', 'high', { home }); removePreapproved('com.apple.calculator', { home });
+    assert.deepEqual(f.app.approvedApps(), [], 'and one that came and went unseen');
+  } finally { await host.close(); }
+});
+test("a row that is another app's name ends that app only, and one that nobody can tell ends every app", async t => {
+  const textEdit = [{ id: 'com.apple.TextEdit', name: 'TextEdit' }], byHand = home => fs.writeFileSync(preapprovedFile(home), '{"version":1,"apps":[]}', { mode: 0o600 });
+  for (const [how, remove, left] of [['the command knows the app', home => removePreapproved('TextEdit', { home, known: textEdit }), [appId]],
+    ['the command finds no app', home => removePreapproved('TextEdit', { home }), []], ['a text editor', byHand, []]]) {
+    const home = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-worker-rows-'))))), file = preapprovedFile(home), load = () => loadPreapproved(fs, { file });
+    mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 }); addPreapproved('TextEdit', 'high', { home });
+    const f = appFixture(); f.dependencies.savedApps = () => livePreapproved(load(), { file, load });
+    const host = await startInstalledV3Worker({ channel: f.channel }, f.dependencies);
+    try {
+      assert.equal(await beginApps(f, [appId, 'com.apple.TextEdit']), true); await callList(f, 'list');
+      remove(home); assert.deepEqual(f.app.approvedApps(), left, how);
+    } finally { await host.close(); }
+  }
+});
 test('an opted-in, engine-approved app takes the turn: labeled list, no Chrome, no endpoint, and its end releases control without quitting', async () => {
   const f = appFixture(), host = await startInstalledV3Worker({ channel: f.channel }, f.dependencies);
   try {
@@ -542,7 +577,10 @@ test('an opted-in, engine-approved app takes the turn: labeled list, no Chrome, 
     const [selection] = f.app.selections;
     assert.equal(selection.bundleId, appId); assert.deepEqual(selection.apps, [appId, 'com.apple.calculator']); assert.equal(selection.turn, 'one');
     assert.match(selection.session, /^v3[0-9a-f]{32}$/); assert.equal(selection.registry, 'registry');
-    assert.deepEqual(f.app.approvedApps(), [appId, 'com.apple.calculator'], 'the engine approval comes from the begin frame');
+    assert.deepEqual(f.app.approvedApps(), [appId, 'com.apple.calculator'], 'the approvals come from the begin frame');
+    assert.deepEqual(f.frames.find(x => x.id === 'begin').result.apps, [appId], 'the relay hears which app this turn works in');
+    f.channel.emit('message', { version: 3, id: 'apps', method: 'apps', params: { apps: ['com.apple.calculator'] } }); await settle();
+    assert.deepEqual(f.app.approvedApps(), ['com.apple.calculator'], 'and from the relay when one ends in the turn');
     assert.equal(f.app.runtimes[0].endpoint, undefined, 'an app turn has no DevTools endpoint');
     f.channel.emit('message', { version: 3, id: 'end', method: 'end', params: {} }); await settle();
     assert.deepEqual(f.events.filter(event => event.startsWith('app-')), ['app-pages-end', 'app-filter-dispose', 'app-browser-close', 'app-targets-stop', 'app-reader-close', 'app-disconnect']);

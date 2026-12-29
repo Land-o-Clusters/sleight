@@ -18,9 +18,9 @@ internal static class DriverIdentity
     static readonly string[] TerminalNames = { "windowsterminal", "wt", "conhost", "openconsole", "powershell", "pwsh", "powershell_ise",
         "cmd", "mintty", "bash", "git-bash", "wsl", "ubuntu", "debian", "kali", "conemu", "conemu64", "cmder",
         "alacritty", "wezterm", "wezterm-gui", "hyper", "tabby" };
-    static readonly string[] AiNames = { "chatgpt", "codex", "atlas" };
+    static readonly string[] StoreNames = { "1password.exe", "bitwarden.exe", "dashlane.exe", "lastpass.exe", "keepassxc.exe", "enpass.exe", "proton pass.exe" };
+    static readonly string[] PromptNames = { "credentialuibroker.exe", "consent.exe", "logonui.exe", "smartscreen.exe", "systemsettings.exe", "credwiz.exe" };
     const string TerminalAumid = @"\Amicrosoft\.windowsterminal(?:preview)?_";
-    const string AiAumid = @"\Aopenai\.(?:chatgpt|codex|atlas)(?:[._!-]|\z)";
     const string TerminalClass = "ConsoleWindowClass";
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     static extern int SHGetKnownFolderPath(ref Guid folder, uint flags, IntPtr token, out IntPtr path);
@@ -90,22 +90,22 @@ internal static class DriverIdentity
         var identities = new[] { window.Image, window.OriginalFilename, window.ProductName }
             .Select(value => Regex.Replace(Path.GetFileName(value ?? ""), @"\.exe\z", "", RegexOptions.IgnoreCase).ToLowerInvariant());
         string aumid = (window.Aumid ?? "").ToLowerInvariant();
-        return TerminalNames.Intersect(identities).Any() || AiNames.Intersect(identities).Any() ||
-            window.ClassName == TerminalClass || Regex.IsMatch(aumid, TerminalAumid) || Regex.IsMatch(aumid, AiAumid);
+        return TerminalNames.Intersect(identities).Any() ||
+            window.ClassName == TerminalClass || Regex.IsMatch(aumid, TerminalAumid);
     }
-    // This check also runs for each owned popup and for the live root of an
-    // action. Allowing a terminal never allows its safety/settings surface.
-    internal static bool ForbiddenSettings(WindowRecord window)
+    internal static string ProtectedSurface(WindowRecord window)
     {
-        return ForbiddenTarget(window) && Regex.IsMatch((window.Title ?? "").Trim(),
-            @"\A(?:(?:settings|preferences|réglages|einstellungen|impostazioni|configuración|ajustes|preferencias|設定|设置|偏好设置)(?:…|\.{3})?|(?:settings|preferences)(?:\s*[-:|]\s*.+)?|.+?\s*[-:|]\s*(?:settings|preferences)|general|profiles|startup|interaction|appearance|rendering|compatibility|actions|defaults)\z",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        string file = (Path.GetFileName(window.Image) ?? "").ToLowerInvariant();
+        if (PromptNames.Contains(file) || String.Equals(window.Aumid, "windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase))
+            return "FORBIDDEN_SETTINGS";
+        return StoreNames.Contains(file) ? "FORBIDDEN_TARGET" : null;
     }
     internal static void ApplyPolicy(WindowRecord window)
     {
         if (UnresolvedHost(window)) { window.Refused = "HOSTED_APP_UNRESOLVED"; window.RefusalStep = "frame"; return; }
         if (window.Refused != null) return;
-        if (ForbiddenSettings(window)) { window.Refused = "FORBIDDEN_SETTINGS"; return; }
+        window.Refused = ProtectedSurface(window);
+        if (window.Refused != null) return;
         if (!AllowForbiddenTargets && ForbiddenTarget(window)) { window.Refused = "FORBIDDEN_TARGET"; return; }
         window.RefusalStep = "catalog";
         try {

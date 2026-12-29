@@ -22,19 +22,19 @@ function external(source, name, implementation) {
 export function headlessPerson(sources) {
   let input = sources['DriverInput.cs'], inventory = sources['DriverInventory.cs'], hook = sources['DriverHook.cs'];
   for (const [name, implementation] of [
-    ['GetForegroundWindow', 'return PersonReviewChecks.Foreground;'],
+    ['GetForegroundWindow', 'return PersonReviewChecks.ForegroundWindow();'],
     ['GetCursorPos', 'point = new DriverPoint(10, 20); return PersonReviewChecks.CursorOk;'],
     ['WindowFromPoint', 'return PersonReviewChecks.Pointer;'],
     ['GetWindowThreadProcessId', 'return PersonReviewChecks.Thread(hwnd, out pid);'],
     ['IsChild', 'return PersonReviewChecks.Child(parent, child);'],
-    ['GetLastInputInfo', 'PersonReviewChecks.LastReads++; input.Time = PersonReviewChecks.LastInput; return PersonReviewChecks.LastOk;'],
+    ['GetLastInputInfo', 'PersonReviewChecks.LastReads++; input.Time = PersonReviewChecks.LastInput; PersonReviewChecks.OnLastInput(); return PersonReviewChecks.LastOk;'],
     ['PostMessageW', 'return PersonReviewChecks.Post(hwnd, message, wParam, lParam);'],
     ['SendMessageTimeoutW', 'result = new UIntPtr(1); return new IntPtr(1);'],
     ['GetKeyboardLayout', 'return new IntPtr(1);'],
     ['MapVirtualKeyExW', 'return code;'],
   ]) input = external(input, name, implementation);
   input = once(input, 'age = unchecked((uint)Environment.TickCount - last);', 'age = unchecked(PersonReviewChecks.InputNow - last);');
-  input = once(input, 'handle => DriverInventory.Observe(handle)', 'handle => PersonReviewChecks.Observe(handle)');
+  input = once(input, 'DriverInventory.Bindings.Bound', 'handle => PersonReviewChecks.Observe(handle)');
   for (const point of ['foreground', 'pointer']) input = once(input,
     `ActivityPid(${point}, ${point}Pid, window, DriverInput.IsChild, DriverInventory.LiveHostedAppPid)`,
     `ActivityPid(${point}, ${point}Pid, window, DriverInput.IsChild, PersonReviewChecks.Hosted)`);

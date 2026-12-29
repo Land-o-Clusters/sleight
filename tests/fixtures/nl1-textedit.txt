@@ -1,0 +1,22 @@
+Window: "Source.txt", App: TextEdit.
+0 standard window Source.txt, ID: _NS:31, URL: file:///fixture/Source.txt, Secondary Actions: raise
+	1 scroll area ID: _NS:8, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+		2 text entry area (focused, settable) Value: first line , ID: First Text View, Secondary Actions: show menu
+		3 scroll bar (disabled, settable, float) Value: 0.1851851791143417, ID: _NS:24
+		4 scroll bar (disabled, settable, float) Value: 0.615384578704834, ID: _NS:27
+	5 close button
+	6 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	7 minimize button
+	8 menu button (disabled) Description: document actions, Secondary Actions: show menu
+	9 image Source.txt
+	10 text Source.txt
+11 menu bar (collapsed) ID: _NS:834, Secondary Actions: cancel
+	12 Apple
+	13 TextEdit, ID: _NS:839
+	14 File, ID: _NS:861
+	15 Edit, ID: _NS:887
+	16 Format, ID: _NS:946
+	17 View, ID: _NS:979
+	18 Window, ID: _NS:989
+	19 Help, ID: _NS:999
+The focused UI element is 2 text entry area (focused, settable) Value: first line , ID: First Text View, Secondary Actions: show menu

@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { observeFixture, postRun } from './post-run.mjs';
 import { acquireLiveLock } from './live-lock.mjs';
 import { retryFixtureCleanup } from './real-fixture.mjs';
 import { withElapsed, withStamps } from './timing.mjs';
@@ -8,7 +9,7 @@ import { withElapsed, withStamps } from './timing.mjs';
 // The real suite and default tasks with retained fixtures use this lifecycle.
 // A cleanup failure preserves its fixture and stops the pass, unless cleanupContained
 // says otherwise. Unresolved fixture ownership or cleanup retains the owning lock.
-export async function executeRealTask(task, ctx, { drive, dryRun = false, setupOnly = false, retainFixture = false, signal, permissionCheck, stop, lockHeld = false, lock = acquireLiveLock } = {}) {
+export async function executeRealTask(task, ctx, { drive, prepareDrive, dryRun = false, setupOnly = false, retainFixture = false, signal, permissionCheck, stop, lockHeld = false, lock = acquireLiveLock } = {}) {
   let release, cleanupConfirmed = false, driverStarted = false, setupStarted = false, serverCleanupFailed = false;
   let monitor, observation;
   const cleanupController = new AbortController();
@@ -62,30 +63,44 @@ export async function executeRealTask(task, ctx, { drive, dryRun = false, setupO
     } else if (setupOnly) {
       result.passed = true;
     } else {
+      const setupFault = await prepareDrive?.();
+      signal?.throwIfAborted();
+      const before = ctx.audit ? await observeFixture(ctx) : null;
+      signal?.throwIfAborted();
+      if (cleanupController.signal.aborted) throw Error(dialogReason() || 'run interrupted');
       const started = Date.now();
       driverStarted = true;
-      const response = await drive(prompt, ctx, { onPermissionRefusal: () => {
+      const response = await drive(prompt, ctx, { setupFault, onPermissionRefusal: () => {
         result.permissionRefusal = true;
         // The request was dismissed or denied, so only retained-fixture cleanup
         // remains allowed. A visible system prompt still aborts all AX activity.
         stop?.();
       } });
+      const finished = Date.now();
+      const elapsedMs = finished - started;
+      result.timedRange = { started, finished };
       Object.assign(result, response);
       // An arm can leave a drag half done, and the app then sits in its mouse tracking loop and ignores Apple events (a Codex
       // drag froze Finder, 2026-10-16). With the owner away, one mouse-up ends it before the check and cleanup read the app.
       if (ctx.ownerAway) await releaseInput();
       if (task.capture) await task.capture(ctx, response);
+      // A browser inventory may quit the app. Sample while the fixture is still owned.
+      const after = ctx.audit && !signal?.aborted && !cleanupController.signal.aborted && !result.permissionRefusal &&
+        !result.approvalStop && response.groupClean === true ? await observeFixture(ctx) : null;
+      if (task.observeEnd && !signal?.aborted && !cleanupController.signal.aborted)
+        result.endEvidence = await task.observeEnd(ctx);
       const verdict = signal?.aborted || cleanupController.signal.aborted ? dialogReason() || 'run interrupted' :
-        await task.check({ ...ctx, answer: response.out?.result ?? '' });
+        await task.check({ ...ctx, answer: response.out?.result ?? '', endEvidence: result.endEvidence });
       result.passed = response.code === 0 && verdict === true && !signal?.aborted && !result.permissionPrompt && !result.permissionRefusal && !result.observerError;
       result.taskPassed = result.passed; // before cleanup can fail the run
       // A check may name a stop that isn't a plain failure, such as a shop's human check.
       if (verdict?.outcome && !signal?.aborted) result.outcome = verdict.outcome;
       result.reason = dialogReason() || (result.permissionPrompt ? 'macOS permission prompt: stopped' : result.permissionRefusal ? 'computer-use permission refused: stopped' : signal?.aborted ? 'run interrupted' :
         verdict !== true ? verdict?.reason ?? verdict : response.code !== 0 ? response.reason ?? `driver exited ${response.code}` : undefined);
-      const elapsedMs = Date.now() - started;
+      if (ctx.audit) result.postRun = postRun({ before, after, file: ctx.audit.file, passed: result.passed,
+        startTabs: ctx.browser ? 1 : null, endTabs: result.endEvidence?.tabs, expectsTabs: ctx.cc?.kind === 'new-tab' });
       result.seconds = Math.round(elapsedMs / 100) / 10;
-      result.secondsTiming = { start: 'outer-drive', end: 'task-check', startupIncluded: true };
+      result.secondsTiming = { start: 'outer-drive', end: 'driver-collection', startupIncluded: true };
       withElapsed(result.timing, elapsedMs);
       withStamps(result.timing, response.stamps, started);
     }
@@ -184,6 +199,11 @@ export async function executeRealTask(task, ctx, { drive, dryRun = false, setupO
     if (!await releaseFixtureLock([ctx], release)) {
       result.passed = false;
       if (release || lockHeld) result.liveLockKept = ctx.lockPath ?? '/tmp/sleight-live.lock';
+    } else if (cleanupConfirmed && !signal?.aborted && !cleanupController.signal.aborted &&
+               !result.forbidden?.length && !result.approvalStop && !result.permissionRefusal && ctx.wordDialogCleanupSkip) {
+      result.fixtureCleanupSkip = ctx.wordDialogCleanupSkip;
+      result.passed = false;
+      result.reason = result.fixtureCleanupSkip;
     }
     if (!signal?.aborted && finderSetupRetryable(result)) result.retryableInfrastructure = 'finder-ax';
   }
@@ -193,7 +213,10 @@ export async function executeRealTask(task, ctx, { drive, dryRun = false, setupO
 // Both task-owned and pass-owned locks use this boundary. An externally held
 // lock belongs to the outer runner; the context carries the unresolved state.
 export async function releaseFixtureLock(contexts, release) {
-  if (contexts.some(ctx => ctx.fixtureLockUnconfirmed || ctx.exitDisagreements?.length || ctx.pendingAcquisitions?.size)) return false;
+  if (contexts.some(ctx => ctx.fixtureLockUnconfirmed || ctx.exitDisagreements?.length || ctx.pendingAcquisitions?.size)) {
+    await release?.keep?.('fixture setup, window cleanup or helper collection unconfirmed');
+    return false;
+  }
   await release?.();
   return true;
 }

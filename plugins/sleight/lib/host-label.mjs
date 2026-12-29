@@ -54,3 +54,18 @@ export function hostLabel(info) {
 }
 
 export const validHostLabel = value => typeof value === 'string' && LABEL.test(value);
+
+// Claude Code keeps "Claude" in the panel. Other hosts use clientInfo.title, or a titled
+// form of clientInfo.name ("cursor" becomes "Cursor"). Missing identity stays "this agent".
+// Claude Code is a positive signal only: the client name "claude-code", which both the CLI (2.1.289) and the desktop
+// app's Code tab (its bundled 2.1.299) send, or, with no client name at all, Claude Code's own CLAUDE_CODE_ENTRYPOINT.
+// Any other name, a lookalike such as "claude-desktop" included, is a host without the mod (see relay modHost).
+export function hostWording(info, env = process.env) {
+  const name = typeof info?.name === 'string' && info.name.trim() ? info.name.trim() : undefined;
+  const claudeCode = name ? name === 'claude-code' : !!env.CLAUDE_CODE_ENTRYPOINT;
+  if (claudeCode) return { claudeCode: true, host: 'Claude', panel: 'claude-code' };
+  // The same name the menu bar shows ("Cursor" for Cursor's cursor-vscode). An odd name gets the generic wording.
+  const host = hostName(info);
+  if (!host) return { claudeCode: false, host: undefined, panel: 'generic' };
+  return { claudeCode: false, host, panel: host };
+}

@@ -1,13 +1,16 @@
+import { consentHostInputs, readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
-import test from 'node:test';
+import test, { after as afterAll } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { mkdtempSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './helpers/native-launch.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import { macCommandSkip } from './requirements.mjs';
+import { ringDumpBatch } from './fixtures/ring-dump-batch.mjs';
 
 // The ring through --ring-plan-dump: the host's own planner and scheduling runtime on a simulated clock, with no panel and
 // no layer. Each output line is an effect (draw, drop, hide, park, fade, release) and the last is "end".
@@ -18,23 +21,26 @@ const act = (kind = 'click', extra = {}) => ({ hand: 'act', ...target, kind, at:
 const aim = extra => ({ hand: 'aim', ...target, kind: 'click', at: [100, 100], holdMs: 0, ...extra });
 const status = (state, extra = {}) => ({ hand: 'status', ...target, state, ...extra });
 const clock = seconds => ({ dumpClock: seconds });
+// One host process runs every --ring-plan-dump case in this file, each on fresh stdin (tests/fixtures/ring-dump-batch.mjs).
+const ringBatch = ringDumpBatch(sourcePath);
 let binary;
 function build(t) {
   if (binary) return binary;
   const dir = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-ring-'))));
   const output = join(dir, 'consent-host');
   const started = performance.now();
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), sourcePath, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...consentHostInputs(dir, ringBatch.source(dir)), '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   binary = output;
   t.diagnostic(`compileMs=${Math.round(performance.now() - started)} binaryBytes=${statSync(binary).size}`);
   return binary;
 }
+const ring = ringBatch.child(() => binary);
+afterAll(() => ring.close());
 function run(t, frames, flags = ['--cursor-style=ring']) {
-  return spawnSync(build(t), ['--ring-plan-dump', ...flags], {
-    input: frames.map(f => JSON.stringify(f) + '\n').join(''), encoding: 'utf8', timeout: 20000, maxBuffer: 1 << 28,
-    env: { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8' },
-   killSignal: 'SIGKILL' });
+  build(t);
+  return ring.run(['--ring-plan-dump', ...flags], frames.map(f => JSON.stringify(f) + '\n').join(''),
+    { timeout: 20000, maxBuffer: 1 << 28, env: { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8' } });
 }
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} != ${b}`);
 // Every drawn plan: monotonic keyTimes from 0 to 1, a value per time, every track inside the plan, and D2's budget.
@@ -464,7 +470,7 @@ test('ring mode: launch styles are strict and the live reader accepts or rejects
 });
 
 test('ring source: Core Animation only, no timer, display link or per-frame Swift callback', () => {
-  const source = readFileSync(sourcePath, 'utf8');
+  const source = readConsentHostSource(sourcePath);
   const section = name => source.match(new RegExp(`// BEGIN ${name}\\n([\\s\\S]*?)// END ${name}`))?.[1];
   const ring = section('RING PLAN') + section('RING RUNTIME');
   assert.doesNotMatch(ring, /\bTimer\b|CADisplayLink|DispatchQueue|asyncAfter|repeatCount/);

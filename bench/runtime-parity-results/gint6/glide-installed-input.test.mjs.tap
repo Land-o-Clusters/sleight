@@ -1,0 +1,53 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: installed startup prepares an input capability against the current helper build
+ok 1 - installed startup prepares an input capability against the current helper build
+  ---
+  duration_ms: 26.208
+  type: 'test'
+  ...
+# Subtest: installed startup closes a helper that refuses input or reports another build
+ok 2 - installed startup closes a helper that refuses input or reports another build
+  ---
+  duration_ms: 27.786334
+  type: 'test'
+  ...
+# Subtest: doctor reads both native grants and collects its helper
+ok 3 - doctor reads both native grants and collects its helper
+  ---
+  duration_ms: 24.558042
+  type: 'test'
+  ...
+# Subtest: Glide setup checks grants through the real driver client and closes without input or capture
+ok 4 - Glide setup checks grants through the real driver client and closes without input or capture
+  ---
+  duration_ms: 17.877583
+  type: 'test'
+  ...
+# Subtest: installed helper retains Stop wiring while typing
+ok 5 - installed helper retains Stop wiring while typing
+  ---
+  duration_ms: 23.3245
+  type: 'test'
+  ...
+# Subtest: own doctor renders actual preflight grants and reports unavailable helpers explicitly
+ok 6 - own doctor renders actual preflight grants and reports unavailable helpers explicitly
+  ---
+  duration_ms: 0.577208
+  type: 'test'
+  ...
+# Subtest: doctor and watch preserve build identity through the real driver client
+ok 7 - doctor and watch preserve build identity through the real driver client
+  ---
+  duration_ms: 18.668125
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 306.656667

@@ -1,7 +1,9 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -12,7 +14,7 @@ import { swiftModuleCache } from '../bench/swift-cache.mjs';
 // The 2026-10-22 qualification runs: the click that answered a card left the accessory host active with no window, and when the
 // worker and its host exited, VS Code (the card's app, its window under the card) came to the front. The host now hands
 // activation back when a card closes. These tests drive the decision with fakes; nothing is shown or activated.
-const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const source = readConsentHostSource();
 
 test('cards and alerts record who was in front, follow the person to the activating click, and hand activation back', () => {
   assert.match(source, /activeAsk = \(id, panel\); if !panel.passive \{ focus\.presenting\(data\) \}; panel\.show\(\); return/);
@@ -121,7 +123,7 @@ check(cardTarget(unlaunched)?.pid == nil && cardTarget(unlaunched)?.bundle == "c
 check(cardTarget(alert) == nil, "no target")
 print("pass")
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   assert.equal(run.stdout.trim(), 'pass', run.stdout + run.stderr);

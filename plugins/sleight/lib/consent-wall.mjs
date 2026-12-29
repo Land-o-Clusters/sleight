@@ -1,3 +1,6 @@
+import { unescapeTreeValue } from './repl/tree-value.mjs';
+import { treeRowFields } from './tree-fields.mjs';
+import { paymentKey, typedActivation } from './payment-gate.mjs';
 // These closure-free classifiers also run in the engine REPL and Chromium's
 // isolated utility world. Page claims never supply authority to this policy.
 export function resetsCookies(text) {
@@ -89,7 +92,7 @@ export function consentSurface(text) {
     if (row) {
       const depth = row[1].length, body = row[3];
       const modal = /^(?:dialog|alert dialog|alertdialog|sheet|alert)\b/.test(body) || consentManager(body);
-      const html = /^HTML content\b/i.test(body);
+      const html = /^(?:HTML content|web area)\b/i.test(body);
       // Column-zero non-root numbers can be wrapped label text. Keep their
       // words in every open modal without treating them as subtree boundaries.
       if (depth || row[2] === '0' || body === 'menu bar' || modal || html) {
@@ -103,8 +106,10 @@ export function consentSurface(text) {
       }
     }
     for (const parent of stack) if (parent.surface) {
-      parent.surface.words.push(line);
-      parent.surface.web ||= !!row && /^HTML content\b/i.test(row[3]);
+      const parsed = row && treeRowFields(row[3], undefined, 'Frame');
+      parent.surface.words.push(parsed ? [parsed.prefix, ...parsed.fields.map(([key, value]) =>
+        `${key}: ${key === 'Value' ? unescapeTreeValue(value) : value}`)].join(' ') : line);
+      parent.surface.web ||= !!row && /^(?:HTML content|web area)\b/i.test(row[3]);
     }
   }
   // A web-only read still needs verification. In a multi-window read, web
@@ -116,6 +121,29 @@ export function consentSurface(text) {
       /(?<![\p{L}\p{N}])(?:cookies?|consents?|tracking|Einwilligung(?:en)?|privacy[ -](?:choices?|settings|preferences|options|cent(?:er|re)))(?![\p{L}\p{N}])/iu.test(observed) ||
       cookieWording(observed) || consentManager(observed);
   });
+}
+
+// Firefox exposes the recorded checkout wall as a named container.
+function glideConsentTree(text) {
+  return text.replace(/^(\t+\d+ )(?:container|group) (?=(?:Description: )?Cookie notice(?:,|$))/gmi, '$1dialog ');
+}
+
+export function glideScrollConsent(text) {
+  if (!consentSurface(text)) return;
+  text = glideConsentTree(text);
+  if (engineConsent('click', [-1], text)?.blocked) return { blocked: true };
+  // The existing completion check asks whether any classified wall remains.
+  if (!engineConsent('click', [], text, {}).blocked) return;
+  const controls = new Set();
+  for (const [, row, body] of text.matchAll(/^\t+(\d+) ((?:button|link|check box|radio button|switch|pop up button)\b[^\n]*)$/gm)) {
+    const id = Number(row);
+    const [own, ...fields] = body.split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions|Frame): )/);
+    const label = own.replace(/^(?:button|link|check box|radio button|switch|pop up button)(?: \([^)]*\))* /, '');
+    const description = fields.find(field => field.startsWith('Description: '))?.slice(13);
+    if (Number.isSafeInteger(id) && (declinesCookies(label) || declinesCookies(description))) controls.add(id);
+  }
+  const rejects = [...controls].filter(id => engineConsent('click', [id], text)?.decline === true);
+  return { blocked: true, ...(rejects.length === 1 ? { reject: rejects[0] } : {}) };
 }
 
 export function engineConsent(name, args, text, after = false) {
@@ -163,27 +191,28 @@ export function engineConsent(name, args, text, after = false) {
     last = id;
     bodies.set(id, m[3]);
     while (stack.length && stack.at(-1).depth >= m[1].length) stack.pop();
-    const body = m[3], parts = body.split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions|Frame): )/);
-    const own = parts[0].replace(/^(?:standard window|HTML content|alert dialog|alertdialog|dialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form|group|container|button|link|text|heading|check box|text field|switch|image)(?: \([^)]*\))*(?: |$)/, '');
-    const description = parts.find(part => part.startsWith('Description: '))?.slice(13);
+    const body = m[3], { label, fields } = treeRowFields(body, undefined, 'Frame', true);
+    const own = label.startsWith('Value: ') ? unescapeTreeValue(label) : label;
+    const attributes = new Map([...fields].reverse());
+    const description = attributes.get('Description');
     // Geometry is optional in an engine tree. Never infer a point target from
     // its label or proximity when that observation has no frame.
-    const geometry = parts.find(part => part.startsWith('Frame: '))?.slice(7);
+    const geometry = attributes.get('Frame');
     let frame;
     if (geometry) {
       const values = geometry.match(/-?\d+(?:\.\d+)?/g)?.map(Number);
       if (values?.length === 4 && values[2] > 0 && values[3] > 0) frame = values;
     }
-    const row = { id, section, depth: m[1].length, body, own, name: description ?? own, frame,
-      words: [own, description !== own ? description : '', parts.find(part => part.startsWith('Value: '))?.slice(7)].filter(Boolean).join(' '),
+    const row = { id, section, depth: m[1].length, body, own, attributes, name: description ?? own, frame,
+      words: [own, description !== own ? description : '', unescapeTreeValue(attributes.get('Value'))].filter(Boolean).join(' '),
       ancestors: stack.length ? [stack.at(-1), ...stack.at(-1).ancestors] : [] };
     rows.push(row); stack.push(row);
   }
-  const boundary = row => /^(?:HTML content|standard window|dialog|alert dialog|alertdialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form)\b/.test(row.body);
+  const boundary = row => /^(?:HTML content|web area|standard window|dialog|alert dialog|alertdialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form)\b/i.test(row.body);
   const under = (row, root) => row === root || row.ancestors.includes(root);
   const scopedUnder = (row, root) => row === root || under(row, root) && !row.ancestors.slice(0, row.ancestors.indexOf(root)).some(boundary) && !boundary(row);
   const container = row => {
-    const cmp = consentManager(row.name + ' ' + row.own + ' ' + (/, ID: ([^,]+)/.exec(row.body)?.[1] ?? ''));
+    const cmp = consentManager(row.name + ' ' + row.own + ' ' + (row.attributes.get('ID') ?? ''));
     const dialog = /^(?:dialog|alert dialog|alertdialog)\b/.test(row.body);
     // AX exposes dialog roles, but no CSS fixed/sticky observation. A named
     // region or heading cannot supply that missing shape.
@@ -192,7 +221,16 @@ export function engineConsent(name, args, text, after = false) {
       ![other, ...other.ancestors.slice(0, other.ancestors.indexOf(row))].some(part => /^link\b/.test(part.body) && policyLinkText(part.name || rows.filter(r => r === part || under(r, part)).map(r => r.words).join(' ')))).map(other => other.words).join(' ').replace(/\s+/g, ' ').trim();
     if (dialog && resetsCookies(words) && !cookieWording(words)) return;
     if (cmp) return { row, ask: true };
-    const fullText = rows.filter(other => under(other, row)).map(other => other.words).join(' ').replace(/\s+/g, ' ').trim();
+    // Keep the original wall size budget. The shared parser splits more roles
+    // and role-first fields, which can otherwise make a long menu look short.
+    const fullText = rows.filter(other => under(other, row)).map(({ body }) => {
+      const parts = body.replace(/\bValue: (.*?)(?=, (?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions|Frame): |$)/g,
+        (_, value) => 'Value: ' + unescapeTreeValue(value))
+        .split(/, (?=(?:Description|Value|Help|ID|URL|Placeholder|Secondary Actions|Frame): )/);
+      const own = parts[0].replace(/^(?:standard window|HTML content|web area|alert dialog|alertdialog|dialog|sheet|alert|region|section|main|navigation|banner|complementary|content info|form|group|container|button|link|text|heading|check box|text field|switch|image)(?: \([^)]*\))*(?: |$)/i, '');
+      const description = parts.find(part => part.startsWith('Description: '))?.slice(13);
+      return [own, description !== own ? description : '', parts.find(part => part.startsWith('Value: '))?.slice(7)].filter(Boolean).join(' ');
+    }).join(' ').replace(/\s+/g, ' ').trim();
     if (fullText.length >= 1500) return;
     // A cookie settings control beside an Accept all control marks a wall even when the other wording is generic.
     const labels = rows.filter(other => scopedUnder(other, row) && /^(?:button|link)\b/.test(other.body)).map(other => String(other.name).replace(/\s+/g, ' ').trim());
@@ -218,8 +256,8 @@ export function engineConsent(name, args, text, after = false) {
     return { blocked: broken || !rows.length || !context || remains };
   }
   const keyed = /^(?:pressKey|typeText|paste)$/.test(name);
-  if (keyed && !(name === 'pressKey' && /(?:^|\+)(?:enter|return|numpadenter|space| |\r|\n)$/i.test(String(args[0])) ||
-    name === 'typeText' && /^(?: |\n|\r\n?)$/.test(String(args[0])))) return;
+  if (keyed && !(name === 'pressKey' && paymentKey(args[0]) ||
+    name === 'typeText' && typedActivation(args[0]))) return;
   const targetId = keyed ? focus : args[0];
   const unverifiable = { blocked: true, why: 'the cookie wall could not be verified from this read; read the window again' };
   if (broken && wallCandidate) {
@@ -259,3 +297,5 @@ export function engineConsent(name, args, text, after = false) {
   }
   return declineObservation;
 }
+
+export { unescapeTreeValue, treeRowFields };

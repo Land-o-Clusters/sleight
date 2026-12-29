@@ -1,0 +1,325 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E4: enrollment adds one launchTeam key and keeps every other entry, field and order
+ok 1 - E4: enrollment adds one launchTeam key and keeps every other entry, field and order
+  ---
+  duration_ms: 16.134458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 1: another team before first use binds OTHERTEAM1, names it, and the real app then gets a card
+ok 2 - case 1: another team before first use binds OTHERTEAM1, names it, and the real app then gets a card
+  ---
+  duration_ms: 146.02925
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 1 refused: a disk bundle replaced after the process started (native IDENTITY_CHANGED)
+ok 3 - case 1 refused: a disk bundle replaced after the process started (native IDENTITY_CHANGED)
+  ---
+  duration_ms: 94.6975
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 2: ad hoc signer is refused and the card offers no Always
+ok 4 - case 2: ad hoc signer is refused and the card offers no Always
+  ---
+  duration_ms: 150.953334
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 2: unsigned signer is refused and the card offers no Always
+ok 5 - case 2: unsigned signer is refused and the card offers no Always
+  ---
+  duration_ms: 94.173167
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 2: untrusted signer is refused and the card offers no Always
+ok 6 - case 2: untrusted signer is refused and the card offers no Always
+  ---
+  duration_ms: 92.82025
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: case 3: a translocated copy is refused, as is a disk/process path split (native IDENTITY_CHANGED)
+ok 7 - case 3: a translocated copy is refused, as is a disk/process path split (native IDENTITY_CHANGED)
+  ---
+  duration_ms: 324.814209
+  type: 'test'
+  ...
+# Subtest: case 4: two processes, same team: exactly one rename and the other is bound
+ok 8 - case 4: two processes, same team: exactly one rename and the other is bound
+  ---
+  duration_ms: 54.658083
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 4: two processes, different teams: the first write is kept and the second is refused
+ok 9 - case 4: two processes, different teams: the first write is kept and the second is refused
+  ---
+  duration_ms: 58.044458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: case 4: a refused write after the session loaded the list grants nothing (card)
+ok 10 - case 4: a refused write after the session loaded the list grants nothing (card)
+  ---
+  duration_ms: 78.857
+  type: 'test'
+  ...
+# Subtest: case 5: an entry removed before the lock is refused and not created again; a lowered riskLevel is kept
+ok 11 - case 5: an entry removed before the lock is refused and not created again; a lowered riskLevel is kept
+  ---
+  duration_ms: 12.140833
+  type: 'test'
+  ...
+# Subtest: case 5: the runtime never creates a missing entry (no file, an app without an entry)
+ok 12 - case 5: the runtime never creates a missing entry (no file, an app without an entry)
+  ---
+  duration_ms: 5.379167
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 6: a hand edit between the locked read and the rename aborts with the edit intact and no temp file
+ok 13 - case 6: a hand edit between the locked read and the rename aborts with the edit intact and no temp file
+  ---
+  duration_ms: 6.401792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: case 6: the runtime shows a card when the file changed under the write
+ok 14 - case 6: the runtime shows a card when the file changed under the write
+  ---
+  duration_ms: 97.034584
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: case 7: a different recorded team is never replaced
+ok 15 - case 7: a different recorded team is never replaced
+  ---
+  duration_ms: 103.303584
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 8: duplicates and a case-only id difference are refused from the raw file
+ok 16 - case 8: duplicates and a case-only id difference are refused from the raw file
+  ---
+  duration_ms: 122.964875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 9: an Apple platform app records "apple"; empty developer or store teams are refused
+ok 17 - case 9: an Apple platform app records "apple"; empty developer or store teams are refused
+  ---
+  duration_ms: 367.155625
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 10: an app that is not installed gives APP_NOT_FOUND and leaves the teamless entry
+ok 18 - case 10: an app that is not installed gives APP_NOT_FOUND and leaves the teamless entry
+  ---
+  duration_ms: 96.869458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E9: a stopped teamless app launches without a card and records the team from the launched pid
+ok 19 - E9: a stopped teamless app launches without a card and records the team from the launched pid
+  ---
+  duration_ms: 100.972542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E9: a launched process that fails identity does not write
+ok 20 - E9: a launched process that fails identity does not write
+  ---
+  duration_ms: 89.884375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E9: a conflict after the launch revokes the session decision, so the next call asks
+ok 21 - E9: a conflict after the launch revokes the session decision, so the next call asks
+  ---
+  duration_ms: 98.648084
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E9: a storage without enroll keeps the launch card
+ok 22 - E9: a storage without enroll keeps the launch card
+  ---
+  duration_ms: 79.447917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 11: a process replaced during inspection, a policy warning or a failed audit is refused
+ok 23 - case 11: a process replaced during inspection, a policy warning or a failed audit is refused
+  ---
+  duration_ms: 322.572125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 12: a strict-check timeout gives a session card, and a later valid snapshot does not enroll (E6)
+ok 24 - case 12: a strict-check timeout gives a session card, and a later valid snapshot does not enroll (E6)
+  ---
+  duration_ms: 161.334167
+  type: 'test'
+  ...
+# Subtest: case 13: an enforcing build never writes the list or its sidecar
+ok 25 - case 13: an enforcing build never writes the list or its sidecar
+  ---
+  duration_ms: 1.751708
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 14: every SLEIGHT_ variable at 0 and a hostile display name cannot change the written team
+ok 26 - case 14: every SLEIGHT_ variable at 0 and a hostile display name cannot change the written team
+  ---
+  duration_ms: 140.236875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 14: every SLEIGHT_ variable at 1 and a hostile display name cannot change the written team
+ok 27 - case 14: every SLEIGHT_ variable at 1 and a hostile display name cannot change the written team
+  ---
+  duration_ms: 210.7725
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: case 14: an app without an entry and invalid teams never write
+ok 28 - case 14: an app without an entry and invalid teams never write
+  ---
+  duration_ms: 93.458375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: a storage without enroll never enrolls a running app
+ok 29 - a storage without enroll never enrolls a running app
+  ---
+  duration_ms: 98.395625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: audit names the recorded team and allow list shows the signer
+ok 30 - audit names the recorded team and allow list shows the signer
+  ---
+  duration_ms: 175.8575
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: an Apple-namespace id with a developer signer gets the card; with the Apple platform signer it enrolls
+ok 31 - an Apple-namespace id with a developer signer gets the card; with the Apple platform signer it enrolls
+  ---
+  duration_ms: 197.082292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: an app outside /Applications, /System/Applications and ~/Applications gets the card instead of enrolling
+ok 32 - an app outside /Applications, /System/Applications and ~/Applications gets the card instead of enrolling
+  ---
+  duration_ms: 88.6085
+  type: 'test'
+  ...
+# Subtest: case 6 read gap: an in-place edit during read refuses before rename or audit
+ok 33 - case 6 read gap: an in-place edit during read refuses before rename or audit
+  ---
+  duration_ms: 6.206209
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: an aborted write audits intent without claiming enrolled
+ok 34 - an aborted write audits intent without claiming enrolled
+  ---
+  duration_ms: 6.207792
+  type: 'test'
+  ...
+# Subtest: notice bundle ids refuse free text, underscores and trailing newlines
+ok 35 - notice bundle ids refuse free text, underscores and trailing newlines
+  ---
+  duration_ms: 5.772041
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E9: different process refuses and retry asks
+ok 36 - E9: different process refuses and retry asks
+  ---
+  duration_ms: 91.683709
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E9: post-launch warning refuses and retry asks
+ok 37 - E9: post-launch warning refuses and retry asks
+  ---
+  duration_ms: 101.385166
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E9: failed audit refuses and retry asks
+ok 38 - E9: failed audit refuses and retry asks
+  ---
+  duration_ms: 94.062292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: E8 runtime: an enforcing build keeps the card and never calls enrollment
+ok 39 - E8 runtime: an enforcing build keeps the card and never calls enrollment
+  ---
+  duration_ms: 85.645958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: E9 missing pending: a silent launch refuses when its pending record disappears
+ok 40 - E9 missing pending: a silent launch refuses when its pending record disappears
+  ---
+  duration_ms: 117.710083
+  type: 'test'
+  ...
+1..40
+# tests 40
+# suites 0
+# pass 40
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4474.37675

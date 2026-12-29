@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { guardStopMark, splitMenuActions, takeGuardStop, menuRemainder, dialogRemainder, dialogRefusal, returnedWindow, returnRefusal, stopNote, menuIdentity,
   unchangedMenuWindow, menuWindowRefusal, idleSample, tabRefusal, tabRemainder, tabFocusRefusal, parentLeaseRefusal, shownStandardWindows, parentLeaseGate, continuedNote, withoutStopTree, hasWholeTree, oneTabAdded, landingRefusal, replaceLastTree } from '../plugins/sleight/lib/menu-continuation.mjs';
 import { GUARD_MARK, GUARD_END } from '../plugins/sleight/lib/document-scope.mjs';
+import { escapeTreeValue } from '../plugins/sleight/lib/repl/tree-value.mjs';
 
 test('menu splitting preserves exact action spans across strings, comments and newlines', () => {
   for (const separator of ['; ', '\n', '; /* ; } */\n']) {
@@ -62,11 +63,11 @@ test('a receipt must identify the immediately preceding selector and the actual 
 test('native evidence requires every identity field, the same number, and HID idle plus the margin', async () => {
   const expected = { appId: 'org.test', title: 'report', url: null };
   const baseline = { ...expected, status: 'ok', matches: 1, epoch: 'helper', window: 1, windowNumber: 22,
-    pid: 123, processStart: 1, hidIdleSeconds: 1000 };
+    pid: 123, processStart: 1, targetQuietSeconds: 1000 };
   const forwardedAt = performance.now() - 100;
   assert.equal(unchangedMenuWindow(expected, baseline, baseline, forwardedAt), true);
-  for (const changed of [{ windowNumber: 23 }, { hidIdleSeconds: 0.12 }, { hidIdleSeconds: null },
-    { hidIdleSeconds: NaN }, { epoch: 'replacement' }, { pid: 999 }, { processStart: 2 },
+  for (const changed of [{ windowNumber: 23 }, { targetQuietSeconds: 0.12 }, { targetQuietSeconds: null },
+    { targetQuietSeconds: NaN }, { epoch: 'replacement' }, { pid: 999 }, { processStart: 2 },
     { matches: 2 }, { status: 'mismatch' }, { appId: 'other' }]) {
     assert.equal(unchangedMenuWindow(expected, baseline, { ...baseline, ...changed }, forwardedAt), false);
   }
@@ -232,12 +233,12 @@ test('LW2: refusal reasons name the first failing condition', () => {
     assert.equal(dialogRefusal(plan, bareReceipt, { ...covered, url: null, over, nativeIdentity: { windowNumber: 22, epoch: 'e', pid: 1 } }, bare), undefined, over);
     assert.equal(dialogRefusal(plan, bareReceipt, { ...covered, url: null, over, nativeIdentity: { windowNumber: 22, epoch: 'e' } }, bare), 'untitled-needs-certified-window', over);
   }
-  const observed = { ...covered, status: 'ok', matches: 1, headerMatches: 1, epoch: 'e', window: 1, windowNumber: 22, pid: 1, processStart: 1, hidIdleSeconds: 1000 };
+  const observed = { ...covered, status: 'ok', matches: 1, headerMatches: 1, epoch: 'e', window: 1, windowNumber: 22, pid: 1, processStart: 1, targetQuietSeconds: 1000 };
   const since = performance.now() - 10;
   const b = { ...observed, title: '', window: 2, windowNumber: 31 };
   for (const [args, reason] of [[[covered, b, undefined, since], 'identity-unavailable'], [[covered, undefined, observed, since], 'no-baseline'],
     [[covered, b, { ...observed, windowNumber: 0 }, since], 'no-window-number'],
-    [[covered, b, { ...observed, hidIdleSeconds: 0 }, since], 'hid-input'], [[covered, { ...b, pid: 2 }, observed, since], 'process-changed'],
+    [[covered, b, { ...observed, targetQuietSeconds: 0 }, since], 'person-active'], [[covered, { ...b, pid: 2 }, observed, since], 'process-changed'],
     [[covered, b, { ...observed, headerMatches: undefined }, since], 'header-matches-missing'], [[covered, b, { ...observed, title: 'x' }, since], 'identity-mismatch'],
     [[covered, b, observed, since], undefined]]) assert.equal(returnRefusal(...args), reason);
 });
@@ -288,11 +289,11 @@ test('DR1: only the covered window, after the receipt\'s own action, is a dialog
 
 test('DR1: the returned window needs one focused match, the same process, its certified number and HID idle', () => {
   const covered = { title: 'report', app: 'Fixture Editor', url: null, appId: 'org.test' };
-  const observed = { ...covered, status: 'ok', matches: 1, headerMatches: 1, epoch: 'helper', window: 1, windowNumber: 22, pid: 123, processStart: 1, hidIdleSeconds: 1000 };
+  const observed = { ...covered, status: 'ok', matches: 1, headerMatches: 1, epoch: 'helper', window: 1, windowNumber: 22, pid: 123, processStart: 1, targetQuietSeconds: 1000 };
   const baseline = { ...observed, title: '', window: 2, windowNumber: 31 }, since = performance.now() - 100;
   assert.equal(returnedWindow(covered, baseline, observed, since), true);
   assert.equal(returnedWindow(covered, undefined, observed, since), false, 'LW3 review: the dialog\'s baseline is required');
-  for (const changed of [{ hidIdleSeconds: 0.01 }, { hidIdleSeconds: null }, { matches: 2 }, { status: 'mismatch' }, { pid: 9 },
+  for (const changed of [{ targetQuietSeconds: 0.01 }, { targetQuietSeconds: null }, { matches: 2 }, { status: 'mismatch' }, { pid: 9 },
     { processStart: 2 }, { epoch: 'other' }, { title: 'other' }, { url: 'file:///x' }, { appId: 'other' }, { windowNumber: null }]) {
     assert.equal(returnedWindow(covered, baseline, { ...observed, ...changed }, since), false, JSON.stringify(changed));
   }
@@ -517,24 +518,24 @@ test('AB1: a click that is not on a button beside the tabs, or opens no single n
 
 test('AB1: a tab continuation asks for HID idle since the stop result, and the sample says what idle saw', () => {
   const expected = { appId: 'org.test', title: 'report', url: null };
-  const baseline = { ...expected, status: 'ok', matches: 1, epoch: 'helper', window: 1, windowNumber: 22, pid: 123, processStart: 1, hidIdleSeconds: 1000 };
+  const baseline = { ...expected, status: 'ok', matches: 1, epoch: 'helper', window: 1, windowNumber: 22, pid: 123, processStart: 1, targetQuietSeconds: 1000 };
   // The engine pressed a key at 1.3 s and the stop result came at 1.7 s; the helper looks at 1.8 s and again at 2.0 s.
   const stopAt = 1700, call = 1000;
-  const engine = { ...baseline, hidIdleSeconds: 0.5 };
+  const engine = { ...baseline, targetQuietSeconds: 0.5 };
   assert.equal(menuWindowRefusal(expected, baseline, engine, stopAt, 1800), undefined, 'the engine\'s own press came before the stop');
-  assert.equal(menuWindowRefusal(expected, baseline, engine, call, 1800), 'hid-input', 'idle over the whole call fails on it, as the 9 stops did');
+  assert.equal(menuWindowRefusal(expected, baseline, engine, call, 1800), 'person-active', 'idle over the whole call fails on it, as the 9 stops did');
   // The user typed at 1.75 s, after the stop: idle 0.05 s at 1.8 s is less than the 0.1 s since the stop plus the margin.
-  assert.equal(menuWindowRefusal(expected, baseline, { ...baseline, hidIdleSeconds: 0.05 }, stopAt, 1800), 'hid-input');
-  assert.equal(menuWindowRefusal(expected, baseline, { ...baseline, hidIdleSeconds: undefined }, stopAt, 1800), 'hid-input');
+  assert.equal(menuWindowRefusal(expected, baseline, { ...baseline, targetQuietSeconds: 0.05 }, stopAt, 1800), 'person-active');
+  assert.equal(menuWindowRefusal(expected, baseline, { ...baseline, targetQuietSeconds: undefined }, stopAt, 1800), 'person-active');
   // Everything else holds as before: the window number, the process and the native identity.
   assert.equal(menuWindowRefusal(expected, baseline, { ...engine, windowNumber: 23 }, stopAt, 1800), 'window-number-changed');
   assert.equal(menuWindowRefusal(expected, baseline, { ...engine, pid: 456 }, stopAt, 1800), 'identity-mismatch');
   assert.equal(menuWindowRefusal(expected, baseline, { ...engine, title: 'other' }, stopAt, 1800), 'identity-mismatch');
   assert.equal(menuWindowRefusal(expected, baseline, undefined, stopAt, 1800), 'identity-unavailable');
   assert.equal(menuWindowRefusal(expected, { ...baseline, windowNumber: null }, engine, stopAt, 1800), 'no-window-number');
-  assert.deepEqual(idleSample(engine, stopAt, 1800, call), { hidIdleSeconds: 0.5, sinceStopSeconds: 0.1, idleSinceStop: true, idleCoversCall: false });
-  assert.deepEqual(idleSample({ hidIdleSeconds: 9 }, stopAt, 1800, call), { hidIdleSeconds: 9, sinceStopSeconds: 0.1, idleSinceStop: true, idleCoversCall: true });
-  assert.deepEqual(idleSample(undefined, stopAt, 1800), { hidIdleSeconds: null, sinceStopSeconds: 0.1, idleSinceStop: false });
+  assert.deepEqual(idleSample(engine, stopAt, 1800, call), { targetQuietSeconds: 0.5, sinceStopSeconds: 0.1, idleSinceStop: true, idleCoversCall: false });
+  assert.deepEqual(idleSample({ targetQuietSeconds: 9 }, stopAt, 1800, call), { targetQuietSeconds: 9, sinceStopSeconds: 0.1, idleSinceStop: true, idleCoversCall: true });
+  assert.deepEqual(idleSample(undefined, stopAt, 1800), { targetQuietSeconds: null, sinceStopSeconds: 0.1, idleSinceStop: false });
 });
 
 test('AB1: a tab-open stop says the window keeps its app handle', () => {
@@ -603,11 +604,11 @@ test('TW2: a navigation into a page names it in any case', () => {
 
 test('OT2 review: the parent lease gate excludes every mode it must', () => {
   const parent = { title: 'Report', app: 'Word', url: 'file:///tmp/r.docx', appId: 'com.example.word' };
-  const ok = { enabled: true, recovered: true, selected: false, documentMode: false, changeReview: false, helper: true, numbers: [],
+  const ok = { recovered: true, selected: false, documentMode: false, changeReview: false, helper: true, numbers: [],
     stale: { parent }, window: { ...parent } };
   assert.equal(parentLeaseGate(ok), undefined);
   for (const [change, reason] of [
-    [{ enabled: false }, 'off'], [{ recovered: false }, 'not-recovered'], [{ selected: true }, 'selected-window'],
+    [{ recovered: false }, 'not-recovered'], [{ selected: true }, 'selected-window'],
     [{ documentMode: true }, 'document-scope'], [{ changeReview: true }, 'change-review'], [{ helper: false }, 'no-helper'],
     [{ stale: {} }, 'no-parent'], [{ window: undefined }, 'not-the-covered-window'], [{ window: { ...parent, appId: 'com.example.other' } }, 'not-the-covered-window'],
     [{ window: { ...parent, title: 'Other' } }, 'not-the-covered-window'], [{ window: { ...parent, url: null } }, 'not-the-covered-window'],
@@ -636,7 +637,7 @@ test('OT2: the parent lease takes the covered window only when every condition h
   const stale = { title: 'Insert Table', app: 'Word', url: null, appId: 'com.example.word', parent };
   const reply = `Window: "Report", App: Word.\n0 standard window Report, URL: ${url}\n\t1 text area Value: x`;
   const observed = { status: 'ok', matches: 1, headerMatches: 1, appId: 'com.example.word', title: 'Report', url, epoch: 'e', window: 1,
-    windowNumber: 40, pid: 123, processStart: 1, hidIdleSeconds: 10, windowSubrole: 'AXStandardWindow', focus: { sheets: 0 } };
+    windowNumber: 40, pid: 123, processStart: 1, targetQuietSeconds: 10, windowSubrole: 'AXStandardWindow', focus: { sheets: 0 } };
   const base = { stale, shown: new Set([JSON.stringify({ title: 'Report', app: 'Word', url })]), reply, gone: true, observed, now: 1000 };
   assert.equal(parentLeaseRefusal(base), undefined);
   for (const over of ['sheet', 'system dialog', 'window', 'floating window', 'popover']) {
@@ -663,7 +664,7 @@ test('OT2: the parent lease takes the covered window only when every condition h
     ['a floating window natively', { observed: { ...observed, windowSubrole: 'AXFloatingWindow' } }, 'not-standard-native'],
     ['a native sheet', { observed: { ...observed, focus: { sheets: 1 } } }, 'native-sheet'],
     ['no native sheet count', { observed: { ...observed, focus: undefined } }, 'native-sheet'],
-    ['input since the document was seen', { observed: { ...observed, hidIdleSeconds: 0.1 } }, 'hid-input'],
+    ['input since the document was seen', { observed: { ...observed, targetQuietSeconds: 0.1 } }, 'person-active'],
     ['a relaunched process', { observed: { ...observed, pid: 456 } }, 'covered-process-changed'],
     ['no process for the covered window', { stale: { ...stale, parent: { ...parent, seen: {} } } }, 'covered-process-changed'],
     ['two windows with the header', { observed: { ...observed, headerMatches: 2 } }, 'header-matches-2'],
@@ -676,13 +677,13 @@ test('OT2: the parent lease takes the covered window only when every condition h
   assert.equal(parentLeaseRefusal({ ...base, stale: { ...stale, title: '', parent: { ...parent, over: 'popover' } } }), 'untitled-cover');
   assert.equal(parentLeaseRefusal({ ...base, stale: { ...stale, title: '', parent: { ...parent, over: 'sheet' } } }), undefined);
   // Review F: HID idle counts from min(at, seenAt) = 800 to now = 1000, so 0.2 s plus 0.05 s.
-  for (const [seconds, reason] of [[0.15, 'hid-input'], [0.2, 'hid-input'], [0.24, 'hid-input'], [0.26, undefined], [undefined, 'hid-input'],
-    [Number.NaN, 'hid-input'], [Infinity, 'hid-input'], [null, 'hid-input'], ['5', 'hid-input']]) {
-    assert.equal(parentLeaseRefusal({ ...base, observed: { ...observed, hidIdleSeconds: seconds } }), reason, String(seconds));
+  for (const [seconds, reason] of [[0.15, 'person-active'], [0.2, 'person-active'], [0.24, 'person-active'], [0.26, undefined], [undefined, 'person-active'],
+    [Number.NaN, 'person-active'], [Infinity, 'person-active'], [null, 'person-active'], ['5', 'person-active']]) {
+    assert.equal(parentLeaseRefusal({ ...base, observed: { ...observed, targetQuietSeconds: seconds } }), reason, String(seconds));
   }
   // The later reference alone (at = 900) would pass 0.16 s; seenAt keeps it a refusal.
-  assert.equal(parentLeaseRefusal({ ...base, observed: { ...observed, hidIdleSeconds: 0.16 } }), 'hid-input');
-  assert.equal(parentLeaseRefusal({ ...base, stale: { ...stale, parent: { ...parent, seenAt: 900 } }, observed: { ...observed, hidIdleSeconds: 0.16 } }), undefined);
+  assert.equal(parentLeaseRefusal({ ...base, observed: { ...observed, targetQuietSeconds: 0.16 } }), 'person-active');
+  assert.equal(parentLeaseRefusal({ ...base, stale: { ...stale, parent: { ...parent, seenAt: 900 } }, observed: { ...observed, targetQuietSeconds: 0.16 } }), undefined);
   // Review F: every root must be standard, not just one.
   const twice = `${reply}\nWindow: "Report", App: Word.\n0 dialog Report, URL: ${url}`;
   assert.equal(parentLeaseRefusal({ ...base, reply: twice }), 'returned-root-not-standard');
@@ -740,6 +741,13 @@ const strip = (title, tabs, selected = tabs.at(-1), page = '') => `Window: "${ti
   tabs.map((tab, i) => `\t\t\t\t${i + 4} tab (${tab === selected ? 'selected' : 'selectable'}) Value: ${tab}, ${tab}\nClose tab\n`).join('') +
   `\t\t\t\t${tabs.length + 4} button Open a new tab (⌘T)\n\t\t${tabs.length + 5} scroll area\n` +
   `\t\t\t${tabs.length + 6} HTML Content Description: ${selected}, URL: …\n\t\t\t\t${tabs.length + 7} heading ${selected}, Value: 1${page}`;
+test('oneTabAdded keeps literal backslashes in raw and escaped Firefox Values', () => {
+  const title = String.raw`A\n, B\t`;
+  const before = strip(title, [title]), after = strip('Mozilla Firefox', [title, 'New Tab']);
+  assert.equal(oneTabAdded(before, after, title), true);
+  const encoded = text => text.replaceAll(`Value: ${title}, ${title}`, 'Value: ' + escapeTreeValue(`${title}, ${title}`));
+  assert.equal(oneTabAdded(encoded(before), encoded(after), title), true);
+});
 test('oneTabAdded: the window Claude saw, plus exactly one selected tab', () => {
   const gate = 'Sleight Gate 493bf03e', before = strip(gate, [gate]);
   assert.equal(oneTabAdded(before, strip('Mozilla Firefox', [gate, 'New Tab']), gate), true);
@@ -803,17 +811,15 @@ const sfStop = tree => [{ type: 'text', text: 'Input lease stopped this action: 
 const sfPlan = splitMenuActions('await app.pressKey("super+t");\nawait app.setValue({ id: "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }, "http://127.0.0.1:5413/checkout");\nawait app.pressKey("Return");\napp');
 const sfReceipt = { index: 1, prev: { kind: 'key', value: 'super+t' }, root: '0 standard window bench — Start Page, ID: SafariWindow?UUID=85C2, Secondary Actions: Raise', windowStop: true };
 const sfExpected = { title: 'bench — Gate 3f34', app: 'Safari', url: null };
-const hidden = { hiddenStrip: true };
 
-test('LB4: Safari\'s Cmd+T into a hidden one-tab strip passes the tab checks, and only with hiddenStrip', () => {
-  assert.equal(tabRefusal(sfPlan, sfReceipt, sfExpected, sfStop(sfStart()), linesOf(sfGate), hidden), undefined);
-  assert.equal(tabRefusal(sfPlan, sfReceipt, sfExpected, sfStop(sfStart()), linesOf(sfGate)), 'no-new-tab', 'SLEIGHT_TABC=0 keeps the old count');
-  const remainder = tabRemainder(sfPlan, sfReceipt, sfExpected, sfStop(sfStart()), linesOf(sfGate), hidden);
+test('LB4: Safari\'s Cmd+T into a hidden one-tab strip passes the tab checks', () => {
+  assert.equal(tabRefusal(sfPlan, sfReceipt, sfExpected, sfStop(sfStart()), linesOf(sfGate)), undefined);
+  const remainder = tabRemainder(sfPlan, sfReceipt, sfExpected, sfStop(sfStart()), linesOf(sfGate));
   assert.equal(remainder.code, 'await app.setValue({ id: "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }, "http://127.0.0.1:5413/checkout");\nawait app.pressKey("Return");\napp');
   assert.deepEqual([remainder.tab, remainder.window.title], [true, 'bench — Start Page']);
   // The same window without a profile name in front of its title.
   const bare = s => s.replaceAll('bench — ', '');
-  assert.equal(tabRefusal(sfPlan, { ...sfReceipt, root: bare(sfReceipt.root) }, { ...sfExpected, title: 'Gate 3f34' }, sfStop(bare(sfStart())), linesOf(bare(sfGate)), hidden), undefined);
+  assert.equal(tabRefusal(sfPlan, { ...sfReceipt, root: bare(sfReceipt.root) }, { ...sfExpected, title: 'Gate 3f34' }, sfStop(bare(sfStart())), linesOf(bare(sfGate))), undefined);
 });
 
 test('LB4: a Safari window that already shows its strip gains one tab by Value: on, whatever its Help and isActive say', () => {
@@ -821,9 +827,9 @@ test('LB4: a Safari window that already shows its strip gains one tab by Value: 
     .replace('\t\t\t\t4 collection StartPageCollectionView\n\t\t\t\t\t5 button Close', '\t\t\t\t4 HTML content Description: Gate 3f34\n\t\t\t\t\t5 heading Gate 3f34');
   const expected = { ...sfExpected };
   const now = [sfTab('Gate 3f34'), sfTab('Shop'), sfTab('Start Page', { active: true })];
-  assert.equal(tabRefusal(sfPlan, sfReceipt, expected, sfStop(sfStart(now)), linesOf(before), hidden), undefined);
+  assert.equal(tabRefusal(sfPlan, sfReceipt, expected, sfStop(sfStart(now)), linesOf(before)), undefined);
   // A tab switch to the shop: the count stays.
-  assert.equal(tabRefusal(sfPlan, sfReceipt, expected, sfStop(sfStart([sfTab('Gate 3f34'), sfTab('Start Page', { active: true })])), linesOf(before), hidden), 'no-new-tab');
+  assert.equal(tabRefusal(sfPlan, sfReceipt, expected, sfStop(sfStart([sfTab('Gate 3f34'), sfTab('Start Page', { active: true })])), linesOf(before)), 'no-new-tab');
 });
 
 for (const [name, tree, before, reason, expected = sfExpected] of [
@@ -848,20 +854,20 @@ for (const [name, tree, before, reason, expected = sfExpected] of [
 ]) test(`LB4: Safari's Cmd+T stop stays a stop on ${name}`, () => {
   const receipt = { ...sfReceipt, root: /^0 .*$/m.exec(tree)[0] };
   const content = [{ type: 'text', text: 'Input lease stopped this action: window or URL changed.\n' + tree }];
-  assert.equal(tabRefusal(sfPlan, receipt, expected, content, linesOf(before), hidden), reason);
+  assert.equal(tabRefusal(sfPlan, receipt, expected, content, linesOf(before)), reason);
 });
 
 test('LB4 review: a tab titled "group chat" is a tab, and the strip\'s own tab group is not', () => {
   const now = [sfTab('group chat'), sfTab('Start Page', { active: true })];
   const gate = sfGate.replaceAll('Gate 3f34', 'group chat');
   const expected = { ...sfExpected, title: 'bench — group chat' };
-  assert.equal(tabRefusal(sfPlan, sfReceipt, expected, sfStop(sfStart(now)), linesOf(gate), hidden), undefined);
+  assert.equal(tabRefusal(sfPlan, sfReceipt, expected, sfStop(sfStart(now)), linesOf(gate)), undefined);
 });
 
 test('LB4: the hidden strip never stands in for a click (the toolbar\'s New Tab button sits beside no tab)', () => {
   const plan = splitMenuActions('await app.click({ id: "NewTabButton" }); await app.setValue({ id: "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }, "u");');
   const receipt = { ...sfReceipt, prev: { kind: 'id', value: 'NewTabButton', line: 'button Description: New Tab, ID: NewTabButton' } };
-  assert.equal(tabRefusal(plan, receipt, sfExpected, sfStop(sfStart()), linesOf(sfGate), hidden), 'no-new-tab');
+  assert.equal(tabRefusal(plan, receipt, sfExpected, sfStop(sfStart()), linesOf(sfGate)), 'no-new-tab');
 });
 
 // LB6: firefox-codex-sleight-sol-b16-r2/mdn, the continued result: the header names the page, the tree is still New Tab.

@@ -17,6 +17,15 @@ test('native presence reads HID and session dictionary only, unknown data preser
   ]) assert.deepEqual(JSON.parse(JSON.stringify(context.readPresence({ idle: () => idle, session: () => session }))), expected);
 });
 
+test('native consent probe only reports sessions that cannot show a card', () => {
+  const context = {};
+  runInNewContext(source(), context);
+  for (const [session, expected] of [
+    [null, undefined], [undefined, undefined], [{ kCGSSessionOnConsoleKey: false }, false], [{ kCGSessionLoginDoneKey: false }, false],
+    [{ kCGSSessionOnConsoleKey: true, kCGSessionLoginDoneKey: true }, undefined], [{}, undefined],
+  ]) assert.equal(context.consentHostAvailability({ session: () => session }).available, expected);
+});
+
 test('native catalog resolves display, bundle and filename aliases, all six defaults and duplicate installs', () => {
   const context = {}; runInNewContext(source(), context);
   const entries = [
@@ -38,13 +47,17 @@ test('launcher facade invokes only fixed metadata operations', async () => {
   assert.deepEqual(calls, [['remote-approvals.js', { operation: 'presence' }], ['remote-approvals.js', { operation: 'catalog' }]]);
 });
 
-test('launcher lets the shared catalog finish while presence retains its short deadline', async () => {
+test('launcher lets the shared catalog finish while presence and consent checks are bounded', async () => {
   const seen = [];
-  for (const operation of ['presence', 'catalog']) await runScript('remote-approvals.js', { operation }, {
+  for (const operation of ['presence', 'catalog', 'consent-host']) await runScript('remote-approvals.js', { operation }, {
     run: (command, argv, options, done) => {
       seen.push({ command, operation: JSON.parse(argv.at(-1)).operation, timeout: options.timeout });
       done(null, '{}', '');
     },
   });
-  assert.deepEqual(seen, [{ command: 'osascript', operation: 'presence', timeout: 1500 }, { command: 'osascript', operation: 'catalog', timeout: 30000 }]);
+  assert.deepEqual(seen, [
+    { command: '/usr/bin/osascript', operation: 'presence', timeout: 1500 },
+    { command: '/usr/bin/osascript', operation: 'catalog', timeout: 30000 },
+    { command: '/usr/bin/osascript', operation: 'consent-host', timeout: 750 },
+  ]);
 });

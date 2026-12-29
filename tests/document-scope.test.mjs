@@ -261,6 +261,11 @@ test('labels match a description or a title, whole, never part of one', () => {
   assert.equal(hasLabel('Edit Mode', 'Edit'), false);
   assert.equal(hasIdentifier('button Description: Mode, ID: Mode: scientific; unitConversion: false, Secondary Actions: Raise', 'Mode: scientific; unitConversion: false'), true);
   assert.equal(hasIdentifier('button Description: 7, ID: SevenUp', 'Seven'), false);
+  assert.equal(hasLabel('button Region Description: settings', 'settings'), false);
+  assert.equal(hasLabel('button Region Description: settings', 'Region Description: settings'), true);
+  assert.equal(hasIdentifier('button Region ID: Seven', 'Seven'), false);
+  assert.equal(hasIdentifier('button ID: Seven, URL: https://example.com', 'Seven'), true);
+  assert.equal(hasIdentifier('button Region, ID: Seven, Foo: bar', 'Seven'), false);
 });
 
 test('an untitled sheet the call opened in the same app passes the lease, but not document scope', async () => {

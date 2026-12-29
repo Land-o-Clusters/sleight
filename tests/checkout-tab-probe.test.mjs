@@ -15,7 +15,7 @@ const chrome = (tabs = [{ ref: 10, selected: true }]) => ({ complete: true, grou
 
 const expected = { appId: 'org.test.browser', app: 'Fixture Browser', title: 'New Tab', url: null, windowNumber: 22 };
 const identity = { ...expected, status: 'ok', matches: 1, epoch: 'helper', window: 1, pid: 123, processStart: 1,
-  headerMatches: 1, windowSubrole: 'AXStandardWindow', chrome: chrome(), hidIdleSeconds: 1000, focus: { sheets: 0, role: 'AXComboBox', subrole: null, inWindow: true, inPage: false } };
+  headerMatches: 1, windowSubrole: 'AXStandardWindow', chrome: chrome(), targetQuietSeconds: 1000, focus: { sheets: 0, role: 'AXComboBox', subrole: null, inWindow: true, inPage: false } };
 const target = { ...expected, nativeIdentity: identity };
 const tree = 'Window: "New Tab", App: Fixture Browser.\n0 standard window New Tab\n\t1 combo box (settable) Address\n\t2 HTML content New Tab\n\nThe focused UI element is 1 combo box (settable) Address';
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -242,7 +242,7 @@ for (const [reason, observed] of [
   ['title', { ...identity, title: 'Other' }],
   ['url', { ...identity, url: 'https://other.test' }],
   ['ambiguous', { ...identity, matches: 2 }],
-  ['user input', { ...identity, hidIdleSeconds: 0 }],
+  ['user input', { ...identity, targetQuietSeconds: 0 }],
   ['unknown', { status: 'unknown' }],
 ]) test(`CK3 reads the tree on ${reason}`, async t => {
   assert.ok(tabProbeRefusal(target, observed, Date.now() - 100, Date.now()));
@@ -348,7 +348,7 @@ const added = { ...identity, chrome: chrome([{ ref: 10, selected: false }, { ref
 test('CK3 original Cmd+T sequence uses a new-tab certificate and only the final engine read', async t => {
   const directory = registerTemp(t, trackTemp(mkdtempSync(join(tmpdir(), 'sleight-ck3-chain-'))));
   let current = initial, ownInputAt = Date.now() - 1000;
-  const probe = createTabProbe({ directory, observe: async () => ({ ...current, hidIdleSeconds: (Date.now() - ownInputAt) / 1000 }), intervalMs: 2, deadlineMs: 1000 });
+  const probe = createTabProbe({ directory, observe: async () => ({ ...current, targetQuietSeconds: (Date.now() - ownInputAt) / 1000 }), intervalMs: 2, deadlineMs: 1000 });
   t.after(() => probe.dispose());
   const info = probe.begin(7, { ...expected, title: 'Before', nativeIdentity: initial }, Date.now(), 'new-tab');
   const calls = [], output = [];
@@ -399,7 +399,7 @@ for (const [reason, next] of [
   ['page focus', { ...added, focus: { ...added.focus, inPage: true } }],
   ['late sheet', { ...added, focus: { ...added.focus, sheets: 1 } }],
   ['unproved traversal', { ...added, chrome: { complete: false } }],
-  ['user input', { ...added, hidIdleSeconds: 0 }],
+  ['user input', { ...added, targetQuietSeconds: 0 }],
   ['helper restart', { ...added, epoch: 'new' }],
 ]) test(`CK3 original chain takes the full read before typing on ${reason}`, async t => {
   const directory = registerTemp(t, trackTemp(mkdtempSync(join(tmpdir(), 'sleight-ck3-fallback-'))));

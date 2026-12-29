@@ -304,7 +304,7 @@ test('a failed lookup declines its pending approval: later asks go ahead and a l
   assert.equal(h.received.find(m => m.id === 1)?.result.isError, true);
   h.send('open_file', 2); await tick(); await tick();
   assert.equal(answers.length, 2, 'the second approval must not wait behind the failed call');
-  answers[0].resolve('accept'); answers[1].resolve('decline'); await tick(); await tick();
+  answers[0].resolve('accept'); answers[1].resolve('cancel'); await tick(); await tick();
   h.send('open_file', 3); await tick(); await tick();
   assert.equal(answers.length, 3, 'a yes to the failed call is not a session grant');
   answers[2].resolve('accept'); await tick(); await tick();
@@ -341,7 +341,7 @@ test('a running app skips the document probe and the open; a changed file or ano
   for (const target of [null, { appId: 'org.example.other' }]) {
     const cold = await run({}, target);
     assert.deepEqual(cold.events, ['check']);
-    assert.equal(cold.result._meta['sleight/openedFile'].lazy, undefined);
+    assert.equal(cold.result._meta['sleight/openedFile'].lazy, true);
   }
   const absent = await run({ hasDocument: async () => false }, null);
   assert.deepEqual(absent.events, ['open']);
@@ -433,14 +433,16 @@ test('lazy open: a window with no document URL also opens the file, and only one
 test('lazy open: a failed reopen answers with the first read and its notice', async t => {
   const { events, reply } = await lazyOpen(t, [shows('other.txt')], { reopenFails: true });
   assert.deepEqual(events, ['read', ['reopen', appId, '/tmp/note.txt']]);
-  assert.ok(reply.content.some(c => /can't confirm/.test(c.text)));
+  assert.ok(reply.content.some(c => /open unconfirmed/.test(c.text)));
+  assert.ok(reply.content.every(c => !/Window handle:/.test(c.text)));
 });
 
 test('lazy open: handoff beginning during acquisition skips deferred reopen and keeps the read', async t => {
   const { events, reply } = await lazyOpen(t, [shows('other.txt')], { handoffOnRead: true });
   assert.deepEqual(events, ['read']);
   assert.notEqual(reply.isError, true);
-  assert.ok(reply.content.some(c => /can't confirm/.test(c.text)));
+  assert.ok(reply.content.some(c => /open unconfirmed/.test(c.text)));
+  assert.ok(reply.content.every(c => !/Window handle:/.test(c.text)));
 });
 
 for (const combined of [false, true]) for (const repeated of [false, true]) {

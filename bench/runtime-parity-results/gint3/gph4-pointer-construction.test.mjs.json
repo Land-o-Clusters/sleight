@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "1c138a966188819f9c1f28c4512ae26c04303bb7",
+  "dirty": false,
+  "testFile": "tests/gph4-pointer-construction.test.mjs",
+  "testSha256": "9e680910531517a461292d3cf9074b7dd683f0670c5c6e3c9d23abd9386109b3",
+  "exitCode": 0,
+  "output": "gph4-pointer-construction.test.mjs.tap",
+  "outputSha256": "19f3a641570b5c7103e95732cb94b629e8f338e5285a6dc071ccfded77c0801c",
+  "rawOutputSha256": "19f3a641570b5c7103e95732cb94b629e8f338e5285a6dc071ccfded77c0801c",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

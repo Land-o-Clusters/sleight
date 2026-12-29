@@ -164,12 +164,12 @@ export function checkToolSurface(tools) {
   return results;
 }
 
-// Whether sleight's shorter js description replaces the engine's (tool-description.mjs pins). A pin of the engine's current
-// text applies only with SLEIGHT_FS=1 until its A/B, so by default it still warns. `mode` names a surface setting.
+// Whether sleight's shorter js description replaces the engine's (tool-description.mjs pins). It doesn't for the
+// engine's current texts, so those warn. `mode` names a surface setting.
 export function jsDescriptionResult(pin, mode) {
   const where = mode ? ` for CUA_REPL_ENABLED_SURFACES=${mode}` : '';
   if (!pin) return result('js-description', 'warn', `the engine's js description changed${where}, so sleight sends it whole instead of its shorter version (tool-description.mjs pins)`);
-  if (pin.current) return result('js-description', 'warn', `sleight's shorter js description${where} applies only with SLEIGHT_FS=1 (under A/B); by default the engine's text goes out with its first-call rule rewritten`);
+  if (pin.current) return result('js-description', 'warn', `sleight's shorter js description${where} doesn't cover the engine's current text, which goes out with its first-call rule rewritten`);
   return result('js-description', 'pass', "sleight's shorter js description applies");
 }
 

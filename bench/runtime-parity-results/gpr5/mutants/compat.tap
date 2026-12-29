@@ -1,0 +1,33 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-42 compatibility launcher inventory checks the real Glide session (broken variant: compat)
+not ok 1 - rt1-42 compatibility launcher inventory checks the real Glide session (broken variant: compat)
+  ---
+  duration_ms: 16.517459
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-gpr5.test.mjs:3:30'
+  failureType: 'testCodeFailure'
+  error: |-
+    [{"id":"sleight-start","status":"fail","reason":"sleight's tool list lacks missing-glide-tool"}]
+    
+    'fail' !== 'pass'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'pass'
+  actual: 'fail'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-gpr5.test.mjs:255:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 295.803459

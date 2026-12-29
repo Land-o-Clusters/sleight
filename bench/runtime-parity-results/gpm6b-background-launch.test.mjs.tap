@@ -1,0 +1,227 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: stopped app policy and identity approval precede app lease, exact-path launch, PID policy, window lease and content
+ok 1 - stopped app policy and identity approval precede app lease, exact-path launch, PID policy, window lease and content
+  ---
+  duration_ms: 13.917625
+  type: 'test'
+  ...
+# Subtest: unrelated app IDENTITY_CHANGED does not latch or rename a launch failure
+ok 2 - unrelated app IDENTITY_CHANGED does not latch or rename a launch failure
+  ---
+  duration_ms: 1.372916
+  type: 'test'
+  ...
+# Subtest: unrelated app IDENTITY_UNVERIFIED does not latch or rename a launch failure
+ok 3 - unrelated app IDENTITY_UNVERIFIED does not latch or rename a launch failure
+  ---
+  duration_ms: 1.109542
+  type: 'test'
+  ...
+# Subtest: unrelated app DRIVER_PROTOCOL does not latch or rename a launch failure
+ok 4 - unrelated app DRIVER_PROTOCOL does not latch or rename a launch failure
+  ---
+  duration_ms: 2.694167
+  type: 'test'
+  ...
+# Subtest: unrelated app NO_WINDOWS_AVAILABLE does not latch or rename a launch failure
+ok 5 - unrelated app NO_WINDOWS_AVAILABLE does not latch or rename a launch failure
+  ---
+  duration_ms: 3.275375
+  type: 'test'
+  ...
+# Subtest: terminal bundle refuses before launch and content
+ok 6 - terminal bundle refuses before launch and content
+  ---
+  duration_ms: 1.103833
+  type: 'test'
+  ...
+# Subtest: renamed terminal executable refuses before launch and content
+ok 7 - renamed terminal executable refuses before launch and content
+  ---
+  duration_ms: 0.856
+  type: 'test'
+  ...
+# Subtest: renamed signed terminal refuses before launch and content
+ok 8 - renamed signed terminal refuses before launch and content
+  ---
+  duration_ms: 0.213042
+  type: 'test'
+  ...
+# Subtest: password manager refuses before launch and content
+ok 9 - password manager refuses before launch and content
+  ---
+  duration_ms: 0.1935
+  type: 'test'
+  ...
+# Subtest: OpenAI host refuses before launch and content
+ok 10 - OpenAI host refuses before launch and content
+  ---
+  duration_ms: 0.232875
+  type: 'test'
+  ...
+# Subtest: declined app refuses before launch and content
+ok 11 - declined app refuses before launch and content
+  ---
+  duration_ms: 0.186125
+  type: 'test'
+  ...
+# Subtest: blocked app refuses before launch and content
+ok 12 - blocked app refuses before launch and content
+  ---
+  duration_ms: 0.150125
+  type: 'test'
+  ...
+# Subtest: policy unavailable refuses before launch and content
+ok 13 - policy unavailable refuses before launch and content
+  ---
+  duration_ms: 0.121084
+  type: 'test'
+  ...
+# Subtest: lease owned elsewhere refuses before launch and content
+ok 14 - lease owned elsewhere refuses before launch and content
+  ---
+  duration_ms: 0.16125
+  type: 'test'
+  ...
+# Subtest: missing signature refuses before launch and content
+ok 15 - missing signature refuses before launch and content
+  ---
+  duration_ms: 0.14375
+  type: 'test'
+  ...
+# Subtest: launch:false checks stopped policy without approval or launch
+ok 16 - launch:false checks stopped policy without approval or launch
+  ---
+  duration_ms: 0.339583
+  type: 'test'
+  ...
+# Subtest: running bundle id mismatch refuses all input until the trusted turn ends
+ok 17 - running bundle id mismatch refuses all input until the trusted turn ends
+  ---
+  duration_ms: 0.431459
+  type: 'test'
+  ...
+# Subtest: running same name elsewhere mismatch refuses all input until the trusted turn ends
+ok 18 - running same name elsewhere mismatch refuses all input until the trusted turn ends
+  ---
+  duration_ms: 0.325125
+  type: 'test'
+  ...
+# Subtest: running executable mismatch refuses all input until the trusted turn ends
+ok 19 - running executable mismatch refuses all input until the trusted turn ends
+  ---
+  duration_ms: 0.316583
+  type: 'test'
+  ...
+# Subtest: running code identifier mismatch refuses all input until the trusted turn ends
+ok 20 - running code identifier mismatch refuses all input until the trusted turn ends
+  ---
+  duration_ms: 0.273917
+  type: 'test'
+  ...
+# Subtest: running team mismatch refuses all input until the trusted turn ends
+ok 21 - running team mismatch refuses all input until the trusted turn ends
+  ---
+  duration_ms: 0.367583
+  type: 'test'
+  ...
+# Subtest: running cdhash mismatch refuses all input until the trusted turn ends
+ok 22 - running cdhash mismatch refuses all input until the trusted turn ends
+  ---
+  duration_ms: 0.547541
+  type: 'test'
+  ...
+# Subtest: KEY_FOCUS_UNAVAILABLE during launch reports the stop and survives js_reset
+ok 23 - KEY_FOCUS_UNAVAILABLE during launch reports the stop and survives js_reset
+  ---
+  duration_ms: 0.462541
+  type: 'test'
+  ...
+# Subtest: IDENTITY_CHANGED during launch reports the stop and survives js_reset
+ok 24 - IDENTITY_CHANGED during launch reports the stop and survives js_reset
+  ---
+  duration_ms: 0.233208
+  type: 'test'
+  ...
+# Subtest: session approval is bound to the stopped signature and path
+ok 25 - session approval is bound to the stopped signature and path
+  ---
+  duration_ms: 2.390666
+  type: 'test'
+  ...
+# Subtest: helper replacement generation cannot erase the launch proof
+ok 26 - helper replacement generation cannot erase the launch proof
+  ---
+  duration_ms: 0.425292
+  type: 'test'
+  ...
+# Subtest: helper replacement notification cannot erase the launch proof
+ok 27 - helper replacement notification cannot erase the launch proof
+  ---
+  duration_ms: 0.274458
+  type: 'test'
+  ...
+# Subtest: a failed launch stops input through an already acquired handle
+ok 28 - a failed launch stops input through an already acquired handle
+  ---
+  duration_ms: 0.502292
+  type: 'test'
+  ...
+# Subtest: launch refusal names its real cause without latching unrelated input: NO_WINDOWS_AVAILABLE
+ok 29 - launch refusal names its real cause without latching unrelated input: NO_WINDOWS_AVAILABLE
+  ---
+  duration_ms: 0.237042
+  type: 'test'
+  ...
+# Subtest: launch refusal names its real cause without latching unrelated input: LAUNCH_FAILED
+ok 30 - launch refusal names its real cause without latching unrelated input: LAUNCH_FAILED
+  ---
+  duration_ms: 0.183
+  type: 'test'
+  ...
+# Subtest: launch refusal names its real cause without latching unrelated input: DEADLINE_EXCEEDED
+ok 31 - launch refusal names its real cause without latching unrelated input: DEADLINE_EXCEEDED
+  ---
+  duration_ms: 0.16625
+  type: 'test'
+  ...
+1..31
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 133.148416

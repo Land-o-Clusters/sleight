@@ -24,13 +24,28 @@ final class DriverActionPipe {
             }
         }
     }
-    func send(_ record: DriverObject) {
-        guard lock.try() else { return }; defer { lock.unlock() }
-        guard descriptor >= 0 else { return }
+    // Aim and act have identical geometry. Serialize it once. The second
+    // frame stays private to this request until input is actually admitted.
+    func sendAim(_ record: DriverObject) -> Data? {
+        guard lock.try() else { return nil }; defer { lock.unlock() }
+        guard descriptor >= 0, let bytes = encode(record), bytes.first == 123, bytes.count + 14 <= 8192 else { return nil }
+        let body = bytes.dropFirst()
+        write(Data("{\"phase\":\"aim\",".utf8) + body)
+        return Data("{\"phase\":\"act\",".utf8) + body
+    }
+    private func encode(_ record: DriverObject) -> Data? {
         var value = record
         value["protocol"] = "sleight.runtime-action/1"; value["nonce"] = nonce
-        guard var data = try? JSONSerialization.data(withJSONObject: value), data.count < 8192 else { return }
+        guard var data = try? JSONSerialization.data(withJSONObject: value), data.count < 8192 else { return nil }
         data.append(10)
+        return data
+    }
+    func send(_ record: DriverObject, prepared: Data? = nil) {
+        guard lock.try() else { return }; defer { lock.unlock() }
+        guard descriptor >= 0, let data = prepared ?? encode(record) else { return }
+        write(data)
+    }
+    private func write(_ data: Data) {
         let count = data.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress!, $0.count) }
         if count != data.count {
             // Drop the channel on a full buffer or partial record. Never await drain.
@@ -43,6 +58,7 @@ final class DriverActionState {
     let id: Int
     private(set) var kind: String
     private var geometry: DriverObject = [:]
+    private var preparedAct: Data?
     private let pipe: DriverActionPipe
     private let lock = NSLock()
     private var acted = false, ended = false
@@ -64,6 +80,7 @@ final class DriverActionState {
     func prepare(window: DriverObject, rect: CGRect? = nil) {
         guard lock.try() else { return }; defer { lock.unlock() }
         guard !acted && !ended else { return }
+        preparedAct = nil
         var projected: DriverObject = [:]
         if let id = UInt32(window["windowId"] as? String ?? ""), id > 0 { projected["id"] = Int(id) }
         if let pid = driverInteger(window["pid"]), pid > 0 { projected["pid"] = pid }
@@ -91,17 +108,25 @@ final class DriverActionState {
             let path = thinned.compactMap { Self.tuple([$0.x, $0.y]) }
             if path.count == thinned.count { geometry["path"] = path }
         }
+        // First resolved point, before the remaining admission checks. This
+        // uses the same nonblocking pipe as act and never waits for a renderer.
+        var record = geometry
+        record["id"] = id; record["kind"] = kind
+        preparedAct = pipe.sendAim(record)
     }
     func admit() {
         guard lock.try() else { return }; defer { lock.unlock() }
         guard !acted && !ended else { return }; acted = true
         var record = geometry; record["id"] = id; record["phase"] = "act"; record["kind"] = kind
-        pipe.send(record)
+        pipe.send(record, prepared: preparedAct)
+        preparedAct = nil
     }
     func waitingForPerson() {
         guard lock.try() else { return }; defer { lock.unlock() }
-        guard !acted && !ended else { return }
-        pipe.send(["id": id, "phase": "waiting", "kind": kind, "detail": "person"])
+        guard !ended else { return }; acted = false; preparedAct = nil
+        var record = geometry
+        record.merge(["id": id, "phase": "waiting", "kind": kind, "detail": "person"]) { _, new in new }
+        pipe.send(record)
     }
     func finish(result: DriverObject?, error: DriverFault?, admitted: Bool) {
         guard lock.try() else { return }; defer { lock.unlock() }
@@ -111,7 +136,7 @@ final class DriverActionState {
         var receipt: DriverObject = ["delivery": ["not-sent", "unknown", "sent-unverified", "sent-verified"].contains(delivery) ? delivery : "unknown",
             "settled": source["settled"] as? Bool ?? false]
         let basis = source["quietBasis"] as? String ?? "none"
-        receipt["basis"] = ["digest", "notification", "notification-none", "captures"].contains(basis) ? basis : "none"
+        receipt["basis"] = ["digest", "notification", "notification-none", "captures", "navigation-ready", "page-loaded"].contains(basis) ? basis : "none"
         if error?.code == "USER_STOPPED" { receipt["userStopped"] = true }
         if source["clipboardChanged"] as? Bool == true { receipt["clipboardChanged"] = true }
         var record = geometry; record["id"] = id; record["kind"] = kind

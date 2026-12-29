@@ -26,13 +26,14 @@ function fixture(t, overrides = {}) {
     lock: async (path, options) => {
       assert.equal(options.wait, false);
       const release = await acquireLiveLock(path, options);
-      return async () => {
+      const releaseAfterReceipt = async () => {
         const bank = readdirSync(root).find(name => name.startsWith('sleight-task-fixture-'));
         const receipt = JSON.parse(readFileSync(join(root, bank, 'receipt.json'), 'utf8'));
         assert.equal(receipt.phase, 'terminal', 'terminal receipt must exist before release');
         assert.equal(receipt.releaseAuthorized, true);
         events.push('release-lock'); await release();
       };
+      return Object.assign(releaseAfterReceipt, { keep: release.keep });
     },
     open: async (ctx, request) => {
       calls.push(request);
@@ -142,7 +143,7 @@ test('busy lock refuses setup without creating an artifact bank or touching the 
   assert.equal(result.passed, false);
   assert.match(result.failure, /Another live run/);
   assert.equal(statSync(f.deps.lockPath).ino, before.ino);
-  assert.deepEqual(readdirSync(f.root), ['live.lock']);
+  assert.deepEqual(readdirSync(f.root), ['live.lock', 'live.lock.state']);
 });
 
 test('initial receipt failure prevents native setup and retains its acquired lock', async t => {
@@ -153,6 +154,9 @@ test('initial receipt failure prevents native setup and retains its acquired loc
   assert.equal(result.lockReleased, false);
   assert.equal(existsSync(f.deps.lockPath), true);
   assert.match(result.failure, /initial receipt write failed/);
+  const owner = JSON.parse(readFileSync(join(f.deps.lockPath, 'owner.json'), 'utf8'));
+  assert.match(owner.keptReason, /fixture smoke could not confirm cleanup/);
+  assert.ok(owner.clearCommand);
 });
 
 test('Finder qualification reports the existing conditional recovery receipts', async t => {

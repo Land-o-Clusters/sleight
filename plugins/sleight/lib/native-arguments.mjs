@@ -2,13 +2,14 @@ import { codeInspectionRefusal } from './flow-rules.mjs';
 import { parseCell, walk, memberCall, handleBindings, UNKNOWN } from './code-ast.mjs';
 import { argumentValue, unsafeHandleUse, unsafeHandleRefusal } from './call-inspection.mjs';
 import { quitKeyBlocked, QUIT_KEY_REFUSAL } from './quit-key.mjs';
+import { treeRowFields } from './tree-fields.mjs';
 
 // Runtime text only. Keep self-contained for injection into the engine app proxy.
 export function engineTypeTextNeedsPaste(text) {
   return /[^\x20-\x7e\t\n\r]/.test(text);
 }
 
-// Recovery advice only, from the latest AX read. Keep self-contained for injection.
+// Recovery advice from the latest AX read. document-scope also injects the tree field parser.
 export function engineTypeTextField(text) {
   if (typeof text !== 'string') return;
   const focus = [...text.matchAll(/^The focused UI element is (\d+) (.*?)\r?$/gm)];
@@ -26,16 +27,16 @@ export function engineTypeTextField(text) {
   const path = paths[0], descriptions = [focus[0][2], path.at(-1)];
   const plain = /^(?:text field|text entry area|text area|combo box|AXTextField|AXTextArea|AXComboBox)(?: |,|$)/;
   const secureRole = /^(?:AXSecureTextField|(?:secure|password)(?: text)? field)(?: |,|$)/i;
+  const parsed = line => treeRowFields(line.replace(/^(?:text area|AXTextField|AXTextArea|AXComboBox)(?=[ ,]|$)/, 'text field'));
   const secure = line => {
     // Roles and subroles only: stop before content attributes, so a title, value or label cannot supply a subrole.
-    const metadata = line.split(/(?:^|\s|,)(?:Description|Value|Title|Label|ID|Help|URL|Secondary Actions|Placeholder|Details|Selected text):/i)[0];
+    const metadata = parsed(line).prefix;
     return secureRole.test(line) || /(?:^|,\s*)(?:AX)?Subrole:\s*AXSecureTextField(?:\s|,|$)/i.test(metadata);
   };
   if ([focus[0][2], ...path].some(secure)) return 'secure';
-  // A field that names itself a password, or shows only mask characters, is left unknown: reread before any paste.
-  const ownWords = line => line.split(/(?:^|\s|,)(?:Value|Selected text):/i)[0];
-  if (descriptions.some(line => /\b(?:password|passcode|passwd|pin|secret)\b/i.test(ownWords(line)) ||
-    /(?:^|,\s*)Value:\s*[•●*·]+(?:,|$)/.test(line))) return;
+  // Values beginning with a mask leave focus unknown. Reread before any paste.
+  if (descriptions.some(line => parsed(line).fields.some(([key, value]) =>
+    key === 'Value' && /^\s*(?:[•●·]|\*(?!\*?[^*\s][^*]*?\*))/.test(value)))) return;
   if (descriptions.every(line => plain.test(line))) return 'plain';
 }
 
@@ -95,6 +96,31 @@ export function nativeArgumentError(name, args, unknown = Symbol(), inspection =
     (!known(b) || typeof b === 'string' && b.length > 0)
     ? 'sleight: invalid native arguments. Engine App.' + signature + '; no target; click field first if focus wrong; nothing was sent'
     : 'sleight: invalid native arguments. Engine App.' + signature + '; nothing was sent';
+}
+
+// Parent admission already resolved selectors and normalized point objects and
+// click aliases. Inject only this dialect into Glide, keeping engine setup bytes.
+export function glideArgumentError(name, args, engineArguments = nativeArgumentError) {
+  // A handle from find, waitFor or a verb (the parent's name for one row of one read) stands where a number may.
+  const handle = value => value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === 1 && typeof value.handle === 'string' && /^h[0-9a-f]{32}$/.test(value.handle);
+  const target = value => Number.isSafeInteger(value) && value >= 0 || handle(value) ||
+    Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
+  const [a, b, c] = args;
+  let valid, signature;
+  if (handle(a) && name !== 'scroll' && name !== 'drag') return engineArguments(name, [0, ...args.slice(1)]);
+  if (name === 'scroll') {
+    signature = 'scroll(target, direction, pages: number | { pixels: number })';
+    const pixels = c !== null && typeof c === 'object' && !Array.isArray(c) &&
+      Object.keys(c).length === 1 && Number.isFinite(c.pixels) && c.pixels > 0 && c.pixels <= 100000;
+    valid = args.length === 3 && target(a) && ['up', 'down', 'left', 'right'].includes(b) &&
+      (Number.isFinite(c) && c > 0 && c <= 100 || pixels);
+  } else if (name === 'drag') {
+    signature = 'drag(from: target, to: target, options?: {reorder:true})';
+    valid = (args.length === 2 || args.length === 3 && c?.reorder === true && !Array.isArray(c) &&
+      Object.keys(c).length === 1 && Object.hasOwn(c, 'reorder')) && target(a) && target(b) && a !== b;
+  } else return engineArguments(name, args);
+  return valid ? undefined : 'sleight: invalid native arguments. Glide App.' + signature + '; nothing was sent';
 }
 
 // This is a literal mistake check, not an interpreter. The runtime proxy checks computed values.

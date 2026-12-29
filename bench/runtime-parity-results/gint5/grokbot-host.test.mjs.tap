@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: reports the bundle version and separate computer-use, daemon and permission states
+ok 1 - reports the bundle version and separate computer-use, daemon and permission states
+  ---
+  duration_ms: 4.030875
+  type: 'test'
+  ...
+# Subtest: warns about a second driver only when Grok computer use is on
+ok 2 - warns about a second driver only when Grok computer use is on
+  ---
+  duration_ms: 4.9615
+  type: 'test'
+  ...
+# Subtest: finds a user-installed bundle when the system bundle is absent
+ok 3 - finds a user-installed bundle when the system bundle is absent
+  ---
+  duration_ms: 2.350708
+  type: 'test'
+  ...
+# Subtest: reads the release from a binary bundle plist
+ok 4 - reads the release from a binary bundle plist
+  ---
+  duration_ms: 4.364917
+  type: 'test'
+  ...
+# Subtest: unreadable system bundle does not silently select another installation
+ok 5 - unreadable system bundle does not silently select another installation
+  ---
+  duration_ms: 0.11625
+  type: 'test'
+  ...
+# Subtest: missing metadata stays unknown and never probes a PID
+ok 6 - missing metadata stays unknown and never probes a PID
+  ---
+  duration_ms: 0.08325
+  type: 'test'
+  ...
+# Subtest: stale daemon PID reports stopped without changing the computer-use setting
+ok 7 - stale daemon PID reports stopped without changing the computer-use setting
+  ---
+  duration_ms: 2.007583
+  type: 'test'
+  ...
+# Subtest: failed liveness check and unreadable files report unknown without exposing errors
+ok 8 - failed liveness check and unreadable files report unknown without exposing errors
+  ---
+  duration_ms: 2.073709
+  type: 'test'
+  ...
+# Subtest: malformed metadata never becomes an off setting or a running daemon
+ok 9 - malformed metadata never becomes an off setting or a running daemon
+  ---
+  duration_ms: 10.132458
+  type: 'test'
+  ...
+# Subtest: rejects unsafe PIDs before checking liveness
+ok 10 - rejects unsafe PIDs before checking liveness
+  ---
+  duration_ms: 11.476208
+  type: 'test'
+  ...
+# Subtest: keeps raw bundle values and unknown permission values out of doctor output
+ok 11 - keeps raw bundle values and unknown permission values out of doctor output
+  ---
+  duration_ms: 2.01925
+  type: 'test'
+  ...
+# Subtest: launcher prints Grok Bot metadata before unavailable engine discovery stops doctor
+ok 12 - launcher prints Grok Bot metadata before unavailable engine discovery stops doctor
+  ---
+  duration_ms: 2.634458
+  type: 'test'
+  ...
+# Subtest: doctor reports native helper Accessibility trust for this process tree with injected readers
+ok 13 - doctor reports native helper Accessibility trust for this process tree with injected readers
+  ---
+  duration_ms: 5.704375
+  type: 'test'
+  ...
+# Subtest: failed native trust readers stay unknown without leaking errors
+ok 14 - failed native trust readers stay unknown without leaking errors
+  ---
+  duration_ms: 2.164458
+  type: 'test'
+  ...
+# Subtest: trust reader invokes the existing helper without a prompt flag or an app target
+ok 15 - trust reader invokes the existing helper without a prompt flag or an app target
+  ---
+  duration_ms: 0.13425
+  type: 'test'
+  ...
+# Subtest: native helper trust mode calls only AXIsProcessTrusted with no options
+ok 16 - native helper trust mode calls only AXIsProcessTrusted with no options
+  ---
+  duration_ms: 0.821125
+  type: 'test'
+  ...
+# Subtest: doctor uses live session trust instead of the caller and never starts a session
+ok 17 - doctor uses live session trust instead of the caller and never starts a session
+  ---
+  duration_ms: 0.1265
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 160.116667

@@ -2,7 +2,8 @@
 import { fork } from 'node:child_process';
 import { handHostBuilt, prepareHandHost } from '../direct-browser/host.mjs';
 
-export const menuMessage = "sleight's menu is in the menu bar. Choose Quit Menu to close it.\n";
+const characterHint = 'Pick a character under Cursor, then check Ghost Hand to show it.\n';
+export const menuMessage = "sleight's menu is in the menu bar. Choose Quit Menu to close it.\n" + characterHint;
 export async function menuCommand(args, { out = text => process.stdout.write(text), built = handHostBuilt,
   prepare = prepareHandHost, start = startMenuWorker, platform = process.platform } = {}) {
   if (args.length) { out('usage: sleight-mcp menu\n'); return 2; }
@@ -12,7 +13,7 @@ export async function menuCommand(args, { out = text => process.stdout.write(tex
   if (result.status !== 'ready') { out(`sleight menu could not start: ${result.code ?? 'HOST_UNAVAILABLE'}.\n`); return 1; }
   try {
     const existing = await start();
-    out(existing ? "sleight's menu is already in the menu bar.\n" : menuMessage);
+    out(existing ? "sleight's menu is already in the menu bar.\n" + characterHint : menuMessage);
     return 0;
   } catch (error) { out(`sleight menu could not start: ${error.message}.\n`); return 1; }
 }

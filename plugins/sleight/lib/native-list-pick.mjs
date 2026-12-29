@@ -22,7 +22,12 @@ export function listPicker({ read, observe, press, scroll, click, parse, sameEle
   const words = value => String(value).replace(/\s+/g, ' ').trim();
   // Exact metadata-bearing lines can differ only in their selection state after a click. sameElement also
   // accepts the engine's ordinary abbreviated lines, but its label matcher does not cover every metadata suffix.
-  const selectionLine = body => body.replace(/^([a-z][a-z ]*?)(?: \((?:selectable|selected|focused)(?:, (?:selectable|selected|focused))*\))+(?= |$)/, '$1');
+  const withoutState = (body, ignored) => body.replace(/^([a-z][a-z ]*?)((?: \([^()]+\))+)(?= |$)/,
+    (_, role, groups) => role + groups.replace(/ \(([^()]+)\)/g, (_, states) => {
+      const remaining = states.split(', ').filter(state => !ignored.includes(state));
+      return remaining.length ? ' (' + remaining.join(', ') + ')' : '';
+    }));
+  const selectionLine = body => withoutState(body, ['selectable', 'selected', 'focused']);
   // The list's rows from one tree: a row's label is its first line without role and states.
   // Its later lines (a name above a code) are kept, so the name alone can name the row.
   // The list is the focused element or its parent; or, when the read names only a "Selected:" row, that row's
@@ -145,7 +150,7 @@ export function listPicker({ read, observe, press, scroll, click, parse, sameEle
       return { problem: 'The read names a selected row in ' + JSON.stringify(list.body.slice(0, 60)) + ' but no focused element, and the action just before was not a click on that list or one of its rows.' };
     }
     const { labeled } = labelRows(kids);
-    return { list: list.body, rows: labeled, labels: labeled.map(row => row.label),
+    return { list: list.body, listNumber: list.number, rows: labeled, labels: labeled.map(row => row.label),
       focused: !!focus && found.every(item => item.keySafe) };
   };
   let lastClick;
@@ -440,7 +445,14 @@ export function listPicker({ read, observe, press, scroll, click, parse, sameEle
           }
           phase('focus-ready');
         }
-        if (v.problem || !sameElement(v.list, named.list.body)) return stop('focus-lost', 'The click did not focus the named list. No key was sent.');
+        // Glide can report focus together with a disclosure state and full
+        // metadata. Compare that presentation change only with a real focus
+        // footer on the same unique numbered list.
+        const unfocused = body => withoutState(body, ['focused']);
+        const namedLine = unfocused(named.list.body);
+        const focusedMatch = v.focused && v.listNumber === named.list.number && unfocused(v.list) === namedLine &&
+          parseRows(lastText).rows.filter(row => unfocused(row.body) === namedLine).length === 1;
+        if (v.problem || !sameElement(v.list, named.list.body) && !focusedMatch) return stop('focus-lost', 'The click did not focus the named list. No key was sent.');
       }
     }
     // A read that names only a selected row: the wheel on the list, which needs no focus, until a read shows the focus.
@@ -683,9 +695,7 @@ export function listPicker({ read, observe, press, scroll, click, parse, sameEle
   };
 }
 
-// CC1: the list in `after` whose rows a scroll or page key moved since `before` and that still shows at least three rows in
-// strictly ascending order, as { number, body }, or undefined. Lines are a tree's lines (tabs, number, text). Haiku scrolled
-// the travel airport list before trying the helper in 5 of 6 Firefox runs (codex-vs-cc-1019); the relay names the helper then.
+// Without a scroll to distinguish a list, suggest only a plain band of text rows.
 export function sortedListShift(before, after) {
   const LIST = /^(?:list box|listbox|list)(?: \([^()]*\))*(?: |,|$)/;
   const compare = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
@@ -696,7 +706,18 @@ export function sortedListShift(before, after) {
     rows.forEach((row, at) => {
       if (!LIST.test(row.body)) return;
       const kids = [];
-      for (let i = at + 1; i < rows.length && rows[i].depth > row.depth; i++) if (rows[i].depth === row.depth + 1) kids.push(rows[i].body);
+      for (let i = at + 1; i < rows.length && rows[i].depth > row.depth; i++) {
+        if (!before && (rows[i].depth !== row.depth + 1 || !/^(?:static )?text (?!field |area |entry area )/.test(rows[i].body))) return;
+        if (rows[i].depth === row.depth + 1) kids.push(rows[i].body);
+      }
+      // A sorted sample alone could be the entire list. At first sight
+      // require a nearby total and an indication that rows can be selected.
+      if (!before) {
+        const total = /^(?:static )?text (?:\([^)]*\) )?(\d+) [^,]*\bsorted\b/i.exec(rows[at - 1]?.body)?.[1];
+        const status = rows.slice(at + kids.length + 1, at + kids.length + 4);
+        if (!(Number(total) > kids.length) || !kids.some(body => /\([^)]*\bselect(?:able|ed)\b/.test(body)) &&
+            !status.some(r => /^(?:static )?text .*\bselected\b/i.test(r.body))) return;
+      }
       // The role is the lowercase words every row starts with, states included, as the helper reads it.
       const runs = kids.map(body => { const parts = body.split(' '), end = parts.findIndex(word => !/^[a-z]+$/.test(word)); return parts.slice(0, end < 0 ? parts.length : end); });
       const role = runs.reduce((common, run) => { let n = 0; while (n < common.length && common[n] === run[n]) n++; return common.slice(0, n); }, runs[0] ?? []).join(' ');
@@ -709,21 +730,23 @@ export function sortedListShift(before, after) {
   const was = lists(before);
   for (const list of lists(after)) {
     const old = was.find(item => item.body === list.body) ?? was.find(item => item.number === list.number && LIST.test(item.body));
-    if (!old || list.labels.length < 3 || JSON.stringify(old.labels) === JSON.stringify(list.labels)) continue;
+    if (list.labels.length < 3 || before && (!old || JSON.stringify(old.labels) === JSON.stringify(list.labels))) continue;
     if (list.labels.every((label, i) => !i || compare(list.labels[i - 1], label) < 0)) return { number: list.number, body: list.body };
   }
   return undefined;
 }
 
-// Kept outside the default serialized picker until the completeness A/B qualifies it.
-export function withNativeCompleteness(pick) {
-  return async (...args) => {
-    const result = await pick(...args);
-    return { ...result, completeness: result.clicked ? 'complete (selection readback); row total unknown'
-      : result.found ? 'row total unknown; selection unverified' : 'row total unknown; search incomplete' };
-  };
+// The engine serializes this function into its guard. Keep its exact state
+// matching and let only Glide use the Safari focus and selection additions.
+function engineListPickerSource() {
+  return listPicker.toString()
+    .replace(/^  const withoutState = [\s\S]*?^  const selectionLine = [^\n]*$/m,
+      () => String.raw`  const selectionLine = body => body.replace(/^([a-z][a-z ]*?)(?: \((?:selectable|selected|focused)(?:, (?:selectable|selected|focused))*\))+(?= |$)/, '$1');`)
+    .replace('list: list.body, listNumber: list.number, rows:', 'list: list.body, rows:')
+    .replace(/^        \/\/ Glide can report focus [\s\S]*?^        if \(v\.problem [^\n]*$/m,
+      () => "        if (v.problem || !sameElement(v.list, named.list.body)) return stop('focus-lost', 'The click did not focus the named list. No key was sent.');");
 }
 
-export function listPickerCode(completeness = false) {
-  return completeness ? `options => (${withNativeCompleteness.toString()})((${listPicker.toString()})(options))` : listPicker.toString();
+export function listPickerCode(glide = false) {
+  return glide ? listPicker.toString() : engineListPickerSource();
 }

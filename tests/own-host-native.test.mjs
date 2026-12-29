@@ -5,6 +5,7 @@ import { localBackendSkip, localBackends, nativeLocal, localSpaceFixture, prepar
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { quietDevice } from './fixtures/device-idle.mjs';
 
 // Security: the native helpers sleight runs itself (the lease target, hover, drag, window selection and the menu bar)
 // refuse sleight's own consent host by its process: the executable behind its pid is in sleight's helper cache. Fakes
@@ -99,7 +100,7 @@ function systemEvents(processes, spaceInventory = localSpaceFixture(77, 'com.app
     name: () => processes.map(p => p.name), unixId: () => processes.map(p => p.pid), menuBars: () => processes.map(() => [{}, {}]) } };
   const $ = { ...appKit(), CGEventSourceSecondsSinceLastEventType: () => 60, CGPointMake: (x, y) => ({ x, y }), CGEventCreate: () => 0,
     CGEventGetLocation: () => ({ x: 0, y: 0 }), CGEventCreateMouseEvent: () => ({}), CGEventPost: () => clicked.push('posted'), CGWarpMouseCursorPosition() {} };
-  const context = vm.createContext({ ObjC: objc, Application: () => se, $, delay() {} });
+  const context = vm.createContext({ ObjC: objc, Application: () => se, $: Object.assign(x => x, quietDevice, $), delay() {} });
   vm.runInContext(source('menubar.js'), context);
   return { run: request => JSON.parse(context.run([JSON.stringify({ caller: 'menu_bar', ...request })])), clicked };
 }
@@ -141,8 +142,12 @@ if (backend === 'driver') test('menu_bar admits its leased window with siblings 
   const admitted = systemEvents(processes, data);
   assert.equal(admitted.run({ op: 'open', app: 'Chess' }).ok, true);
   assert.deepEqual(admitted.clicked, ['Chess', 'posted', 'posted']);
+  // D194: a valid lease cannot authorize input to a window on another Space.
+  const offSpace = systemEvents(processes, { ...data, windows: [data.windows[0], { ...data.windows[1], onScreen: false }] });
+  assert.equal(offSpace.run({ op: 'open', app: 'Chess' }).ok, false);
+  assert.deepEqual(offSpace.clicked, []);
+  assert.equal(offSpace.events.filter(e => ['action', 'main', 'post', 'restore'].includes(e[0])).length, 0);
   for (const [inventory, args] of [
-    [{ ...data, windows: [data.windows[0], { ...data.windows[1], onScreen: false }] }, {}],
     [localSpaceFixture(77, 'com.apple.Chess'), { driverIdentity: undefined }],
     [localSpaceFixture(77, 'com.apple.Chess'), { lease: undefined }],
     [localSpaceFixture(77, 'com.apple.Chess'), { lease: { path: '/fixture/lease', token: 'other' } }],

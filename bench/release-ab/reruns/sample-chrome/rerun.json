@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "first": {
+    "bank": "validation-150b"
+  },
+  "tasks": {
+    "chrome-haiku": [
+      "form-travel",
+      "form-settings"
+    ]
+  },
+  "groups": [],
+  "counts": {
+    "chrome-haiku": 5
+  },
+  "selectionOnly": true
+}

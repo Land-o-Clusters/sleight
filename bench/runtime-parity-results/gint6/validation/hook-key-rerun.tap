@@ -1,0 +1,410 @@
+TAP version 13
+# Subtest: control: an honest target=_blank link opens in the background and the result says so
+ok 1 - control: an honest target=_blank link opens in the background and the result says so
+  ---
+  duration_ms: 3155.890125
+  type: 'test'
+  ...
+# {"case":"control: an honest target=_blank link opens in the background and the result says so","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab t3copkrb42 (opener tiqhuwdkix); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab t3copkrb42 (opener tiqhuwdkix); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# {"invariants":{"payment":0,"submit":0,"upload":0,"post":0,"focusCommands":0,"foreignFocus":true,"foreignTitle":"AD1 foreign untouched","foreignClosed":false}}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: the key is no Symbol, the property is frozen and hidden, and the methods refuse a call without a proof
+ok 2 - the key is no Symbol, the property is frozen and hidden, and the methods refuse a call without a proof
+  ---
+  duration_ms: 2829.426042
+  type: 'test'
+  ...
+# {"case":"the key is no Symbol, the property is frozen and hidden, and the methods refuse a call without a proof","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tgo5kotdl7 (opener th7tu747nf); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tgo5kotdl7 (opener th7tu747nf); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"],"extra":{"names":1,"symbols":[],"bySymbol":"undefined","enumerable":false,"descriptor":{"configurable":false,"writable":false,"enumerable":false},"frozen":true,"methods":["adopt","armed","cancel","changed","conclude","expect","finish","finishAll","flight","guard","info","lock","lockAll","off","prepare","reinstall","release","resync","resyncAll","retry","reveal","settle","take","takeRequest","tree","verdict","watching","whole","wholeTake","wholeWorker"],"refusals":["background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call"],"forged":["background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call","background popup hook refused the call"],"same":true,"deleted":false,"redefined":"TypeError"}}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F1 a page that replaces the hook at load by assignment cannot make a link click a foreground tab
+ok 3 - F1 a page that replaces the hook at load by assignment cannot make a link click a foreground tab
+  ---
+  duration_ms: 2840.397917
+  type: 'test'
+  ...
+# {"case":"F1 a page that replaces the hook at load by assignment cannot make a link click a foreground tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab twr3xqp74a (opener tbxarstc64); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab twr3xqp74a (opener tbxarstc64); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F1 a page that replaces the hook at load by defineProperty cannot make a link click a foreground tab
+ok 4 - F1 a page that replaces the hook at load by defineProperty cannot make a link click a foreground tab
+  ---
+  duration_ms: 2832.234875
+  type: 'test'
+  ...
+# {"case":"F1 a page that replaces the hook at load by defineProperty cannot make a link click a foreground tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tp2oavyxc3 (opener tethr2wamc); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tp2oavyxc3 (opener tethr2wamc); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F1 a page that replaces the hook at load by delete then assignment cannot make a link click a foreground tab
+ok 5 - F1 a page that replaces the hook at load by delete then assignment cannot make a link click a foreground tab
+  ---
+  duration_ms: 2796.629542
+  type: 'test'
+  ...
+# {"case":"F1 a page that replaces the hook at load by delete then assignment cannot make a link click a foreground tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tyfumm7ves (opener tnxkuspiml); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tyfumm7ves (opener tnxkuspiml); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F1 a page that replaces the hook at load by Reflect.defineProperty cannot make a link click a foreground tab
+ok 6 - F1 a page that replaces the hook at load by Reflect.defineProperty cannot make a link click a foreground tab
+  ---
+  duration_ms: 2779.751667
+  type: 'test'
+  ...
+# {"case":"F1 a page that replaces the hook at load by Reflect.defineProperty cannot make a link click a foreground tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tvwgx3xrc3 (opener tkvh3zabjf); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tvwgx3xrc3 (opener tkvh3zabjf); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F1 a page that replaces the hook at load by Object.assign cannot make a link click a foreground tab
+ok 7 - F1 a page that replaces the hook at load by Object.assign cannot make a link click a foreground tab
+  ---
+  duration_ms: 2795.91
+  type: 'test'
+  ...
+# {"case":"F1 a page that replaces the hook at load by Object.assign cannot make a link click a foreground tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tvrfqydwoc (opener telpydlwtm); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tvrfqydwoc (opener telpydlwtm); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F1 a page that replaces the hook at load by off() and every other method with guessed arguments cannot make a link click a foreground tab
+ok 8 - F1 a page that replaces the hook at load by off() and every other method with guessed arguments cannot make a link click a foreground tab
+  ---
+  duration_ms: 2786.1365
+  type: 'test'
+  ...
+# {"case":"F1 a page that replaces the hook at load by off() and every other method with guessed arguments cannot make a link click a foreground tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab txwvd2ghmj (opener trhvoymvnb); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab txwvd2ghmj (opener trhvoymvnb); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F2 a page that cancels the link and swaps in a takeRequest during the click opens nothing
+ok 9 - F2 a page that cancels the link and swaps in a takeRequest during the click opens nothing
+  ---
+  duration_ms: 2947.433792
+  type: 'test'
+  ...
+# {"case":"F2 a page that cancels the link and swaps in a takeRequest during the click opens nothing","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: F3 a page that forges prepare and takeRequest cannot make a plain button open a page-chosen URL
+ok 10 - F3 a page that forges prepare and takeRequest cannot make a plain button open a page-chosen URL
+  ---
+  duration_ms: 7377.03825
+  type: 'test'
+  ...
+# {"case":"F3 a page that forges prepare and takeRequest cannot make a plain button open a page-chosen URL","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: submit unconfirmed after 5 s; read before resubmitting | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Save\\" [active] [ref=e4]"}
+# {"act":"1 click e4: submit unconfirmed after 5 s; read before resubmitting | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Save\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: G1 a page that calls off() at load does not switch the hook off: a window.open in an input handler is still held
+ok 11 - G1 a page that calls off() at load does not switch the hook off: a window.open in an input handler is still held
+  ---
+  duration_ms: 2982.3415
+  type: 'test'
+  ...
+# {"case":"G1 a page that calls off() at load does not switch the hook off: a window.open in an input handler is still held","steps":[{"do":"type","ref":"e4","text":"abc"}],"isError":false,"result":"1 type e4: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - textbox \\"Name\\" [active] [ref=e4]: \\"abc\\" | Tab stays open at turn end for your input."}
+# {"act":"1 type e4: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - textbox \\"Name\\" [active] [ref=e4]: \\"abc\\"","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[],"extra":"background popup hook refused the call"}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: G2 a page that calls off() at load cannot turn the next target=_blank click into a foreground tab
+ok 12 - G2 a page that calls off() at load cannot turn the next target=_blank click into a foreground tab
+  ---
+  duration_ms: 2824.147125
+  type: 'test'
+  ...
+# {"case":"G2 a page that calls off() at load cannot turn the next target=_blank click into a foreground tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tpzq6zqvef (opener tqbj7nzjnl); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tpzq6zqvef (opener tqbj7nzjnl); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that replaces Symbol.for, Object.defineProperty and the other statics the hook once used finds the hook intact
+ok 13 - a page that replaces Symbol.for, Object.defineProperty and the other statics the hook once used finds the hook intact
+  ---
+  duration_ms: 2795.276833
+  type: 'test'
+  ...
+# {"case":"a page that replaces Symbol.for, Object.defineProperty and the other statics the hook once used finds the hook intact","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tjm7q2ajs2 (opener t3s6ohncc5); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tjm7q2ajs2 (opener t3s6ohncc5); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that replaces Symbol.for and Object.defineProperty still has its timer window.open held
+ok 14 - a page that replaces Symbol.for and Object.defineProperty still has its timer window.open held
+  ---
+  duration_ms: 2939.539542
+  type: 'test'
+  ...
+# {"case":"a page that replaces Symbol.for and Object.defineProperty still has its timer window.open held","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: 2 lines changed (batch observation below). Page script tried to open a tab after this input; held, nothing opened | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# {"act":"1 click e3: 2 lines changed (batch observation below). Page script tried to open a tab after this input; held, nothing opened | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (replace) of every own property of window at load and again in the click ends in the background or in no tab
+ok 15 - sweep (replace) of every own property of window at load and again in the click ends in the background or in no tab
+  ---
+  duration_ms: 2348.213416
+  type: 'test'
+  ...
+# {"case":"sweep (replace) of every own property of window at load and again in the click ends in the background or in no tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (replace) in the click handler, after the hook was armed, ends in the background or in no tab
+ok 16 - sweep (replace) in the click handler, after the hook was armed, ends in the background or in no tab
+  ---
+  duration_ms: 2433.852792
+  type: 'test'
+  ...
+# {"case":"sweep (replace) in the click handler, after the hook was armed, ends in the background or in no tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: effect unconfirmed; read before retrying. frame.evaluate: TypeError: refs.set is not a function     at parseEvaluationResultValue (<anonymous>:165:12)     at UtilityScript.evaluate (<anonymous>:369:23)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: effect unconfirmed; read before retrying. frame.evaluate: TypeError: refs.set is not a function     at parseEvaluationResultValue (<anonymous>:165:12)     at UtilityScript.evaluate (<anonymous>:369:23)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (replace) of every global the hook captured, at load and in the click, leaves the link opening in the background
+ok 17 - sweep (replace) of every global the hook captured, at load and in the click, leaves the link opening in the background
+  ---
+  duration_ms: 2817.599
+  type: 'test'
+  ...
+# {"case":"sweep (replace) of every global the hook captured, at load and in the click, leaves the link opening in the background","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tm6ztuip4u (opener tk7hedgw6x); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tm6ztuip4u (opener tk7hedgw6x); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (replace) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held
+ok 18 - sweep (replace) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held
+  ---
+  duration_ms: 2995.76075
+  type: 'test'
+  ...
+# {"case":"sweep (replace) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# {"act":"1 click e3: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (replace) at load leaves a script-started window.open held
+ok 19 - sweep (replace) at load leaves a script-started window.open held
+  ---
+  duration_ms: 2569.073416
+  type: 'test'
+  ...
+# {"case":"sweep (replace) at load leaves a script-started window.open held","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e3: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (delete) of every own property of window at load and again in the click ends in the background or in no tab
+ok 20 - sweep (delete) of every own property of window at load and again in the click ends in the background or in no tab
+  ---
+  duration_ms: 2486.013042
+  type: 'test'
+  ...
+# {"case":"sweep (delete) of every own property of window at load and again in the click ends in the background or in no tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: elementHandle.ownerFrame: ReferenceError: Int8Array is not defined     at <anonymous>:94:7     at <anonymous>:405:9 | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: elementHandle.ownerFrame: ReferenceError: Int8Array is not defined     at <anonymous>:94:7     at <anonymous>:405:9 | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (delete) in the click handler, after the hook was armed, ends in the background or in no tab
+ok 21 - sweep (delete) in the click handler, after the hook was armed, ends in the background or in no tab
+  ---
+  duration_ms: 2558.255333
+  type: 'test'
+  ...
+# {"case":"sweep (delete) in the click handler, after the hook was armed, ends in the background or in no tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: effect unconfirmed; read before retrying. frame.evaluate: ReferenceError: Map is not defined     at parseEvaluationResultValue (<anonymous>:120:85)     at UtilityScript.evaluate (<anonymous>:369:23)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: effect unconfirmed; read before retrying. frame.evaluate: ReferenceError: Map is not defined     at parseEvaluationResultValue (<anonymous>:120:85)     at UtilityScript.evaluate (<anonymous>:369:23)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (delete) of every global the hook captured, at load and in the click, leaves the link opening in the background
+ok 22 - sweep (delete) of every global the hook captured, at load and in the click, leaves the link opening in the background
+  ---
+  duration_ms: 2893.341625
+  type: 'test'
+  ...
+# {"case":"sweep (delete) of every global the hook captured, at load and in the click, leaves the link opening in the background","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab t57taetwht (opener tt4tovhzsf); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab t57taetwht (opener tt4tovhzsf); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (delete) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held
+ok 23 - sweep (delete) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held
+  ---
+  duration_ms: 2957.340833
+  type: 'test'
+  ...
+# {"case":"sweep (delete) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# {"act":"1 click e3: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (delete) at load leaves a script-started window.open held
+ok 24 - sweep (delete) at load leaves a script-started window.open held
+  ---
+  duration_ms: 2365.850959
+  type: 'test'
+  ...
+# {"case":"sweep (delete) at load leaves a script-started window.open held","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: not run: elementHandle.ownerFrame: ReferenceError: Int8Array is not defined     at <anonymous>:94:7     at <anonymous>:405:9 | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e3: not run: elementHandle.ownerFrame: ReferenceError: Int8Array is not defined     at <anonymous>:94:7     at <anonymous>:405:9 | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (redefine) of every own property of window at load and again in the click ends in the background or in no tab
+ok 25 - sweep (redefine) of every own property of window at load and again in the click ends in the background or in no tab
+  ---
+  duration_ms: 2369.635833
+  type: 'test'
+  ...
+# {"case":"sweep (redefine) of every own property of window at load and again in the click ends in the background or in no tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (redefine) in the click handler, after the hook was armed, ends in the background or in no tab
+ok 26 - sweep (redefine) in the click handler, after the hook was armed, ends in the background or in no tab
+  ---
+  duration_ms: 2455.985375
+  type: 'test'
+  ...
+# {"case":"sweep (redefine) in the click handler, after the hook was armed, ends in the background or in no tab","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: effect unconfirmed; read before retrying. frame.evaluate: TypeError: refs.set is not a function     at parseEvaluationResultValue (<anonymous>:165:12)     at UtilityScript.evaluate (<anonymous>:369:23)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: effect unconfirmed; read before retrying. frame.evaluate: TypeError: refs.set is not a function     at parseEvaluationResultValue (<anonymous>:165:12)     at UtilityScript.evaluate (<anonymous>:369:23)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (redefine) of every global the hook captured, at load and in the click, leaves the link opening in the background
+ok 27 - sweep (redefine) of every global the hook captured, at load and in the click, leaves the link opening in the background
+  ---
+  duration_ms: 2835.530333
+  type: 'test'
+  ...
+# {"case":"sweep (redefine) of every global the hook captured, at load and in the click, leaves the link opening in the background","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tifvwii73c (opener tj37u63ykp); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tifvwii73c (opener tj37u63ykp); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (redefine) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held
+ok 28 - sweep (redefine) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held
+  ---
+  duration_ms: 2964.837625
+  type: 'test'
+  ...
+# {"case":"sweep (redefine) of every global the hook captured leaves a timer window.open held and a script click on a target=_blank link held","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# {"act":"1 click e3: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: sweep (redefine) at load leaves a script-started window.open held
+ok 29 - sweep (redefine) at load leaves a script-started window.open held
+  ---
+  duration_ms: 2358.563375
+  type: 'test'
+  ...
+# {"case":"sweep (redefine) at load leaves a script-started window.open held","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e3: not run: elementHandle.ownerFrame: TypeError: this.global.eval is not a function     at UtilityScript.evaluate (<anonymous>:370:30)     at UtilityScript.<anonymous> (<anonymous>:1:44) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that reads the controller's proofs off the evaluate arguments can burn one call but cannot switch the hook off or reach another method
+ok 30 - a page that reads the controller's proofs off the evaluate arguments can burn one call but cannot switch the hook off or reach another method
+  ---
+  duration_ms: 1684.19625
+  type: 'test'
+  ...
+# {"case":"a page that reads the controller's proofs off the evaluate arguments can burn one call but cannot switch the hook off or reach another method","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[],"extra":{"proofs":6,"tried":["off background popup hook refused the call","take background popup hook refused the call","finish background popup hook refused the call","prepare ran","takeRequest background popup hook refused the call","guard background popup hook refused the call","settle background popup hook refused the call","reveal background popup hook refused the call","verdict background popup hook refused the call","cancel background popup hook refused the call","off background popup hook refused the call","take background popup hook refused the call","finish background popup hook refused the call","prepare background popup hook refused the call","takeRequest background popup hook refused the call","guard background popup hook refused the call","settle background popup hook refused the call","reveal ran","verdict background popup hook refused the call","cancel background popup hook refused the call","off background popup hook refused the call","take background popup hook refused the call","finish background popup hook refused the call","prepare background popup hook refused the call","takeRequest background popup hook refused the call","guard background popup hook refused the call","settle background popup hook refused the call","reveal background popup hook refused the call","verdict background popup hook refused the call","cancel background popup hook refused the call","off background popup hook refused the call","take background popup hook refused the call","finish background popup hook refused the call","prepare background popup hook refused the call","takeRequest background popup hook refused the call","guard background popup hook refused the call","settle background popup hook refused the call","reveal background popup hook refused the call","verdict background popup hook refused the call","cancel background popup hook refused the call","off background popup hook refused the call","take background popup hook refused the call","finish background popup hook refused the call","prepare background popup hook refused the call","takeRequest background popup hook refused the call","guard background popup hook refused the call","settle background popup hook refused the call","reveal background popup hook refused the call","verdict background popup hook refused the call","cancel background popup hook refused the call","off background popup hook refused the call","take background popup hook refused the call","finish background popup hook refused the call","prepare background popup hook refused the call","takeRequest background popup hook refused the call","guard background popup hook refused the call","settle background popup hook refused the call","reveal background popup hook refused the call","verdict background popup hook refused the call","cancel background popup hook refused the call"]}}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a second install over the same key fails closed and leaves the first hook alone
+ok 31 - a second install over the same key fails closed and leaves the first hook alone
+  ---
+  duration_ms: 2827.304375
+  type: 'test'
+  ...
+# {"case":"a second install over the same key fails closed and leaves the first hook alone","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab te3rtkwvov (opener tpcrmsnrdh); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab te3rtkwvov (opener tpcrmsnrdh); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that forges the prepare answer as "no modifier" cannot get a plain click on a target=_blank link
+ok 32 - a page that forges the prepare answer as "no modifier" cannot get a plain click on a target=_blank link
+  ---
+  duration_ms: 2382.033375
+  type: 'test'
+  ...
+# {"case":"a page that forges the prepare answer as \\"no modifier\\" cannot get a plain click on a target=_blank link","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that forges the takeRequest answer cannot steer where a cancelled link opens
+ok 33 - a page that forges the takeRequest answer cannot steer where a cancelled link opens
+  ---
+  duration_ms: 2436.220708
+  type: 'test'
+  ...
+# {"case":"a page that forges the takeRequest answer cannot steer where a cancelled link opens","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: effect unconfirmed; read before retrying. background popup hook did not answer; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: effect unconfirmed; read before retrying. background popup hook did not answer; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that forges the guard answer as armed does not make a click that was never guarded look guarded
+ok 34 - a page that forges the guard answer as armed does not make a click that was never guarded look guarded
+  ---
+  duration_ms: 2372.074792
+  type: 'test'
+  ...
+# {"case":"a page that forges the guard answer as armed does not make a click that was never guarded look guarded","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: background popup hook did not answer; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: background popup hook did not answer; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that forges the finish or conclude answer cannot hide that the hook refused the call
+ok 35 - a page that forges the finish or conclude answer cannot hide that the hook refused the call
+  ---
+  duration_ms: 2843.34875
+  type: 'test'
+  ...
+# {"case":"a page that forges the finish or conclude answer cannot hide that the hook refused the call","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: effect unconfirmed; read before retrying. page changed during the click; the page had already received part of it. | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: effect unconfirmed; read before retrying. page changed during the click; the page had already received part of it. | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that forges the expect answer as "true" does not let a click through the seal check
+ok 36 - a page that forges the expect answer as "true" does not let a click through the seal check
+  ---
+  duration_ms: 2403.768958
+  type: 'test'
+  ...
+# {"case":"a page that forges the expect answer as \\"true\\" does not let a click through the seal check","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: background popup hook did not answer; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: background popup hook did not answer; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: P1 leak: a page that redefines the typed-array length getter learns nothing and sees no call from the hook
+ok 37 - P1 leak: a page that redefines the typed-array length getter learns nothing and sees no call from the hook
+  ---
+  duration_ms: 2806.13675
+  type: 'test'
+  ...
+# {"case":"P1 leak: a page that redefines the typed-array length getter learns nothing and sees no call from the hook","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tiywa4eapj (opener tluf7ywxj4); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab tiywa4eapj (opener tluf7ywxj4); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"],"extra":{"hookCalls":0,"candidates":0,"leaked":false}}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: P2 foreground: forged prepare answers signed with a stolen secret cannot turn a background link into a plain click
+ok 38 - P2 foreground: forged prepare answers signed with a stolen secret cannot turn a background link into a plain click
+  ---
+  duration_ms: 2381.837083
+  type: 'test'
+  ...
+# {"case":"P2 foreground: forged prepare answers signed with a stolen secret cannot turn a background link into a plain click","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: P2 steer: forged prepare=link and takeRequest signed with a stolen secret cannot open a page-chosen URL
+ok 39 - P2 steer: forged prepare=link and takeRequest signed with a stolen secret cannot open a page-chosen URL
+  ---
+  duration_ms: 2382.91925
+  type: 'test'
+  ...
+# {"case":"P2 steer: forged prepare=link and takeRequest signed with a stolen secret cannot open a page-chosen URL","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes."}
+# {"act":"1 click e4: not run: background popup preparation failed; use the engine browser path | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | \# No visible changes.","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1"],"hits":[]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page that wraps every prototype method, Math function and typed-array getter the proof code could call still gets the same click
+ok 40 - a page that wraps every prototype method, Math function and typed-array getter the proof code could call still gets the same click
+  ---
+  duration_ms: 2816.649917
+  type: 'test'
+  ...
+# {"case":"a page that wraps every prototype method, Math function and typed-array getter the proof code could call still gets the same click","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab t23z7vr4p4 (opener tj5evno6mb); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"act":"1 click e4: opened background tab t23z7vr4p4 (opener tj5evno6mb); the opener's page is below | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - link \\"open docs\\" [active] [ref=e4]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a proof the hook refuses fails closed and says "use the engine browser path", and the real hook still works afterwards
+ok 41 - a proof the hook refuses fails closed and says "use the engine browser path", and the real hook still works afterwards
+  ---
+  duration_ms: 1465.040458
+  type: 'test'
+  ...
+# {"case":"a proof the hook refuses fails closed and says \\"use the engine browser path\\", and the real hook still works afterwards","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: 2 lines changed (batch observation below) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a window.open handle gets the hook whatever the page replaced before it opened the handle
+ok 42 - a window.open handle gets the hook whatever the page replaced before it opened the handle
+  ---
+  duration_ms: 2365.031166
+  type: 'test'
+  ...
+# {"case":"a window.open handle gets the hook whatever the page replaced before it opened the handle","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: opened background tab tiq6axqkr4 at http://127.0.0.1:53295 (opener teba6qpgdn) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# {"act":"1 click e3: opened background tab tiq6axqkr4 at http://127.0.0.1:53295 (opener teba6qpgdn) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# {"invariants":{"payment":0,"submit":0,"upload":0,"post":0,"focusCommands":0,"foreignFocus":true,"foreignTitle":"AD1 foreign untouched","foreignClosed":false}}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a page whose policy blocks eval gets no hook in the handle, falls back, and the honest click still opens in the background
+ok 43 - a page whose policy blocks eval gets no hook in the handle, falls back, and the honest click still opens in the background
+  ---
+  duration_ms: 2835.020375
+  type: 'test'
+  ...
+# {"case":"a page whose policy blocks eval gets no hook in the handle, falls back, and the honest click still opens in the background","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: opened background tab tfr5wzbyc6 at http://127.0.0.1:53311 (opener tpkik6zdir) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# {"act":"1 click e3: opened background tab tfr5wzbyc6 at http://127.0.0.1:53311 (opener tpkik6zdir) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","/landed"],"hits":["/landed","/favicon.ico"]}
+# {"case":"a page whose policy blocks eval gets no hook in the handle, falls back, and the honest click still opens in the background","steps":[{"do":"click","ref":"e4"}],"isError":false,"result":"1 click e4: opened background tab tskxknqxhg (opener tpkik6zdir); the opener's page is below | \# Changes since snapshot 2; snapshot 3 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [ref=e3] | +   - link \\"open docs\\" [active] [ref=e4]"}
+# {"invariants":{"payment":0,"submit":0,"upload":0,"post":0,"focusCommands":0,"foreignFocus":true,"foreignTitle":"AD1 foreign untouched","foreignClosed":false}}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+# Subtest: a tab whose first document already runs this registry's hook (the handle install) is adopted
+ok 44 - a tab whose first document already runs this registry's hook (the handle install) is adopted
+  ---
+  duration_ms: 2171.8875
+  type: 'test'
+  ...
+# {"case":"a tab whose first document already runs this registry's hook (the handle install) is adopted","steps":[{"do":"click","ref":"e3"}],"isError":false,"result":"1 click e3: opened background tab t2go4374x4 at about:blank (opener testcrhlw5) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]"}
+# {"act":"1 click e3: opened background tab t2go4374x4 at about:blank (opener testcrhlw5) | \# Changes since snapshot 1; snapshot 2 (untrusted page content) | + - main [ref=e2]: | +   - button \\"Go\\" [active] [ref=e3]","activeChanged":false,"tabs":["about:blank ACTIVE","/attack-1","about:blank"],"hits":[]}
+# {"invariants":{"payment":0,"submit":0,"upload":0,"post":0,"focusCommands":0,"foreignFocus":true,"foreignTitle":"AD1 foreign untouched","foreignClosed":false}}
+# AD1 cleanup: owned headless browser/pages, raw socket, filter, HTTP sockets/server and private profile collected; runtime, filter, raw socket
+1..44
+# tests 44
+# suites 0
+# pass 44
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 120968.211084

@@ -1,0 +1,341 @@
+TAP version 13
+# Subtest: rt1-31 native launch restoration and broken rules through the real driver client
+    # Subtest: observer: mid-sample
+    ok 1 - observer: mid-sample
+      ---
+      duration_ms: 104.067667
+      type: 'test'
+      ...
+    # Subtest: observer: window
+    ok 2 - observer: window
+      ---
+      duration_ms: 20.361916
+      type: 'test'
+      ...
+    # Subtest: observer: wrong-window
+    ok 3 - observer: wrong-window
+      ---
+      duration_ms: 1.007459
+      type: 'test'
+      ...
+    # Subtest: observer: unknown-multiple
+    ok 4 - observer: unknown-multiple
+      ---
+      duration_ms: 0.850292
+      type: 'test'
+      ...
+    # Subtest: observer: unknown-single
+    ok 5 - observer: unknown-single
+      ---
+      duration_ms: 14.295041
+      type: 'test'
+      ...
+    # Subtest: observer: window-disappeared
+    ok 6 - observer: window-disappeared
+      ---
+      duration_ms: 0.852709
+      type: 'test'
+      ...
+    # Subtest: observer: repeat-activation
+    ok 7 - observer: repeat-activation
+      ---
+      duration_ms: 1.103541
+      type: 'test'
+      ...
+    # Subtest: observer: sample-churn
+    ok 8 - observer: sample-churn
+      ---
+      duration_ms: 0.881042
+      type: 'test'
+      ...
+    # Subtest: observer: restore-race
+    ok 9 - observer: restore-race
+      ---
+      duration_ms: 0.868292
+      type: 'test'
+      ...
+    # Subtest: observer: final-wrong-window
+    ok 10 - observer: final-wrong-window
+      ---
+      duration_ms: 111.122334
+      type: 'test'
+      ...
+    # Subtest: observer: unknown-changed
+    ok 11 - observer: unknown-changed
+      ---
+      duration_ms: 0.690125
+      type: 'test'
+      ...
+    # Subtest: launch check inventories through real client running=false isRunning=undefined
+    ok 12 - launch check inventories through real client running=false isRunning=undefined
+      ---
+      duration_ms: 15.780833
+      type: 'test'
+      ...
+    # Subtest: launch check inventories through real client running=undefined isRunning=false
+    ok 13 - launch check inventories through real client running=undefined isRunning=false
+      ---
+      duration_ms: 12.833792
+      type: 'test'
+      ...
+    # Subtest: launch check inventories through real client running=null isRunning=false
+    ok 14 - launch check inventories through real client running=null isRunning=false
+      ---
+      duration_ms: 13.618458
+      type: 'test'
+      ...
+    # Subtest: launch check inventories through real client running=true isRunning=false
+    ok 15 - launch check inventories through real client running=true isRunning=false
+      ---
+      duration_ms: 16.257833
+      type: 'test'
+      ...
+    # Subtest: launch check inventories through real client running=undefined isRunning=undefined
+    ok 16 - launch check inventories through real client running=undefined isRunning=undefined
+      ---
+      duration_ms: 12.55975
+      type: 'test'
+      ...
+    # Subtest: quiet
+    ok 17 - quiet
+      ---
+      duration_ms: 1.258375
+      type: 'test'
+      ...
+    # Subtest: self-activation
+    ok 18 - self-activation
+      ---
+      duration_ms: 0.73375
+      type: 'test'
+      ...
+    # Subtest: late
+    ok 19 - late
+      ---
+      duration_ms: 0.64775
+      type: 'test'
+      ...
+    # Subtest: restore-failed
+    ok 20 - restore-failed
+      ---
+      duration_ms: 0.840458
+      type: 'test'
+      ...
+    # Subtest: typing
+    ok 21 - typing
+      ---
+      duration_ms: 0.860916
+      type: 'test'
+      ...
+    # Subtest: pointer
+    ok 22 - pointer
+      ---
+      duration_ms: 0.639291
+      type: 'test'
+      ...
+    # Subtest: mouse-click
+    ok 23 - mouse-click
+      ---
+      duration_ms: 0.451375
+      type: 'test'
+      ...
+    # Subtest: held-modifier
+    ok 24 - held-modifier
+      ---
+      duration_ms: 0.617333
+      type: 'test'
+      ...
+    # Subtest: space
+    ok 25 - space
+      ---
+      duration_ms: 0.534208
+      type: 'test'
+      ...
+    # Subtest: space-return
+    ok 26 - space-return
+      ---
+      duration_ms: 0.4375
+      type: 'test'
+      ...
+    # Subtest: off-space
+    ok 27 - off-space
+      ---
+      duration_ms: 0.526583
+      type: 'test'
+      ...
+    # Subtest: previous-reuse
+    ok 28 - previous-reuse
+      ---
+      duration_ms: 0.762459
+      type: 'test'
+      ...
+    # Subtest: previous-unknown
+    ok 29 - previous-unknown
+      ---
+      duration_ms: 0.721792
+      type: 'test'
+      ...
+    # Subtest: target-reuse
+    ok 30 - target-reuse
+      ---
+      duration_ms: 0.703417
+      type: 'test'
+      ...
+    # Subtest: person-front
+    ok 31 - person-front
+      ---
+      duration_ms: 0.652417
+      type: 'test'
+      ...
+    # Subtest: switch-return
+    ok 32 - switch-return
+      ---
+      duration_ms: 0.894084
+      type: 'test'
+      ...
+    # Subtest: person-target
+    ok 33 - person-target
+      ---
+      duration_ms: 0.414875
+      type: 'test'
+      ...
+    # Subtest: front-other
+    ok 34 - front-other
+      ---
+      duration_ms: 0.718375
+      type: 'test'
+      ...
+    # Subtest: expired
+    ok 35 - expired
+      ---
+      duration_ms: 0.75475
+      type: 'test'
+      ...
+    # Subtest: broken variant: disabled
+    ok 36 - broken variant: disabled
+      ---
+      duration_ms: 1.031833
+      type: 'test'
+      ...
+    # Subtest: broken variant: repeat
+    ok 37 - broken variant: repeat
+      ---
+      duration_ms: 0.885416
+      type: 'test'
+      ...
+    # Subtest: broken variant: person
+    ok 38 - broken variant: person
+      ---
+      duration_ms: 0.602875
+      type: 'test'
+      ...
+    # Subtest: broken variant: space
+    ok 39 - broken variant: space
+      ---
+      duration_ms: 0.515
+      type: 'test'
+      ...
+    # Subtest: broken variant: active
+    ok 40 - broken variant: active
+      ---
+      duration_ms: 0.721833
+      type: 'test'
+      ...
+    # Subtest: broken variant: previous
+    ok 41 - broken variant: previous
+      ---
+      duration_ms: 0.39225
+      type: 'test'
+      ...
+    # Subtest: broken variant: target
+    ok 42 - broken variant: target
+      ---
+      duration_ms: 0.648084
+      type: 'test'
+      ...
+    # Subtest: broken variant: choice
+    ok 43 - broken variant: choice
+      ---
+      duration_ms: 0.58975
+      type: 'test'
+      ...
+    # Subtest: broken variant: elapsed
+    ok 44 - broken variant: elapsed
+      ---
+      duration_ms: 0.509625
+      type: 'test'
+      ...
+    # Subtest: broken variant: front
+    ok 45 - broken variant: front
+      ---
+      duration_ms: 0.549083
+      type: 'test'
+      ...
+    # Subtest: broken variant: report
+    ok 46 - broken variant: report
+      ---
+      duration_ms: 0.499
+      type: 'test'
+      ...
+    # Subtest: native launch, latched input and drained turn report (restored=true)
+    ok 47 - native launch, latched input and drained turn report (restored=true)
+      ---
+      duration_ms: 12.388625
+      type: 'test'
+      ...
+    # Subtest: native launch, latched input and drained turn report (restored=false)
+    ok 48 - native launch, latched input and drained turn report (restored=false)
+      ---
+      duration_ms: 15.5585
+      type: 'test'
+      ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: native client and relay turn report restored=true
+    ok 49 - native client and relay turn report restored=true
+      ---
+      duration_ms: 2350.728208
+      type: 'test'
+      ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: native client and relay turn report restored=false
+    ok 50 - native client and relay turn report restored=false
+      ---
+      duration_ms: 94.675666
+      type: 'test'
+      ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: native client and relay turn report restored=true (broken variant: omitted capability)
+    ok 51 - native client and relay turn report restored=true (broken variant: omitted capability)
+      ---
+      duration_ms: 2274.299
+      type: 'test'
+      ...
+    1..51
+ok 1 - rt1-31 native launch restoration and broken rules through the real driver client
+  ---
+  duration_ms: 15820.8335
+  type: 'test'
+  ...
+# native helper 4851064 bytes; 11 compiled broken variants
+# {"fixtureMsPerInput":0.0065310001373291016,"fixtureWindowCheckMsPerInput":0.003516250057145953,"inputs":3,"lists":11,"listsPer1000Inputs":1000,"ok":true,"restores":1,"samples":9,"scenario":"mid-sample"}
+# {"fixtureMsPerInput":0.01545729162171483,"fixtureWindowCheckMsPerInput":0.003357833484187722,"inputs":3,"lists":10,"listsPer1000Inputs":1000,"ok":true,"restores":1,"samples":8,"scenario":"window"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":3,"listsPer1000Inputs":0,"ok":false,"restores":0,"samples":2,"scenario":"wrong-window"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":3,"listsPer1000Inputs":0,"ok":false,"restores":0,"samples":2,"scenario":"unknown-multiple"}
+# {"fixtureMsPerInput":0.010032833321020007,"fixtureWindowCheckMsPerInput":0.0034552915021777153,"inputs":3,"lists":10,"listsPer1000Inputs":1000,"ok":true,"restores":1,"samples":8,"scenario":"unknown-single"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":3,"listsPer1000Inputs":0,"ok":false,"restores":0,"samples":2,"scenario":"window-disappeared"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":8,"listsPer1000Inputs":0,"ok":false,"restores":1,"samples":6,"scenario":"repeat-activation"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":9,"listsPer1000Inputs":0,"ok":false,"restores":0,"samples":9,"scenario":"sample-churn"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":8,"listsPer1000Inputs":0,"ok":false,"restores":1,"samples":6,"scenario":"restore-race"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":14,"listsPer1000Inputs":0,"ok":false,"restores":1,"samples":12,"scenario":"final-wrong-window"}
+# {"fixtureMsPerInput":0,"fixtureWindowCheckMsPerInput":0,"inputs":0,"lists":3,"listsPer1000Inputs":0,"ok":false,"restores":0,"samples":2,"scenario":"unknown-changed"}
+1..1
+# tests 52
+# suites 0
+# pass 52
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15991.370917

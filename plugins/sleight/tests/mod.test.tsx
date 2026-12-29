@@ -203,6 +203,86 @@ describe('sleight mod', () => {
     expect(calls).toBe(0)
   })
 
+  test('only a later genuine prompt returns the cleanup retry, without a clock launcher', async ($, on) => {
+    const frames: unknown[] = [], runs: unknown[] = []
+    const retry = 'a'.repeat(32)
+    on('process.run', async (_$, e) => {
+      runs.push(e.argv[1])
+      return { value: { exitCode: 0, stdout: '{"enabled":false}', stderr: '' } } as never
+    })
+    on('mcp.connect', async (_$, e) => ({ value: { isConnected: true, server: e.server } }) as never)
+    on('mcp.call', async (_$, e) => {
+      if (e.args.sleight_person_prompt) frames.push(e.args.sleight_person_prompt)
+      if (frames.length === 1) return { value: { isError: true, content: [{ type: 'text', text: JSON.stringify({ sleightStopRetry: retry }) }] } } as never
+      return { value: { content: [] } } as never
+    })
+    on('prompt.submit', async (_$, e) => ({ text: e.text }))
+    for (const kind of ['composer', 'plugin', 'composer', 'composer']) await $.prompt.submit(genuinePrompt('hello', kind))
+    expect(frames).toEqual(['composer', { origin: 'composer', retries: [retry] }, 'composer'])
+    expect(runs).toEqual(['turbo-state', 'turbo-state', 'turbo-state'])
+  })
+
+  // A relay that is stopped until the mod's resume frame.
+  function stoppedRelay(on: any) {
+    const relay = { frames: [] as unknown[], all: [] as string[], reply: { content: [{ type: 'text', text: 'sleight resumed.' }] } as object, before: async () => {} }
+    on('mcp.connect', async (_$: any, e: any) => ({ value: { isConnected: true, server: e.server } }) as never)
+    on('mcp.call', async (_$: any, e: any) => {
+      relay.all.push(Object.keys(e.args).join())
+      if (!e.args.sleight_person_resume) return { value: { content: [{ type: 'text', text: 'sleight stop: fixture' }] } } as never
+      relay.frames.push(e.args)
+      await relay.before()
+      return { value: relay.reply } as never
+    })
+    on('tool.call', { tool: JS_TOOL }, async () => ({ result: { content: [] } }) as never)
+    return relay
+  }
+  const sleight = async ($: any, args: string, origin?: object) => String((await $.command.run({ command: 'sleight', args, ...origin ? { origin } : {} })).text)
+  const isDenied = async ($: any) => (await $.tool.call({ tool: JS_TOOL, code: '1', tool_use_id: 'after' })).deny !== undefined
+
+  for (const kind of ['composer', 'bridge']) test(`the person's /sleight resume (${kind}) lifts Stop at once`, async ($, on) => {
+    const relay = stoppedRelay(on)
+    await sleight($, 'stop', { kind })
+    expect(await isDenied($)).toBe(true)
+    expect(await sleight($, 'resume', { kind })).toBe('sleight resumed.')
+    expect(relay.frames).toEqual([{ sleight_person_resume: kind }])
+    // A second frame would reopen the ChatGPT engine path whatever the relay had just answered.
+    expect(relay.all).toEqual(['hook_event_name,sleight_stop', 'sleight_person_resume'])
+    expect(await isDenied($)).toBe(false)
+  })
+
+  // Claude Code 2.1.357 refuses Claude's own try before any hook, and stamps the others like this (probed 2026-12-23).
+  for (const origin of [{ kind: 'plugin', name: 'othermod' }, { kind: 'plugin', name: 'othermod', asUser: true }, { kind: 'sdk' },
+    { kind: 'scheduled-trigger' }, { kind: 'task-notification' }, { kind: 'peer' }, { kind: 'coordinator' }, { kind: 'channel', server: 'x' },
+    { kind: 'auto-continuation' }, { kind: 'unclassified' }, undefined]) test(`/sleight resume from ${JSON.stringify(origin)} lifts nothing`, async ($, on) => {
+    const relay = stoppedRelay(on)
+    await sleight($, 'stop', { kind: 'composer' })
+    expect(await sleight($, 'resume', origin)).toMatch(/can't tell that you ran this/)
+    expect(relay.frames).toEqual([])
+    expect(await isDenied($)).toBe(true)
+  })
+
+  test('a Stop pressed while a resume waits outlasts it', async ($, on) => {
+    const relay = stoppedRelay(on)
+    await sleight($, 'stop', { kind: 'composer' })
+    relay.before = async () => { await sleight($, 'stop', { kind: 'composer' }) }
+    expect(await sleight($, 'resume', { kind: 'composer' })).toMatch(/newer Stop holds/)
+    expect(await isDenied($)).toBe(true)
+  })
+
+  test('a resume the relay refuses says why and keeps Stop', async ($, on) => {
+    const relay = stoppedRelay(on)
+    await sleight($, 'stop', { kind: 'composer' })
+    relay.reply = { isError: true, content: [{ type: 'text', text: 'Stop lasts for this session; start a new session to continue.' }] }
+    expect(await sleight($, 'resume', { kind: 'composer' })).toBe('Stop lasts for this session; start a new session to continue.')
+    expect(await isDenied($)).toBe(true)
+  })
+
+  test('a resume with nothing stopped passes on what the relay says', async ($, on) => {
+    const relay = stoppedRelay(on)
+    relay.reply = { content: [{ type: 'text', text: 'sleight is not stopped. Nothing changed.' }] }
+    expect(await sleight($, 'resume', { kind: 'composer' })).toBe('sleight is not stopped. Nothing changed.')
+  })
+
   for (const enabled of [false, true]) test(`every genuine prompt binds private user text and origin with turbo ${enabled}`, async ($, on) => {
     const calls: { tool: string; args: Record<string, unknown> }[] = [], logs: string[] = []
     on('process.run', async () => ({ value: { exitCode: 0, stdout: JSON.stringify({ enabled }), stderr: '' } }) as never)
@@ -242,6 +322,18 @@ describe('sleight mod', () => {
     const result = await $.prompt.submit({ ...genuinePrompt('write a note in TextEdit and email it to me', 'bridge') as object, context: ['prior'] } as never)
     expect(result.context).toEqual(['prior', 'sleight: Ask the user to reply: allow TextEdit, Mail'])
     expect(JSON.stringify(result)).not.toContain(turboEnvelope.nonce)
+  })
+
+  test('the relay\'s note about an allow line that matched no app joins this turn context', async ($, on) => {
+    const note = 'sleight: That "allow" line names no single app, so it approved nothing. If the user meant an approval, tell them, and ask for only: allow <app name>'
+    on('process.run', async () => ({ value: { exitCode: 0, stdout: '{"enabled":false}', stderr: '' } }) as never)
+    on('mcp.connect', async (_$, e) => ({ value: { isConnected: true, server: e.server } }) as never)
+    on('mcp.call', async (_$, e) => ({ value: { content: [{ type: 'text', text: JSON.stringify(
+      (e.args.sleight_turbo as { event?: string })?.event === 'bootstrap' ? { sleightTurbo: turboEnvelope }
+        : { sleightRemote: { turboBound: false, context: note } }) }] } }) as never)
+    on('prompt.submit', async (_$, e) => ({ text: e.text, context: e.context }))
+    const result = await $.prompt.submit(genuinePrompt('allow TextEditor', 'composer') as never)
+    expect(result.context).toEqual([note])
   })
 
   test('plugin, generated and subagent prompts cannot submit approval text', async ($, on) => {
@@ -388,8 +480,6 @@ describe('sleight mod', () => {
     const path = '/Users/fixture/Library/Application Support/sleight/' + filename
     on('session.cwd', async () => ({ value: '/fixture/project' }))
     mock.env(on, { HOME: '/Users/fixture' })
-    on('fs.stat', async (_$, e) => ({ value: { kind: 'file', size: 2, mtimeMs: 0, isLink: false,
-      realPath: e.path === '/fixture-alias' ? path : e.path } }) as never)
     on('tool.call', async () => ({ result: {} }) as never)
     for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']) {
       const result = await $.tool.call({ tool, file_path: path, notebook_path: path, content: '{}', old_string: 'a', new_string: 'b', new_source: '{}', edits: [] } as never)
@@ -401,12 +491,11 @@ describe('sleight mod', () => {
       const result = await $.tool.call({ tool: 'Bash', command } as never)
       expect(String(result.deny ?? result.text)).toMatch(/only the user/i)
     }
-    for (const alias of [path.toUpperCase(), '~/Library/Application Support/sleight/' + filename, '/fixture-alias']) {
+    for (const alias of [path.toUpperCase(), '~/Library/Application Support/sleight/' + filename]) {
       const result = await $.tool.call({ tool: 'Write', file_path: alias, content: '{}' } as never)
       expect(String(result.deny ?? result.text)).toMatch(/only the user/i)
     }
-    for (const command of [`cat "${path}"`, `python3 -c "print(open('${path}').read())"`,
-      `node -e "console.log(require('fs').readFileSync('${path}'))"`, `python3 script.py "${path}"`]) {
+    for (const command of [`cat "${path}"`, `python3 script.py "${path}"`]) {
       const read = await $.tool.call({ tool: 'Bash', command } as never)
       expect(read.deny).toBeUndefined()
     }
@@ -1024,6 +1113,25 @@ describe('sleight mod', () => {
     const refused = await $.tool.call({ tool: JS_TOOL, code: '1' } as never)
     // A test's own $.tool.call sees a refusal as { deny }.
     expect(String(refused.deny)).toMatch(/stopped sleight/)
+  })
+
+  test('a Stop that warns shows its sentence and the Escape hint, never the numbers Claude Code joined to it', async ($, on) => {
+    const sentence = 'sleight stop: Input cleanup unconfirmed. Claude is stopped. Type /sleight resume, or send two messages. In flight: js. Detail: Glide could not confirm release of its held input.'
+    const stats = { calls: 1, reads: 0, characters: 103, text: { docs: 0, tree: 0, other: 103 }, errors: 1, pending: 0, omitted: 0, unclassified: 0, toolMs: 5484,
+      paths: Object.fromEntries(['native', 'turbo'].map(name => [name, { actions: 1, estimatedActions: 0, estimatedCalls: 0, actionMs: 0, timedActions: 0 }])) }
+    on('mcp.connect', async (_$, e) => ({ value: { isConnected: true, server: e.server } }) as never)
+    on('mcp.call', async () => ({ value: { isError: true, content: [{ type: 'text',
+      text: sentence + '{"directBrowser":{"revoked":true}}' + 'sleight-turn-stats: ' + JSON.stringify(stats) }] } }) as never)
+    const shown = String((await $.command.run({ command: 'sleight', args: 'stop' } as never) as { text?: string }).text)
+    expect(shown).toBe(sentence + ' If Claude keeps working, press Esc to end its turn.')
+  })
+
+  test('a long Stop report never pushes the Escape hint out', async ($, on) => {
+    on('mcp.connect', async (_$, e) => ({ value: { isConnected: true, server: e.server } }) as never)
+    on('mcp.call', async () => ({ value: { content: [{ type: 'text', text: 'sleight stop: in flight: ' + 'js: A long title, '.repeat(40) }] } }) as never)
+    const shown = String((await $.command.run({ command: 'sleight', args: 'stop' } as never) as { text?: string }).text)
+    expect(shown.endsWith(' If Claude keeps working, press Esc to end its turn.')).toBe(true)
+    expect(shown.length).toBeLessThan(460)
   })
 
   test('/sleight stop displays the checked engine receipt and an absent receipt stays unconfirmed', async ($, on) => {

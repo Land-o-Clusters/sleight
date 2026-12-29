@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
@@ -51,7 +52,7 @@ expect(rect(nil) == nil); expect(rect(["x": 1]) == nil)
 print("checks=\\(checks) failures=\\(failures)")
 exit(failures == 0 ? 0 : 1)
 `);
-  const compiled = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary], {
+  const compiled = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary], {
     encoding: 'utf8', timeout: 240000, killSignal: 'SIGKILL', maxBuffer: 65536,
   });
   assert.equal(compiled.status, 0, compiled.stderr);
@@ -66,6 +67,6 @@ exit(failures == 0 ? 0 : 1)
 test('identity candidates fault contains only its fixed step', async () => {
   const tree = await readFile(new URL('../plugins/sleight/lib/mac-driver/native/DriverTree.swift', import.meta.url), 'utf8');
   const line = tree.split('\n').find(line => line.includes('step=candidates'));
-  assert.match(line, /"IDENTITY_UNVERIFIED step=candidates"\)/);
+  assert.match(line, /"IDENTITY_UNVERIFIED step=candidates", site: \.[A-Za-z][A-Za-z0-9]*\)/);
   assert.doesNotMatch(line, /nodes=|exact=|fallback=|bounds=/);
 });

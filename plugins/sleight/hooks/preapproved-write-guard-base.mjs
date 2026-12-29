@@ -7,7 +7,7 @@ const sealedNames = new Set(['preapproved.json', 'turbo.json', 'turbo-apps.json'
 const settingsNames = new Set(['preapproved.json.lock', 'preapproved.json.lock.reclaim',
   'grant-seal.key', 'menu-presence.lock', 'menu-session.lock']);
 const isSettingsFile = name => settingsNames.has(name) || sealedNames.has(name.replace(/\.seal$/, ''))
-  || /^(?:routines|watches)\/[^/]+\/[^/]+\.json(?:\.seal)?$/.test(name);
+  || /^(?:routines|watches)\/[^/]+\/[^/]+\.json(?:\.seal)?$|^threads(?:\/|$)/.test(name);
 // APFS compares names without case, normalization form or the folds of its case table: a long s (U+017F) is an s,
 // the Kelvin sign is a k, a sharp s is ss, and the f and st ligatures are their letters. NFKC and a round trip
 // through upper case (capital sharp s lowers to sharp s, which uppers to SS) cover all of those (measured on APFS, see the gsym1 report). It also folds some spellings
@@ -284,6 +284,7 @@ function inlineScript(name, args) {
 const settingsWriters = [
   'preapproved.mjs', 'permissions-command.mjs', 'turbo-setup.mjs', 'electron-consent.mjs',
   'windows-settings.mjs', 'win32-files.mjs', 'sealed-settings.mjs', 'hand/command.mjs', 'settings-link.mjs',
+  'allow-add.mjs', 'thread-approvals.mjs',
 ];
 const settingsFamilies = new Set(['allow', 'routine', 'watch', 'runs']);
 const sourceStrings = /"([^"\n]+)"|'([^'\n]+)'|\x60([^\x60\n]+)\x60/g;

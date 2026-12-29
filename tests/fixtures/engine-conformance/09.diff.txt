@@ -1,0 +1,9 @@
+Window: "Settings · Relaybox", App: Firefox.
+0 standard window Settings · Relaybox, Secondary Actions: Raise
+sleight: lines changed since the last full tree you saw for this window (- removed, + added; numbers on + lines are current):
+- 							text (selectable) Portuguese (Brazil)
++ 							73 text (selected) Portuguese (Brazil)
+- 							text (selectable) Japanese
++ 							77 text (selected) Japanese
+- The focused UI element is 54 radio button Dark, Value: 1
++ The focused UI element is 77 text (selected) Japanese

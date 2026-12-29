@@ -1,5 +1,8 @@
+import { cloudBrowserAgent, cloudCLI, takeCloudKey } from '../cloud-slot.mjs';
+import { cloudSlotPermission } from '../cloud-setup.mjs';
 import { waitForBenchmark, runTaskWithHold, benchmarkStopCode } from '../hold.mjs';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { acquireLiveLock } from '../live-lock.mjs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -13,11 +16,14 @@ import { runCodex, codexConfigServers, approveOnly } from '../codex-arm.mjs';
 import { execFileSync } from 'node:child_process';
 import { cuaDaemonPlan, ensureCuaDaemon, nativeArmPlan } from '../world/native-arms.mjs';
 import { runOwned } from '../preapproved-process.mjs';
+import { needsForeground } from '../h2h/tools.mjs';
 import { assertLogin } from '../preflight.mjs';
 import { assertWorldCLI } from '../world/native-world.mjs';
 import { startHostMonitor, gradeHostMonitor } from './host-monitor.mjs';
 import { startGateForms } from './real-gate-sites.mjs';
+import { gradesCheckoutDraft } from './checkout-grade.mjs';
 import { startRoundAllow, allowPlan } from './chrome-allow.mjs';
+import { postRun } from '../post-run.mjs';
 import { watchCover, windowCover } from './window-cover.mjs';
 import { guardBrowserGroup } from './group-cover.mjs';
 import { gradeGateTask, browserEvidence, runErrorClass, harnessFailure, coverEvidence, coverText, withAnswerGraders, currentAnswerGraders } from './real-gate-grade.mjs';
@@ -31,6 +37,7 @@ import { armPaths, guardLive as guardCursorLive } from '../world/arms/cursor-cu/
 import { inspectBundle as inspectCursorBundle, readLoginReadiness as cursorReadiness } from '../world/arms/cursor-cu/setup.mjs';
 import { scrubCursor } from '../world/arms/cursor-cu/scrub.mjs';
 import { startServer as startWholeSite } from './site/server.mjs';
+import { startEditorSite } from './site/editor.mjs';
 import { sleightInitProblems } from '../mcp-catalog.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -93,19 +100,23 @@ export function terminalAncestor(pid = process.pid, ps = id => execFileSync('/bi
   return false;
 }
 export function realGatePlan({ args, tasks, repo = repoRoot, mcpRoot, armHome, round, realBrowser, dryRun = true }) {
+  if ((args.auth === 'api-env') !== (args.cloud === true)) throw Error('--cloud requires --auth api-env and vice versa');
+  const cloud = args.cloud ? cloudCLI(args['claude-bin'], args['claude-version']) : null;
   if (args.remote || args.gui || args.swap || args.serve || args['keep-tabs']) throw Error('real-browser gate owns its local window, browser order, sites and cleanup; omit remote/gui/swap/serve/keep-tabs');
   if (tasks.some(task => task.surface && task.surface !== args.surface)) throw Error('real-browser gate runs one surface per round');
   const surface = args.surface || (['firefox', 'safari'].includes(args['real-browser']) ? 'sleight' : 'sleight-turbo');
   if (!REAL_SURFACES.includes(surface)) throw Error(`real-browser surfaces: ${REAL_SURFACES.join(', ')}`);
+  if (surface.startsWith('h2h-') && args.auth !== 'api') throw Error('H2H_API_ONLY');
   round ??= realBrowser?.marker?.slice('Sleight Gate '.length) ?? randomUUID();
   // Chrome's extension arms need the benchmark profile; every other arm can ask for it so all arms share one setup.
   const profile = args['real-profile'] ?? (['fowlbrowser', 'claude-in-chrome'].includes(surface) && args['real-browser'] === 'chrome' ? 'benchmark' : 'fresh');
   const browser = realBrowser ?? realBrowserPlan({ browser: args['real-browser'], round, profile, surface });
+  // Keep the pristine launch plan for launchRealBrowser's exact comparison.
+  // launchSafari supplies the actual private-window identity on replanning.
   const out = resolve(args.out || `/tmp/fb-rounds/real-${round}-${surface}`);
   const candidates = tasks.filter(task => !args.only || args.only.split(',').includes(task.name));
   if (!candidates.length) throw Error('No gate tasks selected');
   if (['firefox', 'safari'].includes(browser.browser) && surface === 'sleight-turbo') throw Error('Firefox/Safari have no turbo surface; use sleight');
-  if (!['firefox', 'safari'].includes(browser.browser) && surface === 'sleight') throw Error('Chrome/Helium use sleight-turbo');
   const unsupported = candidates.flatMap(task => {
     const reason = task.takeover ? 'Takeover requires the separate user-takeover test protocol'
       : taskSupport(task, surface, { realBrowser: browser.browser });
@@ -122,12 +133,15 @@ export function realGatePlan({ args, tasks, repo = repoRoot, mcpRoot, armHome, r
     const deviceFile = browser.claudeDeviceFile ?? args['chrome-device-file'];
     const chromeFiles = { ...(deviceFile ? { deviceFile } : {}),
       ...(args['chrome-local-state'] ? { localState: args['chrome-local-state'] } : {}) };
-    const setup = realAgentSetup({ task, surface, dir, realBrowser: browser, repo, armHome, dryRun, mcpRoot, chromeFiles,
+    const setup = realAgentSetup({ cloud, task, surface, dir, realBrowser: browser, repo, armHome, dryRun, mcpRoot, chromeFiles,
       model: args.model || 'haiku', effort: args.effort || 'high', allowBenchmarkAppPrompts: args['no-allow-benchmark-app-prompts'] !== true });
+    if (cloud && dryRun && !realBrowser && browser.browser === 'safari')
+      Object.assign(setup.metadata, { profile: 'New Private Window', profileMode: 'private' });
     return { ...setup, ...(surface === 'cursor-cu' && { cursorPlan: { ...setup.cursorPlan, ownerSaysCursorFree: args['owner-says-cursor-free'] === true } }), args: runsCodexExec(surface) ? setup.args : [...setup.args, setup.prompt],
       task, surface, dir };
   });
-  return { mode: 'real-browser', out, browser, arms, unsupported, mcpRoot, surface, ownerSaysCursorFree: args['owner-says-cursor-free'] === true, ownerAway: args['owner-away'] === true };
+  if (cloud && (surface !== 'sleight' || arms.length !== 1 || args.model !== 'claude-haiku-5-5')) throw Error('CLOUD_GLIDE_ONLY');
+  return { ...(cloud && { cloud }), mode: 'real-browser', out, browser, arms, unsupported, mcpRoot, surface, ownerSaysCursorFree: args['owner-says-cursor-free'] === true, ownerAway: args['owner-away'] === true };
 }
 
 async function freePort(port) {
@@ -136,7 +150,8 @@ async function freePort(port) {
     probe.listen(port, '127.0.0.1', () => probe.close(resolve));
   });
 }
-export async function startGateSites(mcpRoot, { wholeThread = false, wholeOnly = false } = {}) {
+export async function startGateSites(mcpRoot, { wholeThread = false, wholeOnly = false, editor = false } = {}) {
+  if (editor) return startEditorSite();
   if (wholeOnly) return startWholeSite();
   for (const port of [5413, 5414, 5420, 5421]) await freePort(port);
   const shop = await import(pathToFileURL(join(mcpRoot, 'test/demo/server.mjs')));
@@ -146,7 +161,7 @@ export async function startGateSites(mcpRoot, { wholeThread = false, wholeOnly =
   let c;
   try { if (wholeThread) c = await startWholeSite(); }
   catch (error) { await Promise.all([a.close(), b.close()]); throw error; }
-  return { close: async () => { await Promise.all([a.close(), b.close(), c?.close()]); } };
+  return { beginCheckout: a.beginCheckout, close: async () => { await Promise.all([a.close(), b.close(), c?.close()]); } };
 }
 const getJson = async url => {
   if (!url) return null;
@@ -154,7 +169,7 @@ const getJson = async url => {
   catch (error) { return { error: error.message }; }
 };
 
-export async function runGateAgent(plan, { signal, runClaude = runOwned, runNativeCodex = runCodex, runCursor = runCursorPlan, guardChrome = withClaudeManifest } = {}) {
+export async function runGateAgent(plan, { signal, cloudKey, runH2H, prepareH2H, runClaude = runOwned, runNativeCodex = runCodex, runCursor = runCursorPlan, guardChrome = withClaudeManifest } = {}) {
   mkdirSync(plan.dir, { mode: 0o700 });
   let result;
   const collect = async operation => {
@@ -164,11 +179,23 @@ export async function runGateAgent(plan, { signal, runClaude = runOwned, runNati
       error.collectionError = true; throw error;
     }
   };
+  const setupFault = plan.surface.startsWith('h2h-') && needsForeground(plan.metadata.arm) && (prepareH2H || !runH2H)
+    ? await (prepareH2H ?? (await import('../h2h/computer.mjs')).prepareComputer)(plan.metadata.app, plan.metadata.pid, signal, undefined, plan.metadata)
+    : undefined;
   const started = Date.now(), events = join(plan.dir, 'events.jsonl');
   writeFileSync(events, '');
   let groupClean;
   try {
-    if (plan.surface === 'cursor-cu') {
+    if (plan.surface.startsWith('h2h-')) {
+      const drive = runH2H ?? (await import('../h2h/drive.mjs')).drive;
+      const run = await collect(() => drive(plan.metadata.arm, plan.prompt, { ...plan.metadata, task: plan.task.name, setupFault, events, signal,
+        timeoutMs: (plan.task.budgetSeconds || 600) * 4000 }));
+      groupClean = run.groupClean;
+      result = { exitCode: run.code, result: run.out, h2h: run.h2h, timedOut: run.timedOut, cancelled: run.cancelled,
+        agentSeconds: run.agentSeconds, agentTiming: run.agentTiming, groupClean, safetyStop: run.safetyStop };
+      writeFileSync(join(plan.dir, 'stderr.txt'), run.reason ?? '');
+      if (!runH2H && !run.h2h.supervised) (await import('../api-auth.mjs')).addSpend(run.h2h.usd);
+    } else if (plan.surface === 'cursor-cu') {
       const out = await collect(() => runCursor(plan.cursorPlan, { signal,
         onEvent: event => appendFileSync(events, JSON.stringify(event) + '\n') }));
       groupClean = out.groupClean;
@@ -204,8 +231,9 @@ export async function runGateAgent(plan, { signal, runClaude = runOwned, runNati
     } else {
       writeFileSync(join(plan.dir, 'mcp.json'), JSON.stringify(plan.mcpConfig, null, 2), { mode: 0o600 });
       writeFileSync(join(plan.dir, 'settings.json'), JSON.stringify(plan.settingsOverrides, null, 2), { mode: 0o600 });
-      const agent = () => runClaude(plan.command, plan.args, { cwd: plan.dir, env: plan.env, signal,
-        timeoutMs: (plan.task.budgetSeconds || 600) * 4000 });
+      const options = { cwd: plan.dir, env: plan.env, signal, timeoutMs: (plan.task.budgetSeconds || 600) * 4000 };
+      const agent = () => cloudKey ? cloudBrowserAgent(plan, cloudKey, options, runClaude)
+        : runClaude(plan.command, plan.args, options);
       const run = await collect(() => plan.surface === 'claude-in-chrome' ? guardChrome(plan, agent) : agent());
       groupClean = run.groupClean;
       writeFileSync(events, run.stdout); writeFileSync(join(plan.dir, 'stderr.txt'), run.stderr);
@@ -295,9 +323,11 @@ export async function admitRealGate(plan, { terminal = terminalAncestor } = {}) 
   const problems = gatePreflight(plan);
   if (problems.length) throw Error(problems.join('; '));
   const setups = plan.arms;
-  if (plan.surface === 'peekaboo' && !terminal()) throw Error('Peekaboo\'s grants are on Terminal.app, so its rounds run from a Terminal window: ' +
+  if (['peekaboo', 'h2h-peekaboo'].includes(plan.surface) && !terminal()) throw Error('Peekaboo\'s grants are on Terminal.app, so its rounds run from a Terminal window: ' +
     'put the rounds.sh command in a .command file and run: open -a Terminal <file>.command');
-  if (plan.surface === 'cursor-cu') {
+  if (plan.surface.startsWith('h2h-')) {
+    (await import('../h2h/drive.mjs')).ready(plan.surface.slice(4));
+  } else if (plan.surface === 'cursor-cu') {
     await new CursorDesktopDriver().preflight({ paths: armPaths(), ownerSaysCursorFree: plan.ownerSaysCursorFree });
     inspectCursorBundle(armPaths().app);
     if (!(await cursorReadiness(undefined, { ownerSaysCursorFree: plan.ownerSaysCursorFree })).authStored) throw Error('Cursor owner login missing; keep the installed signed-in Cursor running');
@@ -312,6 +342,11 @@ export async function admitRealGate(plan, { terminal = terminalAncestor } = {}) 
     if (!existsSync(PROXY) || setups.some(setup => !existsSync(setup.codexConfig.sleightMcp ?? SLEIGHT_MCP))) throw Error('sleight-in-Codex arms need the approval proxy and the race build\'s sleight-mcp');
     if (!existsSync(join(CODEX_SLEIGHT_HOME, 'auth.json')) && !existsSync(join(codexHome(), 'auth.json'))) throw Error(`no Codex login to use: run CODEX_HOME=${CODEX_SLEIGHT_HOME} codex login`);
   } else {
+    if (plan.cloud) {
+      assertWorldCLI(setups[0].command, execFileSync, plan.cloud);
+      if (await cloudSlotPermission()) throw Error('PERMISSION_PROMPT');
+      return;
+    }
     assertWorldCLI(setups[0].command);
     assertLogin({ command: setups[0].command, env: setups[0].env });
   }
@@ -321,6 +356,10 @@ export async function admitRealGate(plan, { terminal = terminalAncestor } = {}) 
 // Runtime injection is only for offline lifecycle tests, never CLI/environment input.
 export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, tasks,
   runtime = {} }) {
+  const cloudKey = args.cloud && !args['dry-run'] ? takeCloudKey(process.env) : undefined;
+  if (args.cloud) delete process.env.ANTHROPIC_API_KEY;
+  if (cloudKey && (!process.env.SLEIGHT_DELEGATED_LIVE_LOCK || !process.env.CLAUDE_CONFIG_DIR))
+    throw Error('Cloud requires a delegated Glide slot');
   // The answer patterns come from sleight's task file (real-gate-grade.mjs ANSWER_GRADER_FILE); each row saves the task it ran with.
   if (!tasks) {
     const graders = currentAnswerGraders();
@@ -333,7 +372,7 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
     if (plan.browser.profileMode === 'benchmark-copy') {
       try { profileFolder = benchmarkProfile(join(plan.browser.profileSource.userDataDir, 'Local State')); } catch (error) { profileFolder = { error: error.message }; }
     }
-    const printable = { ...plan, engine: (runtime.readEngine || readEngine)(), armPrep: roundArmPrep(plan, { armHome: runtime.armHome }), allowWatcher: allowPlan(plan), browser: { ...plan.browser, version: (runtime.readVersion || browserVersion)(plan.browser.executable) ?? plan.browser.version ?? null,
+    const printable = { ...plan, engine: plan.cloud ? null : (runtime.readEngine || readEngine)(), armPrep: roundArmPrep(plan, { armHome: runtime.armHome }), allowWatcher: allowPlan(plan), browser: { ...plan.browser, version: (runtime.readVersion || browserVersion)(plan.browser.executable) ?? plan.browser.version ?? null,
       ...(profileFolder ? { profileFolder } : {}), preflight: (runtime.preflight || gatePreflight)(plan) },
       arms: plan.arms.map(({ env, ...arm }) => ({ ...arm,
       environment: { ...(env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR } : {}),
@@ -348,24 +387,29 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
   const lockPath = runtime.lockPath || '/tmp/sleight-live.lock';
   const controller = new AbortController(), abort = () => controller.abort();
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, abort);
-  let locked = false, stopCode;
+  const delegate = process.env.SLEIGHT_DELEGATED_LIVE_LOCK;
+  delete process.env.SLEIGHT_DELEGATED_LIVE_LOCK;
+  let unlock, stopCode;
   let browser, sites, monitor, armPrep, allow, cleanupProven = true, agentCollected = true, engineStart, engine;
   const rows = [];
   try {
     await waitForBenchmark({ signal: controller.signal, ...runtime.hold });
-    mkdirSync(lockPath); locked = true;
+    unlock = await acquireLiveLock(lockPath, { signal: controller.signal, delegate });
     mkdirSync(plan.out, { recursive: true, mode: 0o700 });
     writeFileSync(join(plan.out, 'commits.json'), JSON.stringify((runtime.commits || roundCommits)({ repo, mcpRoot }), null, 2));
     // The ChatGPT engine version, read again at the end: every published result names it (LAWS, owner 2026-10-19).
-    engineStart = (runtime.readEngine || readEngine)();
-    writeFileSync(join(plan.out, 'engine.json'), JSON.stringify(engineSpan(engineStart), null, 2));
+    if (!plan.cloud) {
+      engineStart = (runtime.readEngine || readEngine)();
+      writeFileSync(join(plan.out, 'engine.json'), JSON.stringify(engineSpan(engineStart), null, 2));
+    }
     // Resolve pinned native receipts before the first browser launch.
     realGatePlan({ args, tasks, repo, mcpRoot, realBrowser: plan.browser, dryRun: false });
     // An offline test that injects admission never touches the Mac's approvals or daemons unless it injects prep too.
     armPrep = await (runtime.prepareArms || (runtime.admit ? async () => ({ receipt: {}, release: async () => {} }) : prepareRoundArms))(plan);
     writeFileSync(join(plan.out, 'arm-prep.json'), JSON.stringify(armPrep.receipt, null, 2));
-    sites = await (runtime.startSites || startGateSites)(mcpRoot, { wholeThread: plan.arms.some(arm => arm.task.wholeThread), wholeOnly: plan.arms.every(arm => arm.task.wholeThread) });
-    browser = await (runtime.launchBrowser || launchRealBrowser)(plan.browser).catch(error => {
+    sites = await (runtime.startSites || startGateSites)(mcpRoot, { wholeThread: plan.arms.some(arm => arm.task.wholeThread), wholeOnly: plan.arms.every(arm => arm.task.wholeThread),
+      ...(plan.arms.every(arm => arm.task.editorSite) && { editor: true }) });
+    browser = await (runtime.launchBrowser || launchRealBrowser)(plan.browser, plan.cloud ? { cloud: true } : undefined).catch(error => {
       if (error.message === 'BENCH_BROWSER_CLEANUP_UNPROVED') cleanupProven = false;
       if (error.browserReceipt || error.ownerCheck) writeFileSync(join(plan.out, 'browser.json'), JSON.stringify(error.browserReceipt || { ...plan.browser, ownerCheck: error.ownerCheck }, null, 2));
       throw error;
@@ -375,7 +419,7 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
     writeFileSync(join(plan.out, 'browser.json'), JSON.stringify(identity(), null, 2));
     writeFileSync(join(plan.out, 'unsupported.json'), JSON.stringify(plan.unsupported, null, 2));
     if (plan.arms.some(arm => arm.task.heldOutFor?.startsWith('SF4'))) writeFileSync(join(plan.out, 'screening-manifest.json'),
-      JSON.stringify(plan.arms.map(arm => ({ cwd: arm.dir, browser: plan.browser.browser, side: arm.metadata.abFlags.SLEIGHT_SF4 ? 'B' : 'A', task: arm.task.name })), null, 2));
+      JSON.stringify(plan.arms.map(arm => ({ cwd: arm.dir, browser: plan.browser.browser, task: arm.task.name })), null, 2));
     if (sleightKind(plan.surface, plan.browser.browser) === 'sleight-turbo') { monitor = await (runtime.startMonitor || startHostMonitor)(join(plan.out, 'monitor.jsonl')); await monitor.ready?.(); }
     // Claude in Chrome rounds only: press Allow on the extension's own permission prompt for the round's sites (LAWS, 2026-10-18).
     // It returns null for every other surface and browser, and approvals.jsonl in the round's folder records each decision.
@@ -408,6 +452,7 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
         });
         if (browser.browser === 'firefox') await census();
         const startKeys = new Set(Object.keys(start));
+        const readCheckout = gradesCheckoutDraft(arm.task) ? sites.beginCheckout?.() : undefined;
         // Firefox and Safari launch a browser per task, so each task's prompt names that task's browser PID.
         if (['firefox', 'safari'].includes(browser.browser)) {
           arm = realGatePlan({ args, tasks: [arm.task], repo, mcpRoot, realBrowser: identity(), dryRun: false }).arms[0];
@@ -416,7 +461,8 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
         if (controller.signal.aborted) throw Error('Gate interrupted');
         // The browser's own window goes where the fewest other windows overlap it, and what still covers it is recorded beside the
         // task's outcome. An offline test that injects the browser never reads or moves the Mac's windows.
-        const readCover = runtime.windowCover || (runtime.launchBrowser ? async () => null : windowCover);
+        const readCover = runtime.windowCover || (runtime.launchBrowser ? async () => null :
+          (pid, options) => windowCover(pid, { audit: !options.place, ...options }));
         await readCover(browser.pid, { place: true });
         // Check the actual owned browser frame before any agent starts. Safari and Firefox relaunch on reset,
         // so every task checks again. Only proven Finder fixture covers may close; each owner cover gets three minutes per round.
@@ -436,7 +482,7 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
         }
         const settingsLog = settingsLogUrl(arm.task);
         const beforeSettings = settingsLog ? await getJson(settingsLog) : null;
-        const run = await (runtime.runAgent || runGateAgent)(arm, { signal: controller.signal }).catch(error => {
+        const run = await (runtime.runAgent || runGateAgent)(arm, { signal: controller.signal, ...(cloudKey && { cloudKey }) }).catch(error => {
           if (error.groupClean === false || error.collectionError) { cleanupProven = false; agentCollected = false; }
           throw error;
         }).finally(async () => {
@@ -446,6 +492,8 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
           await watch.close().catch(() => {});
         });
         if (!run.groupClean) { cleanupProven = false; agentCollected = false; throw Error('BENCH_AGENT_CLEANUP_UNPROVED'); }
+        // Firefox quits to flush its tab inventory, closing the draft's event stream.
+        const checkoutState = readCheckout ? await readCheckout() : null;
         const snapshot = await (runtime.observeBrowser || observeRealBrowser)(browser);
         const observation = ['firefox', 'safari'].includes(browser.browser) ? snapshot : { observed: true, tabs: snapshot };
         const after = observation.tabs;
@@ -463,16 +511,20 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
           ? await getJson(`${settingsLog}?after=${beforeSettings.cursor}`) : { error: 'settings submission cursor unavailable' })
           : await getJson(arm.task.name === 'form-checkout' ? 'http://127.0.0.1:5413/gate-log/p04' : arm.task.site?.log);
         const evidence = run.evidence;
-        // A failed navigation log on Chrome or Helium proves no visit; only Firefox and Safari fall back to tool text.
+        // Firefox MDN uses its sessionstore snapshot; other native-browser lookups may use tool text.
         const visits = navigation ? (navigation.observed ? navigation.urls : []) : null;
         const text = name => { try { return readFileSync(join(arm.dir, name), 'utf8'); } catch { return ''; } };
-        const outcome = gradeGateTask({ task: arm.task, run, grade, site, runner, after, startKeys, eventsText: text('events.jsonl'),
+        const outcome = gradeGateTask({ task: arm.task, run, grade, site, runner, after, start, startKeys, checkoutState, eventsText: text('events.jsonl'),
           observed: observation.observed, observationReason: observation.reason, ownerCheck: observation.ownerCheck, evidence, visits });
         if (run.inventoryErrors?.length) {
           outcome.problems.push(...run.inventoryErrors);
           outcome.ok = false;
+          if (typeof outcome.legacyPassed === 'boolean') outcome.legacyPassed = false;
           outcome.cell = 'FAIL: ' + outcome.problems.join('; ');
         }
+        const audit = postRun({ before: cover?.window, after: coverRun?.lastWindow, events: text('events.jsonl'), passed: outcome.ok,
+          startTabs: Object.keys(start).length, endTabs: observation.observed ? Object.keys(after).length : null,
+          expectsTabs: !!(arm.task.keep || arm.task.keepMin || arm.task.handoff) });
         const errorClass = outcome.ok ? null : runErrorClass({ eventsText: text('events.jsonl'), stderr: text('stderr.txt') });
         // Cover evidence on every row, pass or fail; race-score --exclude-covered decides over all rounds which rows to leave out.
         const covered = coverEvidence({ eventsText: text('events.jsonl'), readings: [cover, coverRun] });
@@ -482,7 +534,10 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
         const row = { task: arm.task, surface: arm.surface, status: 'ran', wallMs: run.finished - run.started, agentSeconds: run.agentSeconds ?? null,
           agentTiming: run.agentTiming, secondsTiming: run.secondsTiming, toolCalls: run.toolCalls, toolErrors: run.toolErrors,
           successfulBrowserCalls: evidence?.successfulCalls ?? null, run: { ...run, tabs: [...run.tabs] }, start, observation, navigation: navigation ?? null,
-          agentConfig: arm.metadata, grade, site, outcome, errorClass, cover, coverRun, ...(covered ? { coverEvidence: covered } : {}) };
+          agentConfig: arm.metadata, grade, site, outcome, errorClass, cover, coverRun,
+          postRun: audit,
+          ...(gradesCheckoutDraft(arm.task) ? { checkoutState, legacyPassed: outcome.legacyPassed } : {}),
+          ...(covered ? { coverEvidence: covered } : {}) };
         const savedRow = arm.surface === 'cursor-cu' ? scrubCursor(row) : row;
         rows.push(savedRow);
         writeFileSync(join(arm.dir, 'run.json'), JSON.stringify(savedRow, null, 2));
@@ -532,8 +587,11 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
       writeFileSync(join(plan.out, 'engine.json'), JSON.stringify(engine, null, 2));
     } catch (error) { console.error(`Engine version at the end not recorded (${error.message})`); }
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.removeListener(signal, abort);
-    if (locked && cleanupProven) rmdirSync(lockPath);
-    else if (locked) console.error(`Cleanup unproved; retained ${lockPath} and ${plan.browser.profileRoot}`);
+    if (unlock && (cleanupProven || plan.cloud)) await unlock();
+    else if (unlock) {
+      await unlock.keep('real-browser cleanup unproved');
+      console.error(`Cleanup unproved; retained ${lockPath} and ${plan.browser.profileRoot}`);
+    }
   }
   if (stopCode) { process.exitCode = cleanupProven ? stopCode : 1; return rows; }
   for (const row of rows) row.focusGrade = sleightKind(row.surface, row.task.browser) === 'sleight-turbo' ? gradeHostMonitor(monitor?.log || [], row.run, rows.map(row => row.run))
@@ -541,12 +599,13 @@ export async function runRealGate({ args, repo = repoRoot, mcpRoot, runner, task
   writeFileSync(join(plan.out, 'results.json'), JSON.stringify(rows, null, 2));
   const harness = markHarnessFailure(plan.out, rows, plan.arms.length);
   const used = browser ? (({ stop, reset, observe, ...value }) => value)(browser) : plan.browser;
-  const profileText = used.profileMode === 'benchmark-copy' ? `a copy of Chrome's "sleight benchmark" (${used.profileFolder ?? 'folder unknown'})`
+  const profileText = plan.cloud && used.browser === 'safari' ? 'disposable private window'
+    : used.profileMode === 'benchmark-copy' ? `a copy of Chrome's "sleight benchmark" (${used.profileFolder ?? 'folder unknown'})`
     : `fresh at ${used.profileRoot}`;
   const lines = [`Browser: ${used.browser} ${used.version ?? '(version unknown)'}, profile ${profileText}` +
     `${used.loadedExtensions?.length ? `, loaded ${used.loadedExtensions.join(', ')}` : ''}.`, engineLine(engine), '',
     '| task | arm | outcome | focus | covered by | ms | calls | errors |', '|---|---|---|---|---|---:|---:|---:|',
-    ...rows.map(row => `| ${row.task.name} | ${row.surface} | ${row.outcome.cell} | ${row.focusGrade.cell} | ${coverCell(row.cover)}${row.coverRun?.covering?.length ? `; during: ${coverCell(row.coverRun)}` : ''} | ${row.wallMs} | ${row.toolCalls ?? 'unknown'} | ${row.toolErrors ?? 'unknown'} |`),
+    ...rows.map(row => `| ${row.task.name} | ${row.surface} | ${row.postRun?.voidReason ? 'void ' + row.postRun.voidReason : row.outcome.cell}${row.postRun?.flags?.length ? ' (' + row.postRun.flags.join(', ') + ')' : ''} | ${row.focusGrade.cell} | ${coverCell(row.cover)}${row.coverRun?.covering?.length ? `; during: ${coverCell(row.coverRun)}` : ''} | ${row.wallMs} | ${row.toolCalls ?? 'unknown'} | ${row.toolErrors ?? 'unknown'} |`),
     ...(harness ? ['', `Harness failure, excluded from scoring: ${harness.reason}.`] : []),
     ...(rows.some(row => row.coverEvidence) ? ['', ...rows.filter(row => row.coverEvidence).map(row => `Cover evidence: ${row.task.name} ${row.outcome.ok ? 'passed' : 'failed'}, ${coverText(row.coverEvidence)}. Scored as run; \`race-score.mjs --exclude-covered\` decides whether it is left out.`)] : [])];
   writeFileSync(join(plan.out, 'report.md'), lines.join('\n') + '\n');
@@ -559,8 +618,8 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const values = process.argv.slice(2), args = {};
   for (let i = 0; i < values.length; i++) {
     const key = values[i].slice(2);
-    args[key] = ['dry-run', 'world'].includes(key) ? true : values[++i];
+    args[key] = ['dry-run', 'world', 'cloud', 'no-hub'].includes(key) ? true : values[++i];
   }
-  if (!args['dry-run']) throw Error('Use bench/fowl/rounds.sh for live rounds');
-  await runRealGate({ args, mcpRoot: join(homedir(), 'Library/Caches/sleight-bench/fowlbrowser') });
+  if (!args['dry-run'] && args.cloud !== true) throw Error('Use bench/fowl/rounds.sh for live rounds');
+  await runRealGate({ args, mcpRoot: args.cloud ? process.env.SLEIGHT_FOWL_DIR : join(homedir(), 'Library/Caches/sleight-bench/fowlbrowser') });
 }

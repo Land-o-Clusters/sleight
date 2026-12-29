@@ -22,7 +22,7 @@ function fixture(t, { ownerVersion = '1.5.1', node = process.version } = {}) {
   for (const [folder, version] of [[owner, ownerVersion], [candidate, '1.5.1']]) {
     put(join(folder, '.claude-plugin/plugin.json'), JSON.stringify({ version }));
     for (const file of ['lib/launch.mjs', 'bin/sleight-mcp', 'hooks/register.tsx', 'lib/direct-browser/host.mjs',
-      'lib/direct-browser/native/peer-host.c', 'lib/direct-browser/native/consent-host.swift', 'lib/direct-browser/playwright-files.json']) {
+      'lib/direct-browser/native/peer-host.c', 'lib/direct-browser/native/consent-host.swift', 'lib/direct-browser/native/character-stage.swift', 'lib/direct-browser/playwright-files.json']) {
       put(join(folder, file), `// inert ${folder === owner ? 'released' : 'development'} ${file}\n`);
     }
   }

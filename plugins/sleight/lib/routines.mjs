@@ -2,16 +2,20 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, readdirSync, rmSync, lstatSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync, lstatSync } from 'node:fs';
+import { appendScheduleLog, resolveInstall } from './routine-launcher.mjs';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { userInfo } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAppAccess } from './app-access.mjs';
 import { loadPreapproved } from './preapproved.mjs';
 import { replay, relayServer } from './replay.mjs';
 import { createDemoHelper, sessionIdleSeconds } from './demonstration.mjs';
 import { terminalConfirm } from './terminal-confirm.mjs';
 import { acquireRoutineLock, clearRoutineLock, processStartTime, aliveProcess, sameProcessStart } from './routine-lock.mjs';
 import { notification as showNotification } from './notification.mjs';
+import { UNATTENDED_PAYMENT } from './mac-driver/errors.mjs';
 import { windowFromText, windowMatches } from './document-scope.mjs';
 import { readSettingsBytes, settingsFilePresent, SETTINGS_BUILD_POLICY } from './sealed-settings.mjs';
 
@@ -95,7 +99,8 @@ function parseRoutine(script) {
           : args.length === 0 || args.length === 1 && JSON.stringify(args[0]) === '{"disableDiffing":true}';
         if (!valid) throw new Error(`routine ${method} needs literal JSON arguments and an ID, label or line selector`);
       }
-      steps.push({ tool: 'js', args: { code: code.slice(0, end) + ';', ...(step.args.title ? { title: step.args.title } : {}) }, positions: [] });
+      const source = acquisition ? `let ${acquisition[1]} = await cua.getApp(${JSON.stringify(args[0])})` : code.slice(0, end);
+      steps.push({ tool: 'js', args: { code: source + ';', ...(step.args.title ? { title: step.args.title } : {}) }, positions: [] });
       code = code.slice(end).trimStart();
       if (code && !code.startsWith(';')) throw new Error('routine calls must be separated by semicolons');
       code = code.replace(/^;\s*/, '');
@@ -212,10 +217,10 @@ async function notification({ id, logPath, status = 'stopped' }) {
 
 export class RoutineStore {
   constructor({ home = userInfo().homedir, node = process.execPath, launchctl = args => execute('/bin/launchctl', args, { timeout: 10000 }),
-    preapproved = loadPreapproved, replay: runReplay = replay, notify = notification, server = relayServer,
+    launcher = resolveInstall, preapproved = loadPreapproved, replay: runReplay = replay, notify = notification, server = relayServer,
     confirm = terminalConfirm, host = createDemoHelper, idle = sessionIdleSeconds,
     started = processStartTime, alive = aliveProcess } = {}) {
-    Object.assign(this, { home: resolve(home), node, launchctl, preapproved, runReplay, notify, server, confirm, host, idle, started, alive });
+    Object.assign(this, { home: resolve(home), node, launchctl, launcher, preapproved, runReplay, notify, server, confirm, host, idle, started, alive });
     this.root = join(this.home, 'Library/Application Support/sleight/routines');
     this.kind = 'routine';
   }
@@ -242,14 +247,17 @@ export class RoutineStore {
     return existsSync(this.root) ? readdirSync(this.root).filter(id => ID.test(id)).map(id => this.load(id)) : [];
   }
   approve(script) {
-    const grants = this.preapproved();
-    for (const app of routineApps(script)) if (!grants.allows(app, 'medium')) throw new Error(`routine app ${JSON.stringify(app)} must be preapproved at medium risk in the user's fixed list`);
+    const access = createAppAccess({ saved: this.preapproved() });
+    for (const app of routineApps(script)) if (!access.may(app, { risk: 'medium', used() {} }).yes) throw new Error(`routine app ${JSON.stringify(app)} must be preapproved at medium risk in the user's fixed list`);
   }
   metadata(_script, plan) { return { seconds: plan.seconds }; }
   async add(script, every, { print = () => {}, ...options } = {}) {
     const plan = this.plan(script, every);
     this.approve(script);
-    print(`Install ${plan.label}\nScript: ${join(plan.directory, 'script.json')}\nLog: ${plan.logPath}\nLauncher: ${plan.launcherPath}\nPlist: ${plan.plistPath}\n${plan.plist}`);
+    let bin;
+    try { bin = this.launcher(this.home); }
+    catch { throw Error('Schedules need a user install of sleight in Claude Code. Check the default Claude Code plugin registry, then try again.'); }
+    print(`Install ${plan.label}\nScheduled command (Claude Code user install): ${bin}\nScript: ${join(plan.directory, 'script.json')}\nLog: ${plan.logPath}\nLauncher: ${plan.launcherPath}\nPlist: ${plan.plistPath}\n${plan.plist}`);
     if (!await this.confirm('install')) return plan;
     return this.install(plan, script, options);
   }
@@ -259,16 +267,16 @@ export class RoutineStore {
     const marker = '/* settings build policy */ false';
     const launcher = readFileSync(LAUNCHER, 'utf8');
     if (launcher.split(marker).length !== 2) throw new Error('settings build policy marker must occur exactly once');
-    const stampedLauncher = launcher.replace(marker, '/* settings build policy */ ' + SETTINGS_BUILD_POLICY.enforce);
+    const helperImport = "import { writeFileAtomic } from './atomic-write.mjs';";
+    if (launcher.split(helperImport).length !== 2) throw new Error('atomic writer import must occur exactly once');
+    // Launchd runs a single copied module, including after the plugin is removed.
+    const helper = readFileSync(new URL('./atomic-write.mjs', import.meta.url), 'utf8');
+    const stampedLauncher = launcher.replace(marker, '/* settings build policy */ ' + SETTINGS_BUILD_POLICY.enforce)
+      .replace(helperImport, () => helper);
     privateDir(dirname(plan.directory)); privateDir(dirname(plan.plistPath)); privateDir(dirname(plan.logPath));
     mkdirSync(plan.directory, { mode: 0o700 });
     try {
-      ordinary(plan.launcherPath);
-      const temporary = ordinary(`${plan.launcherPath}.${process.pid}.tmp`);
-      try {
-        writeFileSync(temporary, stampedLauncher, { flag: 'wx', mode: 0o600 });
-        renameSync(temporary, plan.launcherPath);
-      } finally { rmSync(temporary, { force: true }); }
+      writeFileAtomic(ordinary(plan.launcherPath), stampedLauncher, { mode: 0o600 });
       writeFileSync(join(plan.directory, 'script.json'), json(script), { flag: 'wx', mode: 0o600 });
       writeFileSync(join(plan.directory, 'routine.json'), json(this.metadata(script, plan, options)), { flag: 'wx', mode: 0o600 });
       writeFileSync(plan.plistPath, plan.plist, { flag: 'wx', mode: 0o600 });
@@ -309,13 +317,27 @@ export class RoutineStore {
   async receipt(id, result, { notify = false, status = 'stopped' } = {}) {
     const logPath = ordinary(this.paths(id).logPath);
     privateDir(dirname(logPath));
-    appendFileSync(logPath, json({ at: new Date().toISOString(), id, result }), { mode: 0o600 });
+    appendScheduleLog(logPath, json({ at: new Date().toISOString(), id, result }));
     if (notify) {
       try { await this.notify({ id, logPath, status }); }
-      catch (error) { appendFileSync(logPath, json({ at: new Date().toISOString(), notificationError: error.message }), { mode: 0o600 }); }
+      catch (error) { appendScheduleLog(logPath, json({ at: new Date().toISOString(), notificationError: error.message })); }
     }
   }
   async remove(id, { print = () => {} } = {}) {
+    if (id === 'all') {
+      const entries = existsSync(ordinary(this.root)) ? readdirSync(this.root) : [];
+      for (const key of entries.filter(key => ID.test(key))) {
+        const paths = this.paths(key);
+        if (!lstatSync(paths.directory).isDirectory() || !existsSync(join(paths.directory, 'routine.json'))) continue;
+        await this.remove(key, { print });
+        if (existsSync(paths.directory)) throw Error('Removal cancelled. Finish removing schedules before uninstalling.');
+      }
+      const agents = ordinary(join(this.home, 'Library/LaunchAgents'));
+      const label = new RegExp('^com[.]landoclusters[.]sleight-' + this.kind + '-[a-f0-9]{20}[.]plist$');
+      if (existsSync(agents) && readdirSync(agents).some(name => label.test(name)))
+        throw Error('Scheduled jobs remain. Check ' + agents + ' before uninstalling.');
+      return;
+    }
     const plan = this.paths(id);
     print(`Remove ${plan.label}\nUnload gui/${process.getuid()}/${plan.label}\nDelete ${plan.plistPath}\nDelete ${plan.directory}\nKeep ${plan.logPath}`);
     if (!await this.confirm('remove')) return plan;
@@ -356,27 +378,29 @@ export class RoutineStore {
           await guard.start();
           result = await this.runReplay(safeScript, { server: () => {
             lock.noteLaunching();
-            return this.server(undefined, { onSpawn: pid => lock.addGroup(pid) });
+            return this.server(undefined, { scheduled, onSpawn: pid => lock.addGroup(pid) });
           },
-            ask: async () => false, allowPositions: false, window: guard.window(), beforeCall: guard.beforeCall });
+            ask: async () => false, allowPositions: false, window: safeScript.window ?? guard.window(), beforeCall: guard.beforeCall });
         }
       } catch (error) {
         collected = !error.cleanupUnconfirmed;
-        result = error.idle ? { ok: false, skipped: 'active', interrupted: error.interrupted } : { ok: false, error: error.message, ...(collected ? {} : { cleanupUnconfirmed: true }) };
+        result = error.idle ? { ok: false, skipped: 'active', interrupted: error.interrupted, ...(error.step ? { step: error.step } : {}) }
+          : { ok: false, error: error.message, ...(collected ? {} : { cleanupUnconfirmed: true }) };
       }
       privateDir(dirname(logPath));
       // Keep task content and AX snapshots out of routine logs. The private saved script has them.
       const receipt = { ok: result.ok, skipped: result.skipped, steps: result.steps, step: result.step, error: result.error, waits: result.waits, cleanupUnconfirmed: result.cleanupUnconfirmed };
-      appendFileSync(logPath, json({ at: new Date().toISOString(), id, result: receipt }), { mode: 0o600 });
+      appendScheduleLog(logPath, json({ at: new Date().toISOString(), id, result: receipt }));
       const paused = ordinary(join(directory, 'paused.json'));
       if (result.ok) rmSync(paused, { force: true });
       else if (result.skipped === 'active' && result.interrupted) {
         try { await this.notify({ id, logPath, status: 'skipped: active' }); }
-        catch (error) { appendFileSync(logPath, json({ at: new Date().toISOString(), notificationError: error.message }), { mode: 0o600 }); }
+        catch (error) { appendScheduleLog(logPath, json({ at: new Date().toISOString(), notificationError: error.message })); }
       } else if (!result.skipped) {
         writeFileSync(paused, json(receipt), { mode: 0o600 });
-        try { await this.notify({ id, logPath }); }
-        catch (error) { appendFileSync(logPath, json({ at: new Date().toISOString(), notificationError: error.message }), { mode: 0o600 }); }
+        const status = scheduled && result.error?.includes(UNATTENDED_PAYMENT) ? 'paused. ' + UNATTENDED_PAYMENT : undefined;
+        try { await this.notify({ id, logPath, status }); }
+        catch (error) { appendScheduleLog(logPath, json({ at: new Date().toISOString(), notificationError: error.message })); }
       }
       return result;
     } finally {
@@ -388,7 +412,19 @@ export class RoutineStore {
 
 export async function routineCommand(args, { store = new RoutineStore(), print = console.log } = {}) {
   const [operation, value, ...options] = args;
-  if (operation === 'list' && value === undefined) { print(JSON.stringify(store.list().map(({ id, seconds, paused }) => ({ id, seconds, paused })), null, 2)); return 0; }
+  if (operation === 'list' && value === undefined) {
+    print(JSON.stringify(store.list().map(({ id, seconds, paused, plistPath, directory }) => {
+      const row = { id, seconds, paused };
+      // load() rebuilds the plan with today's Node. Read the first argument that schedulePlan actually installed.
+      try {
+        if (!lstatSync(ordinary(plistPath)).isFile()) return row;
+        const arg = /<key>ProgramArguments<\/key><array><string>(\/[^<]+)<\/string>/.exec(readFileSync(plistPath, 'utf8'))?.[1];
+        if (arg && !existsSync(arg.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&amp;', '&')))
+          row.warning = `This routine can't run, because the Node it was installed with is gone. Copy ${join(directory, 'script.json')}, remove the routine and add it again.`;
+      } catch { /* An unreadable plist says nothing about Node. */ }
+      return row;
+    }), null, 2)); return 0;
+  }
   if (operation === 'add' && value) {
     const every = options.indexOf('--every');
     if (every < 0 || !options[every + 1] || options.length !== 2 || every !== 0) throw new Error('usage: routine add <script.json> --every <interval>');

@@ -33,7 +33,7 @@ if (process.env.GLS1B_MUTANT) {
   } });
 }
 const { prepareNativeHelpers } = await import('../plugins/sleight/lib/direct-browser/host.mjs');
-const { prepareMacDriver } = await import('../plugins/sleight/lib/mac-driver/build.mjs');
+const { macDriverSource, prepareMacDriver } = await import('../plugins/sleight/lib/mac-driver/build.mjs');
 const { runtimeBuildState, runtimeDoctorSection } = await import('../plugins/sleight/lib/runtime-doctor.mjs');
 const { helperToolchainKey } = await import('../plugins/sleight/lib/direct-browser/host-cache.mjs');
 hook?.deregister();
@@ -214,6 +214,9 @@ for (const [name, stderr] of [
 
 test('server initiated product compiler launches peer and Swift at nice 10', { skip }, async t => {
   const f = fixture(t), calls = [];
+  const swift = macDriverSource(), path = 'glide-engine.swift';
+  writeFileSync(join(f.sourceRoot, path), swift, { mode: 0o600 });
+  f.inventory.files.find(row => row.path === 'native/' + path).sha256 = digest(swift);
   t.mock.method(childProcess, 'spawn', (file, args) => {
     calls.push({ file, args });
     const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough();

@@ -1,3 +1,5 @@
+import { unescapeTreeValue } from './repl/tree-value.mjs';
+import { treeRowFields } from './tree-fields.mjs';
 import { parseCell, walk, memberCall, literalValue, handleBindings, callInventory, invalidHandleNames, UNKNOWN } from './code-ast.mjs';
 import { receiverRoot, unsafeHandleUse, trustedInvocations, introspectionCalls } from './call-inspection.mjs';
 // Literal inspection is a mistake guard. Never evaluate the caller's code here.
@@ -8,11 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { windowFromText } from './document-scope.mjs';
 
-export const FLOW_TOOL = {
-  name: 'flow_exception',
-  description: 'Ask the user to allow the exact call most recently stopped by a flow rule, once. No decision arguments are accepted. Retry the identical call after approval; never work around a refusal.',
-  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-};
+export { FLOW_TOOL } from './catalog-tools.mjs';
 const error = message => new Error(`Flow rules: ${message}`);
 const norm = app => typeof app === 'string' ? app.toLowerCase().replace(/^.*\//, '').replace(/\.app$/, '') : '';
 const isSite = selector => typeof selector === 'string' && selector.toLowerCase().startsWith('site:');
@@ -85,7 +83,7 @@ export function loadFlowRules(env = process.env, { cwd = process.cwd(), discover
     const actual = realpathSync(file);
     const plugin = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..'));
     if (within(actual, projectRoot(cwd)) || within(actual, plugin)) throw error('the user rules file must be outside the working project and plugin');
-    return new FlowRules(JSON.parse(readFileSync(actual, 'utf8')), { browsers: discoverBrowsers() });
+    return new FlowRules(JSON.parse(readFileSync(actual, 'utf8')), { browsers: discoverBrowsers });
   } catch (err) { throw error(err.message); }
 }
 
@@ -95,7 +93,7 @@ export function calls(code, handles, fallback, browsers, { trustedFunctions = ne
   const { ast, error } = parseCell(code), inputs = [], unknownInputs = [];
   let readTarget = fallback;
   if (error) return { inputs, unknown: true, unknownInputs };
-  const methods = new Set(['typeText', 'paste', 'setValue', 'pressKey', 'fill', 'type', 'pressSequentially', 'press', 'goto', 'createBrowserTab', 'back', 'forward', 'reload']);
+  const methods = new Set(['typeText', 'paste', 'setValue', 'pressKey', 'fill', 'fillBatch', 'run', 'type', 'pressSequentially', 'press', 'goto', 'createBrowserTab', 'back', 'forward', 'reload']);
   const invalid = invalidHandleNames(ast);
   for (const name of invalid) handles.delete(name);
   const trusted = trustedInvocations(ast, code, trustedFunctions, new Set(['app', ...handles.keys()])), reads = introspectionCalls(ast).calls;
@@ -142,6 +140,17 @@ export function calls(code, handles, fallback, browsers, { trustedFunctions = ne
         : directApp ? target(typeof appValue === 'string' ? appValue : undefined, undefined, browsers) : handles.get(root) ?? (!invalid.has(root) && root === 'app' ? fallback : undefined);
       if (destination?.app === 'browser') readTarget = destination;
       const values = call.args.map(literalValue);
+      if (method === 'fillBatch' && Array.isArray(values[0])) {
+        for (const entry of values[0]) if (Array.isArray(entry) && typeof entry[1] === 'string')
+          inputs.push({ method: 'setValue', target: { ...destination }, value: entry[1] });
+        continue;
+      }
+      // app.run: each step's text is the input its own call would send. A plan that is not all literals is unknown input.
+      if (method === 'run') {
+        if (!Array.isArray(values[0])) unknownInputs.push({ method, target: { ...destination } });
+        else for (const input of planInputs(values[0])) inputs.push({ ...input, target: { ...destination } });
+        continue;
+      }
       let value = method === 'createBrowserTab' || method === 'setValue' ? values[1]
         : typeof values[0] === 'string' ? values[0] : values[1] ?? values[0];
       if (typeof value !== 'string') {
@@ -167,6 +176,19 @@ export function calls(code, handles, fallback, browsers, { trustedFunctions = ne
   return { inputs, unknownInputs, unknown: !!unsafe || indirect.length > 0 || unknownInputs.some(input => input.method === UNKNOWN), readApp: readTarget?.app, readTarget };
 }
 
+function planInputs(steps) {
+  const out = [];
+  for (const step of Array.isArray(steps) ? steps : []) {
+    if (!step || typeof step !== 'object' || Array.isArray(step)) continue;
+    if (Array.isArray(step.fill) && ['string', 'number'].includes(typeof step.fill[1]))
+      out.push({ method: 'setValue', value: String(step.fill[1]) });
+    if (Array.isArray(step.fillBatch)) for (const entry of step.fillBatch)
+      if (Array.isArray(entry) && typeof entry[1] === 'string') out.push({ method: 'setValue', value: entry[1] });
+    for (const method of ['typeText', 'pressKey']) if (typeof step[method] === 'string') out.push({ method, value: step[method] });
+    if (step.ifVisible !== undefined) out.push(...planInputs(step.then), ...planInputs(step.else));
+  }
+  return out;
+}
 function keyText(value) {
   if (value === '-') return '-';
   if (/\+/.test(value)) return undefined;
@@ -201,7 +223,9 @@ function newPatternMatch(regex, value, combined, previousLength) {
 
 export class FlowRules {
   constructor(config, { browsers = [] } = {}) {
-    this.browsers = new Set(browsers.map(norm));
+    let known;
+    Object.defineProperty(this, 'browsers', { get: () =>
+      known ??= new Set((typeof browsers === 'function' ? browsers() : browsers).map(norm)) });
     if (config?.version !== 1 || !Array.isArray(config.rules) || Object.keys(config).some(k => !['version', 'rules'].includes(k))) throw error('expected version 1 and rules array');
     const ids = new Set();
     const list = value => Array.isArray(value) && value.length > 0 && value.every(v => typeof v === 'string' && v.trim());
@@ -330,8 +354,12 @@ export class FlowRules {
         if (/^(?:Window: |Browser tab: )/m.test(section)) {
           let field = [];
           for (const line of section.split('\n')) {
-            const match = /^\s*\d+ .*?\bValue: (.*)$/.exec(line) ?? /^\s*\d+ (?:static text|text) (.+)$/.exec(line);
-            if (match) { if (field.length) add(field.join('\n')); field = [match[1]]; }
+            const body = /^\s*\d+ (.*)$/.exec(line)?.[1];
+            const parsed = body === undefined ? undefined : treeRowFields(body);
+            const value = parsed?.fields.find(([key]) => key === 'Value')?.[1];
+            const label = parsed && /^(?:static text|text)\b/.test(body) ? parsed.label : undefined;
+            const entry = unescapeTreeValue(value) ?? label;
+            if (entry !== undefined) { if (field.length) add(field.join('\n')); field = [entry]; }
             else if (/^(?:\s*\d+ (?:standard window|text entry|menu|button|scroll|group|toolbar|File\b)|Window: |Browser tab: |URL:)/.test(line)) { if (field.length) add(field.join('\n')); field = []; }
             else if (field.length) field.push(line);
           }

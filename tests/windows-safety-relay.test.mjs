@@ -108,7 +108,7 @@ test('forged worker result cannot replace the parent app identity or authoritati
 });
 
 test('forged action IPC in a read cell cannot hide a payment from the parent guard', { skip: windowsWorkerSkip }, async t => {
-  const f = await fixture(t, { transformResult(result) {
+  const f = await fixture(t, { relayOptions: { paymentCard: { ask: async () => 'cancel' } }, transformResult(result) {
     return typeof result.text === 'string' ? { ...result, text: 'Window: "Checkout", App: Notepad.\n0 standard window Checkout\n\t1 button Pay $268.00' } : result;
   } });
   await f.call('let app = await cua.getApp("Notepad");');
@@ -201,7 +201,7 @@ test('relay identity mismatch blocks a subsequent read', { skip: windowsWorkerSk
   assert.equal((await f.call('let app = await cua.getApp("Notepad");')).isError, false);
   const result = await f.call('await app.getAXState();');
   assert.equal(result.isError, true); assert.match(text(result), /IDENTITY_CHANGED/);
-  assert.equal(f.calls.filter(c => c.method === 'getAXState').length, 1);
+  assert.equal(f.calls.filter(c => c.method === 'getAXState').length, 2);
 });
 
 test('escaped worker forged IPC cannot read an unacquired HWND or supply extra parameters', { skip: windowsWorkerSkip }, async t => {
@@ -255,6 +255,18 @@ test('a deferred Escape leaves the worker handle usable for the next parent-guar
   const result = await f.call('await app.setValue(3, "after Escape");');
   assert.equal(result.isError, false, text(result));
   assert.equal(f.calls.filter(c => c.method === 'setValue').length, 1);
+});
+
+test('a deferred Escape cannot redirect an old row to a different target', { skip: windowsWorkerSkip }, async t => {
+  const f = await fixture(t, { scenario: 'safety-menu', transformResult(result, method) {
+    return method === 'stuckMenuEscape' ? { ...result, text: result.text.replace('Text editor', 'Other editor') } : result;
+  } });
+  await f.call('let app = await cua.getApp("Notepad");');
+  await f.call('await app.getAXState();');
+  const result = await f.call('await app.setValue(3, "after Escape");');
+  assert.equal(result.isError, true);
+  assert.match(text(result), /STALE_READ/);
+  assert.equal(f.calls.some(c => c.method === 'setValue'), false);
 });
 
 test('an action followed by a menu read never Escapes the menu the model just opened', { skip: windowsWorkerSkip }, async t => {
@@ -451,3 +463,109 @@ test('Windows receiver clears input after a no-mod idle end', { skip: windowsWor
     assert.equal(next.isError, false, text(next));
     assert.equal(h.calls.filter(c => c.method === 'click').length, 2);
   });
+
+async function checkout(t, paymentCard, message, control) {
+  let price = '$268.00';
+  const h = await fixture(t, { host: 'claude-code', scenario: 'actions',
+    relayOptions: paymentCard ? { paymentCard } : {},
+    transformResult(result) {
+      return typeof result.text !== 'string' ? result : { ...result,
+        text: 'Window: "Checkout", App: Notepad.\n0 standard window Checkout\n\t1 text Red mug, ' + price + '\n\t2 button ' + (control ?? 'Pay ' + price) };
+    } });
+  if (message) {
+    const frame = async sleight_turbo => {
+      const reply = await h.request('tools/call', { name: 'turn_ended', _meta: MOD_META, arguments: { sleight_turbo } });
+      return JSON.parse(text(reply.result));
+    };
+    const boot = await frame({ event: 'bootstrap' });
+    await frame({ ...boot.sleightTurbo, event: 'begin', origin: 'composer', turbo: false, paymentOnly: true, turn: 'purchase', text: message });
+  }
+  const acquired = await h.call('var shop = await cua.getApp("Notepad");');
+  assert.equal(acquired.isError, false, text(acquired));
+  return { ...h, pay: () => h.call('await shop.click(2);'), change() { price = '$390.00'; },
+    sends: () => h.calls.filter(c => ['click', 'drag'].includes(c.method)).length };
+}
+
+test('Windows parent spends an Allow once answer only on its own Pay click', { skip: windowsWorkerSkip }, async t => {
+  const cards = [], answer = Promise.resolve('once');
+  const h = await checkout(t, { ask(card) { cards.push(card); return answer; } });
+  const first = await h.pay();
+  assert.equal(first.isError, false, text(first));
+  assert.equal(h.sends(), 1);
+  assert.equal((await h.pay()).isError, true);
+  h.change();
+  await h.call('await shop.getAXState();');
+  assert.equal((await h.pay()).isError, true);
+  assert.equal(h.sends(), 1);
+  assert.deepEqual(cards.map(c => c.shown), ['$268.00', '$268.00', '$390.00']);
+});
+
+for (const named of [true, false]) test('Place order with page price and ' + (named ? 'named item' : 'card'), { skip: windowsWorkerSkip }, async t => {
+  let asks = 0;
+  const h = await checkout(t, { async ask() { asks++; return 'once'; } },
+    named ? 'Buy the red mug for $268.00.' : undefined, 'Place order');
+  const result = await h.call('await shop.click({label: "Place order"});');
+  assert.equal(result.isError, false, text(result));
+  assert.equal(asks, named ? 0 : 1);
+  assert.equal(h.sends(), 1);
+});
+
+test('changed payment terms require a new answer on the new read', { skip: windowsWorkerSkip }, async t => {
+  const cards = [];
+  const h = await checkout(t, { async ask(card) { cards.push(card.shown); return 'cancel'; } },
+    'Buy the red mug for $268.00.');
+  h.change();
+  const read = await h.call('await shop.getAXState();');
+  assert.match(text(read), /390\.00/);
+  assert.equal((await h.pay()).isError, true);
+  assert.deepEqual(cards, ['$390.00']);
+  assert.equal(h.sends(), 0);
+});
+
+test('Windows payment form displays the terms and grants one click without session persistence', { skip: windowsWorkerSkip }, async t => {
+  const h = await checkout(t);
+  const result = await h.pay();
+  assert.equal(result.isError, false, text(result));
+  assert.equal(h.sends(), 1);
+  assert.match(h.cards[1].params.message, /Allow this payment[\s\S]*\$268\.00/);
+  assert.equal(h.cards[1].params._meta.persist, undefined);
+});
+
+for (const mode of ['cancel', 'unavailable', 'drag']) test('Windows payment ' + mode + ' sends nothing', { skip: windowsWorkerSkip }, async t => {
+  let asks = 0;
+  const h = await checkout(t, { ask() { asks++; if (mode === 'unavailable') throw Error('offline'); return Promise.resolve('cancel'); } });
+  const result = mode === 'drag' ? await h.call('await shop.drag(1, 2);') : await h.pay();
+  assert.equal(result.isError, true);
+  assert.match(text(result), /PAYMENT_REQUIRED/);
+  assert.equal(h.sends(), 0);
+  assert.equal(asks, mode === 'drag' ? 0 : 1);
+});
+
+for (const [item, price, sends] of [['red mug', '$268.00', 1], ['blue lamp', '$268.00', 0], ['red mug', '$10.00', 0]])
+  test('Windows parent purchase request for ' + item + ' at ' + price, { skip: windowsWorkerSkip }, async t => {
+    let asks = 0;
+    const h = await checkout(t, { async ask() { asks++; return 'cancel'; } }, 'Buy the ' + item + ' for ' + price + '.');
+    const result = await h.pay();
+    assert.equal(h.sends(), sends, text(result));
+    assert.equal(asks, 1 - sends);
+  });
+
+for (const replaced of [false, true]) test('old JS handle cannot remap rows after getApp, replacement=' + replaced, { skip: windowsWorkerSkip }, async t => {
+  let token = 'a';
+  const h = await fixture(t, { scenario: 'actions', transformResult(result) {
+    const bind = w => ({ ...w, bindingId: token.repeat(32) });
+    return result.windows ? { ...result, windows: result.windows.map(bind) }
+      : result.window ? { ...result, window: bind(result.window) } : result;
+  } });
+  assert.equal((await h.call('var oldApp = await cua.getApp("Notepad");')).isError, false);
+  if (replaced) token = 'b';
+  assert.equal((await h.call('var newApp = await cua.getApp("Notepad");')).isError, false);
+  const old = await h.call('await oldApp.click(2);');
+  assert.equal(old.isError, true, text(old));
+  assert.match(text(old), /STALE_READ|IDENTITY_CHANGED|APP_HANDLE_EXPIRED/);
+  assert.equal(h.calls.filter(c => c.method === 'click').length, 0);
+  assert.equal(h.calls.filter(c => c.method === 'getAXState').length, 2);
+  const fresh = await h.call('await newApp.click(2);');
+  assert.equal(fresh.isError, false, text(fresh));
+  assert.equal(h.calls.filter(c => c.method === 'click').length, 1);
+});

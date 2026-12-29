@@ -1,7 +1,9 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +26,7 @@ function host() {
   if (process.env.CHRET4_HOST_BINARY) return process.env.CHRET4_HOST_BINARY;
   if (binary) return binary;
   const original = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
-  let source = readFileSync(original, 'utf8');
+  let source = readConsentHostSource(original);
   const variant = process.env.CHRET4_GATE_VARIANT;
   if (variant === 'omit-paused-admission-trace') {
     const changed = source.replace('beginTrace("admission"', 'beginTrace("observe"');
@@ -64,7 +66,7 @@ function host() {
   }
   const input = join(root, 'host.swift'); writeFileSync(input, source);
   binary = join(root, 'host');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   return binary;
@@ -160,7 +162,7 @@ function mutationCounts(stdout) {
 }
 test('drag and capture admission mutations fail in the same run', { skip: !!process.env.CHRET4_GATE_VARIANT || macCommandSkip('xcrun'), timeout: 900000 }, () => {
   const file = fileURLToPath(import.meta.url);
-  const original = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const original = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   let source = original;
   for (const method of ['receiveAct', 'ringFrame', 'receiveCursor']) {
     const start = source.indexOf(`    func ${method}(`), end = source.indexOf('\n    func ', start + 10);
@@ -172,7 +174,7 @@ test('drag and capture admission mutations fail in the same run', { skip: !!proc
   }
   const input = join(root, 'mutant-host.swift'), mutant = join(root, 'mutant-host');
   writeFileSync(input, source);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', mutant],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', mutant],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   for (const gate of ['act', 'ring', 'cursor']) {

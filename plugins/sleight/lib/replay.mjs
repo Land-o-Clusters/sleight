@@ -10,7 +10,10 @@
 // window's layout, so a script with them replays only with --allow-positions.
 // Replay starts a fresh sleight relay, the same one Claude Code runs, and stops at the first error.
 
+import { invalidHandleNames, literalValue, memberCall, parseCell, walk, withCellCache } from './code-ast.mjs';
 import { spawn } from 'node:child_process';
+import { cutListNumber, replayIdentity, role, selectorMatches, treeRowFields } from './tree-fields.mjs';
+import { parentPingReply, messageLines } from './stdio-lifetime.mjs';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -18,12 +21,13 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
 import { collectOwnedGroup } from './owned-group.mjs';
-import { documentKey, hasIdentifier, hasLabel, windowFromText, windowMatches } from './document-scope.mjs';
+import { documentKey, windowFromText, windowMatches } from './document-scope.mjs';
 
 const PREFIX = 'mcp__plugin_sleight_computer__';
 const REPLAYED = new Set(['js', 'drag']);
-const ELEMENT_ACTIONS = 'click|setValue|performSecondaryAction|selectText|scroll';
+const ELEMENT_ACTIONS = new Set(['click', 'doubleClick', 'rightClick', 'hover', 'setValue', 'performSecondaryAction', 'selectText', 'scroll', 'choose']);
 const READ_ONLY = /^(?:\s*(?:await\s+)?(?:cua\.getState|cua\.listApps|[A-Za-z_$][\w$]*\.(?:getAXState|getScreenshot|getAXStateAndScreenshot))\([^;]*?\)\s*;?)+\s*$/;
 
 // The line an element number had in the latest text Claude saw that lists it, with that text: a full
@@ -32,6 +36,7 @@ const READ_ONLY = /^(?:\s*(?:await\s+)?(?:cua\.getState|cua\.listApps|[A-Za-z_$]
 export function elementLine(texts, number) {
   const pattern = new RegExp(`^(?:\\+ ?)?\\t*${number} (.+)$`);
   for (let i = texts.length - 1; i >= 0; i--) {
+    if (cutListNumber(texts[i]) !== undefined) return undefined;
     for (const line of texts[i].split('\n').reverse()) {
       if (line.startsWith('-')) continue;
       const m = pattern.exec(line);
@@ -45,42 +50,144 @@ const lines = text => text.split('\n').map(l => /^(?:\+ ?)?\t*\d+ (.+)$/.exec(l)
 
 // How the guard can find this element again: an ID or a label that only it has in the text it came
 // from, or else its whole line.
-export function elementSpec(found) {
-  if (!found) return undefined;
+function uniqueLine(others, line) {
+  const identity = replayIdentity(line);
+  return others.filter(other => replayIdentity(other) === identity).length === 1;
+}
+
+export function elementSpec(found, preferLabel = false) {
+  if (!found || cutListNumber(found.text) !== undefined) return undefined;
   const { line, text } = found;
   const others = lines(text);
-  const only = match => others.filter(match).length === 1;
-  const id = /(?:^|, )ID: (.+?)(?=,|$)/.exec(line)?.[1];
-  if (id && hasIdentifier(line, id) && only(l => hasIdentifier(l, id))) return { id };
-  const described = /Description: (.+?)(?=,|$)/.exec(line)?.[1];
-  const role = /^[a-z][a-z ]*/.exec(line)?.[0] ?? '';
-  for (const label of [described, line.slice(role.length).split(',')[0]]) {
-    if (label && hasLabel(line, label) && only(l => hasLabel(l, label))) return { label };
+  const unique = spec => {
+    const matches = others.filter(body => selectorMatches({ body, role: role(body) }, spec));
+    return matches.length === 1 && matches[0] === line;
+  };
+  const { label: title, fields } = treeRowFields(line);
+  const id = fields.find(([key]) => key === 'ID')?.[1];
+  const identifier = id && unique({ id }) ? { id } : undefined;
+  if (identifier && !preferLabel) return identifier;
+  const described = fields.find(([key]) => key === 'Description')?.[1];
+  for (const label of [title, described]) {
+    if (label && unique({ label })) return { label };
   }
-  return only(l => l === line) ? { line } : undefined;
+  return identifier ?? (uniqueLine(others, line) ? { line } : undefined);
 }
 
 // Literal element numbers in action calls become specs; anything still tied to positions is listed.
-export function portableCode(code, texts) {
-  const unresolved = [];
-  const rewritten = code.replace(new RegExp(`(\\.(?:${ELEMENT_ACTIONS})\\(\\s*)(\\d+)(\\s*[,)])`, 'g'), (whole, head, number, tail) => {
-    const spec = elementSpec(elementLine(texts, Number(number)));
-    if (!spec) { unresolved.push(Number(number)); return whole; }
-    return head + JSON.stringify(spec) + tail;
-  });
-  const positions = [];
-  if (unresolved.length) positions.push(`element ${unresolved.join(', ')} has no ID or label in the tree Claude saw`);
-  if (new RegExp(`\\.(?:${ELEMENT_ACTIONS}|drag)\\(\\s*\\[`).test(rewritten)) positions.push('screen coordinates');
-  if (new RegExp(`\\.(?:${ELEMENT_ACTIONS})\\(\\s*(?![\\[{"'\`\\d\\s])`).test(rewritten)) positions.push('a computed element number');
-  return { code: rewritten, positions };
+export function portableCode(code, texts, bindings = new Map()) {
+  const unresolved = [], positions = new Set(), edits = [];
+  const reads = [], inputs = [], repeated = [], numbers = [];
+  function note(method, node) {
+    if (['getApp', 'getAXState', 'getAXStateAndScreenshot', 'getScreenshot', 'screenshot', 'read', 'waitFor', 'find', 'findAll', 'ifVisible'].includes(method))
+      reads.push({ start: node.start, acquisition: method === 'getApp' });
+    if (ELEMENT_ACTIONS.has(method) || ['fill', 'fillBatch', 'form', 'drag', 'pickFromList', 'open', 'pressKey', 'typeText', 'paste', 'key', 'press', 'type'].includes(method))
+      inputs.push(node.end);
+  }
+  const computed = () => positions.add('a computed element number');
+  const key = p => p.computed ? literalValue(p.key) : p.key?.name ?? p.key?.value;
+  function target(node, uncertain = false, method) {
+    if (node?.type === 'ArrayExpression' || node?.properties?.some(p => ['x', 'y'].includes(key(p))))
+      return positions.add('screen coordinates');
+    if (node?.type === 'ObjectExpression' || node?.type === 'TemplateLiteral' || typeof node?.value === 'string') return;
+    if (!Number.isSafeInteger(node?.value)) return computed();
+    if (uncertain) return positions.add('possible row number');
+    numbers.push({ node, method });
+  }
+  // Plan queries match differently and steps can refresh the map. Keep all plan rows positional.
+  function steps(list) {
+    if (!list?.elements) return computed();
+    for (const step of list.elements) {
+      if (!step?.properties) { computed(); continue; }
+      for (const property of step.properties) {
+        const name = key(property), arg = property.value;
+        note(name, step);
+        if (typeof name !== 'string') computed();
+        else if (name === 'then' || name === 'else') steps(arg);
+        else if (name === 'click') target(arg, true);
+        else if (name === 'fill' || name === 'choose') target(arg.elements?.[0], true);
+        else if (name === 'fillBatch') positions.add('fillBatch row numbers');
+      }
+    }
+  }
+  const { ast } = withCellCache(() => parseCell(code), { script: true });
+  const array = node => node?.type === 'ArrayExpression' || node?.callee?.name === 'Array';
+  if (!ast) bindings.clear();
+  else {
+    const invalid = invalidHandleNames(ast);
+    for (const name of invalid) bindings.delete(name);
+    for (const statement of ast.body) for (const decl of statement.declarations ?? []) {
+      const name = decl.id.name, call = memberCall(decl.init);
+      bindings.delete(name);
+      if (!name || invalid.has(name)) continue;
+      if (array(decl.init)) bindings.set(name, 'array');
+      if (decl.init?.type === 'AwaitExpression' && call?.receiver.name === 'cua' && call.method === 'getApp') bindings.set(name, 'app');
+    }
+  }
+  if (!ast && /\.\s*\w+\s*\(/.test(code)) computed();
+  for (const node of walk(ast)) {
+    if (/^(?:For(?:In|Of)?Statement|(?:Do)?WhileStatement|(?:Arrow)?FunctionExpression|FunctionDeclaration)$/.test(node.type)) repeated.push(node);
+    if (node.type !== 'CallExpression') continue;
+    const call = memberCall(node);
+    if (!call) continue;
+    const { method, args: [a, b] } = call;
+    if (method !== 'fill') note(method, node);
+    if (method === 'run') steps(a);
+    else if (method === 'fillBatch') positions.add('fillBatch row numbers');
+    else if (method === 'drag') { target(a); target(b); }
+    else if (method === 'click' && b?.properties?.some(p => ['key', 'modifiers'].includes(key(p))))
+      positions.add('command-click row number');
+    else if (method === 'pickFromList' && b && b.type !== 'ObjectExpression') target(a, true);
+    else if (method === 'fill' && (b || a?.type === 'SpreadElement')) {
+      // Array.fill(value, start) is not an app action.
+      const receiver = call.receiver;
+      const kind = receiver.type === 'Identifier' && bindings.get(receiver.name);
+      if (!array(receiver) && kind !== 'array') {
+        note(method, node);
+        target(a, kind !== 'app', method);
+      }
+    } else if (ELEMENT_ACTIONS.has(method)) target(a, false, method);
+  }
+  // Only an initial acquisition preserves the prior map. Code can inspect any explicit read.
+  // In a loop or helper the input may precede the read on a previous invocation.
+  const firstInput = inputs.reduce((first, end) => Math.min(first, end), Infinity);
+  let changed = Infinity;
+  for (const { start, acquisition } of reads) if (!acquisition || start > firstInput) changed = Math.min(changed, start);
+  for (const block of repeated) {
+    const inside = offset => block.start <= offset && offset <= block.end;
+    if (inputs.some(inside) && reads.some(read => inside(read.start))) changed = Math.min(changed, block.start);
+  }
+  for (const { node, method } of numbers) {
+    if (node.start > changed) { positions.add('element number after a read'); continue; }
+    const preferLabel = ['fill', 'setValue', 'selectText', 'choose'].includes(method);
+    const spec = elementSpec(elementLine(texts, node.value), preferLabel);
+    if (!spec) unresolved.push(node.value);
+    else edits.push([node.start, node.end, JSON.stringify(spec)]);
+  }
+  if (unresolved.length) positions.add(`element ${unresolved.join(', ')} has no ID or label in the tree Claude saw`);
+  for (const [start, end, replacement] of edits.sort((a, b) => b[0] - a[0]))
+    code = code.slice(0, start) + replacement + code.slice(end);
+  return { code, positions: [...positions] };
 }
 
 const textOf = content => Array.isArray(content)
   ? content.filter(c => c?.type === 'text').map(c => c.text).join('\n')
   : typeof content === 'string' ? content : '';
 
+// app.run reports a flow stop in the progress line of a successful JS reply.
+function planStop(text) {
+  const progress = /^run -> (\{"status":"stopped".*)/m.exec(text);
+  if (!progress) return;
+  try {
+    const { stop } = JSON.parse(progress[1]);
+    if (stop?.reason) return `plan stopped${stop.step == null ? '' : ' at step ' + stop.step}: ${stop.reason}`;
+  } catch { /* The progress line may have been cut short. */ }
+  return 'plan stopped without a complete report';
+}
+
 // Steps from a transcript's parsed lines, in order: the sleight calls that succeeded.
 export function recordSteps(entries) {
+  const bindings = new Map();
   const calls = new Map(), texts = [], steps = [], skipped = [], appNames = new Map();
   let window;
   for (const entry of entries) {
@@ -96,8 +203,10 @@ export function recordSteps(entries) {
         const text = textOf(block.content);
         texts.push(text);
         if (!window) window = windowFromText(text);
-        if (block.is_error) continue;
+        if (block.is_error) { bindings.clear(); continue; }
         if (call.tool === 'js') {
+          const stop = planStop(text);
+          if (stop) return { steps, skipped: [...skipped, stop + ' (this cell and later calls omitted)'], window };
           const selector = /\bcua\.getApp\(\s*("(?:[^"\\]|\\.)*")\s*\)/.exec(call.input.code ?? '')?.[1];
           const acquired = windowFromText(text);
           if (selector && acquired) {
@@ -120,7 +229,7 @@ export function recordSteps(entries) {
               });
               const found = elementLine(scoped, endpoint);
               if (found && current?.app === (appNames.get(call.input.app) ?? call.input.app) &&
-                  lines(found.text).filter(line => line === found.line).length === 1) args[name] = { line: found.line };
+                  uniqueLine(lines(found.text), found.line)) args[name] = { line: found.line };
               else positions.push(`element ${endpoint} has no unique identity in the observed app window`);
             } else if (Array.isArray(endpoint)) {
               if (!positions.includes('drag points')) positions.push('drag points');
@@ -136,7 +245,7 @@ export function recordSteps(entries) {
         const code = String(call.input.code ?? '');
         // Reads only show Claude the window; the guard reads for itself before each action.
         if (READ_ONLY.test(code) && !/getApp\(/.test(code)) continue;
-        const portable = portableCode(code, priorTexts);
+        const portable = portableCode(code, priorTexts, bindings);
         steps.push({ tool: 'js', args: { code: portable.code, ...(call.input.title ? { title: call.input.title } : {}) }, positions: portable.positions });
       }
     }
@@ -230,13 +339,17 @@ export async function replaySteps(script, { call, log = () => {}, allowPositions
     const calls = step.tool === 'js' ? literalCalls(step.args.code) : undefined;
     handle = acquisition?.[1];
     const prefix = retryPrefix(step), started = clock.now();
-    let reply, waitingAt, waitedMs = 0;
+    let reply, message, waitingAt, waitedMs = 0;
     while (true) {
       try {
         reply = cancelled() ? { error: { message: 'Replay stopped by the client. Read the window before acting.' } } : await call(step.tool, step.args);
-      } catch (error) { reply = { error: { message: error.message } }; }
+      } catch (error) {
+        // The routine guard stopped before this step. Earlier inputs may already have gone out.
+        if (error.idle && error.interrupted) throw Object.assign(error, { step: index + 1 });
+        reply = { error: { message: error.message } };
+      }
       if (waitingAt !== undefined) waitedMs = Math.round(clock.now() - waitingAt);
-      const message = textOf(reply.result?.content);
+      message = textOf(reply.result?.content);
       const missing = prefix && !reply.error && reply.result?.isError && (message === prefix || message.startsWith(prefix + '\n'));
       // The first refused input can supply its own window. Do not insert a read that could
       // consume the relay's one-call flow exception before an approved identical retry.
@@ -250,8 +363,9 @@ export async function replaySteps(script, { call, log = () => {}, allowPositions
       waitedMs = Math.round(clock.now() - waitingAt);
       if (clock.now() - waitingAt >= waitMs) break;
     }
-    const failed = reply.error || reply.result?.isError;
-    const observed = windowFromText(textOf(reply.result?.content));
+    const stop = step.tool === 'js' && !reply.error && !reply.result?.isError ? planStop(message) : undefined;
+    const failed = reply.error || reply.result?.isError || stop;
+    const observed = windowFromText(message);
     if (!failed && acquisition && window && !windowMatches(window, observed)) {
       waits.push({ step: index + 1, waitedMs });
       return { ok: false, step: index + 1, error: 'replay stopped: window title or URL does not match', remaining: steps.slice(index), waits, window: textOf(reply.result?.content) };
@@ -259,7 +373,7 @@ export async function replaySteps(script, { call, log = () => {}, allowPositions
     waits.push({ step: index + 1, waitedMs });
     log(`step ${index + 1}/${steps.length} ${step.tool}${step.args?.title ? ` (${step.args.title})` : ''}: ${failed ? 'failed' : 'ok'} in ${Math.round(clock.now() - started)} ms (waited ${waitedMs} ms)`);
     if (failed) {
-      const error = reply.error?.message ?? textOf(reply.result?.content);
+      const error = stop ?? reply.error?.message ?? message;
       const stopped = calls?.filter(c => { const prefix = missingPrefix(c); return prefix && error.startsWith(prefix); });
       const candidates = stopped?.length ? stopped : calls?.filter(c => ACTIONS.has(c.method));
       const handles = [...new Set((candidates?.length ? candidates : calls)?.map(c => c.handle) ?? [])];
@@ -316,53 +430,44 @@ export async function replay(script, { server, ask = async () => false, beforeCa
     server.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
     await request('tools/list', {});
     const call = (name, args) => request('tools/call', { name, arguments: args, _meta: meta });
-    return await replaySteps(script, { ...options, window: options.window ?? script.window, call: beforeCall ? async (name, args) => { await beforeCall(name, args, call); return call(name, args); } : call });
+    const guarded = async (name, args) => {
+      await beforeCall(name, args, call);
+      const reply = await call(name, args);
+      // Routine steps contain one literal call. A cold first acquisition can use one more
+      // bounded preparation wait in this relay, after checking the person and window again.
+      if (args === script.steps[0].args && name === 'js' && /^let [\w$]+ = await cua\.getApp\(/.test(args.code) &&
+          reply.result?.isError && /^DRIVER_PREPARING: .*No cell code ran\./m.test(textOf(reply.result.content))) {
+        await beforeCall(name, args, call);
+        return call(name, args);
+      }
+      return reply;
+    };
+    return await replaySteps(script, { ...options, window: options.window ?? script.window, call: beforeCall ? guarded : call });
   } finally { await server.close(); }
 }
 
-export const REPLAY_TOOL = {
-  name: 'replay',
-  _meta: { 'anthropic/alwaysLoad': false },
-  description: 'Run a recorded sleight script in this session. Pass the JSON script made by sleight-mcp record. ' +
-    'On a stop, returns the 1-based step, error, remaining steps (including the stopped step), each step\'s wait and a fresh full window read when available. ' +
-    'Finish from that window using js and the existing app handles; a stopped batch may have sent some input, so inspect it before continuing. ' +
-    'The user approves apps as for js. Positions require allowPositions. Missing first elements wait up to waitMs (default 5000, 0 disables); ' +
-    'calls that may have sent input stop without retrying.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      script: { type: 'object', properties: { sleightReplay: { const: 1 }, steps: { type: 'array', items: { type: 'object' } } }, required: ['sleightReplay', 'steps'] },
-      waitMs: { type: 'integer', minimum: 0, maximum: 60000 },
-      allowPositions: { type: 'boolean' },
-    },
-    required: ['script'], additionalProperties: false,
-  },
-};
+import { REPLAY_TOOL } from './catalog-tools.mjs';
+export { REPLAY_TOOL } from './catalog-tools.mjs';
 
 // Multiplex the tool's calls into the current relay, preserving its session, guards and prompts.
 // Internal replies return here; elicitation and every other server request still reach Claude.
-// Keep delimiters too: readline would replace CRLF with LF in an otherwise untouched message.
-function messageLines(input, receive) {
-  let pending = '';
-  input.setEncoding('utf8');
-  input.on('data', chunk => {
-    pending += chunk;
-    let end;
-    while ((end = pending.indexOf('\n')) !== -1) {
-      const line = pending.slice(0, end + 1);
-      pending = pending.slice(end + 1);
-      receive(line);
-    }
-  });
-  input.once('end', () => { if (pending) receive(pending); });
-}
-
-export function replayBridge({ input, output, clock = realClock, onRequest, onReply, onClose }) {
+export function replayBridge({ input, output, readLines = messageLines, onFirstCall, clock = realClock, onRequest, onReply, onClose, acknowledgeOutput = false, runtimeNotice }) {
   const clientIn = new PassThrough(), clientOut = new PassThrough();
   const internal = new Map(), lists = new Map();
   const prefix = `sleight-replay-${randomUUID()}-`;
   let sequence = 0, active, ended = false;
-  const write = msg => output.write(JSON.stringify(msg) + '\n');
+  // Only the outer replay reply reaches the model. Share the notice with ordinary relay replies.
+  const takeRuntimeNotice = id => {
+    if (internal.has(id)) return;
+    const notice = runtimeNotice;
+    runtimeNotice = undefined;
+    return notice;
+  };
+  const write = msg => {
+    const notice = takeRuntimeNotice(msg.id);
+    if (notice) msg.result.content.push({ type: 'text', text: notice });
+    return output.write(JSON.stringify(msg) + '\n');
+  };
   const refuse = (id, message) => write({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: message }] } });
   const request = params => new Promise(resolve => {
     if (ended) return resolve({ error: { message: 'The replay connection closed. Read the window before acting.' } });
@@ -371,34 +476,55 @@ export function replayBridge({ input, output, clock = realClock, onRequest, onRe
     internal.set(id, resolve);
     clientIn.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params }) + '\n');
   });
-  messageLines(clientOut, line => {
+  // Glide's delivery transport writes one complete JSON line at a time and
+  // must retain the final sink's callback. PassThrough acknowledges too early.
+  const receiveReply = (line, callback) => {
     // With no replay or tool-list reply pending, even image payloads pass without inspection.
     if (!onReply && ((!internal.size && !lists.size) || (!line.includes('\\u') && !line.includes('\\/') &&
         !(internal.size && line.includes(prefix)) && ![...lists.values()].some(matches => matches.test(line))))) {
-      output.write(line); return;
+      return output.write(line, callback);
     }
     let msg;
-    try { msg = JSON.parse(line); } catch { output.write(line); return; }
+    try { msg = JSON.parse(line); } catch { return output.write(line, callback); }
     if (!msg.method && msg.id !== undefined) onReply?.(msg);
     if (!msg.method && internal.has(msg.id)) {
       if (active?.inFlight === msg.id) active.inFlight = undefined;
-      const resolve = internal.get(msg.id); internal.delete(msg.id); resolve(msg); return;
+      const resolve = internal.get(msg.id); internal.delete(msg.id); resolve(msg); callback?.(); return true;
     }
     if (!msg.method && lists.delete(msg.id) && Array.isArray(msg.result?.tools)) {
       msg.result.tools.push(REPLAY_TOOL);
-      write(msg); return;
+      return output.write(JSON.stringify(msg) + '\n', callback);
     }
-    output.write(line);
-  });
-  messageLines(input, line => {
+    return output.write(line, callback);
+  };
+  messageLines(clientOut, receiveReply);
+  let acknowledgedOut;
+  if (acknowledgeOutput) {
+    acknowledgedOut = new EventEmitter();
+    Object.defineProperties(acknowledgedOut, {
+      destroyed: { get: () => output.destroyed },
+      writableEnded: { get: () => output.writableEnded },
+    });
+    const onError = error => acknowledgedOut.emit('error', error);
+    output.on('error', onError);
+    acknowledgedOut.write = receiveReply;
+    acknowledgedOut.destroy = () => { output.off('error', onError); clientOut.destroy(); };
+  }
+  readLines(input, line => {
+    if (parentPingReply(input, line)) return;
     const toolCall = line.includes('"tools/call"');
     // Escaped envelope fields are uncommon, but may spell the same methods, names and IDs.
-    if (!onRequest && !line.includes('\\u') && !line.includes('\\/') && !line.includes('"tools/list"') && !(toolCall && (active || line.includes('"replay"'))) &&
+    if (!onRequest && !line.includes('\\u') && !line.includes('\\/') && !line.includes('"tools/list"') && !(toolCall && (onFirstCall || active || line.includes('"replay"'))) &&
         !(active && line.includes('"notifications/cancelled"'))) {
       clientIn.write(line); return;
     }
     let msg;
     try { msg = JSON.parse(line); } catch { clientIn.write(line); return; }
+    if (onFirstCall && msg?.method === 'tools/call' && !['turn_started', 'turn_ended'].includes(msg.params?.name)) {
+      const start = onFirstCall;
+      onFirstCall = undefined;
+      start();
+    }
     if (onRequest) { onRequest(msg); line = JSON.stringify(msg) + '\n'; }
     if (active && msg.method === 'notifications/cancelled' && msg.params?.requestId === active.id) {
       active.cancelled = true;
@@ -412,6 +538,7 @@ export function replayBridge({ input, output, clock = realClock, onRequest, onRe
       if (msg.params?.name === 'replay') {
         if (msg.id === undefined) return;
         const state = active = { id: msg.id, cancelled: false };
+        acknowledgedOut?.emit('replay', true);
         const args = msg.params.arguments ?? {};
         replaySteps(args.script, {
           allowPositions: args.allowPositions, waitMs: args.waitMs, clock,
@@ -419,7 +546,7 @@ export function replayBridge({ input, output, clock = realClock, onRequest, onRe
           call: (name, arguments_) => request({ name, arguments: arguments_, _meta: msg.params._meta }),
         }).then(result => {
           write({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(result) }] } });
-        }, error => refuse(msg.id, error.message)).finally(() => { active = undefined; });
+        }, error => refuse(msg.id, error.message)).finally(() => { active = undefined; acknowledgedOut?.emit('replay', false); });
         return;
       }
     }
@@ -439,7 +566,7 @@ export function replayBridge({ input, output, clock = realClock, onRequest, onRe
     clientIn.end();
   };
   input.once('end', close).once('close', close);
-  return { clientIn, clientOut };
+  return { clientIn, clientOut: acknowledgedOut ?? clientOut, takeRuntimeNotice };
 }
 
 export function replayOptions(args) {
@@ -455,8 +582,9 @@ export function replayOptions(args) {
 // A relay process over stdio, as Claude Code starts it.
 export function relayServer(bin = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'sleight-mcp'),
   { spawn: spawnChild = spawn, collect = collectOwnedGroup, signals = process, onSpawn = () => {},
-    signalGroup } = {}) {
-  const child = spawnChild(bin, [], { detached: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, SLEIGHT_APPROVAL_PROMPT: 'client' } });
+    signalGroup, scheduled = false } = {}) {
+  const child = spawnChild(bin, [], { detached: true, stdio: ['pipe', 'pipe', 'pipe'], env: {
+    ...process.env, SLEIGHT_APPROVAL_PROMPT: 'client', SLEIGHT_SCHEDULED: scheduled ? '1' : '0' } });
   const forward = name => {
     if (!child.pid) return;
     try { if (signalGroup) signalGroup(name); else process.kill(-child.pid, name); }

@@ -1,3 +1,5 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { consentHostInputs, readConsentHostSource } from '../bench/consent-host-source.mjs';
 import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -16,23 +18,25 @@ import { withPreapprovedLock } from '../plugins/sleight/lib/preapproved.mjs';
 export function nativeSettingsCases({ source = fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/native/SealedSettings.swift', import.meta.url)), productionCheck = true } = {}) {
 const test = (name, action) => nodeTest(name, { skip: process.platform !== 'darwin' }, action);
 const main = fileURLToPath(new URL('./fixtures/sealed-settings-main.swift', import.meta.url));
-const consent = fileURLToPath(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
 const vectors = fileURLToPath(new URL('./fixtures/sealed-settings-vectors.json', import.meta.url));
 const v = JSON.parse(fs.readFileSync(vectors));
 const bank = fs.realpathSync(trackTemp(fs.mkdtempSync(join(tmpdir(), 'sleight-seal-native-'))));
 const binary = join(bank, 'test-helper'), production = join(bank, 'production-helper');
 const probe = join(bank, 'probe-helper');
 after(() => fs.rmSync(bank, { recursive: true, force: true }));
-const run = (file, args, options = {}) => spawnSync(file, args, { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL',
+const run = (file, args, options = {}) => cachedSwiftc(file, args, { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL',
   maxBuffer: 4 * 1024 * 1024, ...options });
 before(() => {
   if (process.platform !== 'darwin') return;
   assert.equal(fs.existsSync(source), true, 'the native settings module exists');
   fs.writeFileSync(join(bank, 'main.swift'), fs.readFileSync(main));
-  fs.writeFileSync(join(bank, 'production.swift'), fs.readFileSync(source, 'utf8') + '\n' + fs.readFileSync(consent, 'utf8'));
+  const productionDir = join(bank, 'production');
+  fs.mkdirSync(productionDir);
+  const productionInputs = consentHostInputs(productionDir);
+  fs.writeFileSync(productionInputs[0], fs.readFileSync(source, 'utf8') + '\n' + fs.readFileSync(productionInputs[0], 'utf8'));
   for (const [out, flags, inputs] of [[binary, ['-D', 'SLEIGHT_TEST_KEYSTORE', '-D', 'SLEIGHT_KEYSTORE_PROBE'], [source, join(bank, 'main.swift')]],
-    ...productionCheck ? [[production, ['-D', 'SLEIGHT_SEALED_SETTINGS'], [join(bank, 'production.swift')]],
-      [probe, ['-D', 'SLEIGHT_SEALED_SETTINGS', '-D', 'SLEIGHT_KEYSTORE_PROBE'], [join(bank, 'production.swift')]]] : []]) {
+    ...productionCheck ? [[production, ['-D', 'SLEIGHT_SEALED_SETTINGS'], productionInputs],
+      [probe, ['-D', 'SLEIGHT_SEALED_SETTINGS', '-D', 'SLEIGHT_KEYSTORE_PROBE'], productionInputs]] : []]) {
     const built = run('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-module-cache-path', join(bank, 'modules'), ...flags, ...inputs, '-o', out]);
     assert.equal(built.status, 0, built.stderr);
   }
@@ -54,6 +58,23 @@ test('Swift and Node use byte-identical shared fixture sidecars (M9)', t => {
     assert.equal(fs.readFileSync(join(f.root, entry.file + '.seal'), 'utf8'), fs.readFileSync(join(other, entry.file + '.seal'), 'utf8'), entry.file);
     assert.deepEqual(verdicts(f).get(entry.file), fake.verify(entry.file));
   }
+});
+test('native launchTeam schema, sealed round trips and duplicate binding agree', t => {
+  const f = fixture(t), result = f.call('selftest-launch-team');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /2 sealed round trips, 7 invalid entries, 6 duplicate pairs/);
+});
+test('GT1: the sealed Always writer records the signer it measures itself, never one from its arguments', t => {
+  const f = fixture(t), result = f.call('selftest-always-team');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /3 measured teams, 1 kept, 4 argv teams refused, disk measurement apple/);
+  const g = fixture(t);
+  assert.notEqual(g.call('apply', 'confirmed', 'allow', 'add', 'Mail', 'high', 'FIXTURE123').status, 0);
+  assert.equal(fs.existsSync(join(g.root, 'preapproved.json')), false);
+});
+test('GT1: the sealed Always card shows the measured signer', () => {
+  const host = readConsentHostSource();
+  assert.match(host, /detail: "Risk level: " \+ risk \+ "\. " \+ settingsSignerLine\(change\.launchTeam\)/);
 });
 test('native MAC byte changes, replay, cross-name and cross-install refusals (M1-M4)', t => {
   const f = fixture(t); f.seed(); const name = 'preapproved.json', file = join(f.root, name), seal = file + '.seal';

@@ -40,8 +40,9 @@ test('turbo arm offers the engine companion and the installed turbo skill before
   assert.ok(setup.allowed.split(',').includes('mcp__plugin_sleight_computer__js'));
   assert.equal(setup.allowed.split(',').length, 8);
   const browserRules = readFileSync(join(root, 'plugins/sleight/skills/drive-mac-apps/BROWSERS.turbo-v3.md'), 'utf8').trimEnd().replace('{browser}', 'bbench').replace('{application}', ' (Google Chrome)');
-  const installed = skillRules(undefined, {}).replace(/## Browsers\n[\s\S]*?(?=\n## |$)/, browserRules + '\n');
+  const installed = skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' }).replace(/## Browsers\n[\s\S]*?(?=\n## |$)/, browserRules + '\n');
   assert.equal(setup.promptPrefix, turboFirstRules(installed) + '\n\n', 'same first-browser projection as the product relay');
+  assert.doesNotMatch(setup.promptPrefix, /## Glide engine/);
   assert.match(setup.promptPrefix, /Never retry a safety refusal or uncertain input through another path, or reuse refs\/handles across paths\./);
 });
 
@@ -65,7 +66,7 @@ test('the combined turbo prompt shares the screenshot A/B switch and keeps lint 
     const setup = turboSetup({ task: fixtureTask, repo: root, dir, prompt: fixtureTask.prompt, env });
     assert.doesNotMatch(setup.promptPrefix, /<!--|vale ai-tells/);
     assert.equal(setup.promptPrefix.includes('Textless document pane/table'), prompt !== 'lean' && flag !== '0');
-    const native = turboFirstRules(skillRules(undefined, env)).split('## Browsers')[0];
+    const native = turboFirstRules(skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', ...env })).split('## Browsers')[0];
     assert.ok(setup.promptPrefix.startsWith(native));
   }
 });

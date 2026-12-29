@@ -13,10 +13,10 @@ const frameOK = f => f && ['x', 'y', 'width', 'height'].every(k => Number.isFini
 const coverKey = w => JSON.stringify([w.bundle ?? w.name ?? w.owner, w.pid, w.start, w.id]);
 
 // CGWindowList order is front to back. Same-app windows and windows behind the browser cannot cover it.
-export function browserCovers(state, pid) {
+export function browserCovers(state, pid, windowId) {
   if (!Number.isSafeInteger(pid) || pid <= 0 || !Array.isArray(state?.windows)) throw Error('Browser window inventory unavailable');
   const visible = state.windows.filter(w => w.onScreen && (w.alpha ?? 1) > 0 && frameOK(w.frame));
-  const target = visible.filter(w => w.pid === pid && w.layer === 0)
+  const target = visible.filter(w => w.pid === pid && w.layer === 0 && (windowId === undefined || String(w.id) === windowId))
     .sort((a, b) => b.frame.width * b.frame.height - a.frame.width * a.frame.height)[0];
   if (!target) throw Error('Browser window unavailable');
   const covering = visible.slice(0, visible.indexOf(target))
@@ -27,6 +27,16 @@ export function browserCovers(state, pid) {
     return width > 0 && height > 0 ? [{ ...w, owner: w.name ?? w.owner, fraction: width * height / (b.width * b.height) }] : [];
   });
   return { frame: target.frame, covering: countedCover(covering).filter(w => w.fraction >= COVER_MIN) };
+}
+
+export function browserCoverSample(state, pid, windowId) {
+  const frontmost = Number.isSafeInteger(state?.frontmostPid) ? state.frontmostPid === pid : null;
+  const bound = state?.windows?.find(window => window.pid === pid && String(window.id) === windowId);
+  if (!bound?.onScreen || bound.layer !== 0 || !frameOK(bound.frame) || (bound.alpha ?? 1) <= 0)
+    return { occlusion: 'unknown', coverFraction: null, frontmost };
+  const { covering } = browserCovers(state, pid, windowId);
+  const coverFraction = Math.max(0, ...covering.map(window => window.fraction));
+  return { occlusion: covering.length ? 'covered' : 'uncovered', coverFraction, frontmost };
 }
 
 function fixtureCover(window, roots) {
@@ -40,7 +50,7 @@ function fixtureCover(window, roots) {
 }
 
 export async function waitForBrowserUncovered(pid, { roots = benchmarkFixtureRoots(), snapshot, act, log = console.log,
-  coverWaits = new Map(), signal, warn = console.error, held = benchmarkHeld, wait = ms => delay(ms, undefined, { signal }) } = {}) {
+  coverWaits = new Map(), signal, warn = console.error, onWait, held = benchmarkHeld, wait = ms => delay(ms, undefined, { signal }) } = {}) {
   const closed = new Set();
   const check = () => signal?.throwIfAborted();
   const boundary = () => waitForBenchmark({ held, signal, wait, log: event => log({ event: 'benchmark-hold', message: event }) });
@@ -82,12 +92,13 @@ export async function waitForBrowserUncovered(pid, { roots = benchmarkFixtureRoo
       warn('Browser group cover check reached 3 waits of 60 s; starting task with cover recorded.');
       return;
     }
+    onWait?.(60000);
     await wait(60000);
     for (const key of pending) coverWaits.set(key, Math.min(3, (coverWaits.get(key) ?? 0) + 1));
   }
 }
 
-export async function guardBrowserGroup(pid, { cacheDir, coverWaits, log, signal } = {}) {
+export async function guardBrowserGroup(pid, { cacheDir, coverWaits, log, signal, onWait } = {}) {
   const control = await beginWindowControl({ cacheDir, signal, includeFloating: true });
-  await waitForBrowserUncovered(pid, { ...control, coverWaits, log, signal });
+  await waitForBrowserUncovered(pid, { ...control, coverWaits, log, signal, onWait });
 }

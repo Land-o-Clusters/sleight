@@ -7,9 +7,10 @@ const LIMIT = 64 * 1024;
 export function createGrantAudit(directory) {
   const user = userInfo();
   const file = join(directory ?? join(user.homedir, 'Library/Logs/sleight'), `preapproved-${process.pid}.jsonl`);
-  return ({ app, riskLevel, tool, source }) => {
+  // GT1: a first verified use that records the signer also names the team it recorded.
+  return ({ app, riskLevel, tool, source, launchTeam, enrolled }) => {
     const line = Buffer.from(JSON.stringify({ t: new Date().toISOString(), pid: process.pid, direction: 'preapproved-app',
-      grant: { app, riskLevel, tool, source } }) + '\n');
+      grant: { app, riskLevel, tool, source, ...launchTeam ? { launchTeam } : {}, ...enrolled === true ? { enrolled: true } : {} } }) + '\n');
     if (line.length > LIMIT) throw new Error('preapproval audit record too large');
     mkdirSync(directory ?? join(user.homedir, 'Library/Logs/sleight'), { recursive: true, mode: 0o700 });
     let fd;

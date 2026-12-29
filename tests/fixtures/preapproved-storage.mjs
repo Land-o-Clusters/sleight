@@ -7,4 +7,5 @@ export const emptyApprovalStorage = {
   add: () => { throw Error('offline launcher must not persist approvals'); },
 };
 
-export const offlineDoctor = { preapprovedIO: emptyPreapprovedIO, seals: () => 'seals fixture', permissions: () => [], hand: () => [], settings: () => [] };
+export const offlineDoctor = { preapprovedIO: emptyPreapprovedIO, preparedRuntime: () => undefined,
+  seals: () => 'seals fixture', permissions: () => [], hand: () => [], settings: () => [] };

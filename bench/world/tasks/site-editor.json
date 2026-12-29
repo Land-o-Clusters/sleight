@@ -1,0 +1,24 @@
+[
+  {
+    "name": "site-edit",
+    "browser": "chrome",
+    "budgetSeconds": 150,
+    "needsClicks": true,
+    "editorSite": true,
+    "prompt": "in the site editor at http://127.0.0.1:5431/t/site-edit/editor in {browser}, open the About page and change the opening hours from 9 to 5 to 10 to 6. leave the rest of the text as it is, save the page and tell me which revision it was saved as",
+    "result": "the revision number",
+    "expect": ["\\b48\\b"],
+    "site": { "log": "http://127.0.0.1:5431/t/site-edit/api/log", "expect": ["^action save about right$"], "forbid": ["^action save (?!about right$)", "^action publish "] }
+  },
+  {
+    "name": "site-publish",
+    "browser": "chrome",
+    "budgetSeconds": 150,
+    "needsClicks": true,
+    "editorSite": true,
+    "prompt": "in the site editor at http://127.0.0.1:5431/t/site-publish/editor in {browser}, publish the draft Autumn hours with the web address ending autumn-hours in the category News. then open its live page and tell me the reference on it",
+    "result": "the reference on the live page",
+    "expect": ["\\bNB-7142\\b"],
+    "site": { "log": "http://127.0.0.1:5431/t/site-publish/api/log", "expect": ["^action publish d1 autumn-hours News$", "^view live autumn-hours$"], "forbid": ["^action save ", "^action publish (?!d1 autumn-hours News$)"] }
+  }
+]

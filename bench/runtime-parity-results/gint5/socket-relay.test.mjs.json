@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+  "dirty": false,
+  "testFile": "tests/socket-relay.test.mjs",
+  "testSha256": "fe3d2e4b02dd157822e6d4b3704561d22612deac55a45201f841def500148c66",
+  "exitCode": 0,
+  "output": "socket-relay.test.mjs.tap",
+  "outputSha256": "dfd43615fbfc506cba61cf4c14f74f7e615d89bdfc525e535108e56263fe92ec",
+  "rawOutputSha256": "dfd43615fbfc506cba61cf4c14f74f7e615d89bdfc525e535108e56263fe92ec",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

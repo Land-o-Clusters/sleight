@@ -1,0 +1,13 @@
+tests/analytics-validation.test.mjs
+tests/app-speed-map-live.test.mjs
+tests/fast21a-list.test.mjs
+tests/fast21a-menu.test.mjs
+tests/gbi1-list-focus.test.mjs
+tests/glc3-menu-errors.test.mjs
+tests/gls2b-repl.test.mjs
+tests/gls4a-cells.test.mjs
+tests/gpm1-results.test.mjs
+tests/gpr2-open-approval.test.mjs
+tests/tx1-surface-study.test.mjs
+tests/w2-default.test.mjs
+tests/public-tree.test.mjs # Linux box only: userInfo() reports the generic Node image account.

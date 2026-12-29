@@ -1,0 +1,185 @@
+Window: "Harbor mug · Tidewell Demo Shop", App: Firefox.
+0 standard window Harbor mug · Tidewell Demo Shop, Secondary Actions: raise
+	1 container (collapsed) Description: Harbor mug · Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible
+		2 toolbar Description: Browser tabs, Secondary Actions: show menu, AXScrollToVisible
+			3 tab group Secondary Actions: show menu, AXScrollToVisible
+				4 tab (selected, checked, boolean) Harbor mug · Tidewell Demo Shop, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+					5 text Harbor mug · Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible
+					6 button Close tab, Secondary Actions: show menu, AXScrollToVisible
+				7 button Description: Open a new tab (⌘T), Secondary Actions: show menu, AXScrollToVisible
+			8 splitter Secondary Actions: show menu, AXScrollToVisible
+			9 button Description: List all tabs, Secondary Actions: show menu, AXScrollToVisible
+		10 toolbar Description: Navigation, Secondary Actions: show menu, AXScrollToVisible
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z), Secondary Actions: show menu, AXScrollToVisible
+			12 button Description: Back, Secondary Actions: show menu, AXScrollToVisible
+			13 button (disabled) Description: Forward, Secondary Actions: show menu, AXScrollToVisible
+			14 button Description: Reload, Secondary Actions: show menu, AXScrollToVisible
+			15 splitter Secondary Actions: show menu, AXScrollToVisible
+			16 container Secondary Actions: show menu, AXScrollToVisible
+				17 button Description: View site information, Secondary Actions: show menu, AXScrollToVisible
+				18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible
+					19 text http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible
+				20 button Bookmark this page (⌘D), Secondary Actions: show menu, AXScrollToVisible
+			21 splitter Secondary Actions: show menu, AXScrollToVisible
+			22 button Description: Account, Secondary Actions: show menu, AXScrollToVisible
+			23 button Description: Extensions, Secondary Actions: show menu, AXScrollToVisible
+			24 button Description: Firefox, Help: Open application menu, Secondary Actions: show menu, AXScrollToVisible
+		25 toolbar Secondary Actions: show menu, AXScrollToVisible
+		26 container Secondary Actions: show menu, AXScrollToVisible
+			27 container Secondary Actions: show menu, AXScrollToVisible
+				28 scroll area Secondary Actions: show menu, AXScrollToVisible
+					29 web area (focused) Description: Harbor mug · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible
+						30 container Secondary Actions: show menu, AXScrollToVisible
+							31 container Secondary Actions: show menu, AXScrollToVisible
+								32 text Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible
+							33 link Shop, URL: http://127.0.0.1:5420/t/size-guide/shop/, Secondary Actions: show menu, AXScrollToVisible
+								34 text Shop, Secondary Actions: show menu, AXScrollToVisible
+							35 link Cart, URL: http://127.0.0.1:5420/t/size-guide/shop/cart, Secondary Actions: show menu, AXScrollToVisible
+								36 text Cart, Secondary Actions: show menu, AXScrollToVisible
+							37 link Sign in, URL: http://127.0.0.1:5420/t/size-guide/shop/account, Secondary Actions: show menu, AXScrollToVisible
+								38 text Sign in, Secondary Actions: show menu, AXScrollToVisible
+						39 container Secondary Actions: show menu, AXScrollToVisible
+							40 heading Harbor mug, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+								41 text Harbor mug, Secondary Actions: show menu, AXScrollToVisible
+							42 image Description: Harbor mug photo, Secondary Actions: show menu, AXScrollToVisible
+							43 container Secondary Actions: show menu, AXScrollToVisible
+								44 text Colour: blue, Secondary Actions: show menu, AXScrollToVisible
+							45 container Secondary Actions: show menu, AXScrollToVisible
+								46 text Price: $18.00, Secondary Actions: show menu, AXScrollToVisible
+							47 container Secondary Actions: show menu, AXScrollToVisible
+								48 text Hand-glazed stoneware, 350 ml, microwave and dishwasher safe., Secondary Actions: show menu, AXScrollToVisible
+							49 container Secondary Actions: show menu, AXScrollToVisible
+								50 button Size guide, Secondary Actions: show menu, AXScrollToVisible
+								51 link Shipping rates, URL: http://127.0.0.1:5420/t/size-guide/shop/shipping, Secondary Actions: show menu, AXScrollToVisible
+									52 text Shipping rates, Secondary Actions: show menu, AXScrollToVisible
+							53 container Secondary Actions: show menu, AXScrollToVisible
+								54 container Secondary Actions: show menu, AXScrollToVisible
+									55 text $18.00, Secondary Actions: show menu, AXScrollToVisible
+								56 button Add to cart, Secondary Actions: show menu, AXScrollToVisible
+		57 container Secondary Actions: show menu, AXScrollToVisible
+	58 close button
+	59 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	60 minimize button
+61 menu bar (collapsed) Secondary Actions: cancel
+	62 Apple
+	63 Firefox, ID: _NS:15
+		64 menu (collapsed) ID: _NS:25, Secondary Actions: cancel
+			65 menu item (selectable, collapsed) About Firefox, ID: menuItemHit:
+			66 menu item (disabled, selectable, collapsed)
+			67 menu item (selectable, collapsed) Settings…, ID: menuItemHit:
+			68 menu item (disabled, selectable, collapsed)
+			69 menu item (selectable, collapsed) Services (submenu, 9 items)
+			70 menu item (disabled, selectable, collapsed)
+			71 menu item (selectable, collapsed) Hide Firefox, ID: menuItemHit:
+			72 menu item (selectable, collapsed) Hide Others, ID: menuItemHit:
+			73 menu item (selectable, collapsed) Show All, ID: menuItemHit:
+			74 menu item (disabled, selectable, collapsed)
+			75 menu item (selectable, collapsed) Quit Firefox, ID: menuItemHit:
+	76 File
+		77 menu (collapsed) Secondary Actions: cancel
+			78 menu item (selectable, collapsed) New Tab, ID: menuItemHit:
+			79 menu item (selectable, collapsed) New Container Tab (submenu, 7 items)
+			80 menu item (selectable, collapsed) New Window, ID: menuItemHit:
+			81 menu item (selectable, collapsed) New Private Window, ID: menuItemHit:
+			82 menu item (selectable, collapsed) Open File…, ID: menuItemHit:
+			83 menu item (selectable, collapsed) Close Tab, ID: menuItemHit:
+			84 menu item (selectable, collapsed) Close Window, ID: menuItemHit:
+			85 menu item (disabled, selectable, collapsed)
+			86 menu item (selectable, collapsed) Save Page As…, ID: menuItemHit:
+			87 menu item (selectable, collapsed) Share (submenu, 14 items)
+			88 menu item (disabled, selectable, collapsed)
+			89 menu item (selectable, collapsed) Print…, ID: menuItemHit:
+			90 menu item (disabled, selectable, collapsed)
+			91 menu item (selectable, collapsed) Import From Another Browser…, ID: menuItemHit:
+			92 menu item (disabled, selectable, collapsed)
+			93 menu item (selectable, collapsed) Work Offline, ID: menuItemHit:
+	94 Edit
+		95 menu (collapsed) Secondary Actions: cancel
+			96 menu item (selectable, collapsed) Undo, ID: undo:
+			97 menu item (selectable, collapsed) Redo, ID: redo:
+			98 menu item (disabled, selectable, collapsed)
+			99 menu item (selectable, collapsed) Cut, ID: cut:
+			100 menu item (selectable, collapsed) Copy, ID: copy:
+			101 menu item (selectable, collapsed) Paste, ID: paste:
+			102 menu item (selectable, collapsed) Delete, ID: delete:
+			103 menu item (disabled, selectable, collapsed)
+			104 menu item (selectable, collapsed) Select All, ID: selectAll:
+			105 menu item (disabled, selectable, collapsed)
+			106 menu item (selectable, collapsed) Find in Page…, ID: menuItemHit:
+			107 menu item (selectable, collapsed) Find Again, ID: menuItemHit:
+			108 menu item (disabled, selectable, collapsed)
+			109 menu item (selectable, collapsed) AutoFill (submenu, 3 items), ID: _NSMenuItemAutoFillIdentifier
+			110 menu item (selectable, collapsed) Start Dictation…, ID: startDictation:
+			111 menu item (selectable, collapsed) Emoji & Symbols, ID: orderFrontCharacterPalette:
+	112 View
+		113 menu (collapsed) Secondary Actions: cancel
+			114 menu item (selectable, collapsed) Toolbars (submenu, 3 items)
+			115 menu item (selectable, collapsed) Sidebar (submenu, 5 items)
+			116 menu item (disabled, selectable, collapsed)
+			117 menu item (selectable, collapsed) Zoom (submenu, 6 items)
+			118 menu item (selectable, collapsed) Page Style (submenu, 2 items)
+			119 menu item (disabled, selectable, collapsed) Repair Text Encoding, ID: menuItemHit:
+			120 menu item (disabled, selectable, collapsed)
+			121 menu item (selectable, collapsed) Enter Full Screen, ID: menuItemHit:
+	122 History
+		123 menu (collapsed) Secondary Actions: cancel
+			124 menu item (selectable, collapsed) Show All History, ID: menuItemHit:
+			125 menu item (selectable, collapsed) Clear Recent History…, ID: menuItemHit:
+			126 menu item (disabled, selectable, collapsed)
+			127 menu item (selectable, collapsed) Tabs From Other Devices, ID: menuItemHit:
+			128 menu item (disabled, selectable, collapsed) Restore Previous Session, ID: menuItemHit:
+			129 menu item (selectable, collapsed) Search History, ID: menuItemHit:
+			130 menu item (disabled, selectable, collapsed) Recently Closed Tabs (submenu, 1 items)
+			131 menu item (disabled, selectable, collapsed) Recently Closed Windows (submenu, 1 items)
+			132 menu item (disabled, selectable, collapsed)
+			133 menu item (selectable, collapsed) Harbor mug · Tidewell Demo Shop, ID: menuItemHit:
+			134 menu item (selectable, collapsed) Tidewell Demo Shop, ID: menuItemHit:
+	135 Bookmarks
+		136 menu (collapsed) Secondary Actions: cancel
+			137 menu item (selectable, collapsed) Manage Bookmarks, ID: menuItemHit:
+			138 menu item (selectable, collapsed) Sync Bookmarks to Mobile, ID: menuItemHit:
+			139 menu item (disabled, selectable, collapsed)
+			140 menu item (selectable, collapsed) Bookmark Current Tab…, ID: menuItemHit:
+			141 menu item (selectable, collapsed) Search Bookmarks, ID: menuItemHit:
+			142 menu item (selectable, collapsed) Bookmark All Tabs…, ID: menuItemHit:
+			143 menu item (disabled, selectable, collapsed)
+			144 menu item (selectable, collapsed) Bookmarks Toolbar (submenu, 1 items)
+			145 menu item (selectable, collapsed) Other Bookmarks (submenu, 1 items)
+			146 menu item (disabled, selectable, collapsed)
+			147 menu item (selectable, collapsed) Mozilla Firefox (submenu, 6 items)
+	148 Tools
+		149 menu (collapsed) Secondary Actions: cancel
+			150 menu item (selectable, collapsed) Downloads, ID: menuItemHit:
+			151 menu item (selectable, collapsed) Extensions and Themes, ID: menuItemHit:
+			152 menu item (selectable, collapsed) Sign In, ID: menuItemHit:
+			153 menu item (selectable, collapsed) Firefox View, ID: menuItemHit:
+			154 menu item (selectable, collapsed) Edit PDF…, ID: menuItemHit:
+			155 menu item (disabled, selectable, collapsed)
+			156 menu item (selectable, collapsed) Browser Tools (submenu, 8 items)
+			157 menu item (selectable, collapsed) Page Info, ID: menuItemHit:
+	158 Window
+		159 menu (collapsed) Secondary Actions: cancel
+			160 menu item (selectable, collapsed) Fill, ID: _zoomFill:
+			161 menu item (selectable, collapsed) Center, ID: _zoomCenter:
+			162 menu item (disabled, selectable, collapsed)
+			163 menu item (selectable, collapsed) Move & Resize (submenu, 24 items)
+			164 menu item (selectable, collapsed) Full Screen Tile (submenu, 2 items)
+			165 menu item (disabled, selectable, collapsed)
+			166 menu item (selectable, collapsed) Move to Fixtures’ iPad Mini, ID: _toggleIPad:
+			167 menu item (disabled, selectable, collapsed)
+			168 menu item (selectable, collapsed) Remove Window from Set, ID: _removeWindowFromStageManagerSet:
+			169 menu item (disabled, selectable, collapsed)
+			170 menu item (selectable, collapsed) Minimize, ID: menuItemHit:
+			171 menu item (selectable, collapsed) Zoom, ID: menuItemHit:
+			172 menu item (disabled, selectable, collapsed)
+			173 menu item (selectable, collapsed) Harbor mug · Tidewell Demo Shop, ID: makeKeyAndOrderFront:
+	174 Help
+		175 menu (collapsed) Secondary Actions: cancel
+			176 menu item (selectable, collapsed) Get Help, ID: menuItemHit:
+			177 menu item (selectable, collapsed) Report Broken Site, ID: menuItemHit:
+			178 menu item (selectable, collapsed) Share Ideas and Feedback…, ID: menuItemHit:
+			179 menu item (selectable, collapsed) Troubleshoot Mode…, ID: menuItemHit:
+			180 menu item (selectable, collapsed) More Troubleshooting Information, ID: menuItemHit:
+			181 menu item (selectable, collapsed) Report Deceptive Site…, ID: menuItemHit:
+			182 menu item (selectable, collapsed) Switching to a New Device, ID: menuItemHit:
+The focused UI element is 29 web area (focused) Description: Harbor mug · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/size-guide/shop/product/harbor, Secondary Actions: show menu, AXScrollToVisible

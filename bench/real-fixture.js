@@ -340,8 +340,16 @@ function finderRoleInventory(app, api, receipt, phase) {
     if (panel && panel.reference && api.text(item, 'AXIdentifier') === 'GoToWindow')
       throw new Error('Foreign Finder Go to Folder panel; setup refused');
     var detail = {}, role = api.finderRole ? api.finderRole(item, detail) : null;
-    if (['AXWindow', 'AXScrollArea'].indexOf(role) === -1)
+    if (['AXWindow', 'AXScrollArea'].indexOf(role) === -1) {
+      // Finder can put an unrelated AX element in AXWindows after the agent runs: its
+      // name editor, an application-parented text field (GFN1). Setup still needs the
+      // strict census. Cleanup already has a creation ledger, and the end read only
+      // looks for the retained window itself (fnd1).
+      if ((phase === 'cleanup-inventory' && receipt || phase === 'end-inventory') && detail.roleReadCode === 0 &&
+          detail.roleNativeType === 'cf-string' && detail.roleNativeWindowEqual === 'no' &&
+          !(receipt && receipt.created.some(function (window) { return api.equal(item, window); }))) return;
       throw windowInventoryError(message, 'non-window-or-stale', windows.length, index, detail);
+    }
     result.push({ reference: item, role: role });
   });
   if (receipt && phase !== 'cleanup-inventory') {
@@ -423,7 +431,53 @@ function finderCreationNumber(witness, createdAtMs, pid, now) {
   return additions.length === 1 ? additions[0].id : null;
 }
 
+function sweepFinderLeftovers(app, api, clock) {
+  function candidates(windows) {
+    return windows.reduce(function (result, window) {
+      var title;
+      try { title = api.text(window, 'AXTitle'); }
+      catch (error) {
+        if (error.code === -25202 || error.code === -25205) return result;
+        throw error;
+      }
+      if (title.length === 31 && /^Files-[0-9a-f]{8}-[0-9a-f]{16}$/.test(title) && api.finderRole(window) !== 'AXScrollArea')
+        result.push({ window: window, title: title });
+      return result;
+    }, []);
+  }
+  function same(a, b) { return a.title === b.title && api.equal(a.window, b.window); }
+  var initial = candidates(api.windows(app)), pressed = [];
+  if (!initial.length) return false;
+  initial.forEach(function (entry) {
+    function validate() {
+      if (candidates(api.windows(app)).filter(function (current) { return same(current, entry); }).length !== 1 ||
+          api.finderRole(entry.window) !== 'AXWindow')
+        throw new Error('Finder leftover window identity changed');
+    }
+    if (api.finderRole(entry.window) !== 'AXWindow') return;
+    try {
+      api.closeButton(entry.window, validate, true, app);
+      pressed.push(entry);
+    } catch (error) {
+      // A failed or stale press may still have closed the window. Check below.
+      clock.check();
+    }
+  });
+  var windows = api.windows(app);
+  function listed(entry) { return windows.some(function (window) { return api.equal(window, entry.window); }); }
+  for (var attempt = 0; attempt < 10 && pressed.some(listed); attempt++) {
+    clock.wait(100);
+    windows = api.windows(app);
+  }
+  var notes = pressed.filter(function (entry) { return !listed(entry); })
+    .map(function (entry) { return { title: entry.title, status: 'closed' }; });
+  candidates(windows).forEach(function (entry) { notes.push({ title: entry.title, status: 'remaining' }); });
+  if (notes.length) api.emit({ stage: 'finder-leftovers', finderLeftovers: notes });
+  return true;
+}
+
 function openFinderFolder(request, app, previous, api, clock, retain) {
+  if (request.finderLeftoverSweep && sweepFinderLeftovers(app, api, clock)) previous = api.focused(app);
   var before = finderStep(clock, 'baseline', function () { return finderRoleInventory(app, api); }), window, sheet, requested = false;
   // These references stay inside this helper. The temporal addition requires
   // exclusive Finder setup; inventory and the menu action are separate calls.
@@ -587,10 +641,11 @@ function quitFixtureApplication(pid, bundle, application, clock) {
     }
     if (clock.startedAtMs > 0 && !launchedByThisRun(target)) throw new Error('Launched app start time changed; quit refused');
   }
-  var windowless;
+  var windowless, wordForceQuitAtMs;
   function receipt(reason) {
     var wait = { reason: reason, accepted: accepted, elapsedMs: clock.now() - started, finishedLaunching: finishedLaunching };
     if (windowless) wait.windowless = windowless;
+    if (wordForceQuitAtMs && reason === 'force-terminated-windowless') wait.wordForceQuitAtMs = wordForceQuitAtMs;
     clock.emit({ stage: 'quit', quitWait: wait });
   }
   // The exact process this run launched: its pid and bundle, and the launch time the setup recorded.
@@ -601,6 +656,10 @@ function quitFixtureApplication(pid, bundle, application, clock) {
   }
   function force(reason) {
     if (clock.check) clock.check();
+    if (bundle === 'com.microsoft.Word' && launchedByThisRun(target) && clock.reporterAbsent && clock.reporterAbsent()) {
+      validateProcess();
+      wordForceQuitAtMs = clock.now();
+    }
     if (!target.forceTerminate) { receipt('deadline'); throw new Error('Launched app refused force termination after thirty seconds'); }
     var forcedAt = clock.now();
     while (clock.now() - forcedAt < 5000) {
@@ -613,10 +672,14 @@ function quitFixtureApplication(pid, bundle, application, clock) {
     throw new Error('Launched app still running five seconds after force termination');
   }
   var office = /^com\.microsoft\.(Word|Excel|Powerpoint)$/.test(bundle);
+  // Word took longer than 30 s to exit after it accepted a quit (sweep1, 2026-12-24), and the kept lock ended the round. Office
+  // gets 90 s. Only the wait is longer: the exact process still has to be gone.
+  var limit = office ? 90000 : 30000;
   if (clock.check) clock.check();
   var target = application();
   if (!target) { receipt('already-exited'); return true; }
   identity(target);
+  if (clock.prepareCleanup) clock.prepareCleanup(validateProcess);
   var discard = clock.prepareDiscard ? clock.prepareDiscard(validateProcess) : null;
   function validateProcess() {
     if (clock.check) clock.check();
@@ -643,7 +706,7 @@ function quitFixtureApplication(pid, bundle, application, clock) {
       windowless = clock.windowless(target);
       if (windowless && windowless.none === true) return force('force-terminated-windowless');
     }
-    var remaining = 30000 - (clock.now() - started);
+    var remaining = limit - (clock.now() - started);
     if (remaining <= 0) break;
     clock.wait(Math.min(100, remaining));
   }
@@ -653,22 +716,56 @@ function quitFixtureApplication(pid, bundle, application, clock) {
   // broke later runs.
   if (office) {
     receipt('deadline');
-    throw new Error('Launched app quit unconfirmed after thirty seconds (normal quit accepted; finishedLaunching=' + finishedLaunching + ')');
+    throw new Error('Launched app quit unconfirmed after ninety seconds (normal quit accepted; finishedLaunching=' + finishedLaunching + ')');
   }
   return force('force-terminated');
 }
 
-// No window by both counts: the app's AX window list reads as empty, and the window server shows no on-screen layer-0
-// window for the pid (a sheet or alert is one). An unreadable list counts as windows present.
-function windowlessProcess(pid) {
+// Word leaves anonymous, off-screen layer-zero surfaces even after closing
+// its last document. CG omits kCGWindowIsOnscreen for off-screen entries.
+// AX windows are always counted independently, including while hidden.
+function wordCGWindow(window) {
+  return !!(window.kCGWindowIsOnscreen || window.kCGWindowName || window.AXTitle || window.AXDocument);
+}
+
+// macOS 27 can draw a sheet in a separate, anonymous on-screen shell.
+// Bind the actual AX save sheet to one CG row, including off-screen rows.
+// A rectangle alone never establishes ownership of a sheet.
+function wordWindowsClear(rows, documentNumber, sheet, api) {
+  var others = rows.filter(function (row) { return Number(row.kCGWindowNumber) !== documentNumber; });
+  var visible = others.filter(wordCGWindow);
+  if (!visible.length || !sheet) return !visible.length;
+  var direct = api.read(sheet, 'AXWindowNumber');
+  var number = direct && Number(ObjC.unwrap(direct)), frame = !number && api.frame(sheet);
+  var matches = others.filter(function (row) {
+    if (number) return Number(row.kCGWindowNumber) === number;
+    var b = row.kCGWindowBounds;
+    return frame && b && b.X === frame.x && b.Y === frame.y && b.Width === frame.width && b.Height === frame.height;
+  });
+  if (matches.length !== 1) return false;
+  var inner = matches[0];
+  if (visible.length !== 1) return false;
+  if (visible[0] === inner) return true;
+  var shell = visible[0], outer = shell.kCGWindowBounds, bounds = inner.kCGWindowBounds;
+  function valid(b) {
+    return b && [b.X, b.Y, b.Width, b.Height].every(function (v) { return typeof v === 'number' && isFinite(v); }) &&
+      b.Width > 0 && b.Height > 0;
+  }
+  return shell.kCGWindowIsOnscreen && !shell.kCGWindowName && !shell.AXTitle && !shell.AXDocument &&
+    valid(outer) && valid(bounds) && outer.X <= bounds.X && outer.Y <= bounds.Y &&
+    outer.X + outer.Width >= bounds.X + bounds.Width && outer.Y + outer.Height >= bounds.Y + bounds.Height;
+}
+
+// Both AX and CG must be clear. An unreadable list counts as windows present.
+function windowlessProcess(pid, wordFixture) {
   var app = $.AXUIElementCreateApplication(pid);
   $.AXUIElementSetMessagingTimeout(app, 0.5);
   var value = Ref(), code = Number($.AXUIElementCopyAttributeValue(app, $('AXWindows'), value));
   var list = code === 0 ? ObjC.castRefToObject(value[0]) : null;
   var axWindows = list ? Number(list.count) : -1;
-  var raw = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
+  var raw = $.CGWindowListCopyWindowInfo(wordFixture ? $.kCGWindowListOptionAll : $.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
   var onScreen = raw && !(raw.isNil && raw.isNil()) ? ObjC.deepUnwrap(ObjC.castRefToObject(raw)).filter(function (window) {
-    return Number(window.kCGWindowOwnerPID) === pid && Number(window.kCGWindowLayer) === 0;
+    return Number(window.kCGWindowOwnerPID) === pid && Number(window.kCGWindowLayer) === 0 && (!wordFixture || wordCGWindow(window));
   }).length : -1;
   return { none: axWindows === 0 && onScreen === 0, axWindows: axWindows, onScreen: onScreen, axCode: code };
 }
@@ -816,6 +913,145 @@ function cleanupTarget(listed, pid, bundle, byPid) {
   return again && runningBundle(again) === bundle ? again : null;
 }
 
+// Cancel only a run-launched process's own modal, using System Events rather
+// than an Automation event addressed to the fixture app (especially Office).
+function cancelFixtureDialogs(request, application, owned, api, clock) {
+  if (request.launched !== true || request.running !== false) return;
+  function validate() {
+    if (clock.check) clock.check();
+    var target = application(), date = target && target.launchDate;
+    if (!(request.pid > 0) || request.pid !== Math.floor(request.pid) ||
+        !(request.processStartedAtMs > 0) || !isFinite(request.processStartedAtMs) ||
+        (request.startedAtMs > request.processStartedAtMs && !(request.launchedProcesses || []).some(function (receipt) {
+          return receipt.pid === request.pid && receipt.bundle === request.bundle && receipt.processStartedAtMs === request.processStartedAtMs;
+        })) || !target || target.isTerminated ||
+        runningPid(target) !== request.pid || runningBundle(target) !== request.bundle || !date ||
+        (date.isNil && date.isNil()) || Number(date.timeIntervalSince1970) * 1000 !== request.processStartedAtMs) {
+      throw new Error('Fixture process identity or start time changed; dialog cleanup refused');
+    }
+  }
+  validate();
+  var events = Application('System Events'), started = clock.now(), cancelled = 0;
+  function budget() {
+    validate();
+    if (clock.now() - started >= 3000) {
+      if (request.bundle === 'com.microsoft.Word' && clock.emit) clock.emit({ stage: 'word-dialog-deadline',
+        wordDialogDeadline: { pid: request.pid, bundle: request.bundle, processStartedAtMs: request.processStartedAtMs } });
+      throw new Error('Fixture dialog cancellation unconfirmed; inspection deadline exceeded');
+    }
+  }
+  function readBridge(read) {
+    budget();
+    try { return read(); }
+    catch (error) { error.dialogReadFailure = true; throw error; }
+  }
+  function inventory() {
+    validate();
+    var processes = readBridge(function () { return events.applicationProcesses.whose({ unixId: request.pid })(); });
+    if (processes.length !== 1 || Number(processes[0].unixId()) !== request.pid) throw new Error('System Events fixture process identity unconfirmed');
+    budget();
+    var windows = readBridge(function () { return processes[0].windows(); }), found = [];
+    if (windows.length > 128) throw new Error('Fixture dialog inventory exceeded its bound');
+    var names = windows.map(function (window) { return readBridge(function () { return window.name(); }); });
+    windows.forEach(function (window, index) {
+      budget();
+      var role = readBridge(function () { return window.role(); }), subrole = readBridge(function () { return window.subrole(); }), name = names[index];
+      if (['AXDialog', 'AXSystemDialog'].indexOf(role) !== -1 || ['AXDialog', 'AXSystemDialog'].indexOf(subrole) !== -1) {
+        found.push({ element: window, name: name, key: JSON.stringify(['window', role, subrole, name]) });
+        return;
+      }
+      var matches = owned.filter(function (item) {
+        return api.exists(item.window) && api.matches(item.window, item.request, true) && api.text(item.window, 'AXTitle') === name;
+      });
+      if (!matches.length) return;
+      if (names.filter(function (other) { return other === name; }).length !== 1) throw new Error('Owned sheet parent is ambiguous');
+      // System Events exposes attached AXSheets even when AXSheets is absent
+      // from the app's raw AX attributes (Word, 2026-10-17).
+      readBridge(function () { return window.sheets(); }).forEach(function (sheet) {
+        if (sheet.role() === 'AXSheet') found.push({ element: sheet, name: sheet.name(), parentWindow: name,
+          key: JSON.stringify(['sheet', name, sheet.name()]) });
+      });
+    });
+    validate();
+    return found;
+  }
+  function inspect(dialog) {
+    // Stream the identity before any tree read can exhaust the cleanup budget.
+    clock.emit({ stage: 'fixture-dialog-inspection', dialogInspection: {
+      app: request.app || request.bundle, window: dialog.name, parentWindow: dialog.parentWindow || '',
+      elapsedMs: clock.now() - started } });
+    var queue = [{ element: dialog.element, depth: 0 }], buttons = [], acknowledgments = [], titles = [], text = [], visited = 0;
+    // Breadth first: inspect direct controls before descending into a style list.
+    // E5 recorded six Style buttons, a Styles list, previews and a description.
+    // Bound both queue growth and each bridge call, including very wide style lists.
+    for (var index = 0; index < queue.length; index++) {
+      budget();
+      var item = queue[index], element = item.element;
+      if (++visited > 4096 || item.depth > 16) throw new Error('Fixture Cancel inspection exceeded its bound (4096 elements, depth 16)');
+      var role = readBridge(function () { return element.role(); });
+      if (role === 'AXButton') {
+        var title = readBridge(function () { return element.name(); }); titles.push(title);
+        if (title === 'Cancel') buttons.push(element);
+        if (title === 'OK') acknowledgments.push(element);
+      }
+      if (role === 'AXStaticText') {
+        text.push(readBridge(function () { return element.name(); }), readBridge(function () { return element.value(); }));
+      }
+      if (index && ['AXSheet', 'AXDialog', 'AXSystemDialog'].indexOf(role) !== -1) continue;
+      budget();
+      var children = readBridge(function () { return element.uiElements(); });
+      if (queue.length + children.length > 4096) throw new Error('Fixture Cancel inspection exceeded its bound (4096 elements)');
+      children.forEach(function (child) { queue.push({ element: child, depth: item.depth + 1 }); });
+    }
+    var info = appDialogInfo({ title: dialog.name, subrole: 'AXDialog', buttons: titles, text: text }, request.app || request.bundle, request.refuseDialogs);
+    if (info.stop || info.category !== 'application-result') {
+      info.stop = true;
+      clock.emit({ stage: 'app-dialog', appDialog: info });
+      throw Object.assign(new Error(info.app + ' ' + info.category + ' dialog: stopped'), { appDialog: info });
+    }
+    // E5 recorded this Word quit blocker. Acknowledge only that exact message
+    // and its sole OK control, after the complete stop-dialog classification.
+    var quitBlocked = request.bundle === 'com.microsoft.Word' && titles.length === 1 && acknowledgments.length === 1 &&
+      (dialog.name === 'You cannot close Microsoft Word because a dialog box is open' ||
+        text.indexOf('You cannot close Microsoft Word because a dialog box is open') !== -1);
+    if (!quitBlocked && buttons.length !== 1) throw new Error('Fixture dialog has no unique exact Cancel button; cleanup refused');
+    return { button: quitBlocked ? acknowledgments[0] : buttons[0], action: quitBlocked ? 'OK' : 'Cancel',
+      buttons: titles, category: info.category, inspectedElements: visited };
+  }
+  while (true) {
+    var dialogs = inventory();
+    if (!dialogs.length) return;
+    if (cancelled >= 32) throw new Error('Fixture dialog cancellation unconfirmed');
+    dialogs.forEach(inspect);
+    var currentDialogs = inventory();
+    // Reuse the complete second inspection. A third full tree walk can spend
+    // the remaining budget before the already resolved button is pressed.
+    var inspected = currentDialogs.map(function (item) { return { dialog: item, controls: inspect(item) }; });
+    var selected = inspected.filter(function (item) { return item.controls.action === 'OK'; })[0] || inspected[inspected.length - 1];
+    if (!selected) throw new Error('Fixture dialog identity changed before Cancel');
+    var dialog = selected.dialog;
+    if (dialogs.filter(function (item) { return item.key === dialog.key; }).length !== 1 ||
+        currentDialogs.filter(function (item) { return item.key === dialog.key; }).length !== 1) throw new Error('Fixture dialog identity is ambiguous');
+    var controls = selected.controls, button = controls.button;
+    if (button.role() !== 'AXButton' || button.name() !== controls.action) throw new Error('Fixture Cancel button identity changed');
+    budget();
+    var receipt = { app: request.app || request.bundle, window: dialog.name, parentWindow: dialog.parentWindow || '',
+      category: controls.category, action: controls.action, buttons: controls.buttons, inspectedElements: controls.inspectedElements,
+      elapsedMs: clock.now() - started };
+    clock.emit({ stage: 'fixture-dialog-cancel-pressed', dialogCancel: receipt });
+    try { button.click(); } catch (error) { error.dialogCancelAttempted = true; throw error; }
+    cancelled++;
+    try {
+      while (inventory().some(function (item) { return item.key === dialog.key; })) {
+        var remaining = 3000 - (clock.now() - started);
+        if (remaining <= 0) throw new Error('Fixture dialog cancellation unconfirmed');
+        clock.wait(Math.min(100, remaining));
+      }
+    } catch (error) { error.dialogCancelAttempted = true; throw error; }
+    clock.emit({ stage: 'fixture-dialog-cancelled', cancelledDialog: receipt });
+  }
+}
+
 function validateOwnedFixture(window, request, app, api, focus, sibling) {
   var epoch;
   do {
@@ -940,6 +1176,32 @@ function numbersDocumentReport(window, api) {
   } catch (_) { return { status: 'unavailable' }; }
 }
 
+// A run can end with a menu of the fixture's app still open. Its tracking loop then swallows the close button's press and a
+// quit (sweep2, 2026-12-24: TextEdit's File menu stayed selected, "Owned fixture window is still open", and the kept lock
+// stopped 59 runs). By hand, AXCancel on the open menu and then the close button closed the window at once. AXCancel acts
+// on the whole app, so this runs only for an app this run launched cold, after the fixture's identity check, while the away
+// file is there, and never for Finder. A menu bar that can't be read, or a menu that stays open, changes nothing: the close
+// that follows still has to prove itself.
+function cancelOpenMenus(app, api) {
+  var cancelled = 0;
+  function open() {
+    return api.children(api.read(app, 'AXMenuBar')).filter(function (item) { return api.selected(item); });
+  }
+  try {
+    for (var attempt = 0; attempt < 10; attempt++) {
+      var items = open();
+      if (!items.length) break;
+      items.forEach(function (item) {
+        api.children(item).filter(function (child) { return api.text(child, 'AXRole') === 'AXMenu'; })
+          .forEach(function (menu) { if (api.cancel(menu)) cancelled++; });
+      });
+      api.wait();
+    }
+  } catch (error) { if (!error || typeof error.code !== 'number') throw error; }
+  if (cancelled) api.emit({ stage: 'menu-cancel', menuCancelled: true, menuCancelMethod: 'AXCancel' });
+  return cancelled;
+}
+
 function closeOwnedWindow(window, request, app, api) {
   if (request.reportDocument === true && request.bundle === 'com.apple.iWork.Numbers' && request.mode === 'document') {
     api.emit({ stage: 'numbers-document', numbersDocument: numbersDocumentReport(window, api) });
@@ -1062,6 +1324,17 @@ function cancelFinderFolderPanel(owned, request, app, api) {
   if (api.emit) api.emit({ stage: 'finder-panel-cleanup', panelDismissed: true });
 }
 
+// Finder's Get Info General group exposes the local Where breadcrumb as an
+// AXStaticText value. Preserve component boundaries and reject other volumes.
+function finderInfoLocation(value, volume) {
+  if (!volume || typeof value !== 'string') return null;
+  var parts = value.replace(/^[\u200e\u200f] /, '').replace(/ $/, '').split('  ▸  ');
+  if (parts.shift() !== volume || !parts.length || parts.some(function (part) {
+    return !part || part !== part.trim() || part === '.' || part === '..' || /[/▸\x00-\x1f\x7f]/.test(part);
+  })) return null;
+  return '/' + parts.join('/');
+}
+
 function closeFinderFixtureWindows(owned, request, app, api) {
   var receipt = finderRoleLedger(request.finderOwnership, api);
   function contains(list, window) { return list.some(function (item) { return api.equal(item, window); }); }
@@ -1086,6 +1359,23 @@ function closeFinderFixtureWindows(owned, request, app, api) {
       .map(function (entry) { return entry.reference; });
   }
   function listed(window) { return contains(inventory(), window); }
+  function infoFile(window, current) {
+    if (!request.ownerAwayFile || !api.finderInfoAllowed || !api.finderInfoAllowed(request.ownerAwayFile) ||
+        receipt.baseline.some(function (entry) { return api.equal(entry.reference, window); })) return null;
+    function titleOf(item) { return api.title ? api.title(item) : api.text(item, 'AXTitle'); }
+    var title = titleOf(window), match = /^([^/\x00-\x1f\x7f]+) Info$/.exec(title);
+    if (!match || match[1] === '.' || match[1] === '..' || !api.finderInfoWindow(window) ||
+        current.filter(function (item) { var other = titleOf(item); return other === null || other === title; }).length !== 1) return null;
+    var folder = api.path(request.target), root = api.path(request.fixtureRoot);
+    if (!folder || !root || folder.indexOf(root + '/') !== 0) return null;
+    var document = api.text(window, 'AXDocument'), url = api.text(window, 'AXURL');
+    var location = document || url ? api.path(document || url) : null;
+    if ((document || url) && !location) return null;
+    var parent = location ? location.slice(0, location.lastIndexOf('/')) : api.finderInfoFolder(window);
+    if (!parent || parent !== folder && parent.indexOf(folder + '/') !== 0) return null;
+    var file = api.finderInfoFile(parent, match[1]);
+    return file && (!document || api.path(document) === file) && (!url || api.path(url) === file) ? file : null;
+  }
   function validate(window) {
     inventory();
     if (api.finderFolderGuard) api.finderFolderGuard(app, null, null);
@@ -1108,28 +1398,39 @@ function closeFinderFixtureWindows(owned, request, app, api) {
     for (var attempt = 0; attempt < 30 && listed(window); attempt++) api.wait();
     if (listed(window)) throw new Error('Finder fixture window is still open');
   });
-  // Without a sampler, every extra window remains unproved and keeps the lock.
+  // Extra windows must bind either to the sampler or to a current fixture file.
   {
-    var replacements = inventory().filter(function (window) { return !contains(baseline, window) && !contains(receipt.created, window); });
+    var current = inventory();
+    var replacements = current.filter(function (window) { return !contains(baseline, window) && !contains(receipt.created, window); });
     // Validate the complete adoption set before closing any replacement.
-    var numbers = replacements.map(function (window) {
+    var proofs = replacements.map(function (window) {
+      var file = infoFile(window, current);
+      if (file) return { file: file };
       var number = finderReplacementNumber(window, request, app, api);
       if (!number) throw new Error('Finder replacement window ownership unconfirmed');
-      return number;
+      return { number: number };
     });
     replacements.forEach(function (window, index) {
+      var proof = proofs[index];
       function checkReplacement() {
-        if (!listed(window) || contains(baseline, window) || finderReplacementNumber(window, request, app, api) !== numbers[index])
-          throw new Error('Finder replacement window identity changed');
-        if (api.finderFolderGuard) api.finderFolderGuard(app, null, null);
-        if (api.dialog(app, window, Object.assign({}, request, { refuseDialogs: true })).length)
-          throw new Error('Finder dialog present; fixture cleanup refused');
+        var epoch;
+        do {
+          epoch = api.readEpoch ? api.readEpoch() : 0;
+          if (api.finderFolderGuard) api.finderFolderGuard(app, null, null);
+          if (api.dialog(app, window, Object.assign({}, request, { refuseDialogs: true })).length)
+            throw new Error('Finder dialog present; fixture cleanup refused');
+          var fresh = inventory();
+          if (!contains(fresh, window) || contains(baseline, window) || (proof.file
+            ? infoFile(window, fresh) !== proof.file : finderReplacementNumber(window, request, app, api) !== proof.number))
+            throw new Error('Finder replacement window identity changed');
+        } while (api.readEpoch && api.readEpoch() !== epoch);
       }
+      function present() { return listed(window) || !!proof.number && api.windowNumberPresent(proof.number, app); }
       checkReplacement();
-      api.closeButton(window, checkReplacement, true);
-      for (var attempt = 0; attempt < 30 && (listed(window) || api.windowNumberPresent(numbers[index], app)); attempt++) api.wait();
-      if (listed(window) || api.windowNumberPresent(numbers[index], app)) throw new Error('Finder replacement window is still open');
-      if (api.emit) api.emit({ stage: 'finder-cleanup', windowNumber: numbers[index], windowCleanupConfirmed: true });
+      api.closeButton(window, checkReplacement, true, proof.file ? app : undefined);
+      for (var attempt = 0; attempt < 30 && present(); attempt++) api.wait();
+      if (present()) throw new Error('Finder replacement window is still open');
+      if (api.emit && proof.number) api.emit({ stage: 'finder-cleanup', windowNumber: proof.number, windowCleanupConfirmed: true });
     });
     if (inventory().some(function (window) { return !contains(baseline, window); }))
       throw new Error('Finder replacement window ownership unconfirmed');
@@ -1311,6 +1612,114 @@ function runFinderSetupProbe(request, free) {
 var HIDDEN_SHEET = 'Owned fixture save sheet left outside AXSheets; cleanup unconfirmed';
 function closedWithoutSheet(app, window, api) { return !(api.hiddenSheet && api.hiddenSheet(app, window)); }
 
+// One read on request after the driver exits. Never use a cleanup result to
+// infer whether the agent closed the document or retained Finder's window.
+function fixtureEndState(owned, request, app, api, fixtureWindow) {
+  if (!owned) return 'unobserved';
+  if (request.bundle === 'com.apple.finder' && request.mode === 'folder') {
+    var listed = finderRoleInventory(app, api, null, 'end-inventory').some(function (item) {
+      return item.role === 'AXWindow' && api.equal(item.reference, owned);
+    });
+    if (!listed) return 'gone';
+    var number = request.finderOwnership && request.finderOwnership.windowNumber;
+    if (!number) return 'unobserved';
+    return api.windowNumber(owned, app) === number && finderNavigationLocation(owned, request, api).matched
+      ? 'retained' : 'changed';
+  }
+  if (request.bundle !== 'com.apple.TextEdit' || request.mode !== 'document') return 'unobserved';
+  if (api.hiddenSheet(app, owned)) return 'sheet';
+  if (!fixtureWindow || !(fixtureWindow.windowNumber > 0)) return 'unobserved';
+  if (api.windowNumberPresent(fixtureWindow.windowNumber, app)) return 'open';
+  var windows = api.windows(app);
+  for (var i = 0; i < windows.length; i++) {
+    var item = windows[i];
+    if (!item || api.text(item, 'AXRole') !== 'AXWindow') return 'unobserved';
+    if (api.equal(item, owned) || api.matches(item, request)) return 'open';
+  }
+  return 'closed';
+}
+
+// The retained AX reference, canonical file and CG number must all still
+// belong to the single cold launch. A second document (including recovery)
+// is a stop even when the fixture itself has focus.
+function wordInventory(window, request, app, api, application, phase) {
+  function requireWord(ok, detail) { if (!ok) throw new Error('Word inventory unconfirmed: ' + phase + (detail ? ' (' + detail + ')' : '')); }
+  var target = application(), date = target && target.launchDate, receipt = request.fixtureWindow;
+  requireWord(request.launched === true && request.running === false && request.bundle === 'com.microsoft.Word' &&
+    runningBundle(target) === request.bundle && request.pid > 0 && runningPid(target) === request.pid &&
+    api.processId(app) === request.pid && request.processStartedAtMs >= request.startedAtMs &&
+    date && !(date.isNil && date.isNil()) && Number(date.timeIntervalSince1970) * 1000 === request.processStartedAtMs);
+  var windows = api.windows(app), focused = api.read(app, 'AXFocusedWindow');
+  if (!windows.length && phase !== 'ready') {
+    if (focused || api.cgWindowCount(request.pid, [], wordCGWindow) || api.exists(window)) return { pending: true };
+    return { closed: true };
+  }
+  var name = request.target.split('/').pop();
+  requireWord(receipt && receipt.windowNumber > 0 && request.runToken && name.indexOf('-' + request.runToken + '.docx') > 0 &&
+    receipt.target === api.path(request.wordFixtureDir) + '/' + name && api.path(request.target) === receipt.target &&
+    windows.filter(function (item) { return api.equal(item, window); }).length === 1 &&
+    api.path(api.text(window, 'AXDocument')) === receipt.target);
+  // While hidden, the retained AX reference, list and document prove which
+  // app we may show. Rebind the CG number before any close or discard.
+  if (!target.isHidden) requireWord(api.bindRetained(window, request, app, receipt));
+  var found = attachedSheets(window, app, api), sheet = null;
+  if (found.sheets.length) {
+    requireWord(phase !== 'ready' && !found.alert && found.sheets.length === 1, 'unexpected dialog');
+    sheet = api.discardable(window, request, app);
+    requireWord(sheet && api.equal(sheet, found.sheets[0]) && api.equal(api.read(sheet, 'AXParent'), window) &&
+      api.processId(sheet) === request.pid, 'save sheet ownership');
+  }
+  requireWord(windows.length <= (sheet ? 2 : 1) && windows.every(function (item) {
+    return api.equal(item, window) || api.equal(item, sheet);
+  }));
+  api.children(window).forEach(function (item) {
+    var role = api.text(item, 'AXRole');
+    if (role === 'AXSheet') requireWord(api.equal(item, sheet));
+    else requireWord(['AXWindow', 'AXDialog', 'AXSystemDialog'].indexOf(role) === -1);
+  });
+  requireWord(!focused || api.equal(focused, window) || api.equal(focused, sheet), 'focus');
+  requireWord(api.wordWindowsClear(request.pid, receipt.windowNumber, sheet), sheet ? 'sheet CG inventory' : 'extra CG window');
+  return { target: target, sheet: sheet };
+}
+
+function closeWordFixture(window, request, app, api, application) {
+  request = Object.assign({}, request, { refuseDialogs: true, requireAttachedSheet: true });
+  function inspect() {
+    var epoch, current;
+    do {
+      epoch = api.readEpoch();
+      current = wordInventory(window, request, app, api, application, 'cleanup');
+    } while (api.readEpoch() !== epoch);
+    return current;
+  }
+  function validate(sheet) {
+    var current = inspect();
+    if (!current.target || current.target.isHidden || (sheet ? !api.equal(sheet, current.sheet) : current.sheet))
+      throw new Error('Word inventory changed before press');
+  }
+  var shown = false, closing = false, answered = false;
+  for (var attempt = 0; attempt < 60; attempt++, api.wait()) {
+    // Once discard is pressed, only observe disappearance. Word can remove
+    // the sheet from AX before its CG window has finished animating out.
+    if (answered && (api.windows(app).length || api.cgWindowCount(request.pid, [], wordCGWindow))) continue;
+    var current = inspect();
+    if (current.closed) return;
+    if (current.pending) continue;
+    if (current.target.isHidden) {
+      // macOS answers false here although Word comes back (measured 2026-12-27). The next inspection decides.
+      if (!shown) current.target.unhide;
+      shown = true;
+    } else if (current.sheet && !answered) {
+      api.discard(window, function () { validate(current.sheet); }, request, app);
+      answered = true;
+    } else if (!closing && !answered) {
+      api.closeButton(window, function () { validate(null); });
+      closing = true;
+    }
+  }
+  throw new Error('Word inventory still open after close');
+}
+
 function closeOwnedWindowSteps(window, request, app, api, step) {
   if (request.mode === 'document' && request.stopOnAppDialog) request = Object.assign({}, request, { refuseDialogs: true });
   if (!window) return;
@@ -1320,12 +1729,10 @@ function closeOwnedWindowSteps(window, request, app, api, step) {
   }
   step('identity');
   if (!api.matches(window, request, true)) throw new Error('Owned fixture document identity changed');
+  if (request.launched === true && request.running === false && request.bundle !== 'com.apple.finder' && api.cancelOpenMenus) api.cancelOpenMenus(app, request);
   var noDialog = function () {
     var found = request.refuseDialogs ? api.dialog(app, window, request) : [];
-    // The refusal names what it saw, so the next fix is measured (Word's save sheets, 2026-10-18).
-    if (found.length) throw new Error('Application dialog present; fixture cleanup refused (' + found.map(function (item) {
-      return item.category + ' "' + item.title + '" [' + (item.buttons || []).join(', ') + ']';
-    }).join('; ') + ')');
+    refuseFixtureDialogs(found);
   };
   var identity = function () { noDialog(); validateOwnedFixture(window, request, app, api, false); };
   var discardIdentity = function () {
@@ -1339,6 +1746,7 @@ function closeOwnedWindowSteps(window, request, app, api, step) {
       }
     } while (api.readEpoch && api.readEpoch() !== epoch);
   };
+  noDialog();
   step('close');
   if (request.refuseDialogs && api.discardable && api.discardable(window, request, app)) {
     api.discard(window, discardIdentity, request, app);
@@ -1464,7 +1872,8 @@ function cancelFixtureMenu(menu, api, refuseDialogs) {
 function dialogContents(element, api) {
   var result = { buttons: [], text: [] }, visited = 0;
   function visit(current, depth) {
-    if (depth < 0 || ++visited > 512) throw new Error('Application dialog inspection exceeded its bound');
+    if (depth < 0 || ++visited > 4096) throw Object.assign(new Error('Application dialog inspection exceeded its bound (4096 elements)'),
+      { code: 'FIXTURE_DIALOG_INSPECTION_INCOMPLETE' });
     api.children(current).forEach(function (child) {
       var role = api.text(child, 'AXRole');
       if (role === 'AXButton') result.buttons.push(api.text(child, 'AXTitle'));
@@ -1472,8 +1881,15 @@ function dialogContents(element, api) {
       visit(child, depth - 1);
     });
   }
-  visit(element, 8);
+  visit(element, 16);
   return result;
+}
+
+function refuseFixtureDialogs(found) {
+  if (!found.length) return;
+  throw Object.assign(new Error('Application dialog present; fixture cleanup refused (' + found.map(function (item) {
+    return item.category + ' "' + item.title + '" [' + (item.buttons || []).join(', ') + ']';
+  }).join('; ') + ')'), { appDialog: found[0] });
 }
 
 var DISCARD_TITLES = ["Don't Save", 'Don’t Save'];
@@ -1520,7 +1936,17 @@ function fixtureDiscardPrompt(window, request, api, app) {
   if (found.sheets.length !== 1) return null;
   var sheet = found.sheets[0];
   if (!found.alert && api.text(sheet, 'AXRole') !== 'AXSheet') return null;
+  if (request.wordFixtureDir) {
+    // Word reports AXAttributeUnsupported for untitled sheets and static
+    // labels. Button titles remain mandatory, including Don't Save.
+    var readText = api.text;
+    api = Object.assign({}, api, { text: function (node, attribute) {
+      if (attribute === 'AXTitle' && (node === sheet || readText(node, 'AXRole') === 'AXStaticText')) return api.title(node) || '';
+      return readText(node, attribute);
+    } });
+  }
   var content = dialogContents(sheet, api), buttons = content.buttons;
+  if (request.wordFixtureDir && (buttons.length !== 3 || buttons.indexOf('Save') === -1 || buttons.indexOf('Cancel') === -1)) return null;
   var discardTitles = numbersImport ? DISCARD_TITLES.concat(['Delete']) : DISCARD_TITLES;
   var saveTitles = numbersImport ? SAVE_PROMPT_TITLES.concat(['Delete']) : SAVE_PROMPT_TITLES;
   if (buttons.filter(function (name) { return discardTitles.indexOf(name) !== -1; }).length !== 1 ||
@@ -1552,6 +1978,9 @@ function prepareOfficeQuitDiscard(request, app, api) {
   });
   if (windows.length > 1) throw new Error('Ambiguous Office quit fixture window');
   var owned = windows[0], guarded = Object.assign({}, request, { refuseDialogs: true, requireAttachedSheet: true }), answered = false;
+  // A modal left by the task can block ordinary quit. Refuse before quit so
+  // the operator can dismiss it and resume the retained fixture.
+  if (api.dialog) refuseFixtureDialogs(api.dialog(app, owned, guarded));
   return function (validateProcess) {
     if (!owned || answered || !api.exists(owned)) return;
     var validate = function () {
@@ -1595,7 +2024,11 @@ function recoverFixtureApplications(request, api, clock) {
       if (!(pid > 0) || runningBundle(target) !== request.bundle || !date || date.isNil() ||
           !(Number(date.timeIntervalSince1970) * 1000 >= request.startedAtMs)) throw new Error('Fixture process ownership unconfirmed');
       if (original && original.indexOf(pid) === -1) throw new Error('Fixture process identity changed during recovery');
-      var app = api.app(target), listedWindows = api.windows(app), excluded = [];
+      var app = api.app(target), excluded = [];
+      if (api.cancelDialogs) api.cancelDialogs(Object.assign({}, request, { pid: pid,
+        processStartedAtMs: (request.processes || []).filter(function (item) { return item.pid === pid; })
+          .map(function (item) { return item.processStartedAtMs; })[0] }), function () { return api.application(pid); }, []);
+      var listedWindows = api.windows(app);
       // A sheet may have its own AXWindows and CG entries. Exclude only a child
       // whose AXParent is one of this inventory's validated fixture windows.
       var documents = listedWindows.filter(function (window) {
@@ -1787,7 +2220,10 @@ function nativeAX(state, clock) {
       try { return matchesOf(window, request); }
       catch (error) { if (error.code === -25205 && error.attribute === 'AXTitle') return false; throw error; }
     };
-    var focused = finderFolderFocus(app);
+    // While the agent works, its own input moves focus: Finder's name editor opens and closes around a rename.
+    // Two reads that disagree there are not a foreign panel (fnd2, nat2check t2 finder-rename), so this scan
+    // takes one read. Setup and cleanup keep the retained Go to Folder panel's two-read check.
+    var focused = state && state.observation && !state.cleanup ? read(app, 'AXFocusedWindow') : finderFolderFocus(app);
     var candidates = [];
     // A fixture window the task already closed is an invalid element (-25202, TextEdit 2026-10-16): it has no sheets left to scan.
     if (owned) { try { candidates = candidates.concat(children(owned, 'AXSheets')); } catch (error) { if (error.code !== -25202) throw error; } }
@@ -1797,9 +2233,16 @@ function nativeAX(state, clock) {
       else if (!text(focused, 'AXDocument')) candidates.push(focused);
     }
     var found = [];
+    function incomplete() {
+      return { app: request.app, category: 'inspection-incomplete', title: '', buttons: [], stop: true,
+        description: 'Application dialog inspection exceeded its bound. Dismiss the dialog, then resume cleanup.' };
+    }
     var safeSheet;
     try { safeSheet = state.cleanup && owned && fixtureDiscardSheet(owned, request, promptApi, app); }
-    catch (error) { if (error.code !== -25202) throw error; }
+    catch (error) {
+      if (error.code === 'FIXTURE_DIALOG_INSPECTION_INCOMPLETE') return [incomplete()];
+      if (error.code !== -25202) throw error;
+    }
     for (var index = 0; index < candidates.length; index++) {
       var candidate = candidates[index];
       if (safeSheet && $.CFEqual(candidate, safeSheet)) continue;
@@ -1808,12 +2251,16 @@ function nativeAX(state, clock) {
       try {
         var info = { title: text(candidate, 'AXTitle'), subrole: text(candidate, 'AXSubrole'),
           document: text(candidate, 'AXDocument') };
-        if (text(candidate, 'AXRole') === 'AXSheet') info.subrole = 'AXDialog';
+        if (['AXSheet', 'AXDialog', 'AXSystemDialog'].indexOf(text(candidate, 'AXRole')) !== -1) info.subrole = 'AXDialog';
         if (['AXDialog', 'AXSystemDialog'].indexOf(info.subrole) !== -1 || /^(?:Microsoft )?(?:Word|Excel|PowerPoint|Mail|Numbers)$/.test(info.title)) {
           var content = dialogContents(candidate, { children: children, text: text });
           info.buttons = content.buttons; info.text = content.text;
         }
-      } catch (error) { if (error.code === -25202) continue; throw error; }
+      } catch (error) {
+        if (error.code === 'FIXTURE_DIALOG_INSPECTION_INCOMPLETE') { found.push(incomplete()); continue; }
+        if (error.code === -25202) continue;
+        throw error;
+      }
       var record = appDialogInfo(info, request.app, request.refuseDialogs);
       if (record) found.push(record);
     }
@@ -1903,6 +2350,54 @@ function nativeAX(state, clock) {
       return Number(window.kCGWindowOwnerPID) === pid && (includeOtherLayers || Number(window.kCGWindowLayer) === 0);
     });
   }
+  // Only a same-process, layer-zero pair can supply visibility for a bounds match.
+  function fixtureWindows(rows, axMatch) {
+    function visible(row) { return Number(row.kCGWindowIsOnscreen) === 1; }
+    function valid(b) {
+      return b && [b.X, b.Y, b.Width, b.Height].every(function (v) { return typeof v === 'number' && isFinite(v); }) &&
+        b.Width > 0 && b.Height > 0;
+    }
+    function holds(host, child) {
+      var a = host.kCGWindowBounds, b = child.kCGWindowBounds;
+      return valid(a) && valid(b) && (a.Width > b.Width || a.Height > b.Height) &&
+        a.X <= b.X && a.Y <= b.Y && a.X + a.Width >= b.X + b.Width && a.Y + a.Height >= b.Y + b.Height;
+    }
+    var docs = rows.filter(function (row) { return Number(row.kCGWindowLayer) === 0; });
+    var hidden = docs.filter(function (row) {
+      return row.kCGWindowIsOnscreen === undefined || row.kCGWindowIsOnscreen === false || row.kCGWindowIsOnscreen === 0;
+    });
+    var shown = docs.filter(visible);
+    var shells = shown.filter(function (row) {
+      return !row.kCGWindowName && (row.kCGWindowAlpha === undefined || Number(row.kCGWindowAlpha) > 0) &&
+        Number(row.kCGWindowNumber) > 0;
+    });
+    function even(host, child) {
+      var a = host.kCGWindowBounds, b = child.kCGWindowBounds;
+      var dx = b.X - a.X, dy = b.Y - a.Y, right = a.Width - b.Width - dx, bottom = a.Height - b.Height - dy;
+      var min = Math.min(dx, dy, right, bottom);
+      return min > 0 && Math.max(dx, dy, right, bottom) - min < 0.5;
+    }
+    var paired = shown.slice();
+    [true, false].forEach(function (centered) {
+      var hosts = [], children = [];
+      shells.forEach(function (host) {
+        hidden.forEach(function (child) {
+          if (holds(host, child) && (!centered || even(host, child))) {
+            hosts.push(host); children.push(child);
+          }
+        });
+      });
+      children.forEach(function (child, index) {
+        var host = hosts[index];
+        if (hosts.indexOf(host) === hosts.lastIndexOf(host) && children.indexOf(child) === children.lastIndexOf(child) &&
+            Number(child.kCGWindowNumber) > 0 && Number(child.kCGWindowNumber) !== Number(host.kCGWindowNumber) &&
+            (centered || axMatch && axMatch(child))) paired[shown.indexOf(host)] = child;
+      });
+      shells = shells.filter(function (row) { return hosts.indexOf(row) < 0; });
+      hidden = hidden.filter(function (row) { return children.indexOf(row) < 0; });
+    });
+    return paired;
+  }
   function windowNumber(window, app) {
     var pid = Ref();
     if (Number($.AXUIElementGetPid(app, pid)) !== 0) throw new Error('Fixture window process unavailable');
@@ -1926,14 +2421,14 @@ function nativeAX(state, clock) {
       } else {
         frame = api.frame(window);
         var bounds = frame && [frame.x, frame.y, frame.width, frame.height];
-        windows = candidates.filter(function (info) {
+        var matchesFrame = function (info) {
           return bounds && bounds.every(function (value) { return typeof value === 'number' && isFinite(value); }) &&
-            Number(info.kCGWindowLayer) === 0 && Number(info.kCGWindowIsOnscreen) === 1 &&
             ['X', 'Y', 'Width', 'Height'].every(function (key, index) {
               return info.kCGWindowBounds && info.kCGWindowBounds[key] != null &&
                 Math.abs(Number(info.kCGWindowBounds[key]) - bounds[index]) < 0.5;
             });
-        });
+        };
+        windows = fixtureWindows(candidates, matchesFrame).filter(matchesFrame);
       }
       var number = windows.length === 1 ? Number(windows[0].kCGWindowNumber) : null;
       if (number > 0 && number === Math.floor(number) && (!attempt || sameWindow())) return number;
@@ -2442,8 +2937,13 @@ function nativeAX(state, clock) {
       for (var i = 0; i < count; i++) result.push(values.objectAtIndex(i));
       return result;
     },
-    cgWindowCount: function (pid, excluded) {
-      return cgWindows(pid).filter(function (window) { return !excluded || excluded.indexOf(Number(window.kCGWindowNumber)) === -1; }).length;
+    wordWindowsClear: function (pid, documentNumber, sheet) {
+      return wordWindowsClear(cgWindows(pid), documentNumber, sheet, this);
+    },
+    cgWindowCount: function (pid, excluded, counts) {
+      return cgWindows(pid).filter(function (window) {
+        return (!counts || counts(window)) && (!excluded || excluded.indexOf(Number(window.kCGWindowNumber)) === -1);
+      }).length;
     },
     readEpoch: function () { return state && state.readEpoch || 0; },
     wait: function () { $.NSThread.sleepForTimeInterval(0.1); },
@@ -2453,6 +2953,29 @@ function nativeAX(state, clock) {
     windowCount: function (app) { return children(app, 'AXWindows').length; },
     // true or false only when the app's window list was read; undefined when it couldn't be.
     listed: listed,
+    cancelOpenMenus: function (app, request) {
+      if (!request.menuAwayFile || !$.NSFileManager.defaultManager.fileExistsAtPath(request.menuAwayFile)) return 0;
+      // One try per read. The ordinary cleanup read waits for a busy app, and this step may not use up the close's time.
+      function once(element, attribute) {
+        if (clock.check) clock.check();
+        var value = Ref(), code = Number($.AXUIElementCopyAttributeValue(element, $(attribute), value));
+        if (code === -25212) return null;
+        if (code !== 0) throw Object.assign(new Error('AX menu read failed: ' + code + ' (' + attribute + ')'), { code: code });
+        return ObjC.castRefToObject(value[0]);
+      }
+      return cancelOpenMenus(app, { read: once, emit: clock.emit, wait: this.wait,
+        text: function (element, attribute) { return String(ObjC.unwrap(once(element, attribute))); },
+        children: function (element) {
+          var values = element ? once(element, 'AXChildren') : null, result = [];
+          for (var i = 0; values && i < Number(values.count); i++) result.push(values.objectAtIndex(i));
+          return result;
+        },
+        selected: function (item) { return Number(ObjC.unwrap(once(item, 'AXSelected'))) === 1; },
+        cancel: function (menu) {
+          if (clock.check) clock.check();
+          return Number($.AXUIElementPerformAction(menu, $('AXCancel'))) === 0;
+        } });
+    },
     finderRole: function (window, diagnostic) {
       var capture = {};
       try {
@@ -2491,6 +3014,43 @@ function nativeAX(state, clock) {
       }
     },
     matches: matches, dialog: dialog,
+    cancelDialogs: function (request, application, owned) {
+      if (request.launched !== true || request.running !== false) return;
+      var target = application();
+      if (!target) return;
+      var app = this.app(target), api = this;
+      try {
+        var candidates = this.windows(app).filter(function (window) {
+          return ['AXDialog', 'AXSystemDialog'].indexOf(text(window, 'AXRole')) !== -1 ||
+            ['AXDialog', 'AXSystemDialog'].indexOf(text(window, 'AXSubrole')) !== -1;
+        });
+        // A quit/recovery helper has fresh references. Bind sheets only to a
+        // currently matching retained fixture, never a restored owner document.
+        owned = (owned || []).filter(function (item) { return item.window; });
+        if (request.fixtureWindows) this.windows(app).forEach(function (window) {
+          request.fixtureWindows.forEach(function (receipt) {
+            var closeRequest = Object.assign({}, request, { mode: 'document', target: receipt.target, token: request.runToken, fixtureWindow: receipt });
+            if (matches(window, closeRequest, true)) owned.push({ window: window, request: closeRequest });
+          });
+        });
+        owned.forEach(function (item) {
+          if (!api.exists(item.window)) return;
+          candidates = candidates.concat(children(item.window, 'AXSheets'), children(item.window).filter(function (child) { return text(child, 'AXRole') === 'AXSheet'; }));
+        });
+      } catch (error) {
+        if (clock.check) clock.check();
+        clock.emit({ stage: 'fixture-dialog-read-failure', dialogReadFailure: { message: error.message, code: error.code || 'unknown' } });
+        return;
+      }
+      if (candidates.length) {
+        try { return cancelFixtureDialogs(request, application, owned, this, clock); }
+        catch (error) {
+          if (!error.dialogReadFailure || error.dialogCancelAttempted) throw error;
+          if (clock.check) clock.check();
+          clock.emit({ stage: 'fixture-dialog-read-failure', dialogReadFailure: { message: error.message, code: error.code || 'unknown' } });
+        }
+      }
+    },
     readiness: function (app, request) {
       function describe(window) {
         if (!window) return { present: false };
@@ -2551,10 +3111,50 @@ function nativeAX(state, clock) {
       if (clock && clock.check) clock.check();
       $.AXUIElementSetAttributeValue(window, $('AXMain'), $.kCFBooleanTrue);
     },
-    closeButton: function (window, validate, finderBaseline) {
+    finderInfoAllowed: function (away) {
+      var files = $.NSFileManager.defaultManager;
+      return files.fileExistsAtPath(away) && !files.fileExistsAtPath('/tmp/sleight-hold');
+    },
+    finderInfoWindow: function (window) {
+      return text(window, 'AXSubrole') === 'AXStandardWindow' && text(window, 'AXIdentifier') === 'Info';
+    },
+    finderInfoFolder: function (window) {
+      var pending = children(window), visited = 0, values = [];
+      while (pending.length) {
+        if (++visited > 256 || pending.length + visited > 256) return null;
+        var element = pending.pop(), role = text(element, 'AXRole');
+        if (role === 'AXStaticText' && text(element, 'AXIdentifier') === 'Where Value') values.push(text(element, 'AXValue'));
+        if (role === 'AXScrollArea' || role === 'AXGroup') pending = pending.concat(children(element));
+      }
+      if (values.length !== 1) return null;
+      var volume = Ref(), startup = $.NSURL.fileURLWithPath($('/'));
+      if (!startup.getResourceValueForKeyError(volume, $.NSURLVolumeLocalizedNameKey, null)) return null;
+      return finderInfoLocation(values[0], ObjC.unwrap(volume[0]));
+    },
+    finderInfoFile: function (folder, name) {
+      var file = folder + '/' + name;
+      if (path(file) !== file) return null;
+      var attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError($(file), null);
+      return attrs && ObjC.unwrap(attrs.objectForKey($.NSFileType)) === 'NSFileTypeRegular' ? file : null;
+    },
+    closeButton: function (window, validate, finderBaseline, checkedFinderApp) {
       var button = read(window, 'AXCloseButton');
       if (!button) throw new Error('Owned window has no close button');
       if (validate) validate();
+      if (checkedFinderApp) {
+        var epoch;
+        do {
+          epoch = api.readEpoch();
+          if (text(button, 'AXRole') !== 'AXButton' || api.processId(button) !== api.processId(checkedFinderApp) ||
+              !equal(read(window, 'AXCloseButton'), button)) throw new Error('Finder leftover close button identity changed');
+          validate();
+        } while (api.readEpoch() !== epoch);
+        // Leftover cleanup must not mark the slot's new fixture as possibly open.
+        if (clock && clock.check) clock.check();
+        var code = Number($.AXUIElementPerformAction(button, $('AXPress')));
+        if (code !== 0) throw new Error('AX fixture press failed: ' + code);
+        return;
+      }
       press(button, finderBaseline === true ? validate : undefined);
     },
     closesDocumentByButton: function () { return !!(state && (state.setupCase === 'cold-launch' || state.launchedByRun)); },
@@ -2612,6 +3212,12 @@ function nativeAX(state, clock) {
         var current = this.discardable(window, request, app);
         if (!current || !$.CFEqual(prompt.sheet, current)) throw new Error('Owned fixture sheet identity changed');
         var pressed = text(discardButton[0], 'AXTitle');
+        if (request.wordFixtureDir) {
+          var buttonsNow = discardButtons(current, promptApi, prompt.discardTitles);
+          if (buttonsNow.length !== 1 || !equal(buttonsNow[0], discardButton[0]) || DISCARD_TITLES.indexOf(pressed) === -1)
+            throw new Error('Word discard button changed');
+          validate();
+        }
         press(discardButton[0]);
         discardedWindows.push(window);
         if (clock && clock.emit) clock.emit({ stage: 'fixture-sheet', fixtureSheet: { pressed: pressed, source: prompt.source,
@@ -2630,10 +3236,90 @@ function nativeAX(state, clock) {
   return api;
 }
 
+function hasLeftoverFixture(app, api) {
+  var windows = api.windows(app);
+  if (windows.length > 128) throw new Error('Fixture window inventory exceeded its bound');
+  return windows.some(function (window) {
+    var path = api.path(api.text(window, 'AXDocument'));
+    return typeof path === 'string' && /^\/private\/tmp\/sleight-[^/]+\/.+/.test(path);
+  });
+}
+
+function fixtureProcessInventory(bundle) {
+  var apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundle), result = [];
+  if (!apps || apps.isNil() || !(Number(apps.count) >= 0 && Number(apps.count) <= 32))
+    throw new Error('Fixture process inventory unavailable');
+  for (var i = 0; i < Number(apps.count); i++) {
+    var app = apps.objectAtIndex(i);
+    if (!app.isTerminated) result.push(app);
+  }
+  return result;
+}
+
+function cleanOfficeReporters(notBefore, applications, clock) {
+  var bundle = 'com.microsoft.errorreporting';
+  function born(app) {
+    var date = app.launchDate;
+    return date && !date.isNil() ? Number(date.timeIntervalSince1970) * 1000 : NaN;
+  }
+  function eligible() {
+    clock.check();
+    return applications().filter(function (app) {
+      if (app.isTerminated || runningBundle(app) !== bundle) return false;
+      var start = born(app);
+      if (!isFinite(start) || !(runningPid(app) > 0)) throw new Error('Crash reporter identity unavailable');
+      return start > notBefore;
+    });
+  }
+  var candidates = eligible();
+  if (!candidates.length) { clock.wait(1000); candidates = eligible(); }
+  if (!candidates.length) return 0;
+  if (candidates.length !== 1) throw new Error('Crash reporter identity ambiguous');
+  var pid = runningPid(candidates[0]), start = born(candidates[0]);
+  var current = eligible();
+  if (!current.length) return 0;
+  if (current.length !== 1 || runningPid(current[0]) !== pid || born(current[0]) !== start)
+    throw new Error('Crash reporter identity changed');
+  clock.check();
+  if (!current[0].terminate) throw new Error('Crash reporter quit refused');
+  for (var i = 0; i < 20; i++) {
+    if (!eligible().length) return 1;
+    clock.wait(200);
+  }
+  throw new Error('Crash reporter exit unconfirmed');
+}
+
 function run(argv) {
   var request = JSON.parse(argv[0]);
-  function free() { if (request.stopOnLiveHold === true && $.NSFileManager.defaultManager.fileExistsAtPath('/tmp/sleight-hold')) throw new Error('Live hold exists; fixture stopped'); }
+  function free() {
+    if (request.stopOnLiveHold === true && $.NSFileManager.defaultManager.fileExistsAtPath('/tmp/sleight-hold'))
+      throw Object.assign(new Error('Live hold exists; fixture stopped'), { liveHold: true });
+    if (request.wordFixtureDir && request.menuAwayFile && !$.NSFileManager.defaultManager.fileExistsAtPath(request.menuAwayFile))
+      throw new Error('OWNER_AWAY_REQUIRED');
+  }
   free();
+  if (request.mode === 'office-reporters') {
+    function guard() {
+      free();
+      if (!request.ownerAwayFile || !$.NSFileManager.defaultManager.fileExistsAtPath(request.ownerAwayFile))
+        throw new Error('OWNER_AWAY_REQUIRED');
+    }
+    if (!isFinite(request.notBefore) || !(request.notBefore > 0 && request.notBefore <= Date.now())) throw new Error('Invalid Office launch bound');
+    return JSON.stringify({ quit: cleanOfficeReporters(request.notBefore, function () {
+      return fixtureProcessInventory('com.microsoft.errorreporting');
+    }, { check: guard, wait: function (ms) { guard(); waitForLaunch(ms / 1000); } }) });
+  }
+  if (request.mode === 'leftover-fixture-check') {
+    if (['com.apple.TextEdit', 'com.microsoft.Word', 'com.microsoft.Excel'].indexOf(request.bundle) === -1)
+      throw new Error('Invalid leftover fixture check');
+    var api = nativeAX({ cleanup: true, bundle: request.bundle }, {
+      check: free, now: function () { return Date.now(); }, wait: function (ms) { free(); waitForLaunch(ms / 1000); },
+    });
+    var apps = fixtureProcessInventory(request.bundle);
+    if (apps.length && !$.AXIsProcessTrusted()) throw new Error('Accessibility unavailable for fixture inventory');
+    if (apps.length > 1) throw new Error('Ambiguous fixture process');
+    return JSON.stringify({ dirty: apps.length === 1 && hasLeftoverFixture(api.app(apps[0]), api) });
+  }
   if (request.mode === 'finder-probe') return runFinderSetupProbe(request, free);
   if (request.mode === 'self-test') {
     var terminated = false;
@@ -2659,12 +3345,26 @@ function run(argv) {
     if ((allowed.indexOf(request.bundle) === -1 && !webFixture) || request.bundle === 'com.apple.finder' || !(request.pid > 0)) throw new Error('Invalid launched app quit request');
     var quitClock = { check: free, now: function () { return Date.now(); }, wait: function (ms) { free(); waitForLaunch(ms / 1000); }, emit: emit,
       startedAtMs: Number(request.processStartedAtMs) || 0,
-      windowless: function () { return windowlessProcess(request.pid); },
+      reporterAbsent: request.ownerAway === true ? function () {
+        var apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.microsoft.errorreporting');
+        return !!apps && !apps.isNil() && Number(apps.count) === 0;
+      } : null,
+      windowless: function () { return windowlessProcess(request.pid, !!request.wordFixtureDir); },
       sameApp: function (target, bundle) {
         var url = target.bundleURL, expected = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier(bundle);
         if (!url || url.isNil() || !expected || expected.isNil()) return false;
         return ObjC.unwrap(url.URLByResolvingSymlinksInPath.path) === ObjC.unwrap(expected.URLByResolvingSymlinksInPath.path);
       } };
+    quitClock.prepareCleanup = function (validateProcess) {
+      if (request.wordFixtureDir) {
+        if (!request.launched || request.running !== false || !(quitClock.startedAtMs >= request.startedAtMs) ||
+            !quitClock.windowless().none) throw new Error('Word inventory unconfirmed before quit');
+        validateProcess();
+        return;
+      }
+      var quitApi = nativeAX({ cleanup: true, bundle: request.bundle }, Object.assign({}, quitClock, { check: validateProcess }));
+      quitApi.cancelDialogs(request, function () { return $.NSRunningApplication.runningApplicationWithProcessIdentifier(request.pid); }, []);
+    };
     if (/^com\.microsoft\.(Word|Excel)$/.test(request.bundle) && request.fixture && quitClock.startedAtMs > 0) {
       quitClock.prepareDiscard = function (validateProcess) {
         if (!$.AXIsProcessTrusted()) throw new Error('Accessibility is unavailable; Office quit sheet refused');
@@ -2718,7 +3418,7 @@ function run(argv) {
     finderObservation: function () { return controlData().finderObservation; } };
   var api = nativeAX(state, clock);
   var target, running, pid, app, previous, owned, observedDialogs = [];
-  var pids = [], processHandoff, processStartedAtMs, handoffPending = false, launchStarted = clock.now();
+  var pids = [], processHandoff, processStartedAtMs, finderBirth = null, handoffPending = false, launchStarted = clock.now();
   function processStart(value) {
     var date = value && value.launchDate;
     return date && !date.isNil() ? Number(date.timeIntervalSince1970) * 1000 : null;
@@ -2742,6 +3442,8 @@ function run(argv) {
     }
     pid = nextPid;
     processStartedAtMs = processStart(value);
+    // The login Finder has no AppKit launchDate, so its grade read binds this kernel birth instead.
+    finderBirth = request.bundle === 'com.apple.finder' ? finderProcessBirth(pid) : null;
     // A recent launchDate alone proves nothing: only an earlier cold-launch
     // lease in this run can supply the exact process receipt.
     state.launchedByRun = processStartedAtMs > 0 && (request.launchedProcesses || []).some(function (process) {
@@ -2778,9 +3480,17 @@ function run(argv) {
     });
     if (blocking) throw Object.assign(new Error(blocking.app + ' ' + blocking.category + ' dialog: stopped'), { appDialog: blocking });
   }
+  function launchFacts() {
+    return Object.assign({}, request, { pid: pid, processStartedAtMs: processStartedAtMs,
+      launched: state.launchedByRun || !running && controlData().launched === true, running: state.launchedByRun ? false : running });
+  }
+  function cancelOwnedDialogs() {
+    if (api.cancelDialogs) api.cancelDialogs(launchFacts(), application, [{ window: owned, request: request }]);
+  }
   try {
   target = application();
   running = !!target;
+  if (request.wordFixtureDir && running) throw new Error('Word cold launch required');
   state.fresh = !target || !!(target.launchDate && !target.launchDate.isNil() &&
     Number(target.launchDate.timeIntervalSince1970) * 1000 >= request.startedAtMs);
   state.setupCase = running ? 'already-running' : 'cold-launch';
@@ -2890,6 +3600,15 @@ function run(argv) {
     emit({ stage: 'placement', placement: placement });
   }
   var fixtureWindow = !inherited && request.mode === 'document' && api.retain ? api.retain(owned, request, app) : null;
+  if (request.wordFixtureDir) {
+    request.fixtureWindow = fixtureWindow;
+    wordInventory(owned, launchFacts(), app, api, application, 'ready');
+    // Recovery can appear just after the requested document. Check again
+    // before releasing the slot to its driver.
+    waitForLaunch(1);
+    checkOpening();
+    wordInventory(owned, launchFacts(), app, api, application, 'ready');
+  }
   emit({ stage: 'ready', pid: pid, pids: pids.slice(), processHandoff: processHandoff, fixtureWindow: fixtureWindow,
     finderCreatedAtMs: request.finderOwnership && request.finderOwnership.createdAtMs,
     processStartedAtMs: processStartedAtMs,
@@ -2898,9 +3617,34 @@ function run(argv) {
     scrollAreasBaseline: request.finderScrollAreas && request.finderScrollAreas.scrollAreasBaseline,
     scrollAreasMatched: request.finderScrollAreas && request.finderScrollAreas.scrollAreasMatched });
   state.setup = false;
+  var endReported = false, observationFailed = false;
   while (command() !== 'close') {
     state.observation = {};
-    try { checkAppDialog(); } finally {
+    try {
+      try { checkAppDialog(); }
+      catch (error) {
+        // A dialog stop or a live hold still ends the helper. Any other failed read while the agent works keeps
+        // the lease: the grade still reads, and cleanup validates the window again before it closes it (fnd2).
+        if (error.appDialog || error.liveHold) throw error;
+        if (!observationFailed) {
+          observationFailed = true;
+          emit({ stage: 'observation-failure', observationFailure: finderStaticFailure(error) });
+        }
+      }
+      if (!endReported && command() === 'grade') {
+        endReported = true;
+        var endState = 'unobserved';
+        try {
+          var current = application();
+          var sameProcess = request.bundle === 'com.apple.finder'
+            ? finderBirthParts(finderBirth) !== null && finderProcessBirth(pid) === finderBirth
+            : processStartedAtMs > 0 && processStart(current) === processStartedAtMs;
+          if (current && runningPid(current) === pid && sameProcess)
+            endState = fixtureEndState(owned, request, app, api, fixtureWindow);
+        } catch (error) { /* An unavailable read gives no credit. Keep the lease for cleanup. */ }
+        emit({ stage: 'grade', endState: endState });
+      }
+    } finally {
       if (clock.cleanupRequested()) beginCleanup(state);
       state.observation = null;
     }
@@ -2908,14 +3652,19 @@ function run(argv) {
   }
   beginCleanup(state);
   if (request.finderAdoption) request.finderObservation = controlData().finderObservation;
-  checkAppDialog();
   target = cleanupTarget(application(), pid, request.bundle, function (value) {
     var found = $.NSRunningApplication.runningApplicationWithProcessIdentifier(value);
     return found.isNil() || found.isTerminated ? null : found;
   });
   if (target && runningPid(target) !== pid && runningPid(target) !== -1) throw new Error('Fixture process changed before cleanup');
   if (target && state.launchedByRun && processStart(target) !== processStartedAtMs) throw new Error('Fixture process changed before cleanup');
-  if (target && !inherited) closeOwnedWindow(owned, request, app, api);
+  if (request.wordFixtureDir) {
+    if (target) closeWordFixture(owned, launchFacts(), app, api, application);
+  } else {
+    checkAppDialog();
+    if (target) cancelOwnedDialogs();
+    if (target && !inherited) closeOwnedWindow(owned, launchFacts(), app, api);
+  }
   emit(target || inherited ? { stage: 'closed' } : { stage: 'closed', appAbsent: true, pid: pid });
   } catch (error) {
     var finderFailure = request.bundle === 'com.apple.finder' ? finderStaticFailure(error) : undefined;
@@ -2924,6 +3673,14 @@ function run(argv) {
       state.cleanup = true;
       var cleanup, cleanupError = error.menuCleanupError, finderCleanupFailure = request.bundle === 'com.apple.finder' ? {} : undefined;
       try {
+        if (request.wordFixtureDir) throw new Error('Word setup unconfirmed, retained cleanup refused');
+        if (!error.appDialog) {
+          try { checkAppDialog(); cancelOwnedDialogs(); }
+          catch (cancelError) {
+            cleanupError = [cleanupError, cancelError.message].filter(Boolean).join('; ');
+            if (cancelError.appDialog) error.appDialog = cancelError.appDialog;
+          }
+        }
         cleanup = error.appDialog ? 'unconfirmed' : request.bundle === 'com.apple.finder' && !state.finderRecoveryPending && !state.actionTaken && !owned && !error.finderWindowRequested
           ? 'nothing created' : recoverSetup(owned, request, api, app, finderCleanupFailure);
       } catch (failure) {

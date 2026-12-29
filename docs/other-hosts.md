@@ -1,8 +1,9 @@
 # Other MCP hosts
 
 sleight is a Claude Code plugin first. It also installs as a Codex plugin and a Cursor plugin, and its
-MCP server works with generic stdio clients. [INSTALL.md](../INSTALL.md) has the install steps for each, and they all need
-the same Mac and ChatGPT app setup.
+MCP server works with generic stdio clients. [INSTALL.md](../INSTALL.md) covers each host and the
+[requirements for each engine](../INSTALL.md#requirements). Commands written `sleight ...` use the command setup offers
+to add. Without it, type the full path to `bin/sleight-mcp`.
 
 ## Who answers a form
 
@@ -11,25 +12,18 @@ this session. Everything else goes to sleight's own panel on the Mac.
 
 | Host | How sleight knows it | Forms |
 | --- | --- | --- |
-| Claude Code in a terminal, with `claude -p` or through Remote Control | client name `claude-code` | every question, as in 1.6.6 |
+| Claude Code in a terminal, with `claude -p` or through Remote Control | client name `claude-code` | every question |
 | Claude desktop app | the same name, entrypoint `claude-desktop` | none, always the panel |
 | T3 Code, Claude threads | the same name, entrypoint `t3-code` | app access only |
 | Claude Code in VS Code, or a program on the Agent SDK | the same name with `CLAUDE_AGENT_SDK_VERSION` set, or entrypoint `sdk-ts` or `sdk-py` | app access only |
 | Codex, in T3 Code or not | client name `codex-mcp-client` | app access only |
 | Grok CLI, Cursor and any other client | any other name or entrypoint, or no name | app access only |
 
-App access includes the per-app questions of `drag`, `menu_bar` and `open_file`. `hover`, `select_window` and notifications go
-to the panel, and so do terminals, OpenAI's apps and any app with a warning. The panel also asks every question under
-`SLEIGHT_APPROVAL_SCOPE=once` or `document`. The form has no Always choice in these hosts. To always allow an app, run
-`sleight-mcp allow add <app>` in your own terminal. If nobody is at the Mac, the agent is told that the step needs you there.
-A question about the whole session leaves its panel up. sleight doesn't open one for anything else, because the answer would
-come too late to use.
-
-Claude Code can still answer a form without you if you wrote an `Elicitation` hook that does. In the first
-row's hosts that includes a purchase question from the engine or another connector.
-
-sleight's payment confirmation has its own card on the Mac and is never a form in any host.
-`sleight-mcp js` (Grok Bot) doesn't use forms either.
+On Glide, an app question goes to your host's form and the Mac card at once, and the first answer counts, so a host with
+automatic answers can allow it. Only the Mac card grants Always, and terminals and apps with a warning are asked only
+there. On the ChatGPT engine, only app access (`drag`, `menu_bar` and `open_file` included) goes to a form, after the host
+has had one second to answer by itself. `SLEIGHT_APPROVAL_SCOPE=once` and `document` ask on the panel. With nobody at the
+Mac, only a question about the whole session opens one. A payment has its own card and is never a form.
 
 ## Codex
 
@@ -63,12 +57,18 @@ Codex runs the same server, skill and tools as Claude Code. Its tool names match
 (`mcp__plugin_sleight_computer__js` and the rest), and the skill text is identical on both hosts.
 Codex lists the skill as `sleight:drive-mac-apps`.
 
-Codex shows each app's approval as its own prompt, with Allow and Decline. Allow lasts as long as Codex
-keeps sleight's server running, which can span more than one thread. In the Codex source we read
-(openai/codex at 89461ea6, newer than the installed 0.160.0), auto-review and full-access mode answer
-cards without fields themselves. Since 1.6.8 sleight's app card has no fields, so in those modes Codex
-can allow an app for the session without asking you. Every other question waits for you on sleight's
-panel ([Who answers a form](#who-answers-a-form)). We haven't run 1.6.8 in a live Codex session.
+Glide is the default on Mac. In Codex, Cursor and other MCP hosts, Glide uses [sleight's own card](settings.md#approval-scope).
+Hosts with MCP approval forms can also take a session answer from your phone. The first answer counts.
+Always allow takes a physical press on the trusted Mac card, or `sleight allow add` (below). Claude Desktop uses
+that card by default on Glide. `SLEIGHT_APPROVAL_PROMPT=dialog` has no Always allow.
+Run `sleight menu` in your terminal to [pick a character](settings.md#agent-cursor).
+
+On the ChatGPT engine, Allow lasts while Codex keeps the server running, which can span more than one
+thread. Codex shows its own prompt, with Allow and Decline. In the Codex source we read (openai/codex at 89461ea6, newer
+than the installed 0.160.0), auto-review and full-access mode answer cards without fields themselves. In 2.0 the app card
+on this engine has no fields, so in those modes Codex can allow an app for the session without asking you. Every other
+question waits for you on sleight's panel. Glide's app card has a field, so there Codex asks you or declines.
+To always allow an app, run `sleight allow add <app>` in your own terminal.
 
 When Codex's own Computer Use plugin is on too, the model sees two computer-use surfaces. sleight's
 skill listing tells it to use sleight's tools. To start a session without Codex's plugin:
@@ -87,8 +87,8 @@ later: sleight's prompt hook ties each turbo turn to your message, and the Stop 
 it. It hasn't run in a live session yet. Trust all three hooks when Codex asks. Until you do, turbo's tools report that turbo is unavailable
 and the model uses the engine path. [How the binding works](design/other-hosts.md#turbo-in-codex).
 Codex gives a plugin's server only a short list
-of environment variables, and sleight's plugin adds every documented `SLEIGHT_*` [setting](settings.md)
-to it except the benchmark ones. Export a setting in the shell that starts Codex and sleight sees it.
+of environment variables, and sleight's plugin adds every documented `SLEIGHT_*` [setting](settings.md) to it except
+`SLEIGHT_GLIDE_READ_REUSE` and the benchmark ones. Export a setting in the shell that starts Codex and sleight sees it.
 
 Live checks so far on 2026-10-19 used Codex 0.160.0 and gpt-6.1-sol with the owner at the Mac.
 Calculator worked out 12 × 12 = 144 in 22.5 s, and a new plain TextEdit document took 44.4 s, including the
@@ -98,27 +98,25 @@ which unit tests cover but no live run has checked yet.
 
 ## Cursor
 
-The repo is also a Cursor plugin marketplace ([install](../INSTALL.md#cursor)). Nobody has run this install yet. It needs
-the 1.4.0 release on the public repo.
+The repo is also a Cursor plugin marketplace. We haven't tried the [marketplace install](../INSTALL.md#cursor) yet.
 
 If sleight is installed in Claude Code, Cursor may run it already. Cursor 3.25.6 loads Claude Code's
 plugins while "Include Third-Party Plugins, Skills, and Other Configs" is on in its settings, which is
 the default. On our Mac, Cursor's logs show sleight's server connected in 10 sessions from 2026-10-08
 to 2026-10-14. cursor-agent's plugin loader keeps one plugin per marketplace and name, so installing
 sleight from the marketplace above replaces that copy in cursor-agent. We haven't checked the Cursor app's own
-loader. `sleight-mcp --doctor` has a Cursor section that lists each route it
-finds, and gives the command when there's none.
+loader. The doctor has a Cursor section that lists each route it finds, and gives the command when there's none.
 
 Cursor's model calls sleight's tools through Cursor's own MCP tool, as server `plugin-sleight-computer`,
 tool `js`. The plugin's skill is the same file Claude Code and Codex read, and as in Claude Code only
 the skill's slash command loads it in full. The relay adds it to the engine's first documentation
-reply. App approvals use Cursor's form prompts, and sleight's panel asks the rest. Both name Cursor. Cursor's hooks run shell commands and can't
+reply. ChatGPT engine approvals use Cursor's form prompts and name Cursor. Cursor's hooks run shell commands and can't
 call an MCP tool. The relay ends a used turn after 30 idle seconds and on disconnect. Cursor doesn't
 get the pane, the status line, `/sleight` or turbo.
 
 ## Grok CLI
 
-Grok CLI is supported in 1.4.0 through the [direct MCP entry](../INSTALL.md#grok-cli). Grok 1.0.13's headless
+Grok CLI uses the [direct MCP entry](../INSTALL.md#grok-cli). Grok 1.0.13's headless
 `mcp doctor computer` completed the handshake and listed 10 tools. It identified itself as
 `grok-shell-computer`, version `1.0.13`. The direct entry's handshake sent `grok-shell-sleight` at that same version.
 Both listed 10 tools. The dropdown and approval panel call it Grok.
@@ -135,8 +133,8 @@ The injected guidance names `computer__js` for the import, or `sleight__js` for 
 An output that still cannot fit returns a delivery error; execution may have completed, so read current state before retrying.
 The first documentation reply's size is unit-tested, with the full confirmation policy. A model session has not checked spilling.
 
-Grok's form asks only about app access, and its answers grant Allow for this server session. Even an Always answer
-cannot write a pre-approval. Set `SLEIGHT_APPROVAL_PROMPT=dialog` to get sleight's panel for app access too. Turbo stays off in Grok for 1.4.0: its command hooks cannot bind each MCP call to a trusted
+On the ChatGPT engine, Grok's form answers grant Allow for this server session. Even an Always answer
+cannot write a pre-approval. Turbo stays off in Grok because its command hooks cannot bind each MCP call to a trusted
 user turn. Browser and Electron work use the engine path. Used turns end after 30 idle seconds or on disconnect.
 
 ## Grok Bot
@@ -144,7 +142,7 @@ user turn. Browser and Electron work use the engine path. Used turns end after 3
 Grok Bot uses its local shell daemon to call sleight on your Mac. Its custom STDIO MCP servers run in Grok's hosted
 box, which has neither your Mac's apps nor ChatGPT's engine. Use the shell route below instead of adding a box server.
 
-With ChatGPT and Computer Use set up, call the clone's executable by its full path:
+After [setup](../INSTALL.md#computer-use), call the clone's executable by its full path.
 
 ```bash
 /absolute/path/to/sleight/plugins/sleight/bin/sleight-mcp js 'await cua.getState()'
@@ -189,8 +187,10 @@ If you want to start the session through launchd, preview the plist and command:
 ```
 
 This only prints the plist and `launchctl bootstrap` command. Save the plist and run the command yourself if you choose
-this route. sleight never writes or loads it. The session still exits after ten idle minutes. The agent runs once at load and does not restart failed sessions. To keep a session in a terminal instead, run `sleight-mcp session` and stop it with Ctrl-C.
-Permissions under launchd may differ from the bot's shell. Doctor checks the live session's native helper.
+this route. sleight never writes or loads it. The session still exits after ten idle minutes. The agent runs once at
+load and does not restart failed sessions. To keep a session in a terminal instead, run the launcher's `session` command
+and stop it with Ctrl-C. Permissions under launchd may differ from the bot's shell. Doctor checks the live session's
+native helper.
 
 The commands `open_file`, `select_window` and `drag` each accept one JSON argument with the same fields as their MCP tool.
 Run the command with `--help` to read its description and argument schema before using it:
@@ -200,7 +200,7 @@ Run the command with `--help` to read its description and argument schema before
 /absolute/path/to/sleight/plugins/sleight/bin/sleight-mcp select_window '{"app":"TextEdit","title":"Untitled"}'
 ```
 
-`sleight-mcp --doctor` has a separate Grok Bot section. It reads the app bundle version, the computer-use gate,
+The doctor has a separate Grok Bot section. It reads the app bundle version, the computer-use gate,
 local daemon PID state and local tool permission setting, then prints `route: shell (sleight-mcp js)` even when a
 session isn't running. Missing or unreadable state
 shows as unknown. A running PID does not prove the daemon's identity or health. Doctor doesn't read daemon credentials or browser storage.
@@ -213,9 +213,8 @@ Grok Bot's own computer use is a second driver when it is on. Its helper and sle
 so both could act on the same app. Grok's `always` local tool permission does not answer sleight's approval panel.
 The shell route has no trusted user-turn binding, so every payment, booking, settings change and submit asks on
 sleight's panel, including actions you requested. Turbo stays off because the route cannot bind a user turn.
-App Allow lasts for that session without adding an entry to the pre-approved list. Existing user pre-approvals apply
-only to plain engine app-access cards whose quoted app name matches their app metadata. Local tools, including
-`drag` and `open_file`, ask on the panel for each action. Their approvals are never remembered on this route.
+The panel can't save Always here. On Glide an Allow or your pre-approved list covers the whole app. On the ChatGPT
+engine they cover only plain app access, and `drag` and `open_file` ask each time.
 
 Grok Bot has no Mac-side MCP client placement, so there is no HTTP bridge route. Offline tests cover the shell transport
 and its guards. One live read passed (2026-10-20). Image delivery hasn't been checked live. Grok Bot support is a preview:
@@ -224,21 +223,85 @@ approvals wait in the menu bar glove ([known problems](known-problems.md#hosts-a
 Screenshots and app text sent through any Grok route go to Grok's hosted model. Grok Bot sends them through its gateway.
 See [privacy](privacy.md#what-leaves-the-mac).
 
+## Run a script with one browser plan
+
+On a Mac with Glide selected, you can launch a trusted local script or agent that speaks the pipe protocol below.
+An ordinary Grok Bot shell should keep using [the shell skill](grokbot-skill.md).
+Start with Firefox open. Save this example as `heading.mjs` and use the full paths on your Mac.
+
+```js
+import { closeSync, readFileSync, writeFileSync } from 'node:fs';
+const steps = [{ open: 'https://developer.mozilla.org/en-US/docs/Web/HTML' },
+  { read: { role: 'heading', text: 'HTML' } }];
+writeFileSync(3, JSON.stringify({ browser: 'firefox', steps }));
+closeSync(3);
+const result = JSON.parse(readFileSync(4, 'utf8'));
+console.log(result.content.map(row => row.text).join('\n'));
+if (result.isError) process.exitCode = 1;
+```
+
+```bash
+/absolute/path/to/sleight/plugins/sleight/bin/sleight-mcp agent -- "$(command -v node)" /absolute/path/to/heading.mjs
+```
+
+Keep the `--` separator. Check that `command -v node` prints an absolute path to Node. The launcher prints usage
+if the separator or program is missing or the path is relative.
+Review the program and arguments on the Mac before allowing the launch. The program runs with your account's
+permissions. The launcher clears `SLEIGHT_APPROVAL_PROMPT` and `CLAUDE_CODE_ENTRYPOINT`. The program inherits
+neither variable. The launcher checks the plan before showing the second card. It removes extra spacing
+and shows each step on its own line. For international domain names, compare the Punycode host with the
+name beside it. Only that plan can run. A refusal or timeout
+names the launch or plan in the error message. Approve app access, browser debugging and payments separately.
+If you allow app access for this session, the launcher ends that session after one plan.
+Keep secrets out of the command and plan. The program writes one UTF-8 JSON plan on descriptor 3 and closes it,
+then reads one JSON reply on descriptor 4. Each approval must fit in 2,048 bytes including the question.
+The launcher allows ten minutes for the whole run and five minutes from plan approval for browser work.
+On cancellation or timeout it signals only its direct child. A wrapper must stop any processes it starts.
+Exit 0 requires a successful reply and a zero exit from the agent. A refusal or error exits 1.
+
+Use [Glide plan steps](how-it-works.md) and optional `options` with `firefox` or `safari`.
+For `chrome` or `helium`, select the browser already configured for turbo and start the plan with `open`.
+Use named targets. Turbo refuses raw rows, coordinates, handles, `typeText`, numbered `fillBatch`, URL waits and
+arbitrary key combinations. A payment card cannot override turbo's own rules. Leave the payment to the person
+if turbo cannot verify it. No browser restarts.
+
+### Embedding the browser worker
+
+Host authors using Node can call `startBrowserWorker(prepared, {session, caller, authorize})` from
+`plugins/sleight/lib/browser-worker.mjs`. Pass the Glide host from `prepareOwnRuntimeHost` and an optional
+connected `directHost`. The worker uses Glide's approval and payment prompts. A session grant can cover
+several plans until the host closes the worker. Electron hosts need a separate Node process.
+Check each exact command and input against host policy in `authorize`. Return the current user turn ID as `turn`,
+its cancellation `signal` and the deadline in milliseconds since the epoch as `expiresAt`. Deny with `false`.
+Keep the callback and channel private. Cancel on Escape or turn end.
+
+`worker.run(jsonText)` returns `{isError, content}` with text entries. Check the plan's step results even on success.
+Host errors reject with a `code`, `message` and `next`. The launcher sends those fields as JSON in an error text entry.
+`INVALID_PLAN` means bad input, `PLAN_REFUSED` means denied access and `TURBO_UNAVAILABLE` means no matching bridge.
+`PAYMENT_REFUSED` means the person did not approve the payment. Earlier steps may have run. Stop and tell the person.
+`HAND_HOST_UNAVAILABLE` means sleight's Stop control isn't running, so no further step ran. Stop and tell the person.
+`HOST_OPTIONS_REFUSED` and `WORKER_ERROR` indicate host or runtime problems. On `USER_STOPPED` or `EXPIRED`,
+stop and tell the person. Never retry. Stop, Escape and expiry latch for the worker's lifetime.
+Call `await worker.close()` at session end. Start a fresh worker only for a new user request.
+The launcher closes the worker after each run.
+
 ## Generic clients
 
-[INSTALL.md](../INSTALL.md#other-mcp-clients) has the clone and the `mcpServers` entry. The launcher runs on the Node
-bundled with ChatGPT, without npm install. To use [Cursor](https://cursor.com/docs/context/mcp) without the plugin, put
-that entry in `~/.cursor/mcp.json`. Keep one route: with the plugin installed too, Cursor starts two sleight servers.
+[INSTALL.md](../INSTALL.md#other-mcp-clients) has the clone and the `mcpServers` entry. The launcher uses ChatGPT's copy
+of Node when available. Otherwise install Node 25 or later, ahead of any older `node` on your PATH. To use
+[Cursor](https://cursor.com/docs/context/mcp) without the plugin, put that entry in `~/.cursor/mcp.json`. Keep one
+route: with the plugin installed too, Cursor starts two sleight servers.
 
 After reconnecting the client, ask it to use sleight's `js` tool.
 
 These clients don't get the Claude Code pane, status line, `/sleight stop`, registered skill
 command or turbo. The relay still adds the bundled
 skill's guidance to the first engine documentation reply. Without that file, the engine's API docs
-and tools still work. Approvals use the client's form prompts when supported, otherwise sleight's
-own macOS panel. That panel names Claude under Claude Code and uses generic wording in other hosts.
+and tools still work. ChatGPT engine approvals use the client's form prompts when supported, otherwise sleight's
+own macOS panel. That panel names Claude under Claude Code and other hosts by their own name.
 Without a turn hook, the relay ends a used turn after 30 idle seconds and on disconnect. Close the
 server connection to stop the session.
 
-Update the clone with `git pull --ff-only` and reconnect. See [settings](settings.md) for approval
-overrides and [the design note](design/other-hosts.md) for protocol checks and host-testing limits.
+Update the clone with `git fetch --tags`, then `git switch --detach <next-release-tag>`, and reconnect. See
+[settings](settings.md) for approval overrides and [the design note](design/other-hosts.md) for protocol checks and
+host-testing limits.

@@ -219,13 +219,13 @@ test('benchmark store grants nothing and rejects persistence', () => {
 });
 
 test('replay feature switches reach the isolated turbo worker without credentials', async t => {
-  for (const [key, value] of Object.entries({ SLEIGHT_REPLAY_ENV: JSON.stringify({ SLEIGHT_MC1: '0', SLEIGHT_DP7: '1' }), SLEIGHT_LB12: '0', ANTHROPIC_API_KEY: 'offline-sentinel' })) {
+  for (const [key, value] of Object.entries({ SLEIGHT_REPLAY_ENV: JSON.stringify({ SLEIGHT_DP1: '0', SLEIGHT_DP2: '1' }), SLEIGHT_MT: '0', ANTHROPIC_API_KEY: 'offline-sentinel' })) {
     const previous = process.env[key]; process.env[key] = value;
     t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   }
   const session = await createSession({ origins: ['http://127.0.0.1:5413'], taskMessage: 'Read the benchmark fixture',
     forkWorker(path, args, options) {
-      assert.equal(options.env.SLEIGHT_MC1, '0'); assert.equal(options.env.SLEIGHT_DP7, '1'); assert.equal(options.env.SLEIGHT_LB12, '0');
+      assert.equal(options.env.SLEIGHT_DP1, '0'); assert.equal(options.env.SLEIGHT_DP2, '1'); assert.equal(options.env.SLEIGHT_MT, '0');
       assert.equal(options.env.ANTHROPIC_API_KEY, undefined);
       const child = new EventEmitter(), endpoint = new EventEmitter(); child.connected = endpoint.connected = true;
       child.send = frame => queueMicrotask(() => endpoint.emit('message', structuredClone(frame)));
@@ -242,7 +242,7 @@ test('replay feature switches reach the isolated turbo worker without credential
 });
 
 test('worker switch envelope rejects loader, approval and malformed data', () => {
-  for (const value of ['null', '[]', '{"NODE_OPTIONS":"1"}', '{"SLEIGHT_CONFIRM_PAYMENTS":"0"}', '{"SLEIGHT_TRACE":"1"}', '{"SLEIGHT_MC1":"yes"}'])
+  for (const value of ['null', '[]', '{"NODE_OPTIONS":"1"}', '{"SLEIGHT_CONFIRM_PAYMENTS":"0"}', '{"SLEIGHT_TRACE":"1"}', '{"SLEIGHT_DP1":"yes"}'])
     assert.throws(() => workerSwitches({ SLEIGHT_REPLAY_ENV: value }));
   assert.deepEqual(workerSwitches({}), {});
 });
@@ -342,6 +342,7 @@ test('tab-chain check requires both metadata probes and rejects intermediate tre
 
 test('CLI parsing never interprets unknown flags as a live opt-in', () => {
   assert.deepEqual(options(['--plan', '--repeat', '3', 'folder']).repeat, 3);
+  assert.equal(options(['--dry-run', 'folder']).plan, true);
   assert.throws(() => options(['--owner-present']), /Unexpected/);
   assert.throws(() => options(['--env']), /Missing value/);
   assert.throws(() => loadCheck('../x'), /Invalid/);

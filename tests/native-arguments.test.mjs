@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 import { runInNewContext } from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
-import { nativeArgumentError, nativeArgumentsProblem } from '../plugins/sleight/lib/native-arguments.mjs';
+import { nativeArgumentError, nativeArgumentsProblem, glideArgumentError, engineTypeTextField } from '../plugins/sleight/lib/native-arguments.mjs';
 import { guardedCode } from '../plugins/sleight/lib/document-scope.mjs';
 import { QUIT_KEY_REFUSAL } from '../plugins/sleight/lib/quit-key.mjs';
 
@@ -12,6 +12,16 @@ const signatures = { pressKey: 'pressKey(key: string, options?: PressKeyOptions)
 const signature = signatures.pressKey;
 const tree = 'Window: "Draft", App: Fixture Editor.\n0 standard window Draft\n\t1 text field (settable) Body';
 const window = { title: 'Draft', app: 'Fixture Editor', url: null };
+
+test('typing recovery reads field metadata at the role boundary or after a comma', () => {
+  // TextEdit's focused field in nl1-textedit.txt supplies the row and footer shape.
+  const focused = body => `Window: "Draft", App: TextEdit.\n0 standard window Draft\n\t1 ${body}\n\nThe focused UI element is 1 ${body}`;
+  // strip2 F5 (D157): a password-like title no longer decides, so the plain role does.
+  assert.equal(engineTypeTextField(focused('text field (focused, settable) Name Value: password')), 'plain');
+  assert.equal(engineTypeTextField(focused('text field (focused, settable) Value: •••')), undefined);
+  assert.equal(engineTypeTextField(focused('text field (focused, settable) Name, Value: password')), 'plain');
+});
+
 function fixture(t, options = {}) {
   const clientIn = new PassThrough(), clientOut = new PassThrough();
   const serverIn = new PassThrough(), serverOut = new PassThrough();
@@ -29,6 +39,31 @@ function fixture(t, options = {}) {
 }
 
 const scrollRefusal = 'sleight: invalid native arguments. Engine App.scroll(<observed element number or [x, y]>, direction, pages?: number) e.g. scroll(23, "down", 1); nothing was sent';
+test('Glide admission parses normalized pixel scrolls and mixed drag targets without widening engine arguments', () => {
+  for (const [method, args] of [
+    ['scroll', [29, 'down', { pixels: 700 }]], ['scroll', [[450, 420], 'down', { pixels: 6000 }]],
+    ['drag', [4, [200, 140]]], ['drag', [[200, 140], 4]], ['drag', [4, 5]],
+  ]) {
+    assert.equal(glideArgumentError(method, args), undefined);
+    assert.ok(nativeArgumentError(method, args), `${method} remains refused by the engine parser`);
+  }
+  for (const args of [[29, 'down', { pixels: '700' }], [29, 'down', { pixels: 0 }],
+    [29, 'down', { pixels: -1 }], [29, 'down', { pixels: 100001 }], [29, 'down', { pixels: 1, pages: 1 }],
+    [29, 'down', { pages: 1 }], [29, 'down', 0], [29, 'down', 101], [29, 'sideways', 1], [29, 'down']])
+    assert.match(glideArgumentError('scroll', args), /Glide App\.scroll/);
+  assert.match(glideArgumentError('drag', [4, 4]), /Glide App\.drag/);
+});
+
+for (const [label, method, args] of [
+  ['negative element', 'scroll', [-1, 'down', 1]],
+  ['three-coordinate point', 'scroll', [[1, 2, 3], 'down', 1]],
+  ['null coordinate', 'scroll', [[null, 1], 'down', 1]],
+  ['string coordinate', 'scroll', [['1', 2], 'down', 1]],
+  ['extra scroll argument', 'scroll', [4, 'down', 1, 'x']],
+  ['extra drag argument', 'drag', [4, [1, 2], 'x']],
+]) test(`Glide argument defence refuses ${label}`, () => {
+  assert.match(glideArgumentError(method, args), new RegExp(`Glide App\\.${method}`));
+});
 for (const blocked of [true, false]) {
   const expected = blocked ? QUIT_KEY_REFUSAL : scrollRefusal + '.';
   test(`SCR1C literal scroll with ${blocked ? 'blocked' : 'unblocked'} hold chooses the specific refusal before send`, t => {

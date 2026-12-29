@@ -160,7 +160,7 @@ test('native and portable ladder, key and settle tables match the specified wire
   assert.match(settle, /QuietMs = 120, CapMs = 1500, PollMs = 100/);
   assert.match(settle, /RemovePropertyChangedEventHandler/); assert.match(settle, /RemoveStructureChangedEventHandler/);
   assert.match(settle, /RemoveFocusChangedEventHandler/); assert.match(settle, /previous != null && current != null && previous == current/);
-  assert.match(actions, /plan\.ReadId != readId/); assert.match(actions, /SequenceEqual\(node\.Element\.GetRuntimeId\(\)\)/);
+  assert.match(actions, /plan\.ReadId != readId/); assert.doesNotMatch(actions, /GetRuntimeId\(/);
   assert.match(actions, /plan\.ProcessStart != latestWindow\.ProcessStart/); assert.match(actions, /PASSWORD_TARGET/);
   assert.match(native('DriverInput.cs'), /GetGUIThreadInfo/); assert.match(native('DriverInput.cs'), /VkKeyScanExW/);
   assert.match(native('DriverInput.cs'), /MapVirtualKeyExW/); assert.match(native('DriverInput.cs'), /PhysicalToLogicalPointForPerMonitorDPI/);
@@ -257,6 +257,7 @@ test('native paste uses only a writable edit character route beside the read-onl
 test('native text pump bounds chunks and reports partial progress without treating WM_NULL as a queue drain', () => {
   const source = native('DriverInput.cs');
   assert.match(source, /PumpText/); assert.match(source, /typed=/);
+  assert.doesNotMatch(source, /SendMessageTimeoutW\(hwnd, 0, UIntPtr.Zero/);
   assert.match(source, /1816/); assert.match(source, /256/); assert.match(source, /64/);
 });
 test('native provider mapping and cached focus callbacks preserve specific failures', () => {
@@ -292,10 +293,9 @@ test('bare cua actions emit returned limitations beside the tree', async () => {
   assert.ok(writes.some(text => text.includes('modifier-state-not-applied')));
 });
 
-test('native settle polling preserves the read reserve and provider reads cannot bypass cancellation', () => {
+test('native actions skip settle polling and provider reads cannot bypass cancellation', () => {
   const source = native('DriverActions.cs');
-  const snapshot = source.slice(source.indexOf('    string Snapshot('));
-  assert.match(snapshot, /Driver\.Now\(\) < deadline - 2750/);
+  assert.doesNotMatch(source, /settle\.Wait|Snapshot\(/);
   assert.match(source, /Effect\(\(\) => EffectBoundary\(node, window\), \(\) => p.SetValue\(plan.Text\)\)/);
   assert.match(source, /Effect\(\(\) => EffectBoundary\(node, window\), found.Select\)/);
 });

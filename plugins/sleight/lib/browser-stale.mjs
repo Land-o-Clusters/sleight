@@ -1,5 +1,6 @@
 import { literalElements } from './literal-elements.mjs';
 import { promptNotice } from './prompt-notice.mjs';
+import { treeRowFieldsCode } from './tree-fields.mjs';
 
 const actions = new Set(['click', 'doubleClick', 'rightClick', 'setValue', 'typeText', 'pressKey', 'paste',
   'scroll', 'selectText', 'performSecondaryAction', 'performAction']);
@@ -39,7 +40,7 @@ function sameRow(was, now) {
   return full.startsWith(bare) && (full.length === bare.length || full[bare.length] === ',' || full[bare.length] === '\n');
 }
 
-function install(cua, config, parse, methods, samePage, sameRow) {
+function install(cua, config, parse, methods, samePage, sameRow, treeRowFields) {
   let state = globalThis.__sleightBrowserStale;
   if (!state) {
     state = globalThis.__sleightBrowserStale = { config, wrapped: new WeakMap(), owners: new Map(), browsers: new WeakSet(), call: new WeakMap() };
@@ -91,7 +92,8 @@ function install(cua, config, parse, methods, samePage, sameRow) {
             // is another day. A bare-role parent ("row", "group") names nothing, so that line stops. Literals on more than
             // one tab in a call never recover.
             const parentOf = (tree, number) => tree?.parents?.[number] == null ? null : tree.rows[tree.parents[number]];
-            const sameParent = (n, number) => /\b(?:ID|Description|Help): /.test(seen.rows[n]) || seen.parents?.[n] !== undefined &&
+            const sameParent = (n, number) => treeRowFields(seen.rows[n] ?? '').fields.some(([key, value]) =>
+              value && ['ID', 'Description', 'Help'].includes(key)) || seen.parents?.[n] !== undefined &&
               !/^[a-z][a-z ]*(?: \([^)]*\))*$/.test(seen.parents[n] ?? '') &&
               (seen.parents[n] === null ? parentOf(fresh, number) === null : sameRow(seen.parents[n], parentOf(fresh, number)));
             if (current.order.length > 1 && (call.shifted || shifted)) {
@@ -195,7 +197,7 @@ export function createBrowserStaleGuard() {
         batchTimeout: promptNotice(/* lean notice */ ': tab read timed out (1.5 s). Read this tab again.', prompt),
         batchMissing: promptNotice(/* lean notice */ ' changed, is missing or ambiguous. Read this tab again.', prompt),
         batchMoved: promptNotice(/* lean notice */ ': the tab renumbered; the observed row is unique.', prompt) };
-      return `(${install.toString()})(cua,${JSON.stringify(config)},${parseTree.toString()},${JSON.stringify([...actions])},${samePage.toString()},${sameRow.toString()});\n${code}`;
+      return `(${install.toString()})(cua,${JSON.stringify(config)},${parseTree.toString()},${JSON.stringify([...actions])},${samePage.toString()},${sameRow.toString()},${treeRowFieldsCode()});\n${code}`;
     },
   };
 }

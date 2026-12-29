@@ -5,7 +5,7 @@ export const codeInspectionRefusal = /* notice */ 'sleight: cannot inspect JavaS
 const memberName = node => node?.type === 'MemberExpression'
   ? node.computed ? literalValue(node.property) : node.property.name : undefined;
 const guarded = new Set(['typeText', 'setValue', 'pressKey', 'click', 'doubleClick', 'rightClick', 'paste', 'scroll',
-  'selectText', 'performAction', 'performSecondaryAction', 'drag', 'fill', 'type', 'pressSequentially', 'press',
+  'selectText', 'performAction', 'performSecondaryAction', 'drag', 'fill', 'fillBatch', 'run', 'type', 'pressSequentially', 'press',
   'goto', 'createBrowserTab', 'back', 'forward', 'reload']);
 const parentsOf = nodes => {
   const parents = new Map();

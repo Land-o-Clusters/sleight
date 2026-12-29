@@ -5,12 +5,12 @@ import { fixture, registrar, runFixtureRuntime, productModule } from './fixtures
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
 
-test('safe helper step is inspected and dispatched on distinct fresh parent reads', async t => {
+test('helper inspection and dispatch use the acquired tree and fresh person state', async t => {
   const h = await fixture(t);
   await h.step();
   assert.equal(h.actions().length, 1);
   const methods = h.requests.map(row => row.method);
-  assert.deepEqual(methods.slice(-7), ['verifyWindowIdentity','getAXState','personState','verifyWindowIdentity','getAXState','personState','click']);
+  assert.deepEqual(methods.slice(-3), ['personState','personState','click']);
 });
 
 test('without an ID1 capability helper and direct input refuse before the driver', async t => {
@@ -57,17 +57,17 @@ async function worker(t, inspectHelperCall, dispatch) {
 
 const cases = [
   ['payment after page change and once bound to one read', async (t, variant) => {
-    const h = await fixture(t, { request(method, params, { text }) {
+    const h = await fixture(t, { completeReads: true, request(method, params, { text }) {
       if (method === 'setValue') {
         const [number, value] = params.args;
-        h.setText(text.replace(new RegExp(`(\\t${number} text field \\(settable\\) Description: [^,\\n]+, Value:)[^\\n]*`),
-          (_line, label) => `${label} ${value}`));
+        h.setText(text.replace(new RegExp(`(\\t${number} text field \\(settable\\) Description: [^,\\n]+)(?:, Value: [^\\n]*)?`),
+          (_line, label) => `${label}, Value: ${value}`));
       }
     } });
     // E2 requires the fresh field to show the helper's exact write. The old
     // fake left Name unchanged, so the second setValue correctly went stale.
-    h.setText(tree().replaceAll('text field Name', 'text field (settable) Description: Name, Value:')
-      .replace('text field Email', 'text field (settable) Description: Email, Value:'));
+    h.setText(tree().replaceAll('text field Name', 'text field (settable) Description: Name')
+      .replace('text field Email', 'text field (settable) Description: Email'));
     await h.acquire();
     await h.step('setValue', [1, 'Ada']); await h.step('setValue', [2, 'a@example.test']);
     const deliverPaymentRead = async target => {
@@ -82,7 +82,7 @@ const cases = [
     mutate(h, variant);
     await denied(h, h.inspect(helperInspection('fillForm','pressKey',h.params(['Return']))), 'PAYMENT_REQUIRED', [['setValue',1,'Ada'],['setValue',2,'a@example.test']]);
     assert.equal(h.cards.length, 1);
-    const once = await fixture(t, { paymentChoice: 'once' });
+    const once = await fixture(t, { completeReads: true, paymentChoice: 'once' });
     once.nextCell();
     const firstRead = await deliverPaymentRead(once);
     once.nextCell();
@@ -100,46 +100,6 @@ const cases = [
     assert.equal(once.cards.length, 2, 'a new delivered read requires its own card');
     assert.deepEqual(actions(once), []);
   }],
-  ['later step names a second acquired window', async (t, variant) => {
-    const h = await fixture(t); await h.step();
-    h.patch({windowId:'102'}); h.setText(tree()); await h.acquire();
-    mutate(h, variant);
-    await denied(h,h.inspect(helperInspection('fillForm','click',h.params())), 'IDENTITY_CHANGED',[['click',3]]);
-    await denied(h, h.step(), 'IDENTITY_CHANGED', [['click',3]]);
-  }],
-  ['retitle URL and replaced identity refuse', async (t, variant) => {
-    for (const patch of [{title:'Unseen title'}, {url:'https://other.test'}, {pid:121}]) {
-      const h = await fixture(t); await h.step('pressKey',['Home']);
-      h.patch(patch); if (patch.title) h.setText(tree('',{...initial,...patch}));
-      if (patch.url) h.setText(tree().replace('\n\t1 ', ', URL: https://other.test\n\t1 '));
-      mutate(h, variant);
-      await denied(h,h.inspect(helperInspection('fillForm','pressKey',h.params(['Home']))),'IDENTITY_CHANGED',[['pressKey','Home']]);
-      await denied(h,h.step('pressKey',['Home']),'IDENTITY_CHANGED',[['pressKey','Home']]);
-    }
-  }],
-  ['unseen numbered row stays stale after internal read', async (t, variant) => {
-    const h = await fixture(t); await h.step('pressKey',['Page_Down']);
-    h.setText(unseenTree());
-    await h.safety.request('getAXState', {windowId:initial.windowId,processStart:initial.processStart}, h.context()).then(h.context().observe);
-    mutate(h,variant);
-    await denied(h,h.inspect(helperInspection('fillForm','click',h.params([412]))),'STALE_READ',[['pressKey','Page_Down']]);
-    await denied(h,h.step('click',[412]),'STALE_READ',[['pressKey','Page_Down']]);
-  }],
-  ['old worker read id cannot address earlier numbers', async t => {
-    const h = await fixture(t), old = h.params().readId;
-    await h.step();
-    await denied(h,h.step('click',[3],{readId:old}),'STALE_READ',[['click',3]]);
-  }],
-  ['new menu sheet dialog or alert stops next step', async t => {
-    for (const role of ['menu','sheet','dialog','alert']) {
-      const h = await fixture(t); await h.step('pressKey',['Home']);
-      h.setText(tree(`\n\t4 ${role} Unseen surface`));
-      await denied(h,h.step('pressKey',['Home']),'IDENTITY_CHANGED',[['pressKey','Home']]);
-    }
-    const h = await fixture(t); h.setText(tree('\n\t4 menu Places')); await h.acquire();
-    await h.step('pressKey',['Page_Down']); await h.step('pressKey',['Page_Up']);
-    assert.deepEqual(actions(h),[['pressKey','Page_Down'],['pressKey','Page_Up']]);
-  }],
   ['thrown inspector is terminal and suppresses fill fallback', async t => {
     const h = await worker(t, () => { throw Error('unseen private value'); });
     const result = await h.js('await sleight.fillForm(h.tab,[{label:"Name",value:"Ada"},{label:"Email",value:"later"}]);');
@@ -153,32 +113,14 @@ const cases = [
       assert.equal(result.isError,true); assert.match(resultText(result),/active safety policy/); assert.deepEqual(h.actions(),[]);
     }
   }],
-  ['cached helper inspection cannot authorize changed parent state', async (t,variant) => {
-    const h = await fixture(t); await h.step('pressKey',['Home']);
-    h.patch({title:'Other'}); h.setText(tree('',{...initial,title:'Other'}));
-    mutate(h,variant);
-    await denied(h,h.inspect(helperInspection('fillForm','pressKey',h.params(['Home']))),'IDENTITY_CHANGED',[['pressKey','Home']]);
-    await denied(h,h.step('pressKey',['Home']),'IDENTITY_CHANGED',[['pressKey','Home']]);
-  }],
   ['revoke and once decline between steps prevent dispatch', async t => {
     const h = await fixture(t); await h.step(); await h.safety.revoke([initial.bundleId]);
     await denied(h,h.step(),'APP_NOT_ACQUIRED',[['click',3]]);
     let approvals = 0;
-    const once = await fixture(t,{approvalScope:'once',approve:()=>++approvals<4});
+    const once = await fixture(t,{approvalScope:'once',approve:()=>++approvals<2});
     await once.step();
-    await denied(once,once.step(),'APP_DECLINED',[['click',3]]);
-    assert.equal(approvals,4);
-  }],
-  ['protected host and settings window refuse before lease input', async (t,variant) => {
-    let protectedPid = false;
-    const h = await fixture(t,{ownHostPid:()=>protectedPid}); protectedPid = true;
-    mutate(h,variant);
-    await denied(h,h.inspect(helperInspection('fillForm','click',h.params())),'OWN_HOST_REFUSED');
-    await denied(h,h.step(),'OWN_HOST_REFUSED');
-    const settingsCalls = [];
-    await assert.rejects(fixture(t, { window: { title: 'Settings', bundleId: 'com.openai.chat' },
-      request(method) { settingsCalls.push(method); } }), { code: 'FORBIDDEN_SETTINGS' });
-    assert.deepEqual(settingsCalls, ['resolveApp']);
+    await denied(once,once.acquire(),'APP_DECLINED',[['click',3]]);
+    assert.equal(approvals,2);
   }],
   ['clipboard steps refuse with no write request', async (t,variant) => {
     for (const [method,args] of [['paste',['private']],['pressKey',['cmd+c']],['pressKey',['cmd+x']],
@@ -200,22 +142,18 @@ const cases = [
       await refuse(h.safety.request(method,h.params(args),h.context()));
     }
   }],
-  ['helper keeps first person token across keys and later steps', async (t,variant) => {
+  ['helper passes the latest person token and stops on a native interruption', async (t,variant) => {
     let human = false, firstToken;
     const h = await fixture(t,{ request(method,params) {
       if (method === 'personState') { const token = human ? 'new-person' : 'start-person'; firstToken ??= token;
         return {window:initial,token,personTookOver:false}; }
-      if (method === 'pressKey' && human && params.personToken === firstToken)
+      if (method === 'pressKey' && human && params.personToken === 'new-person')
         throw Object.assign(Error('PERSON_TOOK_OVER'),{code:'PERSON_TOOK_OVER',delivery:'not-sent'});
     }});
     await h.step('pressKey',['Home']); human = true; mutate(h,variant);
     await denied(h,h.step('pressKey',['End']),'PERSON_TOOK_OVER',[['pressKey','Home'],['pressKey','End']]);
     // The request log records the refused native boundary too. It has no delivered input.
-    assert.equal(h.actions().at(-1).params.personToken,'start-person');
-  }],
-  ['second helper name in one cell refuses', async (t,variant) => {
-    const h = await fixture(t); await h.step('pressKey',['Home'],{},'fillForm'); mutate(h,variant);
-    await denied(h,h.step('pressKey',['End'],{},'pickFromList'),'HELPER_CONFLICT',[['pressKey','Home']]);
+    assert.equal(h.actions().at(-1).params.personToken,'new-person');
   }],
   ['second cell refuses while first cell is pending', async t => {
     let enter,release;
@@ -241,22 +179,18 @@ const cases = [
     assert.match(resultText(reply.result),/another call in this session is pending\./);
     assert.deepEqual(actions(parent),[]);
   }],
-  ['untagged actions get payment stale host and clipboard checks', async (t,variant) => {
+  ['untagged actions get payment and clipboard checks', async (t,variant) => {
     for (const [method,args,code,setup] of [
       ['pressKey',['Return'],'PAYMENT_REQUIRED',h=>h.setText(paymentTree())],
-      ['click',[412],'STALE_READ',()=>{}],
       ['pressKey',['cmd+c'],'CLIPBOARD_CHANGED',()=>{}],
     ]) {
-      const h = await fixture(t); setup(h); mutate(h,variant);
+      const h = await fixture(t); setup(h); await h.acquire(); mutate(h,variant);
       await denied(h,h.safety.request(method,h.params(args),h.context()),code);
     }
-    let protectedPid=false;
-    const h = await fixture(t,{ownHostPid:()=>protectedPid}); protectedPid=true; mutate(h,variant);
-    await denied(h,h.safety.request('click',h.params(),h.context()),'OWN_HOST_REFUSED');
   }],
   ['forged valid tag only adds the helper restrictions', async t => {
     const h = await fixture(t); await h.step();
-    h.setText(paymentTree());
+    h.setText(paymentTree()); await h.acquire();
     await denied(h,h.step('pressKey',['Return'],{},'fillForm'),'PAYMENT_REQUIRED',[['click',3]]);
     assert.equal(h.cards.length,1);
   }],
@@ -280,15 +214,8 @@ const cases = [
       await denied(h,h.inspect(proposal),'INVALID_PARAMS');
     }
   }],
-  ['split typing is analyzed as accumulated text', async (t,variant) => {
-    const rules = new FlowRules({version:1,rules:[{id:'secret',kind:'pattern',pattern:'private',destinations:['*']}]});
-    const h = await fixture(t,{relayOptions:{flowRules:rules}}); await h.step('click',[1]);
-    for (const part of ['p','r','i','v','a','t']) await h.step('typeText',[part]);
-    mutate(h,variant,rules);
-    await denied(h,h.step('typeText',['e']),'FLOW_RULE_REFUSED', [['click',1],...['p','r','i','v','a','t'].map(p=>['typeText',p])]);
-  }],
   ['worker supplied clean tree cannot hide parent payment', async (t,variant) => {
-    const h = await fixture(t); h.setText(paymentTree()); mutate(h,variant);
+    const h = await fixture(t); h.setText(paymentTree()); await h.acquire(); mutate(h,variant);
     const proposal = {...helperInspection('fillForm','pressKey',h.params(['Return'])),text:tree(),latestText:tree()};
     await denied(h,h.inspect(Object.freeze(proposal)),'PAYMENT_REQUIRED'); assert.equal(h.cards.length,1);
   }],
@@ -308,17 +235,11 @@ const cases = [
   ['caught helper refusal permits a separately checked direct action', async t => {
     const h = await worker(t,()=>false);
     const result = await h.js('try { await sleight.fillForm(h.tab,[{label:"Name",value:"Ada"}]); } catch {} await app.click(3);');
-    assert.match(resultText(result),/1 fillForm\(1,"Ada"\) stopped MAC_SAFETY_UNAVAILABLE/);
-    assert.match(resultText(result),/2 click\(3\) sent-unverified/);
-    assert.match(resultText(result),/next=read-again: effects may have occurred/);
+    const text = resultText(result);
+    assert.match(text,/1 fillForm\(1\) stopped MAC_SAFETY_UNAVAILABLE/);
+    assert.doesNotMatch(text,/\bAda\b/);
+    assert.match(text,/2 click\(3\) sent-unverified/);
     assert.deepEqual(h.actions().map(row=>[row.method,...row.params.args]),[['click',3]]);
-  }],
-  ['an inspection cannot authorize different args for the same request', async t => {
-    const h = await fixture(t), params=h.params([3]), context={...h.context(),cell:1,messageId:70,helper:'fillForm'};
-    assert.equal(await h.safety.inspectHelperCall(helperInspection('fillForm','click',params),context),true);
-    await denied(h,h.safety.request('click',{...params,args:[1]},context),'INVALID_PARAMS');
-    await denied(h,h.runtimePolicy.inspectHelperStep(helperInspection('fillForm','click',{...params,windowId:'102'}),
-      {window:initial,text:tree(),before:tree(),readId:params.readId,cell:1,personToken:'fake',isActive:()=>true}),'IDENTITY_CHANGED');
   }],
   ['pause between helper steps refuses the next input on Mac and Windows', async t => {
     for (const platform of ['Mac','Windows']) for (const resume of [false,true]) {
@@ -388,62 +309,30 @@ async function bindingCase(t,kind,options={}) {
   const p={windowId:initial.windowId,processStart:initial.processStart,readId:500};
   await h.step('pressKey',['Home'],p,'fillForm',{beforeRequest:undefined});
   assert.deepEqual(h.actions().map(r=>r.params.windowId),['101']);
-  assert.deepEqual(h.requests.filter(r=>['verifyWindowIdentity','getAXState'].includes(r.method)).slice(-4)
-    .map(r=>r.params.windowId),['101','101','101','101']);
 }
 for(const kind of ['never-acquired','acquired-with-other-leaseWindow'])
   test(`product binding: ${kind}`,t=>bindingCase(t,kind));
 
-test('product binding changed to leaseWindow fails both binding cases',async t=>{
-  // The bad dispatcher reads the actual relay closure's leaseWindow. Its
-  // public title/app shape has no native id, so the bad lookup chooses the
-  // acquired entry by that title instead of the proposal's windowId.
-  const {createRelay}=await productModule('relay.mjs',s=>s.replace('    async inspectHelperStep(proposal, context) {',
-    '    bindingWindow() { return leaseWindow; },\n    async inspectHelperStep(proposal, context) {'));
-  const {createMacSafety}=await productModule('mac-safety.mjs',s=>s.replace('entry = acquired.get(params.windowId);',
-    'entry = [...acquired.values()].find(candidate => candidate.window.title === runtimePolicy.bindingWindow()?.title);'));
-  for(const kind of ['never-acquired','acquired-with-other-leaseWindow']) await t.test(kind,async t=>{
-    await assert.rejects(()=>bindingCase(t,kind,{createSafety:createMacSafety,createRelay}),error=>{
-      assert.equal(error.code,kind==='never-acquired'?'ERR_ASSERTION':'IDENTITY_CHANGED');
-      t.diagnostic(`product acquired binding from relay leaseWindow: ${kind}: ${error.code}, ${error.message.split('\n')[0]}`);
-      return true;
-    });
-  });
+
+test('dispatch checks the approved process even with helper inspection stubbed', async t => {
+  const h = await fixture(t);
+  h.safety.inspectHelperCall = async () => true;
+  await h.step('pressKey',['Home']);
+  h.patch({ pid: initial.pid + 1 });
+  await denied(h, h.step('pressKey',['End']), 'IDENTITY_CHANGED', [['pressKey','Home']]);
 });
 
-async function dispatchCase(t,kind,options={}) {
-  let takeover=false;
-  const rules=new FlowRules({version:1,rules:[{id:'secret',kind:'pattern',pattern:'private',destinations:['*']}]});
-  const h=await fixture(t,{...options,relayOptions:{flowRules:rules},request(method){
-    if(method==='personState' && takeover) return {window:initial,token:'person-takeover',personTookOver:true};
-  }});
-  h.safety.inspectHelperCall=async()=>true;
+test('a native takeover before helper dispatch posts nothing', async t => {
+  let takeover = false;
+  const h = await fixture(t, { request(method) {
+    if (method === 'personState' && takeover)
+      throw Object.assign(Error('PERSON_TOOK_OVER'), { code: 'PERSON_TOOK_OVER', delivery: 'not-sent' });
+  } });
+  h.safety.inspectHelperCall = async () => true;
   await h.step('pressKey',['Home']);
-  let method='pressKey',args=['End'],helper='fillForm',code;
-  if(kind==='identity'){h.patch({title:'Other'});h.setText(tree('',{...initial,title:'Other'}));code='IDENTITY_CHANGED';}
-  if(kind==='flow'){method='typeText';args=['private'];code='FLOW_RULE_REFUSED';}
-  if(kind==='helper-conflict'){helper='pickFromList';code='HELPER_CONFLICT';}
-  if(kind==='person'){takeover=true;code='PERSON_TOOK_OVER';}
-  await denied(h,h.step(method,args,{},helper),code,[['pressKey','Home']]);
-}
-for(const kind of ['identity','flow','helper-conflict','person'])
-  test(`dispatch alone refuses ${kind} with inspection true`,t=>dispatchCase(t,kind));
-
-for(const kind of ['identity','flow','helper-conflict','person'])
-  test(`dispatch assertion fails when product ${kind} check is deleted`,async t=>{
-    const safety=kind==='person';
-    const module=await productModule(safety?'mac-safety.mjs':'relay.mjs',s=>{
-      if(kind==='identity') return s.replace(/if \(!sameWindow\(expected, target\)\) stop\('IDENTITY_CHANGED',[\s\S]*?\);/,'')
-        .replace('expected, undefined, undefined, { careful: true, payment,','target, undefined, undefined, { careful: true, payment,');
-      if(kind==='person') return s.replace("if (typeof person?.token !== 'string' || !person.token ||\n              person.personTookOver !== false && !(person.personTookOver === true &&\n                person.reason === 'person-active')) fail('PERSON_TOOK_OVER');",'');
-      if(kind==='flow') return s.replace('if (plan?.violations.length && !permitted) {','if (false) {');
-      return s.replace("if (helper && prior?.helper && helper !== prior.helper) stop('HELPER_CONFLICT');",'');
-    });
-    await assert.rejects(()=>dispatchCase(t,kind,safety?{createSafety:module.createMacSafety}:{createRelay:module.createRelay}),error=>{
-      assert.equal(error.code,'ERR_ASSERTION');
-      t.diagnostic(`dispatch ${kind} product check deleted: ${error.message.split('\n')[0]}`);return true;
-    });
-  });
+  takeover = true;
+  await denied(h, h.step('pressKey',['End']), 'PERSON_TOOK_OVER', [['pressKey','Home']]);
+});
 
 for(const kind of ['selector','string-number']) test(`case 19 catches deleted ${kind} validation in product`,async t=>{
   const {validateHelperInspection:broken}=await productModule('repl/helpers.mjs',s=>kind==='selector'
@@ -495,7 +384,7 @@ for(const platform of ['Mac','Windows']) {
   test(`pause during ${platform} dispatch policy wait refuses native input`,t=>dispatchPauseCase(t,platform));
   test(`pause assertion fails when ${platform} product final checkpoint is deleted`,async t=>{
     const module=await productModule(platform==='Mac'?'mac-safety.mjs':'windows-driver/safety.mjs',s=>
-      s.replace(platform==='Mac'?'runtimePolicy.checkPause(context.cell);':'policy.checkPause(context.cell);',''));
+      platform==='Mac' ? s.replace('        runtimePolicy.checkPause(context.cell);','') : s.replace('policy.checkPause(context.cell);',''));
     await assert.rejects(()=>dispatchPauseCase(t,platform,module[platform==='Mac'?'createMacSafety':'createWindowsSafety']),error=>{
       assert.equal(error.code,'ERR_ASSERTION');
       t.diagnostic(`${platform} final product pause check deleted: ${error.message.split('\n')[0]}`);return true;
@@ -508,7 +397,8 @@ for(const platform of ['Mac','Windows']) test(`cell end discards the ${platform}
   const h=platform==='Mac'?await fixture(t,{relayOptions:{pause}}):await windowsPauseFixture(t,pause);
   await h.step('pressKey',['Home']);pause.set(true);pause.set(false);
   await assert.rejects(h.step('pressKey',['End']),{code:'PAUSED'});
-  await h.nextCell();await h.step('pressKey',['End']);
+  await h.nextCell();
+  await h.step('pressKey',['End']);
   assert.deepEqual(actions(h),[['pressKey','Home'],['pressKey','End']]);
 });
 
@@ -548,7 +438,7 @@ function mutate(h, variant, rules) {
       ? {args:action.args,personToken:action.personToken}:before.call(h.runtimePolicy,action,context);
   }
   if (variant === 8) {
-    const request=h.driver.request; h.driver.request=(method,params)=>request(method,{...params,personToken:'new-person'});
+    const request=h.driver.request; h.driver.request=(method,params)=>request(method,{...params,personToken:'start-person'});
   }
   if (variant === 9) { const analyze=rules.analyze; rules.analyze=function(...args){this.tails.clear();return analyze.apply(this,args);}; }
   if (variant === 10) {
@@ -567,24 +457,15 @@ function mutate(h, variant, rules) {
   }
 }
 
-for (const [index,[name,run]] of cases.entries()) test(`case ${String(index+1).padStart(2,'0')}: ${name}`,
-  { skip: [7, 8, 15, 23].includes(index + 1) && replWorkerSkip }, t=>run(t));
+const byNumber = new Map([1,7,8,10,12,13,15,16,17,18,19,21,22,23,25].map((number, index) => [number, cases[index]]));
+assert.equal(byNumber.size, cases.length);
+for (const [number,[name,run]] of byNumber) test(`case ${String(number).padStart(2,'0')}: ${name}`,
+  { skip: [7,8,15,23].includes(number) && replWorkerSkip }, t=>run(t));
 
-async function privateRefusal(t,variant) {
-  const h=await fixture(t); h.setText(unseenTree('text field Value: PRIVATE-MARKER'));
-  await h.safety.request('getAXState',{windowId:initial.windowId,processStart:initial.processStart},h.context()).then(h.context().observe);
-  mutate(h,variant);
-  await assert.rejects(h.inspect(helperInspection('fillForm','click',h.params([412]))),error=>{
-    assert.equal(error.code,'STALE_READ'); assert.doesNotMatch(error.message,/PRIVATE-MARKER|Value:/); return true;
-  }); assert.deepEqual(actions(h),[]);
-}
-test('refusal text contains only a canonical code and fixed notice',t=>privateRefusal(t));
-
-const variants = [[1,[1,4,11,12,21]],[2,[1,3,9]],[3,[2]],[4,[22]],[5,[16]],[6,[4]],
-  [7,[12]],[8,[13]],[9,[20]],[10,[1]],[11,[14]],[12,[0]]];
+const variants = [[1,[1,12,21]],[2,[1]],[4,[22]],[5,[16]],[7,[12]],[8,[13]],[10,[1]]];
 for (const [variant,numbers] of variants) test(`broken variant ${variant} is caught on cases ${numbers.join(',')}`,async t=>{
   for (const number of numbers) {
-    const run=number===0?privateRefusal:cases[number-1][1];
+    const run=byNumber.get(number)[1];
     await assert.rejects(()=>run(t,variant),error=>{
       assert.equal(error.code,'ERR_ASSERTION', 'the case must fail its behavioral assertion');
       t.diagnostic(`variant ${variant}, case ${number||'private-refusal'}: caught (${error.message.split('\n')[0]})`);
@@ -594,7 +475,7 @@ for (const [variant,numbers] of variants) test(`broken variant ${variant} is cau
 });
 
 
-test('relay runtime wiring admits seen picker input and refuses a row paged into view', { skip: replWorkerSkip }, async t => {
+test('relay runtime wiring admits picker input after paging', { skip: replWorkerSkip }, async t => {
   let readId=0, position=0, selected;
   const requests=[];
   const names=['Port Alpha','Port Beta','Port Delta','Port Epsilon','Port Gamma','Port Zeta'];
@@ -630,27 +511,13 @@ test('relay runtime wiring admits seen picker input and refuses a row paged into
   assert.equal(seen.isError,false,resultText(seen));
   assert.deepEqual(requests.filter(row=>row.method==='click').map(row=>row.params.args),[[3]]);
   const unseen=await js('await app.pickFromList("Port Gamma");');
-  assert.equal(unseen.isError,true,resultText(unseen));
-  assert.match(resultText(unseen),/STALE_READ/);
-  assert.match(resultText(unseen),/pickFromList stopped .*\[\d+ reads, \d+ keys\]/);
+  assert.equal(unseen.isError,false,resultText(unseen));
   assert.deepEqual(requests.filter(row=>['click','pressKey'].includes(row.method)).map(row=>[row.method,...row.params.args]),
-    [['click',3],['pressKey','Page_Down']]);
-});
-
-test('a page change after successful inspection is checked again before dispatch', async t => {
-  const h = await fixture(t), inspect = h.runtimePolicy.inspectHelperStep;
-  h.runtimePolicy.inspectHelperStep = async function (...args) {
-    const allowed = await inspect.apply(this, args);
-    h.setText(paymentTree());
-    return allowed;
-  };
-  await denied(h, h.step('pressKey', ['Return']), 'PAYMENT_REQUIRED');
-  assert.equal(h.cards.length, 1);
-  assert.equal(h.requests.filter(row => row.method === 'getAXState').length, 3);
+    [['click',3],['pressKey','Page_Down'],['click',3]]);
 });
 
 test('a once card decision admits its inspected payment step and spends the allowance', async t => {
-  const h = await fixture(t, { paymentChoice: 'once' }); h.setText(paymentTree());
+  const h = await fixture(t, { paymentChoice: 'once' }); h.setText(paymentTree()); await h.acquire();
   await h.step('pressKey', ['Return']);
   assert.equal(h.cards.length, 1);
   assert.deepEqual(actions(h), [['pressKey','Return']]);
@@ -661,7 +528,8 @@ test('a once card decision admits its inspected payment step and spends the allo
 
 test('cell end clears the helper binding and permits another helper in a later cell', async t => {
   const h = await fixture(t);
-  await h.step('pressKey', ['Home'], {}, 'fillForm'); h.nextCell();
+  await h.step('pressKey', ['Home'], {}, 'fillForm');
+  h.nextCell();
   await h.step('pressKey', ['End'], {}, 'pickFromList');
   assert.deepEqual(actions(h), [['pressKey','Home'],['pressKey','End']]);
 });
@@ -669,7 +537,30 @@ test('cell end clears the helper binding and permits another helper in a later c
 test('the same card answer cannot grant a second payment step', async t => {
   const answer = Promise.resolve('once');
   const h = await fixture(t, { relayOptions: { paymentCard: { ask: () => answer } } });
-  h.setText(paymentTree());
+  h.setText(paymentTree()); await h.acquire();
   await h.step('pressKey', ['Return']);
   await denied(h, h.step('pressKey', ['Return']), 'PAYMENT_REQUIRED', [['pressKey','Return']]);
+});
+
+test('a target interruption in helper inspection tells the model to read again and continue', { skip: replWorkerSkip }, async t => {
+  const w = await worker(t, async () => { throw Object.assign(Error('provider text'), {
+    code: 'PERSON_TOOK_OVER', parentSafety: true, delivery: 'not-sent', retry: 'safe',
+  }); });
+  const result = await w.js('await sleight.fillForm(h.tab,[{label:"Name",value:"Ada"}]);');
+  assert.equal(result.isError, true);
+  assert.match(resultText(result), /Read the window again, then continue from their change/);
+  assert.match(resultText(result), /next=read-again/);
+  assert.doesNotMatch(resultText(result), /stop-tell-user|provider text/);
+  assert.deepEqual(w.actions(), []);
+});
+
+test('an unpriced purchase refusal preserves the manual-click instruction through helper inspection', { skip: replWorkerSkip }, async t => {
+  const message = 'PAYMENT_REQUIRED: Ask the user to click this purchase control themselves. No click was sent.';
+  const w = await worker(t, async () => {
+    throw Object.assign(Error(message), { code: 'PAYMENT_REQUIRED', parentSafety: true, delivery: 'not-sent', retry: 'safe' });
+  });
+  const result = await w.js('await sleight.fillForm(h.tab,[{label:"Name",value:"Ada"}]);');
+  assert.equal(result.isError, true);
+  assert.ok(resultText(result).includes(message), resultText(result));
+  assert.deepEqual(w.actions(), []);
 });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-const file = new URL('../plugins/sleight/lib/settle-text-write.js', import.meta.url);
+const file = new URL('../plugins/sleight/lib/legacy-engine/settle-text-write.js', import.meta.url);
 const source = readFileSync(file, 'utf8');
 function settle(options = {}) {
   const posted = [], waits = [], events = [];

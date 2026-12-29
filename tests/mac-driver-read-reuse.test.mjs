@@ -1,3 +1,5 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -15,15 +17,14 @@ const text = 'Window: "Fixture", App: Fixture.\n0 standard window Fixture\n\t1 b
 const row = (readId, patch = {}) => ({ window, text, readId, truncated: false, ...patch });
 const click = readId => ({ ...window, readId, args: [1] });
 
-test('reused read preserves delivered authority but never creates or revives it', () => {
+test('reused reads keep the numeric map until reset', () => {
   const reads = createMacReadState();
   const first = reads.read(row(1));
   reads.endCell([{ type: 'text', text }], [first]);
   assert.doesNotThrow(() => reads.read(row(1, { reused: true })));
-  assert.doesNotThrow(() => reads.assertCurrent('click', click(1), 'cell'));
+  assert.doesNotThrow(() => assertCurrent(reads, 'click', click(1), 'cell'));
   reads.endTurn();
-  reads.read(row(1, { reused: true }));
-  assert.throws(() => reads.assertCurrent('click', click(1), 'next'), { code: 'STALE_READ' });
+  assert.doesNotThrow(() => assertCurrent(reads, 'click', click(1), 'next'));
   reads.reset();
   assert.throws(() => reads.read(row(1, { reused: true })), { code: 'DRIVER_PROTOCOL' });
 });
@@ -44,23 +45,7 @@ test('reuse observer registers off the main thread with bounded AX messaging', (
   assert.match(source, /AXUIElementSetMessagingTimeout\(element, Float\(min\(0\.01, remaining\)\)\)/);
 });
 
-test('negative control: preserving old-turn delivery revives stale numbers', async t => {
-  const broken = await productModule('mac-driver/diff.mjs', source => {
-    for (const anchor of ['entry.delivered = undefined;', 'entry.belief = undefined;']) assert.ok(source.includes(anchor));
-    return source.replace('entry.delivered = undefined;', '/* broken: old delivery survives */')
-      .replace('entry.belief = undefined;', '/* broken: old belief survives */');
-  });
-  const reads = broken.createMacReadState(); const first = reads.read(row(1));
-  reads.endCell([{ type: 'text', text }], [first]); reads.endTurn();
-  reads.read(row(1, { reused: true }));
-  assert.doesNotThrow(() => reads.assertCurrent('click', click(1), 'next'));
-  t.diagnostic('broken variant=old-turn-delivery: old-turn refusal assertion fails');
-});
-
-test('native read reuse rules, fake accessibility and observer only', { skip: process.platform !== 'darwin', timeout: 720000 }, t => {
-  const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-read-reuse-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const source = join(root, 'reuse.swift'), binary = join(root, 'reuse');
+test('native read reuse rules, fake accessibility and observer only', { timeout: 720000 }, t => {
   let composed = macDriverSource().replace(/\ndriverMain\(\)\s*$/, '\n');
   const replace = (from, to) => {
     assert.equal(composed.split(from).length, 2, `mutation anchor: ${from}`);
@@ -79,15 +64,27 @@ test('native read reuse rules, fake accessibility and observer only', { skip: pr
             if reuseTransientLabel && fake["key"] as? String == "ok" && names.count > 2 && names[1] == "AXDescription" {
                 result["AXTitle"] = "Transient"
             }`);
-  replace('func attributes(_ names: [String], request: DriverRequest, strict: Bool = false) throws -> DriverObject {',
-    `func attributes(_ names: [String], request: DriverRequest, strict: Bool = false) throws -> DriverObject {
-        if fake != nil && reuseTrace { reuseOperations.append("attributes:" + names.joined(separator: ",")) }`);
-  replace('func frame(_ request: DriverRequest, cached: DriverObject? = nil) throws -> CGRect {', `func frame(_ request: DriverRequest, cached: DriverObject? = nil) throws -> CGRect {
+  const attributesEntry = /func attributes\(_ names: \[String\], request: DriverRequest,\s*[^{}]*\) throws -> DriverObject \{/g;
+  assert.equal([...composed.matchAll(attributesEntry)].length, 1, 'one DriverNode attribute counter entry');
+  composed = composed.replace(attributesEntry,
+    '$&\n        if fake != nil && reuseTrace { reuseOperations.append("attributes:" + names.joined(separator: ",")) }');
+  const frameEntry = 'func frame(_ request: DriverRequest, cached: DriverObject? = nil, sample: DriverAXStatusSample? = nil,\n' +
+    '               before deadline: Double? = nil) throws -> CGRect {';
+  replace(frameEntry, `${frameEntry}
         if fake != nil { if reuseTrace { reuseOperations.append("frame") }; reuseOnFrame?(request) }`);
   replace('func children(_ request: DriverRequest, limit: Int, cached: Any? = nil) throws -> ([DriverNode], Bool) {',
     `func children(_ request: DriverRequest, limit: Int, cached: Any? = nil) throws -> ([DriverNode], Bool) {
         if reuseTrace { reuseOperations.append("children") }`);
   replace('return DriverSettleTree(digest: count', 'if forReuse && reuseForcePartial { complete = false }\n        return DriverSettleTree(digest: count');
+  replace('proof.observer.sample() == proof.revision,', '(reuseMutation == "revision-stored" || proof.observer.sample() == proof.revision),');
+  replace('retained.personSequence == reusePersonSequence,',
+    '(reuseMutation == "person-before" || retained.personSequence == reusePersonSequence),');
+  replace('person.inputSequence() == reusePersonSequence {',
+    '(reuseMutation == "person-during" || person.inputSequence() == reusePersonSequence) {');
+  // The root comparison and row zero both bind the same AX object. Isolate
+  // the former in its existing mutant and exercise the new child check alone.
+  replace('nodes.enumerated().allSatisfy({ retained.elements[$0.offset]?.node.same($0.element) == true })',
+    'nodes.enumerated().allSatisfy({ reuseMutation == "row-identity" || (reuseMutation == "root" && $0.offset == 0) || retained.elements[$0.offset]?.node.same($0.element) == true })');
   replace('before == revision && after == revision',
     '(reuseMutation == "revision-stored" || before == revision) && (["revision-stored", "revision-after"].contains(reuseMutation) || after == revision)');
   replace('tree?.complete == true && tree?.faulted == false && tree?.digest == digest',
@@ -107,12 +104,14 @@ test('native read reuse rules, fake accessibility and observer only', { skip: pr
   replace('if observation.timedOut { result["diagnostics"] = ["readReuse": "observer-timeout"] }',
     'if observation.timedOut && reuseMutation != "registration-diagnostics" { result["diagnostics"] = ["readReuse": "observer-timeout"] }');
   replace('if forReuse { complete = false }; return', 'if forReuse && reuseMutation != "secure" { complete = false }; return');
-  replace('if forReuse && (driverDocumentRoot(role, subrole) || role == "AXCanvas") { complete = false; return }',
-    'if forReuse && (driverDocumentRoot(role, subrole) || role == "AXCanvas") { if reuseMutation != "document" { complete = false }; return }');
+  const opaque = 'if forReuse && (webContent || driverDocumentRoot(role, subrole) || role == "AXCanvas")';
+  replace(opaque + ' {\n                complete = false; return', opaque + ' {\n                if reuseMutation != "document" { complete = false }; return');
   for (const name of ['bound', 'current']) replace(`driverRect(${name}.window["bounds"]) == proof.bounds`,
     `(reuseMutation == "bounds-${name}" || driverRect(${name}.window["bounds"]) == proof.bounds)`);
-  replace('retained.processStart == bound.window["processStart"] as? String',
-    '(reuseMutation == "process-start" || retained.processStart == bound.window["processStart"] as? String)');
+  // Direct text epochs check the same start value before a PID check. Target the read-reuse guard.
+  const processStart = 'retained.processStart == bound.window["processStart"] as? String';
+  const reuseGuardTail = ',\n           retained.root.same(bound.root), !retained.truncated,';
+  replace(processStart + reuseGuardTail, `(reuseMutation == "process-start" || ${processStart})${reuseGuardTail}`);
   replace('retained.root.same(bound.root), !retained.truncated,',
     '(reuseMutation == "root" || retained.root.same(bound.root)), (reuseMutation == "truncated" || !retained.truncated),');
   for (const name of ['bound', 'current']) {
@@ -121,19 +120,20 @@ test('native read reuse rules, fake accessibility and observer only', { skip: pr
     replace(`(proof.result["window"] as? DriverObject)?["app"] as? String == ${name}.window["app"] as? String`,
       `(reuseMutation == "app-${name}" || (proof.result["window"] as? DriverObject)?["app"] as? String == ${name}.window["app"] as? String)`);
   }
-  replace('let current = try? boundWindow(params, request: request)',
-    'let current = reuseMutation == "second-bind" ? bound : try? boundWindow(params, request: request)');
+  replace('let current = try? boundWindow(params, request: request, known: inventory.bound(params))',
+    'let current = reuseMutation == "second-bind" ? bound : try? boundWindow(params, request: request, known: inventory.bound(params))');
   replace('current.root.same(retained.root),', '(reuseMutation == "current-root" || current.root.same(retained.root)),');
   replace('role == proof.rootRole, frame == proof.rootFrame,',
     '(reuseMutation == "root-role" || role == proof.rootRole), (reuseMutation == "root-frame" || frame == proof.rootFrame),');
-  replace('if forReuse, node.pid() != root.pid()', 'if forReuse && reuseMutation != "foreign-pid", node.pid() != root.pid()');
+  const ownerCheck = 'if checksOwnership && (node.pid() != rootPID || (rootPID == nil && node.fake == nil))';
+  replace(ownerCheck, ownerCheck + ' && reuseMutation != "foreign-pid"');
   replace('if forReuse, let menu = menu { feed("menu-root"); try walk(menu, depth: 0, hidden: false) }',
     'if forReuse, let menu = menu, reuseMutation != "menu" { feed("menu-root"); try walk(menu, depth: 0, hidden: false) }');
   // GP2 records the final revision for geometry without removing the seed fence.
   replace('return finalRevision == revision }() {',
     'return reuseMutation == "seed-revision" || finalRevision == revision }() {');
-  replace('for key in driverReuseLineKeys + driverReuseExtraKeys { driverReuseHash(attributes[key], into: &hash) }',
-    'for key in driverReuseLineKeys + driverReuseExtraKeys where reuseMutation != "field-" + key { driverReuseHash(attributes[key], into: &hash) }');
+  replace('for key in driverReuseLineKeys + driverReuseExtraKeys + driverFileNameAttributes(role) { driverReuseHash(attributes[key], into: &hash) }',
+    'for key in driverReuseLineKeys + driverReuseExtraKeys + driverFileNameAttributes(role) where reuseMutation != "field-" + key { driverReuseHash(attributes[key], into: &hash) }');
   replace('driverReuseHash(role, into: &hash); driverReuseHash(subrole, into: &hash)',
     'if reuseMutation != "field-role" { driverReuseHash(role, into: &hash) }; if reuseMutation != "field-subrole" { driverReuseHash(subrole, into: &hash) }');
   replace('driverReuseHash(valueSettable, into: &hash); driverReuseHash(selectedSettable, into: &hash)',
@@ -143,14 +143,19 @@ test('native read reuse rules, fake accessibility and observer only', { skip: pr
   replace('if let frame = frame { for n in [frame.minX, frame.minY, frame.width, frame.height] { driverReuseHash(n, into: &hash) } }',
     'if let frame = frame { for (index, n) in [frame.minX, frame.minY, frame.width, frame.height].enumerated() where reuseMutation != "field-frame-" + String(index) { driverReuseHash(n, into: &hash) } }');
   replace('driverReuseHash(children, into: &hash)', 'if reuseMutation != "field-children" { driverReuseHash(children, into: &hash) }');
+  replace('driverReuseHash(fieldLabel, into: &hash)', 'if reuseMutation != "field-linked-label" { driverReuseHash(fieldLabel, into: &hash) }');
   replace('driverInteger(params["reuseIfUnchanged"]) == retained.id',
     '(reuseMutation == "read-id" || driverInteger(params["reuseIfUnchanged"]) == retained.id)');
   replace('renderedDigest == hash,', '(reuseMutation == "walk-fingerprint" || renderedDigest == hash),');
-  replace('let freshRole = try element.node.attributes([kAXRoleAttribute], request: request)[kAXRoleAttribute] as? String',
-    'let freshRole = try (reuseMutation == "retained-object" ? element.role : element.node.attributes([kAXRoleAttribute], request: request)[kAXRoleAttribute] as? String)');
+  replace('driverReuseHash(hidden, into: &hash)',
+    'if reuseMutation != "field-AXHidden" { driverReuseHash(hidden, into: &hash) }');
+  if (process.platform !== 'darwin') return t.skip('Swift fixture requires macOS');
+  const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-read-reuse-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'reuse.swift'), binary = join(root, 'reuse');
   writeFileSync(source, composed +
     readFileSync(new URL('fixtures/mac-driver-read-reuse.swift', import.meta.url), 'utf8'));
-  const build = spawnSync('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-D', 'SLEIGHT_DRIVER_FIXTURES',
+  const build = cachedSwiftc('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-D', 'SLEIGHT_DRIVER_FIXTURES',
     '-module-cache-path', join(root, 'modules'), source, '-o', binary],
   { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assert.equal(build.status, 0, build.stderr);
@@ -159,8 +164,9 @@ test('native read reuse rules, fake accessibility and observer only', { skip: pr
   assert.equal(run.status, 0, run.stdout + run.stderr);
   const rows = run.stdout.trim().split('\n').map(line => JSON.parse(line));
   t.diagnostic(`native cases=${rows.length}, binaryBytes=${readFileSync(binary).length}`);
-  for (const row of rows) assert.equal(row.pass, true, row.name);
+  for (const row of rows) { if (row.samples) { assert.equal(row.attempts, 6); t.diagnostic(JSON.stringify(row)); } else assert.equal(row.pass, true, row.name); }
   for (const [variant, witness] of [['revision-stored', 'sheet notification'], ['revision-after', 'notification during digest'],
+    ['person-before', 'person sequence changed before reuse'], ['person-during', 'person sequence changed during reuse'],
     ['partial', 'partial digest'], ['digest', 'typing without notification'], ['observer', 'missing observer'],
     ['secure', 'secure digest alone never certifies'], ['document', 'document digest alone never certifies'],
     ['bounds-bound', 'resize before digest'], ['bounds-current', 'resize during digest'],
@@ -174,14 +180,16 @@ test('native read reuse rules, fake accessibility and observer only', { skip: pr
     ['registration-wait', 'registration returns before queued work'],
     ['registration-late', 'late completion is not retained'],
     ['registration-diagnostics', 'registration timeout walks and reports diagnostics'],
-    ['fault', 'digest fault'], ['retained-object', 'replacement stale retained object'], ['read-id', 'wrong read id walks'],
-    ['walk-fingerprint', 'rendered transient cannot certify'],
+    ['fault', 'faulted digest cannot certify'], ['row-identity', 'identical row on a replacement object'], ['read-id', 'wrong read id walks'],
+    ['walk-fingerprint', 'rendered transient cannot certify'], ['field-linked-label', 'linked field label changes silently'],
     ...Object.entries({ AXTitle: 'title', AXValue: 'typing without notification', AXDescription: 'description',
       AXEnabled: 'enabled', AXFocused: 'focused', AXSelected: 'selected', AXElementBusy: 'busy',
+      AXHidden: 'hidden panel without notification',
       AXIdentifier: 'identifier', AXHelp: 'help', AXURL: 'url', AXDocument: 'document', AXExpanded: 'expanded',
+      AXFilename: 'file name backing',
       AXPlaceholderValue: 'placeholder', AXSelectedText: 'selection', AXDetails: 'details',
       role: 'role', subrole: 'subrole', settable: 'settable', selectable: 'selectable', actions: 'secondary actions',
-      'frame-0': 'position', 'frame-1': 'position y', 'frame-2': 'size', 'frame-3': 'height', children: 'child count digest',
+      'frame-0': 'position', 'frame-1': 'position y', 'frame-2': 'size', 'frame-3': 'height', children: 'child counts distinguish grouping in the digest',
     }).map(([field, witness]) => [`field-${field}`, witness])]) {
     const broken = spawnSync('/usr/bin/nice', ['-n', '20', binary],
       { env: { ...process.env, UC2_MUTANT: variant }, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });

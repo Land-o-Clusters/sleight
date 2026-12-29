@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { serverFromChatGPTApp, setup } from '../plugins/sleight/lib/setup.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
@@ -73,10 +73,11 @@ function harness(bundle) {
   const lines = [];
   const opened = [];
   const doctors = [];
-  const env = { SLEIGHT_CHATGPT_APP: bundle.app, CODEX_HOME: bundle.codexHome };
+  const env = { SLEIGHT_RUNTIME: 'engine', SLEIGHT_CHATGPT_APP: bundle.app, CODEX_HOME: bundle.codexHome };
   return {
     env, lines, opened, doctors,
     opts: {
+      recordRuntime: () => {},
       env,
       log: line => lines.push(line),
       open: url => opened.push(url),
@@ -105,19 +106,20 @@ function mockVersionRead(t, run) {
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
 }
 
-test('setup stops when ChatGPT.app is missing', async () => {
+test('setup prepares Glide when ChatGPT.app is missing', async () => {
   const lines = [];
   const opened = [];
   const doctors = [];
-  const code = await setup({
-    env: { SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' },
+  const code = await setup({ recordRuntime: () => {},
+    env: { SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' }, exists: () => false,
     log: line => lines.push(line),
     open: url => opened.push(url),
     doctor: async () => { doctors.push(true); return 0; },
     resolveServer: () => assert.fail('resolveServer'),
+    glide: async () => 0,
   });
-  assert.equal(code, 1);
-  assert.match(lines.join('\n'), /ChatGPT\.app not found\. Install the ChatGPT desktop app/);
+  assert.equal(code, 0);
+  assert.match(lines.join('\n'), /ChatGPT engine absent.*fine for Glide/);
   assert.doesNotMatch(lines.join('\n'), /timed out/i);
   assert.deepEqual(opened, []);
   assert.deepEqual(doctors, []);
@@ -154,7 +156,7 @@ test('setup still uses defaults when plutil fails without timing out', async t =
     assert.equal(file, '/usr/bin/defaults');
     return '26.0\n';
   });
-  assert.equal(await setup({ ...h.opts, dryRun: true }), 0);
+  assert.equal(await setup({ recordRuntime: () => {}, ...h.opts, dryRun: true }), 0);
   assert.deepEqual(calls, ['/usr/bin/plutil', '/usr/bin/defaults']);
   assert.match(h.lines.join('\n'), /ChatGPT\.app 26\.0/);
   assert.deepEqual(await installerCalls(bundle.logFile), []);
@@ -169,7 +171,7 @@ test('setup uses defaults when plutil times out', async t => {
     if (file === '/usr/bin/plutil') throw Object.assign(new Error('spawnSync plutil ETIMEDOUT'), { code: 'ETIMEDOUT', signal: 'SIGKILL' });
     return '26.0\n';
   });
-  assert.equal(await setup({ ...h.opts, dryRun: true }), 0);
+  assert.equal(await setup({ recordRuntime: () => {}, ...h.opts, dryRun: true }), 0);
   assert.deepEqual(calls, ['/usr/bin/plutil', '/usr/bin/defaults']);
   assert.match(h.lines.join('\n'), /ChatGPT\.app 26\.0/);
   assert.doesNotMatch(h.lines.join('\n'), /timed out|not found/);
@@ -245,7 +247,7 @@ test('setup runs install when status says NOT OK', async t => {
 test('setup dry-run prints commands and runs nothing', async t => {
   const bundle = await fakeBundle(t, { status: 'not installed' });
   const h = harness(bundle);
-  const code = await setup({ ...h.opts, dryRun: true });
+  const code = await setup({ recordRuntime: () => {}, ...h.opts, dryRun: true });
   assert.equal(code, 0);
   const text = h.lines.join('\n');
   assert.match(text, /ChatGPT\.app 26\.0/);

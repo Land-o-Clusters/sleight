@@ -6,8 +6,9 @@ import { normalizeMacDriverError } from '../../plugins/sleight/lib/mac-driver/er
 
 // A fake transport for real native reply envelopes. No helper is prepared,
 // launched or signalled, and the production parser and result mapping run.
-export async function clipboardClientReply(native, { method = 'click', context } = {}) {
+export async function clipboardClientReply(native, { method = 'click', context, onSpawn } = {}) {
   const prepare = async () => ({ status: 'ready', build: 'b'.repeat(64), spawn() {
+    onSpawn?.();
     const child = new EventEmitter();
     child.stdout = new PassThrough(); child.stderr = new PassThrough();
     child.kill = () => { queueMicrotask(() => child.emit('close', 0)); return true; };

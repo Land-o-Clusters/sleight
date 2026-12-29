@@ -281,7 +281,7 @@ test('a cached and then replaced coordinator both retain kernel exclusion agains
     a.transact(key, () => assertCoordinatorLock(coordinator, 'busy'));
   }
 });
-test('independent processes racing one file admit exactly one action owner', async t => {
+test('independent live processes racing one file admit exactly one action owner', { timeout: 10000 }, async t => {
   const directory = bank(t);
   const module = new URL('../plugins/sleight/lib/input-lease.mjs', import.meta.url).href;
   const children = Array.from({ length: 8 }, (_, i) => spawn(process.execPath, ['--input-type=module', '-e',
@@ -289,11 +289,15 @@ test('independent processes racing one file admit exactly one action owner', asy
      const lease = new InputLease({directory:${JSON.stringify(directory)},holder:'child-${i}'});
      process.stdin.once('data',()=>{try {lease.acquire(${JSON.stringify(window)}); console.log('won');}
      catch(e){console.log(e.message)} });`], { stdio: ['pipe', 'pipe', 'pipe'] }));
+  const exits = children.map(c => new Promise(resolve => c.once('close', resolve)));
+  // Keep the winning process alive until every contender has tried. An exited
+  // winner now frees its lease immediately, so sequential successors are valid.
+  t.after(async () => { for (const c of children) c.stdin.end(); await Promise.all(exits); });
   const results = children.map(c => new Promise((resolve, reject) => {
-    let out = ''; c.stdout.on('data', d => out += d); c.on('error', reject);
-    c.once('exit', code => code === 0 ? resolve(out.trim()) : reject(new Error(`child exited ${code}`)));
+    let out = ''; c.stdout.on('data', d => { out += d; if (out.includes('\n')) resolve(out.trim()); }); c.on('error', reject);
+    c.once('exit', code => reject(new Error(`child exited before its result (${code})`)));
   }));
-  for (const c of children) c.stdin.end('go');
+  for (const c of children) c.stdin.write('go');
   const outputs = await Promise.all(results);
   assert.equal(outputs.filter(o => o === 'won').length, 1, outputs.join('\n'));
   assert.ok(outputs.filter(o => o !== 'won').every(o => /Input lease/.test(o)));

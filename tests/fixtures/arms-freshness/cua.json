@@ -1,0 +1,368 @@
+[
+  {
+    "tag_name": "cua-driver-rs-v0.47.9",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T11:32:47Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.8",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T06:56:44Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.7",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T04:35:21Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.6",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T03:52:02Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.5",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T01:06:59Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.13",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T19:15:16Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.12",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T18:44:45Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.11",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T17:41:28Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.10",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-11T12:05:05Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.47.4",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-10T23:54:08Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.46.1",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-10T02:02:00Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.45.2-nightly.20261109.42561464362",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-09T05:25:52Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.46.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-10T00:10:08Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.45.4",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-09T15:19:15Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.45.2",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-09T12:26:20Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.43.3-nightly.20261108.42446386787",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-08T05:17:10Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.44.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-08T14:49:11Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.43.2",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-08T03:28:01Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.7.1-nightly.20261107.42339756152",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-07T04:51:12Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.41.3-nightly.20261107.42337971369",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-07T05:43:52Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.41.3",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-07T12:10:03Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.41.2",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-07T03:38:47Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.41.1",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-07T02:58:11Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.41.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-07T01:00:45Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261106.42164286129",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-06T04:51:31Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.40.6",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-06T22:55:43Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.40.5",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-06T22:06:59Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.40.2",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-06T16:44:52Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.40.1",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-06T15:10:17Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261105.41967274244",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-05T16:35:28Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.39.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-06T12:33:37Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261104.41775032908",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-04T04:50:54Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261104.41772590265",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-04T05:10:27Z"
+  },
+  {
+    "tag_name": "cua-spaces-nightly",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-03T09:36:21Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261102.41388019333",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-02T05:17:51Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261101.41272696578",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-11-01T05:20:29Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261029.40817551945",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-29T05:18:28Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261028.40632133438",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-28T05:17:05Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261027.40450164343",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-27T05:23:28Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261026.40269720879",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-26T05:25:46Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261025.40163278849",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-25T04:55:36Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261025.40148199991",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-25T00:56:11Z"
+  },
+  {
+    "tag_name": "nightly-cua-driver-rs-v0.38.1-nightly.20261025.40174952744",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-25T08:58:02Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.38.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-21T05:26:13Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.37.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-20T03:41:37Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.36.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-16T08:25:43Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261015.38683422335",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-15T04:58:46Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261014.38513423832",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-14T04:58:40Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.35.4",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-14T12:32:14Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.35.2",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-13T14:17:34Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261009.37886014796",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-09T05:00:51Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.34.1",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-09T17:20:37Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261008.37729631871",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-08T04:59:43Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261007.37573526921",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-07T04:58:09Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261006.37415690828",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-06T04:57:23Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.2-nightly.20261005.37266834214",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-05T05:19:56Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.34.0",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-05T22:30:08Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.33.4",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-05T06:04:19Z"
+  },
+  {
+    "tag_name": "nightly-lume-v0.6.1-nightly.20261004.37182883038",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-04T06:34:14Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.33.3",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-04T20:16:57Z"
+  },
+  {
+    "tag_name": "cua-driver-rs-v0.33.2",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-10-04T14:54:59Z"
+  }
+]

@@ -1,0 +1,218 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: every named broken variant retains exactly one production anchor
+ok 1 - every named broken variant retains exactly one production anchor
+  ---
+  duration_ms: 0.86525
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-19 Glide acquisition owns the window until the production 30 s expiry (broken variant: expiry)
+ok 2 - rt1-19 Glide acquisition owns the window until the production 30 s expiry (broken variant: expiry)
+  ---
+  duration_ms: 124.343125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-19 same title never merges native window or process leases (broken variant: lease-window)
+ok 3 - rt1-19 same title never merges native window or process leases (broken variant: lease-window)
+  ---
+  duration_ms: 63.185917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 emitted Glide policy covers payment, booking, submit, sign-up and security (broken variant: policy)
+ok 4 - rt1-20 emitted Glide policy covers payment, booking, submit, sign-up and security (broken variant: policy)
+  ---
+  duration_ms: 55.908
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 unpriced purchase asks before input in requested mode (broken variant: payment)
+ok 5 - rt1-20 unpriced purchase asks before input in requested mode (broken variant: payment)
+  ---
+  duration_ms: 75.059209
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 page-proposed booking with charge asks before input in never mode (broken variant: payment)
+ok 6 - rt1-20 page-proposed booking with charge asks before input in never mode (broken variant: payment)
+  ---
+  duration_ms: 62.730208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 security dialog with unrequested purchase asks before input in always mode (broken variant: payment)
+ok 7 - rt1-20 security dialog with unrequested purchase asks before input in always mode (broken variant: payment)
+  ---
+  duration_ms: 61.328292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-22 production default ends at 30000 idle ms (broken variant: idle-default)
+ok 8 - rt1-22 production default ends at 30000 idle ms (broken variant: idle-default)
+  ---
+  duration_ms: 62.812916
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-23 ACTION_UNCONFIRMED never retries input and permits a fresh recovery read (broken variant: retry-input)
+ok 9 - rt1-23 ACTION_UNCONFIRMED never retries input and permits a fresh recovery read (broken variant: retry-input)
+  ---
+  duration_ms: 95.436292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-23 DEADLINE_EXCEEDED never retries input and permits a fresh recovery read (broken variant: retry-input)
+ok 10 - rt1-23 DEADLINE_EXCEEDED never retries input and permits a fresh recovery read (broken variant: retry-input)
+  ---
+  duration_ms: 74.947625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-23 AX_UNAVAILABLE never retries input and permits a fresh recovery read (broken variant: retry-input)
+ok 11 - rt1-23 AX_UNAVAILABLE never retries input and permits a fresh recovery read (broken variant: retry-input)
+  ---
+  duration_ms: 72.604125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-22 real mod releases the Glide turn even when the desktop snapshot fails (broken variant: mod-end)
+ok 12 - rt1-22 real mod releases the Glide turn even when the desktop snapshot fails (broken variant: mod-end)
+  ---
+  duration_ms: 207.920625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Grok, without the sleight mod: turn_ended hidden, no turbo, sleight ends turns itself
+# Subtest: rt1-38 mod records Glide calls but production startup lacks its replay bridge
+ok 13 - rt1-38 mod records Glide calls but production startup lacks its replay bridge
+  ---
+  duration_ms: 179.474875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Cursor, without the sleight mod: turn_ended hidden, no turbo, sleight ends turns itself
+# Subtest: rt1-43 grok-shell-sleight host reaches the real Glide client offline
+ok 14 - rt1-43 grok-shell-sleight host reaches the real Glide client offline
+  ---
+  duration_ms: 81.900458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Codex Mcp Client, without the sleight mod: turn_ended hidden, no turbo, sleight ends turns itself
+# Subtest: rt1-43 cursor-vscode host reaches the real Glide client offline
+ok 15 - rt1-43 cursor-vscode host reaches the real Glide client offline
+  ---
+  duration_ms: 76.207583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-43 codex-mcp-client host reaches the real Glide client offline
+ok 16 - rt1-43 codex-mcp-client host reaches the real Glide client offline
+  ---
+  duration_ms: 81.4375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-43 sleight-shell host reaches the real Glide client offline
+ok 17 - rt1-43 sleight-shell host reaches the real Glide client offline
+  ---
+  duration_ms: 92.291084
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-21 shell guard composes with an active Glide turn before external execution (broken variant: shell)
+ok 18 - rt1-21 shell guard composes with an active Glide turn before external execution (broken variant: shell)
+  ---
+  duration_ms: 150.548166
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-21 site block composes with the real Glide relay
+ok 19 - rt1-21 site block composes with the real Glide relay
+  ---
+  duration_ms: 61.114208
+  type: 'test'
+  ...
+# Subtest: rt1-21 app block composes with the real Glide relay
+ok 20 - rt1-21 app block composes with the real Glide relay
+  ---
+  duration_ms: 1.349208
+  type: 'test'
+  ...
+# Subtest: rt1-42 compatibility launcher inventory checks the real Glide session (broken variant: compat)
+ok 21 - rt1-42 compatibility launcher inventory checks the real Glide session (broken variant: compat)
+  ---
+  duration_ms: 1.084417
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-23 a missing driver action reply times out, retires the helper and recovers by reading
+ok 22 - rt1-23 a missing driver action reply times out, retires the helper and recovers by reading
+  ---
+  duration_ms: 81.309208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-43 shell command crosses its private socket and the real Glide client
+ok 23 - rt1-43 shell command crosses its private socket and the real Glide client
+  ---
+  duration_ms: 77.014917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-43 Grok Bot command crosses its private socket and the real Glide client
+ok 24 - rt1-43 Grok Bot command crosses its private socket and the real Glide client
+  ---
+  duration_ms: 72.114084
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-43 foreign socket peer never reaches the real Glide client (broken variant: peer)
+ok 25 - rt1-43 foreign socket peer never reaches the real Glide client (broken variant: peer)
+  ---
+  duration_ms: 2.587583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 production Glide non-turbo turns do not retain named-payment authority
+ok 26 - rt1-20 production Glide non-turbo turns do not retain named-payment authority
+  ---
+  duration_ms: 69.123875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-42 Glide results preserve the serving driver version and binary build
+ok 27 - rt1-42 Glide results preserve the serving driver version and binary build
+  ---
+  duration_ms: 65.432875
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2272.536916

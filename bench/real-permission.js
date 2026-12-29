@@ -25,7 +25,7 @@ function run(argv) {
   var windows = read(app, 'AXWindows'), titles = [];
   if (windows) for (var index = 0; index < Number(windows.count); index++) {
     var title = read(windows.objectAtIndex(index), 'AXTitle');
-    titles.push(title ? String(ObjC.unwrap(title)) : '(untitled)');
+    titles.push(title ? String(ObjC.unwrap(title)) : '');
   }
   return JSON.stringify({ titles: titles });
 }

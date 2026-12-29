@@ -1,79 +1,16 @@
-import { passingPhase, passingPacing, withPairedControls } from './fixtures/stage-cost-evidence.mjs';
 import test from 'node:test';
-import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, readdirSync, fstatSync, fsyncSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
-import { collectStageEvidence, runLiveStage, makeStageLoadTracker, stageMachineId, stageCharacterIdentity } from '../bench/hand/stage-live.mjs';
+import { collectStageEvidence, makeStageLoadTracker, stageMachineId, stageCharacterIdentity } from '../bench/hand/stage-live.mjs';
 import { parseArgs, SIZES, stageVerdict, reportMarkdown } from '../bench/hand/stage-cost.mjs';
-import { readStagePartial, roundQualification, sealStageEvidence, stageIdentity, stageUnitOrder,
-  validateStageResume, writeStagePartial } from '../bench/hand/stage-progress.mjs';
-
-const machine = { mac: 'offline-Mac', macOS: 'offline-OS', maximumHz: 120, machineId: 'offline-machine' };
-const identity = stageIdentity('a'.repeat(40), { kind: 'supplied pack', id: 'fixture', sha256: 'b'.repeat(64) }, machine);
-const options = { sizes: SIZES, identity };
-const order = stageUnitOrder(SIZES);
-const stops = [
-  ['after behavior', 'round/1/baseline/quiet/before'],
-  ['after round 1', 'round/2/baseline/quiet/before'],
-  ['mid-round', 'round/1/phase/medium/changing'],
-  ['mid-pacing', 'round/1/pacing/small/60/600/character/timestamps'],
-  ['mid-H5', 'capture/front-sit'],
-];
-
-// These fakes use the real collector's checkpoint boundary, including failed recorder evidence.
-function harness({ stop, load = 2, held = false, disk } = {}) {
-  const calls = [], snapshots = []; let current, closed = 0, substeps = 0, ticking = 0;
-  const observe = () => ({ loadAverageMax: typeof load === 'function' ? load(current) : load, puddleWindowHeld: held });
-  const perform = async value => {
-    calls.push(current);
-    if (current === stop) {
-      substeps++;
-      const error = Error(`offline stop at ${current}`);
-      if (current.includes('/pacing/')) error.pacingEvidence = { ...value, ok: false, error: 'stream-stopped', frames: [{ hash: 'partial' }] };
-      throw error;
-    }
-    return structuredClone(value);
-  };
-  return {
-    calls, get snapshots() { return snapshots.map(value => JSON.parse(value)); }, get closed() { return closed; }, get substeps() { return substeps; },
-    now: () => new Date(Date.UTC(2026, 0, 1) + ticking++).toISOString(),
-    deps: {
-      machine: async () => machine, behavior: () => perform({ placements: [{ seed: 17 }] }),
-      baseline: surface => perform({ surface, id: current, activeS: 62, wsAvgPct: 1, wsPeakPct: 2 }),
-      phase: (size, surface) => perform({ figures: { ...passingPhase(size, surface), id: current }, samples: [{ t: 1000 }],
-        marks: { start: 1000 }, replay: { trace: [current] }, visibility: [{ valid: true }],
-        dump: { installMs: [1], installsPerPlan: [1], planIDs: [current], unplannedInstalls: 0 } }),
-      pacing: (size, hz, ms, metadata) => perform({ ...passingPacing(hz, ms, metadata), size }),
-      capture: seat => perform({ seat, modes: { hidden: { samples: [{ seat, handLike: 0 }] }, visible: { samples: [{ seat, handLike: 25 }] } } }),
-      qualification: () => perform(observe()), observeQualification: observe,
-      checkpoint: async evidence => {
-        snapshots.push(JSON.stringify(evidence));
-        if (snapshots.length > 5) snapshots.splice(3, snapshots.length - 5);
-        current = evidence.collection.inProgress?.id;
-        if (disk) writeStagePartial(disk, evidence);
-      },
-      close: async () => { closed++; },
-    },
-  };
-}
-const shape = evidence => {
-  const copy = JSON.parse(JSON.stringify(evidence)); delete copy.collection; return copy;
-};
-async function collect(h, opts = {}, collector = collectStageEvidence) {
-  let timer;
-  try {
-    return await Promise.race([collector(h.deps, { ...options, now: h.now, ...opts }),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(Error(
-        `offline stage collection timed out after ${h.calls.length} calls, last unit: ${h.calls.at(-1)}`)), 120000); })]);
-  } finally { clearTimeout(timer); }
-}
+import { readStagePartial, roundQualification, sealStageEvidence, validateStageResume, writeStagePartial } from '../bench/hand/stage-progress.mjs';
+import { machine, identity, options, order, stops, harness, shape, collect, baselineEvidence, brokenModule, brokenCollector, assertBehaviorLoad } from './fixtures/stage-resume.mjs';
 
 async function assertContinuation(collector, stop) {
-  const full = harness(), expected = await collect(full);
+  const expected = await baselineEvidence();
   const first = harness({ stop });
   await assert.rejects(collect(first), /offline stop/);
   const partial = first.snapshots.at(-1), before = structuredClone(partial);
@@ -235,19 +172,6 @@ test('CHV2N completed bad pacing and visibility observations survive resume with
   assert.ok(next.calls.every(id => !id.startsWith('round/1/')));
 });
 
-// Load only a private copy of the collector. Dependencies keep their real URLs; no live entry is called.
-async function brokenModule(t, mutation, module = 'stage-live.mjs') {
-  const dir = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-stage-resume-variant-')));
-  const url = new URL('../bench/hand/' + module, import.meta.url), source = readFileSync(url, 'utf8');
-  const mutated = mutation(source); assert.notEqual(mutated, source, 'variant seam must match');
-  const imports = mutated.replace(/from '(\.\.?\/[^']+)'/g, (_, relative) => `from '${new URL(relative, url).href}'`)
-    .replace(/import\('(\.\.?\/[^']+)'\)/g, (_, relative) => `import('${new URL(relative, url).href}')`);
-  const file = join(dir, 'stage-live.mjs'); writeFileSync(file, imports);
-  return import(pathToFileURL(file).href);
-}
-
-const brokenCollector = async (t, mutation) => (await brokenModule(t, mutation)).collectStageEvidence;
-
 test('CHV2N each continuation assertion kills a variant that restarts behavior and round 1', async t => {
   const broken = await brokenCollector(t, source => source.replace('if (resumeEvidence !== undefined) {', 'if (false && resumeEvidence !== undefined) {'));
   for (const [label, stop] of stops) {
@@ -267,189 +191,7 @@ test('CHV2N each identity refusal kills a variant that skips validation', async 
   t.diagnostic('identity-check bypass rejected: corrupted partial checksum');
 });
 
-async function assertBehaviorLoad(collector = collectStageEvidence) {
-  const dynamic = () => harness({ load: id => id === 'behavior' ? 14 : 2 });
-  const full = dynamic(), expected = await collect(full, {}, collector);
-  const first = dynamic(); first.deps.baseline = async () => { throw Error('after behavior'); };
-  await assert.rejects(collect(first, {}, collector), /after behavior/);
-  const next = harness(), actual = await collect(next, { resumeEvidence: first.snapshots.at(-1) }, collector);
-  assert.equal(expected.runs[0].loadAverageMax, 14);
-  assert.equal(actual.runs[0].loadAverageMax, 14);
-  assert.equal(actual.runs[1].loadAverageMax, 2);
-  assert.equal(stageVerdict(actual).runs[0].quiet, false);
-  assert.equal(stageVerdict(expected).runs[0].quiet, false);
-}
 test('CHV2Q behavior load counts in round 1 before and after a stop', () => assertBehaviorLoad());
-
-function liveFake(t, { stop, load = id => id === 'behavior' ? 14 : 2, signalName, parentSignal,
-  changed = {}, dirty = false, priorityError = false, held = false, earlyExit = false } = {}) {
-  const out = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-stage-live-fake-')));
-  const events = [], signals = new EventEmitter(), controller = new AbortController();
-  const h = harness({ stop }); let current, collectorOptions, exitCode;
-  const runtime = {
-    platform: 'darwin', createWork: () => registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-stage-work-fake-'))),
-    signalTarget: signals, setExitCode: code => { exitCode = code; },
-    isHeld: () => { events.push('hold'); return held; }, readLoad: () => typeof load === 'function' ? load(current) : load,
-    createGuard: () => ({
-      signal: controller.signal, abort: error => { events.push('abort'); controller.abort(error); },
-      execute: async (file, args) => {
-        events.push(args.includes('rev-parse') ? 'source' : args.includes('status') ? 'clean' : 'compile-helper');
-        return { stdout: args.includes('rev-parse') ? changed.commit ?? identity.sourceCommit : args.includes('status') && dirty ? ' M fixture' : '' };
-      },
-      close: async () => { events.push('guard-close'); },
-    }),
-    startPriority: async () => {
-      events.push('priority'); if (priorityError) throw Error('nice 0 required');
-      return { close: async () => { events.push('priority-close'); } };
-    },
-    holdAwake: () => ({ ready: Promise.resolve(), ended: earlyExit,
-      close: async () => { events.push('awake-close'); } }),
-    prepareCharacter: () => { events.push('character'); return { identity: { ...identity.character, ...changed.character } }; },
-    machineIdentity: async () => { events.push('machine-id'); return changed.machineId ?? machine.machineId; },
-    buildBench: async () => { events.push('build'); return 'offline-binary'; }, moduleCache: () => out,
-    makeHelper: () => async () => { events.push('recording'); return { screenRecording: true }; },
-    openFixture: async () => { events.push('probe'); return { ready: { machine: { ...machine, ...changed.machine } },
-      close: async () => { events.push('probe-close'); } }; },
-    collectEvidence: async (deps, opts) => {
-      events.push('collect'); collectorOptions = opts;
-      const fake = { ...h.deps, machine: deps.machine, roundStart: deps.roundStart,
-        observeQualification: deps.observeQualification, finished: deps.finished,
-        checkpoint: async evidence => {
-          current = evidence.collection.inProgress?.id;
-          await h.deps.checkpoint(evidence); await deps.checkpoint(evidence);
-        } };
-      for (const name of ['behavior', 'baseline', 'phase', 'pacing', 'capture', 'qualification']) fake[name] = async (...args) => {
-        if (signalName && current?.includes('/phase/')) signals.emit(signalName);
-        if (parentSignal && current?.includes('/phase/')) parentSignal.abort(Error('offline parent stopped'));
-        const observed = await deps.qualification();
-        if (name === 'qualification') return observed;
-        const value = await h.deps[name](...args);
-        return name === 'phase' ? withPairedControls(value) : value;
-      };
-      return collectStageEvidence(fake, { ...opts, now: h.now });
-    },
-  };
-  return { out, h, events, signals, runtime, controller,
-    get exitCode() { return exitCode; }, get collectorOptions() { return collectorOptions; },
-    run: (runner = runLiveStage, extra = {}) => runner({ ownerAway: true, size: 'all', out, ...extra }, {
-      runtime, signal: parentSignal?.signal,
-      acquireLock: async () => { events.push('lock'); return async () => { events.push('unlock'); }; },
-    }) };
-}
-
-async function assertLiveLoad(t, runner = runLiveStage) {
-  const full = liveFake(t), expected = await full.run(runner);
-  const first = liveFake(t, { stop: stops[0][1] }); await assert.rejects(first.run(runner), /offline stop/);
-  const saved = readStagePartial(first.out), next = liveFake(t);
-  writeStagePartial(next.out, saved);
-  const actual = await next.run(runner, { resume: true });
-  assert.equal(expected.runs[0].loadAverageMax, 14);
-  assert.equal(actual.runs[0].loadAverageMax, 14);
-  assert.equal(actual.runs[1].loadAverageMax, 2);
-  assert.deepEqual(next.collectorOptions.identity, identity);
-  assert.deepEqual(next.collectorOptions.resumeEvidence, saved);
-  assert.equal(stageVerdict(actual).runs[0].quiet, false);
-  assert.equal(next.events.filter(event => event === 'lock').length, 1);
-  assert.ok(next.events.indexOf('hold') < next.events.indexOf('lock'));
-  assert.ok(next.events.indexOf('lock') < next.events.indexOf('priority'));
-  assert.ok(next.events.indexOf('priority') < next.events.indexOf('collect'));
-  assert.ok(next.events.indexOf('recording') < next.events.indexOf('collect'));
-}
-test('CHV2Q runLiveStage resumes with the real load closures and identity wiring', t => assertLiveLoad(t));
-
-test('CHV2Q load and behavior assertions reject broken wiring', async t => {
-  const broken = await brokenModule(t, source => source.replace('observeQualification: loadTracker.observe,',
-    'observeQualification: () => ({ loadAverageMax: 0, puddleWindowHeld: false }),'));
-  await assert.rejects(assertLiveLoad(t, broken.runLiveStage), { name: 'AssertionError' });
-  const lost = await brokenModule(t, source => source.replace('activeBehavior = true;', 'activeBehavior = false;'));
-  await assert.rejects(assertBehaviorLoad(lost.collectStageEvidence), { name: 'AssertionError' });
-});
-
-const liveChanges = [
-  ['source', { commit: 'c'.repeat(40) }, /source commit changed/, 'build'],
-  ['pack', { character: { sha256: 'c'.repeat(64) } }, /pack digest changed/, 'build'],
-  ['hardware', { machineId: 'other-machine' }, /machine changed/, 'build'],
-  ['display', { machine: { maximumHz: 60 } }, /display rate changed/, 'collect'],
-  ['OS', { machine: { macOS: 'other-OS' } }, /display rate changed/, 'collect'],
-];
-async function assertLiveIdentity(t, runner = runLiveStage, selected = liveChanges) {
-  const first = liveFake(t, { stop: stops[0][1] }); await assert.rejects(first.run(runner), /offline stop/);
-  const saved = readStagePartial(first.out);
-  for (const [label, changed, refusal, before] of selected) {
-    const next = liveFake(t, { changed }); writeStagePartial(next.out, saved);
-    const bytes = readFileSync(join(next.out, 'stage-cost.partial.json'), 'utf8');
-    await assert.rejects(next.run(runner, { resume: true }), refusal, label);
-    assert.ok(!next.events.includes(before), label);
-    assert.equal(readFileSync(join(next.out, 'stage-cost.partial.json'), 'utf8'), bytes);
-    assert.equal(next.events.filter(event => event === 'unlock').length, 1);
-  }
-  const dirty = liveFake(t, { dirty: true }); writeStagePartial(dirty.out, saved);
-  await assert.rejects(dirty.run(runner, { resume: true }), /clean committed/);
-  assert.ok(!dirty.events.includes('build'));
-}
-test('CHV2Q runLiveStage refuses changed live identities and dirty source before collection', t => assertLiveIdentity(t));
-test('CHV2Q live identity assertion rejects a variant forwarding the stored identity', async t => {
-  const broken = await brokenModule(t, source => source
-    .replace(/if \(resumeEvidence && resumeEvidence.collection.identity.sourceCommit !== sourceCommit\)/, 'if (false)')
-    .replace(/if \(resumeEvidence && JSON.stringify\(resumeEvidence.collection.identity.character\) !== JSON.stringify\(character.identity\)\)/, 'if (false)')
-    .replace(/if \(resumeEvidence && resumeEvidence.collection.identity.machine.machineId !== machineId\)/, 'if (false)')
-    .replace('if (resumeEvidence) validateStageResume(resumeEvidence, { identity, sizes, targetStress: opts.targetStress === true, controlLayout: STAGE_CONTROL_LAYOUT });', '')
-    .replace('}, { sizes, identity,', '}, { sizes, identity: resumeEvidence?.collection.identity ?? identity,'));
-  for (const change of liveChanges) await assert.rejects(assertLiveIdentity(t, broken.runLiveStage, [change]), { name: 'AssertionError' });
-});
-
-async function assertExistingRefusal(t, runner = runLiveStage) {
-  for (const file of ['stage-cost.partial.json', 'stage-cost.json']) {
-    const next = liveFake(t); writeFileSync(join(next.out, file), '{}');
-    await assert.rejects(next.run(runner), /already contains evidence.*--resume/);
-    assert.deepEqual(next.events, []);
-    assert.equal(readFileSync(join(next.out, file), 'utf8'), '{}');
-  }
-}
-test('CHV2Q runLiveStage refuses existing evidence without resume before acquiring a lock', t => assertExistingRefusal(t));
-test('CHV2Q existing-evidence assertion rejects the overwrite variant', async t => {
-  const broken = await brokenModule(t, source => source.replace('if (!opts.resume && (existsSync(', 'if (false && (existsSync('));
-  await assert.rejects(assertExistingRefusal(t, broken.runLiveStage), { name: 'AssertionError' });
-});
-
-async function assertLiveSignals(t, runner = runLiveStage) {
-  for (const [signalName, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
-    const next = liveFake(t, { signalName });
-    await assert.rejects(next.run(runner), new RegExp(signalName));
-    const saved = readStagePartial(next.out);
-    assert.match(saved.error, new RegExp(signalName));
-    assert.equal(next.exitCode, code);
-    assert.ok(next.controller.signal.aborted);
-    assert.ok(next.events.indexOf('abort') < next.events.indexOf('guard-close'));
-    assert.ok(next.events.indexOf('guard-close') < next.events.indexOf('unlock'));
-    assert.equal(next.events.filter(event => event === 'unlock').length, 1);
-    assert.ok(['SIGINT', 'SIGTERM', 'SIGHUP'].every(name => next.signals.listenerCount(name) === 0));
-  }
-}
-test('CHV2Q runLiveStage signal handlers abort, checkpoint, clean up and preserve the exit code', t => assertLiveSignals(t));
-test('CHV2Q signal assertion rejects a handler that ignores the interrupt', async t => {
-  const broken = await brokenModule(t, source => source.replace('guard.abort(Error(`stage run interrupted by ${name}`));', '/* broken: ignore the signal */'));
-  await assert.rejects(assertLiveSignals(t, broken.runLiveStage), { name: 'AssertionError' });
-});
-
-async function assertLivePreconditions(t, runner = runLiveStage) {
-  const parentSignal = new AbortController(), parent = liveFake(t, { parentSignal });
-  await assert.rejects(parent.run(runner), /offline parent stopped/);
-  assert.ok(parent.controller.signal.aborted); assert.equal(parent.exitCode, undefined);
-  for (const [opts, refusal] of [[{ held: true }, /sleight-hold exists/], [{ priorityError: true }, /nice 0 required/],
-    [{ earlyExit: true }, /sleep assertion exited/]]) {
-    const next = liveFake(t, opts); await assert.rejects(next.run(runner), refusal);
-    if (opts.held) assert.ok(!next.events.includes('lock'));
-    if (opts.priorityError) assert.ok(!next.events.includes('build'));
-  }
-}
-test('CHV2Q runLiveStage parent abort and precondition failures never use real host dependencies', t => assertLivePreconditions(t));
-test('CHV2Q precondition assertion rejects a variant ignoring the parent abort', async t => {
-  const broken = await brokenModule(t, source => source.replace(
-    "const parentAbort = () => guard.abort(signal.reason ?? Error('stage parent interrupted'));",
-    'const parentAbort = () => {};'));
-  await assert.rejects(assertLivePreconditions(t, broken.runLiveStage), { name: 'AssertionError' });
-});
 
 async function assertRoundRecollection(collector = collectStageEvidence, mode = 'abrupt', stop = 'round/2/pacing/medium/60/600/character/timestamps') {
   const first = harness({ stop }); await assert.rejects(collect(first), /offline stop/);
@@ -485,7 +227,7 @@ test('CHV2Q recollection assertions reject a variant that retains partial rounds
 });
 
 async function assertUnitBindings(validator = validateStageResume) {
-  const full = await collect(harness());
+  const full = await baselineEvidence();
   const changes = [
     ['behavior', e => { e.behavior = {}; }],
     ['baseline', e => { e.runs[0].baselines.quiet[0] = null; }],
@@ -510,7 +252,7 @@ test('CHV2Q unit binding assertion rejects a variant checking only the checksum 
 
 async function assertAtomicWrite(t, writer = writeStagePartial) {
   const dir = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-stage-atomic-')));
-  const saved = await collect(harness()), file = join(dir, 'stage-cost.partial.json');
+  const saved = await baselineEvidence(), file = join(dir, 'stage-cost.partial.json');
   writer(dir, saved); const before = readFileSync(file, 'utf8');
   const replacement = structuredClone(saved); replacement.collection.attempts.push({ id: 'capture/front-sit', error: 'offline failure' });
   assert.throws(() => writer(dir, replacement, { beforeRename: temp => {
@@ -528,7 +270,7 @@ test('CHV2Q atomic write assertion rejects a variant omitting the failure bounda
 });
 async function assertDirectorySync(t, writer = writeStagePartial) {
   const dir = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-stage-durable-'))), events = [];
-  writer(dir, await collect(harness()), { beforeRename: () => { events.push('rename-next'); },
+  writer(dir, await baselineEvidence(), { beforeRename: () => { events.push('rename-next'); },
     sync: fd => { events.push(fstatSync(fd).isDirectory() ? 'directory' : 'file'); fsyncSync(fd); } });
   assert.deepEqual(events, ['file', 'rename-next', 'directory']);
 }
@@ -681,7 +423,7 @@ for (const [label, mutate] of [
   ['dump', e => { e.runs[0].sizes.small.dump.unplannedInstalls = 99; }],
   ['machine', e => { e.machine.macOS = 'changed-OS'; }],
 ]) test(`CHV2R resealed changed ${label} refuses before collection`, async () => {
-  const full = await collect(harness()), corrupt = structuredClone(full); mutate(corrupt); sealStageEvidence(corrupt);
+  const full = await baselineEvidence(), corrupt = structuredClone(full); mutate(corrupt); sealStageEvidence(corrupt);
   const next = harness();
   await assert.rejects(collect(next, { resumeEvidence: corrupt }), /resume refused/);
   assert.deepEqual(next.calls, []); assert.deepEqual(next.snapshots, []);
@@ -737,5 +479,5 @@ test('CHV2R a transient unknown load remains lost until the round is recollected
 });
 
 test('CHV2R uninterrupted reports omit the empty attempt summary', async () => {
-  assert.doesNotMatch(reportMarkdown(stageVerdict(await collect(harness()))), /Prior attempts:/);
+  assert.doesNotMatch(reportMarkdown(stageVerdict(await baselineEvidence())), /Prior attempts:/);
 });

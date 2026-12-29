@@ -1,0 +1,164 @@
+TAP version 13
+# Subtest: UC2E invariant detects broken variant: premature delivery grant
+ok 1 - UC2E invariant detects broken variant: premature delivery grant
+  ---
+  duration_ms: 42.844041
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: failed write advances baseline
+ok 2 - UC2E invariant detects broken variant: failed write advances baseline
+  ---
+  duration_ms: 6.732917
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: hidden full observation grants numbers
+ok 3 - UC2E invariant detects broken variant: hidden full observation grants numbers
+  ---
+  duration_ms: 10.816458
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: pending delta uses stale model baseline
+ok 4 - UC2E invariant detects broken variant: pending delta uses stale model baseline
+  ---
+  duration_ms: 6.04625
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: old callback rolls map backward
+ok 5 - UC2E invariant detects broken variant: old callback rolls map backward
+  ---
+  duration_ms: 6.937334
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: turn end keeps old display baseline
+ok 6 - UC2E invariant detects broken variant: turn end keeps old display baseline
+  ---
+  duration_ms: 4.803875
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: same-cell display order loses scratch
+ok 7 - UC2E invariant detects broken variant: same-cell display order loses scratch
+  ---
+  duration_ms: 5.069167
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: explicit full preference ignored
+ok 8 - UC2E invariant detects broken variant: explicit full preference ignored
+  ---
+  duration_ms: 4.861583
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: identical read loses an earlier full preference
+ok 9 - UC2E invariant detects broken variant: identical read loses an earlier full preference
+  ---
+  duration_ms: 5.390708
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: unboundTree ignores header-less foreign row slices
+ok 10 - UC2E invariant detects broken variant: unboundTree ignores header-less foreign row slices
+  ---
+  duration_ms: 7.330208
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: partial display loses the per-window mark
+ok 11 - UC2E invariant detects broken variant: partial display loses the per-window mark
+  ---
+  duration_ms: 5.86325
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: truncated read loses its in-cell history
+ok 12 - UC2E invariant detects broken variant: truncated read loses its in-cell history
+  ---
+  duration_ms: 4.619542
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: truncated read loses its cross-cell mark
+ok 13 - UC2E invariant detects broken variant: truncated read loses its cross-cell mark
+  ---
+  duration_ms: 5.411875
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: ambiguous identity uses a shared baseline
+ok 14 - UC2E invariant detects broken variant: ambiguous identity uses a shared baseline
+  ---
+  duration_ms: 8.136917
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: old-turn callback bypasses its epoch check
+ok 15 - UC2E invariant detects broken variant: old-turn callback bypasses its epoch check
+  ---
+  duration_ms: 8.912167
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: degraded button metadata becomes a diff
+ok 16 - UC2E invariant detects broken variant: degraded button metadata becomes a diff
+  ---
+  duration_ms: 5.007375
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: forged filter marker changes parent display
+ok 17 - UC2E invariant detects broken variant: forged filter marker changes parent display
+  ---
+  duration_ms: 4.734041
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: forged visible-row marker changes parent display
+ok 18 - UC2E invariant detects broken variant: forged visible-row marker changes parent display
+  ---
+  duration_ms: 4.595916
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: marked view admits numbered actions before full delivery
+ok 19 - UC2E invariant detects broken variant: marked view admits numbered actions before full delivery
+  ---
+  duration_ms: 5.132292
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: older full callback clears a newer partial mark
+ok 20 - UC2E invariant detects broken variant: older full callback clears a newer partial mark
+  ---
+  duration_ms: 6.280375
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: trailing truncated read retains a recovery grant
+ok 21 - UC2E invariant detects broken variant: trailing truncated read retains a recovery grant
+  ---
+  duration_ms: 6.129209
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+# Subtest: UC2E invariant detects broken variant: parent suppression loses the delivery mark
+ok 22 - UC2E invariant detects broken variant: parent suppression loses the delivery mark
+  ---
+  duration_ms: 5.529208
+  type: 'test'
+  ...
+# baseline PASS; broken variant FAIL (detected)
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 249.879209

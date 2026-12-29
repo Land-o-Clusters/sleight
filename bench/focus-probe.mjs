@@ -8,7 +8,7 @@ import { homedir, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { windowFromText } from '../plugins/sleight/lib/document-scope.mjs';
 import { probeClient } from './double-keys-client.mjs';
 import { acquireLiveLock } from './live-lock.mjs';

@@ -68,40 +68,52 @@ func exactWindow(_ windows: [AXUIElement], _ id: Int, _ pid: Int32, _ cg: [[Stri
     let matching = windows.filter { axFrame($0) == frame }
     return matching.count == 1 ? matching[0] : nil
 }
-func snapshot(_ includeFloating: Bool) throws -> [String: Any] {
+func snapshot(_ includeFloating: Bool, geometryOnly: Bool = false) throws -> [String: Any] {
     guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
         throw failure("CGWindowList unavailable")
     }
     let apps = NSWorkspace.shared.runningApplications.compactMap { identity($0, kernelFallback: includeFloating) }
+    let folded = AppWindow.fold(AppWindow.parse(windows))
+    let listed = folded.map(\.row)
     var rows: [[String: Any]] = []
     var axWindows: [Int: [AXUIElement]] = [:]
-    if AXIsProcessTrusted() {
+    if !geometryOnly, AXIsProcessTrusted() {
         for app in apps {
             guard let pid = app["pid"] as? Int else { continue }
             let element = AXUIElementCreateApplication(Int32(pid))
             AXUIElementSetMessagingTimeout(element, 1)
-            axWindows[pid] = attr(element, "AXWindows") as? [AXUIElement] ?? []
+            var nodes = attr(element, "AXWindows") as? [AXUIElement] ?? []
+            if folded.contains(where: { $0.pid == pid && $0.shellID != nil }) {
+                for root in nodes {
+                    let sheets = attr(root, "AXSheets") as? [AXUIElement] ?? []
+                    let children = attr(root, "AXChildren") as? [AXUIElement] ?? []
+                    for sheet in sheets + children where attr(sheet, "AXRole") as? String == "AXSheet" &&
+                        !nodes.contains(where: { CFEqual($0, sheet) }) { nodes.append(sheet) }
+                }
+            }
+            axWindows[pid] = nodes
         }
     }
-    for window in windows {
-        guard let layer = window[kCGWindowLayer as String] as? Int, layer == 0 || (includeFloating && layer > 0 && layer < 20),
-              let pid = window[kCGWindowOwnerPID as String] as? Int,
-              let id = window[kCGWindowNumber as String] as? Int,
+    for window in folded {
+        guard let layer = window.layer, layer == 0 || (includeFloating && layer > 0 && layer < 20),
+              let pid = window.pid, let id = window.id,
               var row = apps.first(where: { $0["pid"] as? Int == pid }) else { continue }
         row["id"] = id
         row["layer"] = layer
-        row["alpha"] = window[kCGWindowAlpha as String] as? Double ?? 1
-        if let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-           let frame = CGRect(dictionaryRepresentation: bounds) {
+        row["alpha"] = window.alpha
+        if let frame = window.bounds {
             row["frame"] = ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height]
         }
-        row["onScreen"] = window[kCGWindowIsOnscreen as String] as? Bool ?? false
-        if let exact = exactWindow(axWindows[pid] ?? [], id, Int32(pid), windows) {
+        row["onScreen"] = window.onScreen
+        if let exact = exactWindow(axWindows[pid] ?? [], id, Int32(pid), listed) {
             row["title"] = attr(exact, "AXTitle") as? String
             row["document"] = windowDocument(exact)
             row["dialog"] = hasDialog([exact])
         }
         rows.append(row)
+    }
+    if geometryOnly {
+        return ["apps": apps, "windows": rows, "frontmostPid": NSWorkspace.shared.frontmostApplication.map { Int($0.processIdentifier) } as Any? ?? NSNull()]
     }
     return ["apps": apps, "windows": rows, "processes": try processes(), "at": Date().timeIntervalSince1970]
 }
@@ -120,7 +132,9 @@ func waitBriefly(_ done: () -> Bool) {
     while !done() && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
 }
 func perform(_ request: [String: Any]) throws -> [String: Any] {
-    if request["action"] as? String == "snapshot" { return try snapshot(request["includeFloating"] as? Bool == true) }
+    if request["action"] as? String == "snapshot" {
+        return try snapshot(request["includeFloating"] as? Bool == true, geometryOnly: request["geometryOnly"] as? Bool == true)
+    }
     if request["action"] as? String == "stop" {
         guard let pid = request["pid"] as? Int32, pid > 0,
               let actual = processInfo(pid), let start = request["start"] as? Double,
@@ -189,12 +203,16 @@ func perform(_ request: [String: Any]) throws -> [String: Any] {
     if !closed { throw failure("Window still open; kept without answering a prompt") }
     return ["closed": true]
 }
-do {
-    guard CommandLine.arguments.count == 2, let data = CommandLine.arguments[1].data(using: .utf8),
-          let request = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw failure("Invalid request") }
-    let result = try perform(request)
-    print(String(data: try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), encoding: .utf8)!)
-} catch {
-    fputs("\(error.localizedDescription)\n", stderr)
-    exit(1)
+@main struct PassHygiene {
+    static func main() {
+        do {
+            guard CommandLine.arguments.count == 2, let data = CommandLine.arguments[1].data(using: .utf8),
+                  let request = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw failure("Invalid request") }
+            let result = try perform(request)
+            print(String(data: try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), encoding: .utf8)!)
+        } catch {
+            fputs("\(error.localizedDescription)\n", stderr)
+            exit(1)
+        }
+    }
 }

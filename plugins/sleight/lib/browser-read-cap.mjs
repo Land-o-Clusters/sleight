@@ -65,14 +65,6 @@ function priority(lines, focus) {
   return { first, parents };
 }
 
-export function trimBrowserTree(text, { focus, limit = BROWSER_READ_LIMIT } = {}) {
-  const prefix = 'Browser tab: 0, Title: "Tree", URL: "https://example.com".\n';
-  const hasHeader = /^Browser tab: \d+, Title: "/.test(text);
-  const wrapped = hasHeader ? text : prefix + text + (focus != null && focus !== '' ? `\n\nThe focused UI element is ${focus} ` : '');
-  const out = trimBrowserResults([{ type: 'text', text: wrapped }], '', { limit })[0].text;
-  return hasHeader ? out : out.replace(prefix, '').replace(/\n\nThe focused UI element is \d+ [^\n]*/, '');
-}
-
 export function trimBrowserResults(content, code = '', { limit = 45000, countDocs = false } = {}) {
   const entries = content.map(item => ({ item, parts: item?.type === 'text' && typeof item.text === 'string' && !DOCS.test(item.text)
     ? pageParts(item.text) : [] }));

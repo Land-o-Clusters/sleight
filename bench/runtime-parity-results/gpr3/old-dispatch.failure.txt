@@ -1,0 +1,52 @@
+Old dispatch at bbfd5b5012bd5d5b74d9e16c760fe10337c507a9, with only the required RTW2 skip removed from the test.
+Exit 1. The failure counts include the failing child and its parent.
+
+▶ RT19 rows 33 and 35, real Swift core with fake AX and event providers
+  ✔ row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade (207.590042ms)
+  ✔ row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade (112.128125ms)
+  ✔ row 33: unavailable activation reports its recovery limitation without writes (28.4305ms)
+  ✔ row 33: a tree that stays at 11 nodes explicitly reports it (23.843334ms)
+  ✖ row 33: production getApp dispatch reaches the cold-tree retry (24.992041ms)
+  ✔ row 35: off-Space clicks refuse before posting (23.835167ms)
+  ✔ row 35: off-Space typing refuses before focus belief or keys (22.030417ms)
+  ✔ row 35: off-Space drag refuses noWindowsAvailable before posting (16.675292ms)
+  ✔ row 35: Split View click refuses window 7, including identical titles (27.621125ms)
+  ✔ row 35: Split View typing refuses window 7 (22.672292ms)
+  ✔ row 35: current-Space Split View drag refuses window 7 (21.842ms)
+  ✔ row 35: ordinary current-Space click binds window 7 with identical titles (47.972875ms)
+  ✔ row 35: ordinary current-Space typeText binds window 7 with identical titles (29.655583ms)
+  ✔ row 35: ordinary current-Space drag binds window 7 with identical titles (1231.468792ms)
+  ✔ row 35: Split View click refuses window 8, including identical titles (24.59625ms)
+  ✔ row 35: Split View typing refuses window 8 (20.993791ms)
+  ✔ row 35: current-Space Split View drag refuses window 8 (20.87675ms)
+  ✔ row 35: ordinary current-Space click binds window 8 with identical titles (44.978916ms)
+  ✔ row 35: ordinary current-Space typeText binds window 8 with identical titles (18.219459ms)
+  ✔ row 35: ordinary current-Space drag binds window 8 with identical titles (1240.943792ms)
+✖ RT19 rows 33 and 35, real Swift core with fake AX and event providers (89013.449833ms)
+ℹ fake-only helper: 4206744 bytes
+ℹ tests 21
+ℹ suites 0
+ℹ pass 19
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 89231.610042
+
+✖ failing tests:
+
+test at tests/runtime-parity-native.test.mjs:107:13
+✖ row 33: production getApp dispatch reaches the cold-tree retry (24.992041ms)
+  AssertionError [ERR_ASSERTION]: a plain cold-tree retry must precede any AX activation
+      at TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:121:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:107:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

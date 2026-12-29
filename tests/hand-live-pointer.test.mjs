@@ -216,7 +216,7 @@ test('executed broken variants detect a dropped between call and a substituted d
 });
 
 test('bench pointer input only feeds coordinates to the production decision and observes its dispatch', () => {
-  const swift = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const swift = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   const fixture = readFileSync(new URL('../bench/hand/stage-fixture.swift', import.meta.url), 'utf8');
   const input = fixture.split('// BEGIN STAGE BENCH POINTER INPUT')[1].split('// END STAGE BENCH POINTER INPUT')[0];
   assert.match(input, /stageBenchPointerPosition = CGPoint/);
@@ -233,7 +233,7 @@ test('bench pointer input only feeds coordinates to the production decision and 
   assert.doesNotMatch(input, /(?:host|perch|panel|stage)\.(?:hide|release|orderOut)\(/);
   assert.doesNotMatch(input, /stageEffects\s*=/);
   assert.match(swift, /#if SLEIGHT_STAGE_BENCH\s+\/\/[^\n]+\n\s+if let input = stageBenchPointerPosition \{ pointer = input \}\s+#endif/);
-  const dispatch = swift.slice(swift.indexOf('func stagePointerChanged('), swift.indexOf('func stageEnvironment()'));
+  const dispatch = swift.slice(swift.indexOf('func stagePointerChanged('), swift.indexOf('func stageEnvironment('));
   assert.match(dispatch, /let effects = self\.stage\.pointerChanged\([\s\S]*?self\.performStage\(effects\)\s+#if SLEIGHT_STAGE_BENCH\s+stageBenchPointerObserved\?\(/);
   assert.match(dispatch, /#if SLEIGHT_STAGE_BENCH\s+let pointerPanelID = self\.panel\?\.windowNumber, pointerBox = self\.stage\.draw\?\.seat\.box\s+#endif/);
   const requireCause = source => assert.match(source, /decisionReason: dodge \? "pointer-near" : nil/);

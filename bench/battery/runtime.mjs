@@ -11,7 +11,7 @@ import { observePermission } from '../real-permission.mjs';
 import { acquireLiveLock } from '../live-lock.mjs';
 import { startFootprint, cpuSplit } from '../footprint.mjs';
 import { probeClient } from '../double-keys-client.mjs';
-import { resolveServer } from '../../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { setupFixture, checkFixture, stateReadCode, targetURL } from './fixtures.mjs';
 import { writeDocument } from './documents.mjs';
 import { streamMetrics } from './metrics.mjs';

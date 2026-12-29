@@ -1,0 +1,57 @@
+{
+  "info": {
+    "version": "1.0.2"
+  },
+  "releases": {
+    "0.13.11": [
+      {
+        "upload_time_iso_8601": "2026-10-07T04:24:41.659232Z",
+        "yanked": false
+      },
+      {
+        "upload_time_iso_8601": "2026-10-07T04:24:43.464376Z",
+        "yanked": false
+      }
+    ],
+    "1.0.0": [
+      {
+        "upload_time_iso_8601": "2026-11-10T02:34:13.522007Z",
+        "yanked": false
+      },
+      {
+        "upload_time_iso_8601": "2026-11-10T02:34:14.836601Z",
+        "yanked": false
+      }
+    ],
+    "1.0.1": [
+      {
+        "upload_time_iso_8601": "2026-11-10T16:50:49.174319Z",
+        "yanked": false
+      },
+      {
+        "upload_time_iso_8601": "2026-11-10T16:50:50.952506Z",
+        "yanked": false
+      }
+    ],
+    "1.0.2": [
+      {
+        "upload_time_iso_8601": "2026-11-11T04:07:32.296898Z",
+        "yanked": false
+      },
+      {
+        "upload_time_iso_8601": "2026-11-11T04:07:33.870688Z",
+        "yanked": false
+      }
+    ],
+    "1.0.2rc1": [
+      {
+        "upload_time_iso_8601": "2026-11-10T23:05:29.021500Z",
+        "yanked": false
+      },
+      {
+        "upload_time_iso_8601": "2026-11-10T23:05:30.618958Z",
+        "yanked": false
+      }
+    ]
+  }
+}

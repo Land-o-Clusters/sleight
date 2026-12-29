@@ -17,7 +17,7 @@ function fixture({ observed = window, idle = 20, result = { ok: true, posted: tr
   const driver = { ping, async request(method, params) {
     calls.push([method, structuredClone(params)]);
     if (method === 'verifyWindowIdentity') return { window: observed };
-    if (method === 'health') return { hidIdleSeconds: idle };
+    if (method === 'personState') return { escapeQuietSeconds: idle };
     return typeof result === 'function' ? result() : result;
   } };
   const tools = createMacDriverTools({ driver, fallback: async (...args) => { fallbacks.push(args); assert.fail('no runtime fallback'); } });
@@ -27,7 +27,7 @@ function fixture({ observed = window, idle = 20, result = { ok: true, posted: tr
 test('runtime Escape sends the retained driver identity and the existing lease without legacy identity coercion', async () => {
   const f = fixture();
   assert.deepEqual(await f.send(), { posted: true, selected: false });
-  assert.deepEqual(f.calls.map(([method]) => method), ['verifyWindowIdentity', 'health', 'localTool']);
+  assert.deepEqual(f.calls.map(([method]) => method), ['verifyWindowIdentity', 'personState', 'localTool']);
   const [script, request] = f.calls.at(-1)[1].args;
   assert.equal(script, 'stuck-escape.js'); assert.equal(request.processStart, '100.25');
   assert.deepEqual(request.driverIdentity, window); assert.deepEqual(request.lease, grant);

@@ -12,11 +12,11 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
-import { createRunRecorder, clearRuns, listRuns as listRunsAt, readRun as readRunAt, pruneRuns, runIdValid, RUN_BYTES, RETENTION_MS, SHOT_BYTES } from '../plugins/sleight/lib/runs/store.mjs';
+import { createRunRecorder, clearRuns, listRuns, readRun, pruneRuns, runIdValid, RUN_BYTES, RETENTION_MS, SHOT_BYTES } from '../plugins/sleight/lib/runs/store.mjs';
 import { downscaleScreenshot } from '../plugins/sleight/lib/runs/screenshot.mjs';
 import { buildRunHTML, buildRunsHTML, replayFrame } from '../plugins/sleight/lib/runs/viewer.mjs';
-import { runsCommand as runsCommandAt } from '../plugins/sleight/lib/runs/command.mjs';
-import { startRunRetention } from '../plugins/sleight/lib/runs/retention.mjs';
+import { runsCommand } from '../plugins/sleight/lib/runs/command.mjs';
+import { startRunRetention } from '../plugins/sleight/lib/legacy-engine/runs/retention.mjs';
 import { createCursorEvents } from '../plugins/sleight/lib/hand/events.mjs';
 import { handSetting, readHandConfig } from '../plugins/sleight/lib/hand/settings.mjs';
 import { writeHandSetting } from '../plugins/sleight/lib/hand/command.mjs';
@@ -24,14 +24,15 @@ import { settingsCommand } from '../plugins/sleight/lib/person-gate.mjs';
 import { highStakesChange } from '../plugins/sleight/lib/person-confirm.mjs';
 import { settingsChangeRefusal } from '../plugins/sleight/lib/launch.mjs';
 import { createBrowserHand } from '../plugins/sleight/lib/hand/browser-hand.mjs';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 
-const session = 'a'.repeat(32), call = 'b'.repeat(32), now = Date.parse('2026-10-26T12:00:00Z');
-const id = '2026-10-26-' + session;
-// Retention reads the clock, so reads and lists default to the fixtures' day, not today's (13 failures from 2026-11-25 on).
-const readRun = (runId, options) => readRunAt(runId, { now, ...options });
-const listRuns = options => listRunsAt({ now, ...options });
-const runsCommand = (args, options) => runsCommandAt(args, { now, ...options });
+const session = 'a'.repeat(32), call = 'b'.repeat(32);
+const dayMs = 86_400_000;
+const utcDay = time => new Date(time).toISOString().slice(0, 10);
+const today = utcDay(Date.now());
+const now = Date.parse(today);
+const id = today + '-' + session;
+const expiredId = utcDay(now - 55 * dayMs) + '-' + session;
 const event = (extra = {}) => ({ v: 'sleight.cursor/1', session, seq: 1, ts: now, type: 'session', state: 'start', ...extra });
 const action = (extra = {}) => event({ type: 'action', call, index: 0, phase: 'act', kind: 'click', source: 'native', point: [150, 250], window: { id: 7, rect: [100, 200, 200, 100] }, ...extra });
 const shot = { mimeType: 'image/jpeg', data: '/9j/2Q==', width: 200, height: 100 };
@@ -51,8 +52,8 @@ test('writer uses private modes and records only one session with immutable even
   r.write(input); input.point[0] = 999; r.write(event({ session: 'c'.repeat(32) })); await r.close();
   assert.equal(lstatSync(root).mode & 0o777, 0o700);
   assert.equal(lstatSync(join(root, id + '.jsonl')).mode & 0o777, 0o600);
-  assert.deepEqual((await readRun(id, { root }))[0].point, [150, 250]);
-  assert.equal((await readRun(id, { root })).length, 1);
+  assert.deepEqual((await readRun(id, { root, now }))[0].point, [150, 250]);
+  assert.equal((await readRun(id, { root, now })).length, 1);
 });
 test('writer caps the complete JSONL at 5 MiB without partial lines or rollover', async t => {
   const { root } = world(t), r = record(root), payload = 'x'.repeat(64000);
@@ -60,36 +61,36 @@ test('writer caps the complete JSONL at 5 MiB without partial lines or rollover'
   await r.close();
   const bytes = readFileSync(join(root, id + '.jsonl'));
   assert.ok(bytes.length <= RUN_BYTES); assert.ok(bytes.length > RUN_BYTES - 65000);
-  assert.equal(bytes.at(-1), 10); assert.equal((await listRuns({ root })).length, 1);
+  assert.equal(bytes.at(-1), 10); assert.equal((await listRuns({ root, now })).length, 1);
   assert.equal(r.stats().stopped, true); assert.ok(r.stats().dropped > 0);
 });
 test('writer bounds the pending queue at 256 and exposes drop count', async t => {
   const { root } = world(t), r = record(root);
   for (let seq = 1; seq <= 300; seq++) r.write(event({ seq }));
   assert.equal(r.stats().pending, 256); assert.equal(r.stats().dropped, 44);
-  await r.close(); const rows = await readRun(id, { root }); assert.equal(rows.length, 257);
+  await r.close(); const rows = await readRun(id, { root, now }); assert.equal(rows.length, 257);
   assert.match(replayFrame(rows, rows.length - 1).losses, /44 queued records dropped/);
 });
 test('retention deletes expired runs oldest first and keeps the boundary day and unrelated files', async t => {
   const { root } = world(t); mkdirSync(root, { mode: 0o700 });
-  const day = new Date(now - RETENTION_MS).toISOString().slice(0, 10);
-  const ids = ['2026-09-01-' + session, '2026-09-25-' + session, day + '-' + session, id];
+  const boundary = utcDay(now - RETENTION_MS) + '-' + session;
+  const ids = [expiredId, utcDay(now - 31 * dayMs) + '-' + session, boundary, id];
   for (const name of ids) writeFileSync(join(root, name + '.jsonl'), '\n', { mode: 0o600 });
   writeFileSync(join(root, 'owner.txt'), 'keep');
-  const midnight = Date.parse('2026-10-26');
-  assert.equal(await pruneRuns({ root, now: midnight }), 2);
-  assert.deepEqual((await listRuns({ root, now: midnight })).map(r => r.id), [id, ids[2]]);
+  assert.equal(await pruneRuns({ root, now }), 2);
+  assert.deepEqual((await listRuns({ root, now })).map(r => r.id), [id, boundary]);
   assert.equal(readFileSync(join(root, 'owner.txt'), 'utf8'), 'keep');
 });
 test('recording startup prunes expired files before writing', async t => {
   const { root } = world(t); mkdirSync(root, { mode: 0o700 });
-  writeFileSync(join(root, '2026-01-01-' + session + '.jsonl'), '\n', { mode: 0o600 });
-  const r = record(root); r.write(event()); await r.close(); assert.deepEqual((await listRuns({ root })).map(r => r.id), [id]);
+  writeFileSync(join(root, expiredId + '.jsonl'), '\n', { mode: 0o600 });
+  const r = record(root); r.write(event()); await r.close();
+  assert.deepEqual(await readdir(root), [id + '.jsonl']);
 });
 
 test('relay retention sweeps at startup and when recording is turned off while idle', async t => {
   const { dir, root } = world(t); mkdirSync(root, { mode: 0o700 });
-  const config = join(dir, 'hand.json'), expired = join(root, '2026-01-01-' + session + '.jsonl');
+  const config = join(dir, 'hand.json'), expired = join(root, expiredId + '.jsonl');
   writeFileSync(config, '{"version":1,"enabled":false,"record_runs":true}', { mode: 0o600 });
   writeFileSync(expired, '\n', { mode: 0o600 });
   const retention = startRunRetention({ root, config, now: () => now, onError: error => assert.fail(error) });
@@ -106,7 +107,7 @@ test('relay retention sweeps at startup and when recording is turned off while i
 
 test('mixed unsafe files are reported while recording, listing and clearing safe runs continue', async t => {
   const { dir, root } = world(t); mkdirSync(root, { mode: 0o700 });
-  const bad = n => `2026-10-26-${String(n).padStart(32, '0')}.jsonl`;
+  const bad = n => `${today}-${String(n).padStart(32, '0')}.jsonl`;
   const outside = join(dir, 'outside'); writeFileSync(outside, 'private', { mode: 0o600 });
   writeFileSync(join(root, bad(1)), '\n', { mode: 0o644 });
   linkSync(outside, join(root, bad(2))); symlinkSync(outside, join(root, bad(3)));
@@ -126,11 +127,11 @@ test('mixed unsafe files are reported while recording, listing and clearing safe
 
 test('list and open sweep expired files, and list enforces a 200 MiB oldest-first bank cap', async t => {
   const { root } = world(t); mkdirSync(root, { mode: 0o700 });
-  const old = '2026-01-01-' + session;
+  const old = expiredId;
   writeFileSync(join(root, old + '.jsonl'), '\n', { mode: 0o600 });
   await assert.rejects(readRun(old, { root, now })); assert.deepEqual(await readdir(root), []);
   for (let n = 0; n < 41; n++) {
-    const path = join(root, '2026-10-26-' + n.toString(16).padStart(32, '0') + '.jsonl');
+    const path = join(root, today + '-' + n.toString(16).padStart(32, '0') + '.jsonl');
     writeFileSync(path, '', { mode: 0o600 }); truncateSync(path, RUN_BYTES);
   }
   const rows = await listRuns({ root, now });
@@ -148,9 +149,9 @@ test('file size stop is recorded so the viewer explains why recording ended', as
 
 test('appending a recording prunes the oldest file before the bank exceeds 200 MiB', async t => {
   const { root } = world(t); mkdirSync(root, { mode: 0o700 });
-  const oldest = '2026-10-25-' + '0'.repeat(32);
+  const oldest = utcDay(now - dayMs) + '-' + '0'.repeat(32);
   for (let n = 0; n < 40; n++) {
-    const path = join(root, (n ? '2026-10-26-' + n.toString(16).padStart(32, '0') : oldest) + '.jsonl');
+    const path = join(root, (n ? today + '-' + n.toString(16).padStart(32, '0') : oldest) + '.jsonl');
     writeFileSync(path, '', { mode: 0o600 }); truncateSync(path, RUN_BYTES);
   }
   const r = record(root); r.write(event()); await r.close();
@@ -162,7 +163,7 @@ test('screenshots are embedded once with known native geometry and bounded conve
   const { root } = world(t), r = record(root);
   r.write(action());
   for (let i = 0; i < 4; i++) r.screenshot(content, { windowId: 7 });
-  await r.close(); const rows = await readRun(id, { root });
+  await r.close(); const rows = await readRun(id, { root, now });
   assert.equal(rows.filter(r => r.type === 'screenshot').length, 2);
   assert.deepEqual(rows[1].window, { id: 7, rect: [100, 200, 200, 100] });
   assert.deepEqual(rows[1].image, shot); assert.equal(rows[1].v, 'sleight.run/1');
@@ -170,11 +171,11 @@ test('screenshots are embedded once with known native geometry and bounded conve
 });
 test('screenshots without safe geometry retain pixels without claiming a mapping', async t => {
   const { root } = world(t), r = record(root); r.write(action()); r.screenshot(content, { source: 'turbo', windowId: 7 });
-  await r.close(); assert.equal((await readRun(id, { root }))[1].window, undefined);
+  await r.close(); assert.equal((await readRun(id, { root, now }))[1].window, undefined);
 });
 test('oversized screenshot and failed conversions leave event recording intact', async t => {
   const { root } = world(t), r = record(root, { encode: async () => ({ ...shot, data: Buffer.alloc(SHOT_BYTES + 1).toString('base64') }) });
-  r.write(event()); r.screenshot(content); await r.close(); const rows = await readRun(id, { root });
+  r.write(event()); r.screenshot(content); await r.close(); const rows = await readRun(id, { root, now });
   assert.equal(rows.length, 2); assert.equal(rows.at(-1).screenshots, 1);
 });
 test('off during a pending conversion prevents pixels from being saved', async t => {
@@ -182,37 +183,37 @@ test('off during a pending conversion prevents pixels from being saved', async t
   const started = new Promise(resolve => { began = resolve; });
   const r = record(root, { enabled: () => enabled, encode: async () => { began(); return new Promise(resolve => { release = resolve; }); } });
   r.write(event()); r.screenshot(content); await started; enabled = false; release(shot); await r.close();
-  assert.equal((await readRun(id, { root })).length, 1);
+  assert.equal((await readRun(id, { root, now })).length, 1);
 });
 test('clearing an active file stops its writer and never recreates it', async t => {
   const { root } = world(t), r = record(root); r.write(event()); await r.flush();
   assert.equal(await clearRuns({ root }), 1); r.write(action()); await r.close();
-  assert.equal(r.stats().stopped, true); assert.deepEqual(await listRuns({ root }), []);
+  assert.equal(r.stats().stopped, true); assert.deepEqual(await listRuns({ root, now }), []);
 });
 test('bank and files refuse symlinks, wrong modes and hardlinks', async t => {
   const { dir, root } = world(t); mkdirSync(root, { mode: 0o700 });
   const target = join(dir, 'outside'); writeFileSync(target, 'private', { mode: 0o600 });
   symlinkSync(target, join(root, id + '.jsonl'));
-  await assert.rejects(readRun(id, { root })); assert.equal(await clearRuns({ root }), 0);
+  await assert.rejects(readRun(id, { root, now })); assert.equal(await clearRuns({ root }), 0);
   assert.equal(readFileSync(target, 'utf8'), 'private');
-  await rm(join(root, id + '.jsonl')); chmodSync(root, 0o755); await assert.rejects(listRuns({ root }), /RUNS_UNSAFE/);
-  chmodSync(root, 0o700); writeFileSync(join(root, id + '.jsonl'), '\n', { mode: 0o644 }); await assert.rejects(readRun(id, { root }), /RUNS_UNSAFE/);
-  await rm(join(root, id + '.jsonl')); linkSync(target, join(root, id + '.jsonl')); await assert.rejects(readRun(id, { root }), /RUNS_UNSAFE/);
+  await rm(join(root, id + '.jsonl')); chmodSync(root, 0o755); await assert.rejects(listRuns({ root, now }), /RUNS_UNSAFE/);
+  chmodSync(root, 0o700); writeFileSync(join(root, id + '.jsonl'), '\n', { mode: 0o644 }); await assert.rejects(readRun(id, { root, now }), /RUNS_UNSAFE/);
+  await rm(join(root, id + '.jsonl')); linkSync(target, join(root, id + '.jsonl')); await assert.rejects(readRun(id, { root, now }), /RUNS_UNSAFE/);
 });
 test('writer never follows a linked bank or overwrites an existing session', async t => {
   const { dir, root } = world(t), alias = join(dir, 'alias'); mkdirSync(root, { mode: 0o700 }); symlinkSync(root, alias);
   const r = record(alias); r.write(event()); await r.close(); assert.equal(r.stats().stopped, true); assert.deepEqual(await readdir(root), []);
   const first = record(root); first.write(event()); await first.close();
   const second = record(root); second.write(action()); await second.close();
-  assert.equal(second.stats().stopped, true); assert.equal((await readRun(id, { root }))[0].type, 'session');
+  assert.equal(second.stats().stopped, true); assert.equal((await readRun(id, { root, now }))[0].type, 'session');
   const linkedChild = record(join(alias, 'never-created')); linkedChild.write(event()); await linkedChild.close();
   assert.equal(linkedChild.stats().stopped, true); assert.deepEqual(await readdir(root), [id + '.jsonl']);
 });
 test('reader ignores interrupted final line and refuses oversized files', async t => {
   const { root } = world(t); mkdirSync(root, { mode: 0o700 });
   const path = join(root, id + '.jsonl'); writeFileSync(path, JSON.stringify(event()) + '\n{"unfinished":', { mode: 0o600 });
-  assert.equal((await readRun(id, { root })).length, 1);
-  writeFileSync(path, Buffer.alloc(RUN_BYTES + 1)); await assert.rejects(readRun(id, { root }));
+  assert.equal((await readRun(id, { root, now })).length, 1);
+  writeFileSync(path, Buffer.alloc(RUN_BYTES + 1)); await assert.rejects(readRun(id, { root, now }));
 });
 test('record_runs is off by default, validated as boolean and preserved by hand writers', t => {
   const { dir } = world(t), path = join(dir, 'hand.json');
@@ -230,7 +231,7 @@ test('record-only session uses filtered events without renderer discovery or hos
   cursor.connectHost({ cursor() { hosts++; } });
   cursor.action({ call, index: 0, phase: 'act', kind: 'type', source: 'native', label: 'PRIVATE', text: 'SECRET' });
   cursor.screenshot(content); const closing = cursor.close(); assert.equal(cursor.close(), closing); await closing;
-  const rows = await readRun(r.stats().id, { root });
+  const rows = await readRun(r.stats().id, { root, now });
   assert.equal(rows.length, 5); assert.equal(rows[2].label, undefined); assert.equal(rows[2].text, undefined);
   assert.equal(sockets, 0); assert.equal(hosts, 0);
 });
@@ -260,7 +261,7 @@ test('native and turbo record-only events use no host, geometry, page metrics or
   browser.finish(token);
   for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve));
   hand.close(); browser.close(); cursor.close(); await r.close();
-  const rows = await readRun(r.stats().id, { root });
+  const rows = await readRun(r.stats().id, { root, now });
   assert.ok(rows.some(row => row.type === 'action' && row.source === 'native' && row.phase === 'done'));
   assert.ok(rows.some(row => row.type === 'action' && row.source === 'turbo' && row.phase === 'done'));
   assert.equal(lookups, 0); assert.equal(rows.some(row => row.point), false);
@@ -309,12 +310,12 @@ test('inline player scrubs through images and phases with text-only narration in
 });
 test('list and open build private HTML and invoke only the injected browser opener', async t => {
   const { dir, root } = world(t), r = record(root); r.write(event()); await r.close();
-  const opened = [], lines = [], options = { root, temp: dir, open: async p => opened.push(p), out: t => lines.push(t) };
+  const opened = [], lines = [], options = { root, now, temp: dir, open: async p => opened.push(p), out: t => lines.push(t) };
   assert.equal(await runsCommand(['list'], options), 0); assert.equal(await runsCommand(['open', id], options), 0);
   assert.equal(opened.length, 2);
   for (const path of opened) { assert.equal(lstatSync(path).mode & 0o777, 0o600); assert.ok(readFileSync(path, 'utf8').startsWith('<!doctype html>')); }
-  assert.ok(lines.join('').includes(id)); assert.equal((await listRuns({ root })).length, 1);
-  assert.equal(await runsCommand(['clear'], options), 0); assert.equal(opened.length, 2); assert.equal((await listRuns({ root })).length, 0);
+  assert.ok(lines.join('').includes(id)); assert.equal((await listRuns({ root, now })).length, 1);
+  assert.equal(await runsCommand(['clear'], options), 0); assert.equal(opened.length, 2); assert.equal((await listRuns({ root, now })).length, 0);
 });
 test('CLI rejects malformed forms before reading, writing or opening anything', async t => {
   const { dir, root } = world(t);

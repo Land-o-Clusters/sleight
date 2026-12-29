@@ -1,13 +1,10 @@
 const CREATED = /\bcua\.createBrowserTab\s*\(|\.tabs\.new\s*\(/;
 const NOTE = /This call opened tab /;
-const TAB_LINE = /Browser tab: (\d+)(?:, Title: "[^"]*")?, URL: "([^"]+)"/;
 
 export function readOpened(callId = '') {
   const token = JSON.stringify(String(callId));
   return `nodeRepl.write(JSON.stringify((globalThis.__sleightOpenedThisCall||[]).filter(row => String(row.call??'') === ${token})))`;
 }
-
-export const READ_OPENED = readOpened('');
 
 export function createOpenedTabs() {
   const list = [];
@@ -29,15 +26,6 @@ export function createOpenedTabs() {
     clear() { list.length = 0; },
     last() { return list[list.length - 1]; },
   };
-}
-
-export function recordOpenedTabs(opened, text) {
-  if (!opened || typeof text !== 'string') return opened;
-  for (const line of text.split('\n')) {
-    const match = TAB_LINE.exec(line);
-    if (match) opened.record(match[1], match[2]);
-  }
-  return opened;
 }
 
 export function parseOpenedPayload(text, callId) {

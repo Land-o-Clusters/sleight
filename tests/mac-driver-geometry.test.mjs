@@ -36,7 +36,7 @@ test('native retained-object adapter keeps identity, capacity and clipping witho
     let source = macDriverSource().replace(/\ndriverMain\(\)\s*$/, '\n');
     assert.ok(!source.endsWith('driverMain()\n'), 'windowless fixture replaces only the entry point');
     const begin = source.indexOf('final class DriverNode {'), end = source.indexOf('struct DriverBoundWindow');
-    const node = source.slice(begin, end).replace(/(func (?:timeout|attributes|children|settable|secondaryActions|frame|pid|belongs)\([^\n]*\{)/g, '$1\n        gp2AX += 1');
+    const node = source.slice(begin, end).replace(/(func (?:timeout|attributes|children|settable|secondaryActions|frame|pid|belongs)\([^{]*\{)/g, '$1\n        gp2AX += 1');
     assert.equal((node.match(/gp2AX \+= 1/g) ?? []).length, 8, 'all AX accessor families instrumented');
     source = source.slice(0, begin) + node + source.slice(end);
     source = source.replace(/(func capture\([^\n]*\{)/g, '$1\n        gp2Captures += 1');
@@ -206,14 +206,17 @@ if CommandLine.arguments.contains("--geometry-pipe-selftest") {
 
 test('driver owns a separate inherited geometry channel and idle cleanup retains its logical turn', async t => {
   const feed = createRuntimeActionEvents(), observed = [], controls = [], spawnOptions = [];
+  const binding = { windowId: '7', processStart: 'start' };
   feed.connect(() => {}); feed.connectGeometry(r => observed.push(privateGlideObservation(r)));
   const driver = createMacDriverClient({ platform: 'darwin', actionEvents: feed, prepare: async () => ({ status: 'ready', build: 'b'.repeat(64), spawn(options) {
     spawnOptions.push(options);
     const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    let readId = 0;
     child.stdin = new Writable({ write(bytes, encoding, done) {
       const q = JSON.parse(bytes.toString()); done();
       if (q.control) { controls.push(q); return; }
-      const result = q.method === 'ping' ? { protocol: 'sleight.driver/1', apiVersion: 2, build: 'b'.repeat(64), methods: DRIVER_CORE_METHODS } : {};
+      const result = q.method === 'ping' ? { protocol: 'sleight.driver/1', apiVersion: 2, build: 'b'.repeat(64), methods: DRIVER_CORE_METHODS }
+        : { window: binding, text: '0 standard window Fixture', readId: ++readId };
       queueMicrotask(() => child.stdout.write(JSON.stringify({ protocol: 'sleight.driver/1', platform: 'darwin', nonce: q.nonce, id: q.id, ok: true, result }) + '\n'));
     } });
     child.stdio = [child.stdin, child.stdout, child.stderr, new PassThrough(), new PassThrough()];
@@ -223,13 +226,13 @@ test('driver owns a separate inherited geometry channel and idle cleanup retains
   t.after(async () => { await driver.close(); feed.close(); });
   await driver.ping(); assert.equal(spawnOptions[0].geometryEvents, true); assert.equal(spawnOptions[0].actionEvents, true);
   assert.equal(observed.filter(r => r.type === 'begin').length, 0, 'ping never opens a producer turn');
-  await driver.request('getAXState', {});
+  await driver.request('getAXState', binding);
   assert.equal(observed.filter(r => r.type === 'begin').length, 1);
-  driver.endTurn(); await new Promise(resolve => setImmediate(resolve));
-  assert.equal(controls.length, 0, 'lease/idle cleanup never releases retained objects');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(controls.length, 0, 'retained objects are released only at a geometry boundary');
   driver.endGeometryTurn(); assert.equal(controls[0].control, 'geometry-end');
   assert.equal(observed.at(-1).type, 'end');
   await driver.ping(); assert.equal(observed.filter(r => r.type === 'begin').length, 1);
-  await driver.request('getAXState', {}); assert.equal(observed.filter(r => r.type === 'begin').length, 2);
+  await driver.request('getAXState', binding); assert.equal(observed.filter(r => r.type === 'begin').length, 2);
   assert.notEqual(observed[0].turn, observed.at(-1).turn);
 });

@@ -8,17 +8,66 @@ import { trustedRead, trustedReadNode, trustedHandle } from './trusted-dom.mjs';
 import { closedDetails, hostsRootEvidence, clickListeners, nativeEditContextDetails } from './closed-handle.mjs';
 import { readNativeEditContext, retainNativeEditContext, sameNativeEditContext, nativeEditContextSelection } from './edit-context.mjs';
 import { canonical } from './authority.mjs';
-import { check, inspectElement, releaseNavigation, intent, expirePaymentDialog, keyClass, activationKey, textChord, deferRefund, endDeferredRefund, internalNativeKeyboardTarget, lineBreakRefusal } from './rules.mjs';
+import { check, inspectElement, paymentWords, markPayment, releaseNavigation, intent, expirePaymentDialog, keyClass, activationKey, textChord, deferRefund, returnUnsentOrder, endDeferredRefund, internalNativeKeyboardTarget, lineBreakRefusal } from './rules.mjs';
 import { createUserFileProvider, stageUserUploads } from './files.mjs';
 import { uploadRefusalMessage } from './upload-paths.mjs';
 import { createConsentUi } from './consent-ui.mjs';
 import { isAppBinding } from './electron-identity.mjs';
 import { quitKeyBlocked, quitAppAllowed, requestedQuitApps, QUIT_KEY_REFUSAL } from '../quit-key.mjs';
 import { moneyFigures, moneyConflicts } from '../payment-figures.mjs';
+import { hasClosedRoots } from './snapshot.mjs';
+import { changedMidClick } from './page.mjs';
+import { paymentSeal } from './payment-seal.mjs';
+import { readPaymentFacts } from './payment-page.mjs';
+import { decidePayment, paymentTurn } from '../payment-rule.mjs';
 import { pointDragSteps } from './points.mjs';
+
+async function closedProduct(handle, { blockDepth, targetDepth }) {
+  const block = await trustedHandle(handle, (node, levels, read) => {
+    while (levels-- > 0) {
+      const parent = read(node, 'parentNode');
+      node = read(node, 'assignedSlot') ?? read(parent, 'host') ?? parent;
+    }
+    return node;
+  }, targetDepth - (blockDepth ?? 0));
+  try {
+    const client = block._frame._page.delegate._sessionForFrame(block._frame)._client;
+    const result = await client._sendMayFail('DOM.describeNode', { objectId: block._objectId, depth: -1, pierce: true });
+    const closed = n => n.shadowRootType === 'closed' || n.shadowRoots?.some(closed) || n.children?.some(closed);
+    return !result?.node || !!closed(result.node);
+  } finally { await block.dispose(); }
+}
+
+async function chromePromo(handle, evidence) {
+  const [apply, text, later] = JSON.parse(evidence);
+  const flat = name => name?.replace(/\s+/g, ' ').trim().toLowerCase();
+  let timer;
+  const deadline = new Promise(done => { timer = setTimeout(done, 1000); });
+  async function button(node, expected) {
+    const client = node._frame._page.delegate._sessionForFrame(node._frame)._client;
+    const request = client._sendMayFail('Accessibility.getPartialAXTree', { objectId: node._objectId, fetchRelatives: false });
+    const { nodes } = await Promise.race([request, deadline]);
+    return nodes?.length === 1 && nodes[0].ignored === false && nodes[0].role?.value === 'button' && flat(nodes[0].name?.value) === flat(expected);
+  }
+  try {
+    for (const [ref, label, shown] of later) {
+      // The exact pair we will verify with Chrome must itself be enough.
+      const control = { role: 'button', name: apply, shown: text };
+      const candidate = { role: 'button', name: label, shown, descriptionOnly: !shown };
+      if (!decidePayment({ source: 'dom', action: { kind: 'click' }, control, later: [candidate] }, {}).effects?.promo) continue;
+      const pay = await trustedHandle(handle, function laterButton(el, id, read) {
+        return Array.from(read(read(el, 'form'), 'elements')).find(node => node._ariaRef?.ref === id);
+      }, ref);
+      try { if (await button(pay, label)) return await button(handle._connection.toImpl(handle), apply); }
+      finally { await pay.dispose(); }
+    }
+  } catch { return false; }
+  finally { clearTimeout(timer); }
+}
 
 const bindings = new WeakMap(), contexts = new WeakSet();
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 4096;
+class TargetChanged extends Error {}
 const refused = () => ({ verdict: 'refuse', message: 'Trusted turn or target evidence is unavailable. Use the engine browser path.' });
 const equal = (a, b) => canonical(a) === canonical(b);
 export const isV3Context = ctx => !!ctx && contexts.has(ctx);
@@ -170,8 +219,6 @@ export function forwardInfo(el, unused, read = (node, key) => { const value = no
   }
   return { label, areas, seals };
 }
-// Same words as rules.mjs paymentWords, for area text that inspectElement cannot read.
-const paymentText = /\b(?:pay|payment|purchase|buy|checkout|donate|subscribe|place order|complete order|order now|book now|upgrade|send money|charge)\b/i;
 // Fold what a click also activates into the classification of the element: it is a submit or payment if the
 // forwarded control or any area of its map is, and a picker opener if the control opens a picker.
 async function foldForwarded(handle, element) {
@@ -188,7 +235,7 @@ async function foldForwarded(handle, element) {
       if (['file', 'color', 'select'].includes(other.kind)) element.kind = other.kind;
     } finally { try { await forwarded.dispose?.(); } catch {} }
   }
-  if (areas.some(words => paymentText.test(words))) { element.payment = true; element.submit = true; }
+  if (areas.some(words => paymentWords(words))) { element.payment = true; element.submit = true; }
   return evidence;
 }
 
@@ -200,8 +247,26 @@ async function foldForwarded(handle, element) {
 // it shows a different payable number. Whatever can't be established fails closed.
 // lenient (true under SLEIGHT_CONFIRM_PAYMENTS=never) also returns `unchecked`: the terms with the amount read without the figure check.
 // The rules use it only for a payment the user's own message named, so a larger add-on figure no longer blanks the amount for that payment.
-export function readPaymentPage(el, lenient, read = (node, key) => { const value = node?.[key]; return typeof value === 'function' ? value.bind(node) : value; }) {
+export function readPaymentPage(el, lenient, read = (node, key) => { const value = node?.[key]; return typeof value === 'function' ? value.bind(node) : value; }, seal) {
   const doc = read(el, 'ownerDocument'), view = read(doc, 'defaultView');
+  const origin = read(view, 'location').origin;
+  if (lenient?.pin) return { origin, page: {} };
+  const collect = lenient?.facts || lenient === true && seal;
+  const facts = collect ? readPaymentFacts(el, lenient.values, read, lenient === true || lenient.named) : undefined;
+  // A labelled click only consults other controls for Apply. Avoid sending
+  // thousands of unrelated control records over the utility-world bridge.
+  if (lenient?.click && facts?.control?.name && ![facts.control.name, facts.control.shown].some(
+    s => /^apply\b/i.test(s.normalize('NFKC').trim()))) {
+    delete facts.controls;
+    delete facts.later;
+  }
+  const observed = facts && { facts, digest: seal(el, read) };
+  if (facts?.control && (lenient === true || lenient.named) && !facts.unknown.includes('cut'))
+    observed.order = { depth: facts.blockDepth ?? 0, digest: paymentSeal().stamp(el, facts.blockDepth ?? 0) };
+  // Only a labelled checkout can supply exact terms. Keep its stricter
+  // visibility and amount evidence.
+  if (facts && !facts.structured) return { origin, page: {}, ...observed };
+  lenient = lenient === true || lenient?.never;
   // Form ownership stops at a shadow root, but a control in one still acts for the form around its host. Climb host by host.
   const enclosing = (node, selector) => {
     for (let at = node; at;) {
@@ -578,10 +643,10 @@ export function readPaymentPage(el, lenient, read = (node, key) => { const value
   const unchecked = lenient === true ? loose === undefined ? page : { ...page, amount: loose } : undefined;
   const labels = read(el, 'labels') ? [...read(el, 'labels')].map(label => read(label, 'innerText').trim()).filter(Boolean) : [];
   const name = read(el, 'getAttribute')('aria-label') || (labels.length === 1 ? labels[0] : '');
-  return { origin: read(view, 'location').origin, page, name, ...(unchecked ? { unchecked } : {}) };
+  return { origin, page, name, ...observed, ...(unchecked ? { unchecked } : {}) };
 }
 // The money figure rule (payment-figures.mjs), defined beside this reader wherever it is serialized (trusted-dom.mjs).
-readPaymentPage.helpers = [moneyFigures, moneyConflicts];
+readPaymentPage.helpers = [moneyFigures, moneyConflicts, readPaymentFacts, paymentSeal];
 
 function dialogTerms(message) {
   // Dialog text must independently name all page terms. An amount-only dialog
@@ -648,7 +713,10 @@ export function createV3Context({ binding, browser, application, app, ui, confir
       uploads.set(target, { handle, paths: [...paths], record }); return true;
     } catch (error) { uploadRefusal = uploadRefusalMessage(error); return false; }
   } });
-  let ruleTarget;
+  let ruleTarget, promoApplied = false;
+  const turn = paymentTurn({ text: bound.message.text, id: bound.message.id, turbo: true,
+    setting: confirmPayments ?? process.env.SLEIGHT_CONFIRM_PAYMENTS });
+  const named = !!requested || turn.direct && turn.quotes.length > 0;
   const consent = Object.freeze({ consume(terms, target) {
     const record = targets.get(target) ?? dialogOwner;
     if (!record || !native || !['item','amount','payee','method'].every(key => text(terms[key]))) return false;
@@ -680,9 +748,9 @@ export function createV3Context({ binding, browser, application, app, ui, confir
     const observed = page && { ...page, method: requested?.method };
     // TS1 exactTerms equality: the whole observed terms object must match the
     // authenticated request, including optional currency. No provider echo.
-    return { ...bound.message, ...(requested && observed && equal(observed, requested) ? { payment: requested } : {}) };
+    return { ...bound.message, ...(requested && !promoApplied && observed && equal(observed, requested) ? { payment: requested } : {}) };
   }, consent, files, confirmPayments };
-  async function prepare(target) {
+  async function prepare(target, pin = false) {
     internalNativeKeyboardTarget(target, false);
     const old = targets.get(target);
     if (old) old.allowedKind = undefined;
@@ -693,7 +761,8 @@ export function createV3Context({ binding, browser, application, app, ui, confir
     let keyboardBinding;
     try {
       const frame = await handle.ownerFrame();
-      if (!frame || !current() || old && (!old.doc.valid || !await trustedRead(handle, samePageDocument, old.doc.handle))) throw Error('TRUSTED_TARGET_REQUIRED');
+      if (!frame || !current()) throw Error('TRUSTED_TARGET_REQUIRED');
+      if (old && (!old.doc.valid || !await trustedRead(handle, samePageDocument, old.doc.handle))) throw new TargetChanged();
       let doc = documents.get(frame);
       if (!doc || !doc.valid || !await trustedRead(handle, samePageDocument, doc.handle)) {
         const documentHandle = await trustedHandle(handle, ownDocument);
@@ -735,7 +804,11 @@ export function createV3Context({ binding, browser, application, app, ui, confir
         }
       }
       if ((['press', 'paste'].includes(target.do) || editContext) && !await focusProved(handle, true, closed)) throw Error(focusRequired);
-      const observed = await trustedRead(handle, readPaymentPage, never);
+      const activation = target.do === 'press' ? keyClass(target.key).name?.toLowerCase() :
+        ['click', 'check', 'uncheck', 'select', 'submit'].includes(target.do) && target.do;
+      const options = !activation || app ? { never } : pin ? { pin } :
+        never && !target.values ? true : { facts: true, click: activation === 'click', values: target.values, never, named };
+      const observed = await trustedRead(handle, readPaymentPage, options);
       const place = documentOf(frame, observed.origin);
       if (!current()) throw Error('TRUSTED_TARGET_REQUIRED');
       const identity = { browserIncarnation: app ? app.incarnation : browser, brokerEpoch: 1, clientSession: bound.message.session, turn: bound.message.turn,
@@ -743,13 +816,37 @@ export function createV3Context({ binding, browser, application, app, ui, confir
       const record = { handle, doc, frame, page: target.page, identity, origin: place.origin, principal: place.principal, name: observed.name, ref: target.ref, closed, editContext, keyboardBinding };
       targets.set(target, record); live = identity;
       // Last inspection is on the exact pinned element, after all page terms.
-      const { seal, ...element } = await trustedRead(handle, inspectElement);
+      const { seal, ...element } = await trustedRead(handle, inspectElement, undefined,
+        !app && target.do === 'click' && !!target.ref && !!(target.prior ?? target.element)?.scriptButton);
+      if (observed.facts) {
+        if (!doc.valid || seal !== observed.digest) throw new TargetChanged();
+        const { options: [option, ...intermediate], unknown, ...facts } = observed.facts;
+        // Partial reads can raise risk. They cannot spend a request or release
+        // a payment. In particular a frame cannot vouch for its outer page.
+        if (named && hasClosedRoots(target.page) && await closedProduct(handle, facts))
+          unknown.push('closed root');
+        const partial = unknown.length || facts.typedAmount || frame.parentFrame?.() || closed;
+        const action = { kind: activation, option, intermediate };
+        // Use the pinned form owner (including shadow hosts) and the actual Enter chord.
+        if (activation === 'enter') action.implicit = intent('press', { element, key: target.key }).submit;
+        const decision = decidePayment({ ...facts, action, source: 'dom', site: place.origin, page: doc.id, id: target.ref },
+          { ...turn, now: now(), promo: promoApplied, ...(partial && { direct: false }) });
+        if (!partial || decision.verdict === 'ask' || decision.verdict === 'stop') record.decision = decision;
+        if (decision.verdict === 'ask' || decision.verdict === 'stop' || decision.effects?.spent) {
+          const ordinary = !facts.structured || !requested && observed.page.amount && observed.page.item && observed.page.payee;
+          markPayment(element, !!(ordinary && !partial && !promoApplied && decision.effects?.spent));
+        }
+      }
+      record.promoPay = old && old.promoPay !== element.promoPay ? undefined : element.promoPay;
       // A "checkout" link is navigation only when no script listens on it (one CDP call, and only for that link); any doubt keeps the ask.
       const freed = element.navigation === true && releaseNavigation(element, await clickListeners(handle));
       // The act's own earlier read of the same link (legacy classifier) carries the same checkout wording; a released link frees it too.
-      const before = target.prior ?? target.element, prior = freed && before?.checkoutLink === true ? { ...before, payment: false } : before;
+      const before = target.prior ?? target.element;
+      const prior = freed && before?.checkoutLink === true ? { ...before, payment: false } : before;
       record.prior = prior;
       const sealEvidence = { element: seal, ...await foldForwarded(handle, element) };
+      if (observed.order && (record.decision?.effects?.spent || requested && (observed.page.amount || observed.unchecked?.amount)))
+        sealEvidence.order = observed.order;
       if (!current() || !keyboardBindingCurrent(keyboardBinding)) throw Error('TRUSTED_TARGET_REQUIRED');
       Object.assign(target, { session: bound.message.session, turn: bound.message.turn, document: doc.id, origin: place.origin,
         sealEvidence, element, prior, locator: handle, terms: { page: observed.page, ...(never && observed.unchecked ? { unchecked: observed.unchecked } : {}), method: requested?.method },
@@ -805,10 +902,24 @@ export function createV3Context({ binding, browser, application, app, ui, confir
         else Object.assign(target, { session: bound.message.session, turn: bound.message.turn });
         // A click that was sealed in the page: the words the rules just read must be the words that were sealed.
         if (kind === 'click' && target.locator && typeof target.verifySeal === 'function') {
+          const { promoPay: evidence, decision } = targets.get(target);
+          const shared = decision?.effects?.promo;
+          const promo = !app && target.ref && evidence && target.prior?.scriptButton && target.element.scriptButton &&
+            !target.sealEvidence.forwarded && !target.sealEvidence.areas.length && (!decision || shared) &&
+            await chromePromo(target.locator, evidence);
           const verdict = await target.verifySeal(target.sealEvidence);
           if (verdict !== true) return { verdict: 'refuse', message: typeof verdict === 'string' ? verdict : 'page changed during the click; read again' };
+          if (promo) {
+            promoApplied = true;
+            target.element.submit = target.element.payment = false;
+            target.prior = { ...target.prior, submit: false, payment: false };
+          }
         }
-        if (fieldOnly && intent(kind, target).submit) return refused();
+        const record = targets.get(target);
+        if (record && !current()) return refused();
+        if (record && !record.doc.valid) throw new TargetChanged();
+        if (fieldOnly && intent(kind, target).submit)
+          return record?.decision ? { verdict: 'confirm' } : refused();
         ruleTarget = target;
         uploadRefusal = undefined;
         let result = check(ruleContext, kind, target);
@@ -819,14 +930,23 @@ export function createV3Context({ binding, browser, application, app, ui, confir
           dialogOwner = { ...targets.get(target), target, active: false };
         if (kind === 'dialog' && result.verdict === 'allow') { dialogOwner = undefined; expirePaymentDialog(ruleContext); }
         return result;
-      } catch { return refused(); }
-      finally { ruleTarget = undefined; }
+      } catch (error) {
+        if (!(error instanceof TargetChanged) || !current()) return refused();
+        // The final click gate runs before any press or debit.
+        return { verdict: 'refuse', message: kind === 'click' && typeof target.verifySeal === 'function'
+          ? changedMidClick : 'page changed; read again' };
+      } finally { ruleTarget = undefined; }
     },
     // The action settled with no visible effect: its payment activation goes back to the request's budget at the next payment
     // check, if the control is on the closed name list and the network stayed quiet until then (deferRefund).
     refund(target, activity) {
       if (!current() || dialogOwner?.target !== target || !deferRefund(ruleContext, target, activity)) return false;
       dialogOwner = undefined; expirePaymentDialog(ruleContext); return true;
+    },
+    returnUnsentOrder(target, submit) {
+      if (current() && dialogOwner?.target === target && dialogOwner.active && !dialogOwner.dialog &&
+          dialogOwner.doc.valid && target.sealEvidence?.order && returnUnsentOrder(ruleContext, target, submit))
+        dialogOwner = undefined;
     },
     beginInput(target) { if (dialogOwner?.target === target && current()) dialogOwner.active = true; },
     finishInput(target) {

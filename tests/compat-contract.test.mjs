@@ -128,19 +128,33 @@ test('the probe judges browser methods by the surfaces the engine ran with', () 
 
 // GLC1 imports repl/cua.mjs. A path component is not an engine member;
 // keep scanning quoted/generated code, which does contain engine calls.
-function calledCuaMembers(source) {
-  const paths = [];
+function calledCuaMembers(source, file) {
+  const ignored = [];
+  const mentionsOpenFile = source.includes('cua.openFile');
   const visit = node => {
-    if ((typescript.isImportDeclaration(node) || typescript.isExportDeclaration(node)) && node.moduleSpecifier) paths.push(node.moduleSpecifier);
+    // I6 is syntax consumed by the native relay. Exclude only its explanatory
+    // comments and exact refusal literal. A real or generated call still fails.
+    if (mentionsOpenFile) {
+      for (const range of typescript.getLeadingCommentRanges(source, node.pos) ?? []) {
+        if (source.slice(range.pos, range.end).includes('cua.openFile')) ignored.push(range);
+      }
+      if (file === 'open-file-acquisition.mjs' && typescript.isVariableDeclaration(node) &&
+          node.name.text === 'OPEN_FILE_FIX' && node.initializer && typescript.isStringLiteral(node.initializer) &&
+          node.initializer.text === 'cua.openFile: use `let app = await cua.openFile("/path", "App")` with literal strings as the first statement. Nothing ran.')
+        ignored.push(node.initializer);
+    }
+    if ((typescript.isImportDeclaration(node) || typescript.isExportDeclaration(node)) && node.moduleSpecifier) ignored.push(node.moduleSpecifier);
     if (typescript.isCallExpression(node) && node.expression.kind === typescript.SyntaxKind.ImportKeyword &&
-      node.arguments.length && typescript.isStringLiteralLike(node.arguments[0])) paths.push(node.arguments[0]);
+      node.arguments.length && typescript.isStringLiteralLike(node.arguments[0])) ignored.push(node.arguments[0]);
     typescript.forEachChild(node, visit);
   };
   visit(typescript.createSourceFile('source.mjs', source, typescript.ScriptTarget.Latest, true, typescript.ScriptKind.JS));
-  for (const path of paths.sort((a, b) => b.pos - a.pos)) source = source.slice(0, path.pos) + ' '.repeat(path.end - path.pos) + source.slice(path.end);
+  for (const { pos, end } of ignored) source = source.slice(0, pos) + ' '.repeat(end - pos) + source.slice(end);
   return [...source.matchAll(/\bcua\.([A-Za-z_]\w*)/g)].map(match => match[1]);
 }
 test('engine member scanning distinguishes module paths from generated calls', { skip: parserSkip }, () => {
+  assert.deepEqual(calledCuaMembers(`// cua.openFile is native syntax
+    await cua.openFile(); const code = 'await cua.openFile()';`, 'open-file-acquisition.mjs'), ['openFile', 'openFile']);
   assert.deepEqual(calledCuaMembers(`import { notice } from './repl/cua.mjs';
     export { notice } from './repl/cua.mjs';
     await import('./repl/cua.mjs');
@@ -156,7 +170,7 @@ test('every cua method sleight calls is in the contract', { skip: parserSkip }, 
   // The native REPL implements its own cua facade, not the ChatGPT engine API.
   const files = readdirSync(lib, { recursive: true }).filter(name => /\.m?js$/.test(name) && !/^(?:windows-)?repl[/\\]/.test(name));
   const called = new Set();
-  for (const name of files) for (const member of calledCuaMembers(readFileSync(join(lib, name), 'utf8'))) called.add(member);
+  for (const name of files) for (const member of calledCuaMembers(readFileSync(join(lib, name), 'utf8'), name)) called.add(member);
   const listed = new Set([...CUA_METHODS, ...MATCHED_ONLY]);
   assert.deepEqual([...called].filter(name => !listed.has(name)), []);
   assert.deepEqual(API_MEMBERS.cua, CUA_METHODS);

@@ -34,7 +34,8 @@ export async function syntheticEncodeBenchmark({ repeats = 20 } = {}) {
     const source = join(root, 'encode.swift'), binary = join(root, 'encode');
     const capture = await readFile(new URL('../../plugins/sleight/lib/mac-driver/native/DriverCapture.swift', import.meta.url), 'utf8');
     const fixture = await readFile(new URL('./encode-synthetic.swift', import.meta.url), 'utf8');
-    await writeFile(source, capture + '\n' + fixture);
+    const sites = await readFile(new URL('../../plugins/sleight/lib/mac-driver/native/DriverRefusalSites.swift', import.meta.url), 'utf8');
+    await writeFile(source, capture + '\n' + sites + '\n' + fixture);
     await run('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-O', '-module-cache-path', join(root, 'modules'), source, '-o', binary]);
     const result = JSON.parse(await run('/usr/bin/nice', ['-n', '20', binary, String(repeats)]));
     const hash = text => createHash('sha256').update(text).digest('hex');

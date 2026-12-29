@@ -7,10 +7,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '../plugins/sleight/vendor/playwright-core/index.mjs';
-import { snapshot, acknowledgeSnapshot, snapshotRefBinding } from '../plugins/sleight/lib/direct-browser/snapshot.mjs';
-import { createActionRunner } from '../plugins/sleight/lib/direct-browser/act.mjs';
+import { snapshot, acknowledgeSnapshot } from '../plugins/sleight/lib/direct-browser/snapshot.mjs';
 import { createFillFields } from '../plugins/sleight/lib/direct-browser/fill.mjs';
-import { createToolDispatcher } from '../plugins/sleight/lib/direct-browser/tools.mjs';
 
 const enabled = (process.env.SLEIGHT_PF7_HEADLESS_TEST ?? process.env.SLEIGHT_LIVE_DOM_TEST) === '1';
 const spec = JSON.parse(readFileSync(new URL('../plugins/sleight/vendor/playwright-core/browsers.json', import.meta.url)))
@@ -29,76 +27,6 @@ async function fixture(t, html) {
   await page.goto(origin + '/fixture');
   return { page, context };
 }
-
-function flags(t, values) {
-  const prior = Object.fromEntries(Object.keys(values).map(k => [k, process.env[k]]));
-  for (const [key, value] of Object.entries(values)) process.env[key] = value;
-  t.after(() => { for (const [key, value] of Object.entries(prior)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
-}
-
-function delivered(state, capture) {
-  if (!acknowledgeSnapshot(capture.page, capture.number)) return false;
-  state.snapshotNo = capture.number;
-  return true;
-}
-
-test('PF7 real full-observation replay removes exactly one capture and retains current refs', { skip }, async t => {
-  flags(t, { SLEIGHT_FULL_OBSERVE_ONCE: '0' });
-  const { page } = await fixture(t, '<main><label>Project<input></label><button type="button">Preview</button></main>');
-  const records = [];
-  for (const flag of ['0', '1']) {
-    process.env.SLEIGHT_FULL_OBSERVE_ONCE = flag;
-    await page.goto(origin + '/fixture?variant=' + flag);
-    const first = await snapshot(page); acknowledgeSnapshot(page, first.number);
-    const ref = /textbox "Project" \[ref=([^\]]+)\]/.exec(first.text)[1];
-    const tab = { page, state: { snapshotNo: first.number }, tab: 'tfixture' };
-    let captures = 0;
-    const capture = async (...args) => { captures++; return snapshot(...args); };
-    const runSteps = createActionRunner({ check: () => ({ verdict: 'allow' }), snapshot: capture });
-    const d = createToolDispatcher({ pages: { enqueue: async (id, run) => run(tab), tab: () => tab, closedOpener: () => undefined },
-      snapshot: capture, runSteps, fillFields: () => assert.fail('no fill'), siteMemory: null, deliverSnapshot: delivered });
-    const start = performance.now();
-    const result = await d.call({ name: 'browser_act', arguments: { tab: 'tfixture', steps: [{ do: 'type', ref, text: 'Proof' }], observe: 'full' } });
-    const elapsed = performance.now() - start;
-    assert.equal(result.isError, false); assert.match(result.text, /"Proof"/); assert.match(result.text, /Preview/);
-    assert.equal(d.delivered(result), true);
-    assert.doesNotThrow(() => snapshotRefBinding(page, ref));
-    assert.equal(await page.locator('input').inputValue(), 'Proof');
-    assert.equal(captures, flag === '1' ? 1 : 2);
-    records.push({ flag, captures, ms: +elapsed.toFixed(3), bytes: Buffer.byteLength(result.text) });
-  }
-  t.diagnostic('PF7 full observation ' + JSON.stringify(records));
-});
-
-test('PF7 popup result includes a protected child snapshot and keeps its refs scoped', { skip }, async t => {
-  flags(t, { SLEIGHT_POPUP_OBSERVE: '1' });
-  const { page, context } = await fixture(t, '<main><button type="button">Open details</button></main>');
-  const childPage = await context.newPage();
-  await childPage.route('**/*', route => route.fulfill({ contentType: 'text/html', body:
-    '<main><h1>Delivery choices</h1><p>Economy: 4 days. Express: 1 day.</p><label>Password<input type="password" value="offline-child-secret"></label><button type="button">Done</button></main>' }));
-  await childPage.goto(origin + '/details');
-  const first = await snapshot(page); acknowledgeSnapshot(page, first.number);
-  const parent = { page, state: { snapshotNo: first.number, submitUnconfirmed: { snapshotNo: first.number } }, popups: [], tab: 'tparent' };
-  const child = { page: childPage, state: { snapshotNo: 0 }, opener: 'tparent', tab: 'tchild' };
-  const entries = new Map([['tparent', parent], ['tchild', child]]);
-  // Replay the trusted registry boundary from a recorded click. Ownership admission
-  // and background window creation are outside this test; neither is imitated by page text.
-  const d = createToolDispatcher({ pages: { tab: id => entries.get(id), enqueue: async (id, run) => run(entries.get(id)), closedOpener: () => undefined },
-    snapshot, fillFields: () => assert.fail('no fill'), siteMemory: null, deliverSnapshot: delivered,
-    runSteps: async () => { parent.popups.push({ tab: 'tchild' }); const observed = await snapshot(page, { since: first.number });
-      return { lines: ['1 click: opened background tab tchild; opener below', '2 wait: not reached'], stoppedAt: 1,
-        observe: { ...observed, capturedAt: Date.now() } }; },
-  });
-  const result = await d.call({ name: 'browser_act', arguments: { tab: 'tparent', steps: [{ do: 'click', ref: 'e1' }, { do: 'wait', ms: 1000 }] } });
-  assert.match(result.text, /New tab tchild/); assert.match(result.text, /Express: 1 day/); assert.match(result.text, /\[redacted\]/);
-  assert.doesNotMatch(result.text, /offline-child-secret/);
-  const done = /button "Done" \[ref=([^\]]+)\]/.exec(result.text)[1];
-  assert.throws(() => snapshotRefBinding(childPage, done), /not delivered|stale/);
-  assert.equal(d.delivered(result), true);
-  assert.doesNotThrow(() => snapshotRefBinding(childPage, done));
-  assert.ok(parent.state.submitUnconfirmed);
-  t.diagnostic('PF7 popup proof ' + JSON.stringify({ callsWithSeparateRead: 2, callsWithObservation: 1, bytes: Buffer.byteLength(result.text), childSnapshot: child.state.snapshotNo }));
-});
 
 test('PF7 one fill handles independent fields and a delayed autocomplete last', { skip }, async t => {
   const { page } = await fixture(t, `<main><label>Project<input id="project"></label><label>Owner<input id="owner"></label>

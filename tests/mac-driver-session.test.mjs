@@ -19,7 +19,9 @@ test('session key names match the existing remote approvals reader', () => {
   const reader = readFileSync(new URL('../plugins/sleight/lib/remote-approvals.js', import.meta.url), 'utf8');
   const swift = readFileSync(new URL('../plugins/sleight/lib/mac-driver/native/DriverSession.swift', import.meta.url), 'utf8');
   assert.deepEqual([...new Set([...reader.matchAll(/session\.(\w+)/g)].map(match => match[1]))].sort(), [...sessionKeys].sort());
-  assert.deepEqual([...new Set([...swift.matchAll(/dictionary\?\["([^"]+)"\]/g)].map(match => match[1]))].sort(), [...sessionKeys].sort());
+  // strip2 F1 also reads the secure-input owner (kCGSSessionSecureInputPID) from the same dictionary.
+  assert.deepEqual([...new Set([...swift.matchAll(/dictionary\?\["([^"]+)"\]/g)].map(match => match[1]))].sort(),
+    [...sessionKeys, 'kCGSSessionSecureInputPID'].sort());
 });
 
 // Only these fake closures execute. The production entry point is removed before
@@ -38,11 +40,7 @@ while let line = readLine() {
             if dictionaryCalls > 1, let changed = input["afterSession"] as? [String: Any] { return changed }
             return input["session"] as? [String: Any]
         },
-        hidIdle: { idleCalls += 1
-            if input["idleKind"] as? String == "nan" { return .nan }
-            if input["idleKind"] as? String == "infinity" { return .infinity }
-            return (input["idle"] as? NSNumber)?.doubleValue ?? 12.5
-        },
+
         acquireSleep: {
             if input["failAcquire"] as? Bool == true { events.append("acquire-failed"); throw DriverFault("DRIVER_INTERNAL", unhealthy: true) }
             nextID += 1; events.append("acquire-\\(nextID)"); return nextID
@@ -118,16 +116,16 @@ test('session sampler and request power scope use only fake providers', { skip: 
     const value = await run({ op: 'inert' });
     assert.equal(value.dictionaryCalls, 0); assert.equal(value.idleCalls, 0); assert.deepEqual(value.events, []);
   });
-  await t.test('health reports five sampled values without a power assertion', async () => {
+  await t.test('health reports session state without a HID idle read', async () => {
     const value = await run({ idle: 321.25 });
     assert.equal(value.onConsole, true); assert.equal(value.loginDone, true); assert.equal(value.sessionLocked, false);
-    assert.equal(value.hidIdleSeconds, 321.25); assert.equal(value.available, true);
+    assert.equal(value.hidIdleSeconds, undefined); assert.equal(value.available, true);
     assert.equal(value.secureInput, false);
-    assert.equal(value.dictionaryCalls, 1); assert.equal(value.idleCalls, 1); assert.deepEqual(value.events, []);
+    assert.equal(value.dictionaryCalls, 1); assert.equal(value.idleCalls, 0); assert.deepEqual(value.events, []);
   });
-  await t.test('sampling never caches session or HID state', async () => {
+  await t.test('sampling never caches session state or reads HID idle', async () => {
     const value = await run({ op: 'repeat' });
-    assert.equal(value.dictionaryCalls, 2); assert.equal(value.idleCalls, 2);
+    assert.equal(value.dictionaryCalls, 2); assert.equal(value.idleCalls, 0);
   });
   await t.test('pre-input check observes a lock after an earlier unlocked health sample', async () => {
     const value = await run({ op: 'transition', afterSession: { ...active, [lockKey]: true } });
@@ -161,16 +159,16 @@ test('session sampler and request power scope use only fake providers', { skip: 
   }
   await t.test('unavailable health uses JSON null, never a false unlocked claim', async () => {
     const value = await run({ session: null, idleKind: 'nan' });
-    for (const field of ['onConsole', 'loginDone', 'sessionLocked', 'hidIdleSeconds']) assert.equal(value[field], null);
+    for (const field of ['onConsole', 'loginDone', 'sessionLocked']) assert.equal(value[field], null);
     assert.equal(value.available, false);
   });
   for (const input of [{ idle: -1 }, { idleKind: 'nan' }, { idleKind: 'infinity' }]) {
-    await t.test(`invalid HID sample refuses: ${JSON.stringify(input)}`, async () => {
-      const value = await run({ ...input, op: 'check' }); assert.equal(value.error.code, 'DRIVER_INTERNAL');
+    await t.test(`legacy idle input cannot change session admission: ${JSON.stringify(input)}`, async () => {
+      const value = await run({ ...input, op: 'check' }); assert.equal(value.error, undefined);
     });
   }
   await t.test('zero HID idle is a valid measurement', async () => {
-    const value = await run({ idle: 0 }); assert.equal(value.hidIdleSeconds, 0); assert.equal(value.available, true);
+    const value = await run({ idle: 0 }); assert.equal(value.hidIdleSeconds, undefined); assert.equal(value.available, true);
   });
   await t.test('successful request holds and releases its assertion once', async () => {
     const value = await run({ op: 'power' }); assert.equal(value.value, 42);

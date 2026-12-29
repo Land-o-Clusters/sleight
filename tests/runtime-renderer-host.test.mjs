@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 // Compile once. Only --validate and --selftest run; neither initializes AppKit.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ before(() => {
   if (options.skip) return;
   const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-uc2c-unit-')));
   binary = join(root, 'witness');
-  const result = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
+  const result = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
     'bench/runtime-renderer-host.swift', '-o', binary], { timeout: 180000, killSignal: 'SIGKILL', encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   console.log(`UC2C witnessBytes=${statSync(binary).size}`);

@@ -13,7 +13,9 @@ const dragScript = new URL('./drag.js', import.meta.url);
 
 // Appended to the unchanged script only for this runtime runner. These checks
 // use drag.js's actual app and window selectors inside the input-owning child.
-function installDragGuards(source, destination, refusal, stopPath) {
+function installDragGuards(source, destination, refusal, stopPath, witnessUp, accessibilityOnly) {
+  // Parent-owned mode, never a request field. The engine runner keeps its paths.
+  globalThis.SLEIGHT_ACCESSIBILITY_ONLY = accessibilityOnly === true;
   if (stopPath) dragStopChannel = function () {
     if ($.NSFileManager.defaultManager.fileExistsAtPath($(stopPath)))
       throw Object.assign(new Error('USER_STOPPED'), { code: 'USER_STOPPED' });
@@ -37,6 +39,12 @@ function installDragGuards(source, destination, refusal, stopPath) {
       if (!data.writeToFileAtomicallyEncodingError($(stopPath + '.holds'), true, $.NSUTF8StringEncoding, null)) throw new Error('Stop release record failed');
     };
   }
+  // This runner belongs only to Glide. Its foreground session route has no
+  // independent witness, so refuse before activation or cursor movement.
+  if (witnessUp) {
+    waitForIdle = function () { throw Object.assign(new Error('ACTION_UNSUPPORTED'), { code: 'ACTION_UNSUPPORTED' }); };
+    dragPost = function () { throw Object.assign(new Error('ACTION_UNSUPPORTED'), { code: 'ACTION_UNSUPPORTED' }); };
+  }
   const originalFindApp = findApp, originalResolveWindow = resolveWindow, originalSettle = settleAfterTextWrite;
   findApp = function (name) {
     const app = originalFindApp(name);
@@ -56,14 +64,14 @@ function installDragGuards(source, destination, refusal, stopPath) {
   };
 }
 
-function guardedOptions(options, source, destination, stopPath, ownChild = () => {}) {
+function guardedOptions(options, source, destination, stopPath, witnessUp, ownChild = () => {}, accessibilityOnly = false, executor = execFile) {
   const original = typeof options === 'function' ? { run: options } : options ?? {};
-  const execute = original.run ?? execFile;
+  const execute = original.run ?? executor;
   return { ...original, run(command, args, execOptions, callback) {
-    if (command !== 'osascript' || args.length !== 4 || args[0] !== '-l' || args[1] !== 'JavaScript' ||
+    if (command !== '/usr/bin/osascript' || args.length !== 4 || args[0] !== '-l' || args[1] !== 'JavaScript' ||
         args[2] !== fileURLToPath(dragScript)) throw fault('DRIVER_PROTOCOL');
     const refusal = formatMacDriverError({ code: 'IDENTITY_CHANGED', identityStep: 'drag-binding', delivery: 'not-sent', retry: 'safe' }, { action: true });
-    const guard = `(${installDragGuards.toString()})(${JSON.stringify(source)},${JSON.stringify(destination ?? null)},${JSON.stringify(refusal)},${JSON.stringify(stopPath ?? null)});`;
+    const guard = `(${installDragGuards.toString()})(${JSON.stringify(source)},${JSON.stringify(destination ?? null)},${JSON.stringify(refusal)},${JSON.stringify(stopPath ?? null)},${JSON.stringify(witnessUp)}${accessibilityOnly ? ',true' : ''});`;
     const child = execute(command, ['-l', 'JavaScript', '-e', readFileSync(dragScript, 'utf8'), '-e', guard, args[3]], execOptions, callback);
     ownChild(child);
     return child;
@@ -90,12 +98,18 @@ function matching(actual, expected) {
 }
 
 function disposition(error, beforeDispatch) {
+  // The driver's last check before the send (driver-client.mjs, send). Nothing went out.
+  beforeDispatch ||= error?.code === 'LEASE_REFUSED';
   // Providers can throw frozen errors or values from another realm. Annotate a
   // new Error so a readonly property cannot defeat the pre-dispatch refusal flag.
   const value = new Error(typeof error?.message === 'string' ? error.message : MAC_DRIVER_ERRORS.DRIVER_PROTOCOL.message);
-  for (const key of ['code', 'unhealthy', 'next', 'personTookOver', 'stopHelperRetired', 'stopRelease']) if (error?.[key] !== undefined) value[key] = error[key];
+  for (const key of ['code', 'unhealthy', 'next', 'personTookOver', 'stopHelperRetired', 'stopRelease', 'expectedCompileMs']) if (error?.[key] !== undefined) value[key] = error[key];
   Object.assign(value, { refused: beforeDispatch,
     delivery: beforeDispatch ? 'not-sent' : 'unknown', retry: beforeDispatch ? 'safe' : 'read-first' });
+  if (!beforeDispatch && value.code === 'ACTION_UNSUPPORTED' && error.reason === 'desktop-changed') {
+    value.reason = error.reason;
+    if (error.delivery === 'sent-unverified') value.delivery = error.delivery;
+  }
   // performDrag retains an exception's message and refused flag. Put the
   // existing driver's disposition wording there as well as on the Error.
   if (!beforeDispatch || Object.hasOwn(MAC_DRIVER_ERRORS, value.code ?? '')) value.message = formatMacDriverError(value, { action: true });
@@ -113,20 +127,32 @@ function unconfirmed(result, failure) {
 // bindings is a trusted parent callback, not a field in a model request. Its
 // source must match the window drag.js will select, even when windowId is absent.
 // Use this runner inside callLocalTool, so performDrag keeps its owned cleanup.
-export function createDragViaDriver({ driver, runLocal, bindings, current, beginStop } = {}) {
+export function createDragViaDriver({ driver, runLocal, bindings, current, beginStop, accessibilityOnly = false, execute, nativeTextMove } = {}) {
   if (typeof driver?.verifyWindowIdentity !== 'function' || typeof driver?.resolveApp !== 'function' || typeof runLocal !== 'function' ||
       typeof bindings !== 'function' || typeof current !== 'function') throw fault('INVALID_PARAMS');
 
   const checkCurrent = () => {
     try { current(); }
     catch (error) {
-      if (Object.hasOwn(MAC_DRIVER_ERRORS, error?.code ?? '')) throw error;
+      if (error?.code === 'LEASE_REFUSED' || Object.hasOwn(MAC_DRIVER_ERRORS, error?.code ?? '')) throw error;
       throw Object.assign(new Error(error?.message ?? MAC_DRIVER_ERRORS.USER_STOPPED.message), { code: 'USER_STOPPED' });
     }
   };
 
   return async function run(script, request, options) {
+    const sessionHelper = ['hover.js', 'menubar.js'].includes(script) || script === 'drag-focus.js' && request?.op === 'release';
+    const witnessUp = (script === 'drag.js' || sessionHelper) && (!driver.witnessState || await driver.witnessState() !== 'input source unknown');
+    if (witnessUp && sessionHelper && !accessibilityOnly) {
+      throw disposition(fault('ACTION_UNSUPPORTED'), true);
+    }
     if (script !== 'drag.js') {
+      // An AX-only move never owns the pointer or foreground focus. The shared
+      // launcher still asks for timeout cleanup; it must not release a mouse
+      // button or restore focus that this mode never took.
+      if (accessibilityOnly && script === 'drag-focus.js') {
+        checkCurrent();
+        return { ok: true, released: false, restored: false };
+      }
       if (script === 'drag-focus.js' && request?.op === 'restore') {
         try { checkCurrent(); }
         catch (error) {
@@ -137,7 +163,7 @@ export function createDragViaDriver({ driver, runLocal, bindings, current, begin
       return runLocal(script, request, options);
     }
 
-    let args, source, destination, stopWindow;
+    let args, source, destination, stopWindow, verifiedBinding;
     const verify = async expected => {
       checkCurrent();
       const reply = await driver.verifyWindowIdentity(expected.windowId, { processStart: expected.processStart });
@@ -173,15 +199,22 @@ export function createDragViaDriver({ driver, runLocal, bindings, current, begin
             windows.some(window => window.windowId === String(args.windowId)) || visible.length !== 1 ||
             !['windowId', 'pid', 'processStart', 'bundleId'].every(key => visible[0][key] === source[key])) throw macIdentityError('drag-window');
       }
+      // E1: Glide's native move. drag.js refused an omitted windowId while the app
+      // showed more than one window ("drag target is ambiguous; supply windowId").
+      if (accessibilityOnly && nativeTextMove && args.windowId === undefined) {
+        const shown = (Array.isArray(resolved.windows) ? resolved.windows : []).filter(window => window.onScreen === true);
+        if (shown.length !== 1 || shown[0].windowId !== source.windowId) throw macIdentityError('drag-window');
+      }
       await verify(source);
       if (destination) await verify(destination);
       checkCurrent();
+      verifiedBinding = bound;
     } catch (error) { throw disposition(error, true); }
 
     let result;
     // Crossing this boundary can write text or post events. A thrown executor
     // error is never marked refused: the launcher's timeout cleanup still runs.
-    let root, end, stopped = false, child, childExited = false, childRetired = false;
+    let root, end, stopped = false, completed = false, child, childExited = false, childRetired = false;
     let stopTimer, releaseTimer, rejectStop, releaseChild, releasePending, stopRelease = 'unconfirmed', stopFailure, failure;
     const retireChild = () => {
       if (!child || childExited || childRetired) return;
@@ -189,7 +222,9 @@ export function createDragViaDriver({ driver, runLocal, bindings, current, begin
     };
     const stopDeadline = new Promise((_, reject) => { rejectStop = reject; });
     try {
-      if (beginStop) {
+      // E1: Glide's move is one native helper request. Its Stop binds through
+      // that request like the two-window move, with no child to freeze or retire.
+      if (beginStop && !accessibilityOnly) {
         root = mkdtempSync(join(tmpdir(), 'sleight-drag-stop-'));
         const path = join(root, 'stop');
         releaseChild = () => releasePending ??= (async () => {
@@ -202,7 +237,7 @@ export function createDragViaDriver({ driver, runLocal, bindings, current, begin
           } catch { stopRelease = 'unconfirmed'; }
         })();
         const requestStop = failure => {
-          if (stopped) return;
+          if (stopped || completed) return;
           stopped = true;
           stopFailure = failure;
           if (failure) Promise.resolve(driver.stopHeld?.()).catch(() => {});
@@ -220,13 +255,15 @@ export function createDragViaDriver({ driver, runLocal, bindings, current, begin
         if (end?.failure) end.failure.then(error => { requestStop(error); });
         checkCurrent();
       }
-      result = await Promise.race([runLocal('drag.js', args,
-        guardedOptions(options, source, destination, root && join(root, 'stop'), owned => {
+      result = await Promise.race([accessibilityOnly && nativeTextMove ? nativeTextMove(verifiedBinding, args) : runLocal('drag.js', args,
+        guardedOptions(options, source, destination, root && join(root, 'stop'), witnessUp, owned => {
           child = owned;
           child?.once?.('exit', () => { childExited = true; });
           child?.once?.('close', () => { childExited = true; });
-        })), stopDeadline]);
-      if (end?.controlUnavailable && result && typeof result === 'object') result = { ...result, stopControlUnavailable: true };
+        }, accessibilityOnly, execute)), stopDeadline]).then(value => {
+          completed = true;
+          return value;
+        }).finally(() => end?.drain?.());
       if (stopped) throw stopFailure ?? Object.assign(Error('USER_STOPPED'), { code: 'USER_STOPPED' });
     } catch (error) { failure = disposition(stopFailure ?? error, false); throw failure; }
     finally {
@@ -250,6 +287,7 @@ export function createDragViaDriver({ driver, runLocal, bindings, current, begin
     // Preserve every original refusal, partial write, lost-text warning and
     // cleanup diagnostic. In particular, never turn a refusal into another drag.
     if (result?.ok === false) return result;
+    if (accessibilityOnly && result?.path !== 'accessibility') return unconfirmed(result, fault('DRIVER_PROTOCOL'));
     if (result?.ok !== true || String(result.windowId) !== source.windowId ||
         (destination ? String(result.toWindowId) !== destination.windowId : result.toWindowId !== undefined) ||
         !['accessibility', 'background', 'foreground'].includes(result.path)) return unconfirmed(result, fault('DRIVER_PROTOCOL'));
@@ -257,6 +295,11 @@ export function createDragViaDriver({ driver, runLocal, bindings, current, begin
       await verify(source);
       if (destination) await verify(destination);
     } catch (error) { return unconfirmed(result, error); }
+    // A gate read-first tag (a sheet after the last edit) clears the verified
+    // claim and keeps the read obligation (review 6, Astra 9).
+    if (result.requiresRead === true || result.retry === 'read-first' || ['sent-unverified', 'unknown'].includes(result.delivery)) {
+      return { ...result, deliveryVerified: false, requiresRead: true, retry: 'read-first' };
+    }
     return result;
   };
 }

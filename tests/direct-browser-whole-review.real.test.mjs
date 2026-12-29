@@ -1,3 +1,4 @@
+import { fileBrowser } from './fixtures/file-browser.mjs';
 import { testChromiumExecutable, launchTestChromium, closeTestChromium } from './fixtures/chromium-isolated.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,14 +8,18 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from '../plugins/sleight/vendor/playwright-core/index.mjs';
 import {newHook,hookSource} from '../plugins/sleight/lib/direct-browser/page.mjs';
-import {readWhole} from '../plugins/sleight/lib/direct-browser/whole.mjs';
+import {readWhole as productionReadWhole} from '../plugins/sleight/lib/direct-browser/whole.mjs';
 import {createWholeDOM} from '../plugins/sleight/lib/direct-browser/whole-dom.mjs';
 import {guardWholeRead} from '../plugins/sleight/lib/direct-browser/whole-guard.mjs';
 import {protectWholeRows} from '../plugins/sleight/lib/direct-browser/snapshot.mjs';
 import {fixture as filteredFixture} from './fixtures/fd1-filtered-real.mjs';
 const pin=JSON.parse(readFileSync(new URL('../plugins/sleight/vendor/playwright-core/browsers.json',import.meta.url))).browsers.find(b=>b.name==='chromium-headless-shell');
 const executablePath=testChromiumExecutable({ revision: pin.revision, platform: 'darwin' });
+const browserForFile=fileBrowser(chromium,{headless:true,executablePath});
 const skip=process.env.SLEIGHT_LIVE_DOM_TEST!=='1'?'requires headless fixture opt-in':!existsSync(executablePath)?'pinned headless shell unavailable':false;
+const clocks=new WeakMap();
+const readWhole=(entry,options,dependencies)=>productionReadWhole(entry,options,{...clocks.get(entry.page),...dependencies});
+const staticCase=name=>/^(TW1R:|TW2:|review: collapsed transaction|review: DOM redaction|review: more than 50000|review: a large real-page)/.test(name);
 const shell=(rows,extra='',script='')=>`<!doctype html><meta charset="utf-8"><style>body{margin:0}#box{height:560px;width:850px;overflow:auto}article{min-height:36px}button{height:28px}</style><aside id="clock"></aside><div id="box" role="log"><p>Beginning of chat</p><div id="rows" role="list">${rows.replaceAll("<article",'<article role="listitem"')}</div>${extra}<p>You're all caught up</p></div><script>window.clicked=[];${script}</script>`;
 async function harness(t,html,{worker}={}){
  const requests=[],cleanups=[];
@@ -26,9 +31,20 @@ async function harness(t,html,{worker}={}){
   else res.end('ok');
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await launchTestChromium(chromium, {headless:true,executablePath});t.after(async()=>{try{await closeTestChromium(browser,async()=>{try{for(const close of cleanups.reverse())await close();}finally{await browser.close();}});}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}});
- const context=await browser.newContext({viewport:{width:900,height:700}}),hook=newHook();await context.addInitScript({content:hookSource(hook)});
- const page=await context.newPage(),base='http://127.0.0.1:'+server.address().port;await page.goto(base+'/');
+ const browser=await browserForFile();let context;t.after(async()=>{try{await closeTestChromium(browser,async()=>{try{for(const close of cleanups.reverse())await close();}finally{await context?.close();}});}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}});
+ context=await browser.newContext({viewport:{width:900,height:700}});const hook=newHook();await context.addInitScript({content:hookSource(hook)});
+ const page=await context.newPage(),base='http://127.0.0.1:'+server.address().port;
+ await page.goto(base+'/');
+ if(staticCase(t.name)){
+  // wholeDOM keeps its observer and clock in Playwright's isolated utility world.
+  // Advance that clock with the collector; the page's timers and guard deadlines stay real.
+  const impl=page.mainFrame()._connection.toImpl(page.mainFrame()),utility=await impl.utilityContext();
+  await utility.evaluateExpression('()=>{globalThis.__tsa4Clock=0;Object.defineProperty(performance,"now",{value:()=>globalThis.__tsa4Clock});}',{isFunction:true});
+  let clock=Date.now();clocks.set(page,{now:()=>clock,pause:async ms=>{
+   clock+=ms;await utility.evaluateExpression('ms=>{globalThis.__tsa4Clock+=ms}',{isFunction:true},ms);
+  }});
+ }
+
  return {page,context,requests,base,cleanup:fn=>cleanups.push(fn),entry:{page,hook,state:{},popups:[]}};
 }
 const lines=text=>[...text.matchAll(/^item \d+ of \d+: (.+)$/gm)].map(m=>JSON.parse(m[1]));

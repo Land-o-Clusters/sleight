@@ -143,7 +143,6 @@ export function analyzeBundle(app) {
   }));
   // sleight starts the engine with CUA_REPL_ENABLED_SURFACES=computer unless a Codex browser extension is connected
   // (launch.mjs selectSurfaces), so that setting is the one that has to match.
-  // The pins of the engine's current descriptions apply only with SLEIGHT_FS=1 until its A/B (tool-description.mjs).
   const pins = Object.fromEntries(Object.entries(descriptions).map(([mode, text]) => [mode, text === undefined ? undefined : engineJsVariant(text)]));
   const known = Object.keys(pins).filter(mode => pins[mode]);
   results.push(jsDescriptionResult(pins.computer, known.length && !pins.computer ? 'computer' : undefined));

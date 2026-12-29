@@ -48,6 +48,30 @@ function select(request, windows, options = {}) {
     ObjC: { import() {}, unwrap: x => x, deepUnwrap: x => x, castRefToObject: x => x } });
   return { result: JSON.parse(result), events };
 }
+if (backend === 'driver') test('GNT4 same-app panel layers resolve a CG id without an AXWindowNumber', () => {
+  const { window } = JSON.parse(readFileSync(new URL('./fixtures/gnt4-textedit-window.json', import.meta.url), 'utf8'));
+  // Recorded title/frame/CG fields, with explicit panel layer/subrole variations.
+  for (const layer of [3, 8, 19]) for (const subrole of ['AXFloatingWindow', 'AXSystemFloatingWindow']) {
+    const id = Number(window.windowId) + 1;
+    const panel = { AXTitle: 'Table', AXRole: 'AXWindow', AXSubrole: subrole,
+      position: [window.bounds.x, window.bounds.y], size: [window.bounds.width, window.bounds.height] };
+    const row = { kCGWindowOwnerPID: 1, kCGWindowNumber: id, kCGWindowLayer: layer,
+      kCGWindowBounds: { X: window.bounds.x, Y: window.bounds.y, Width: window.bounds.width, Height: window.bounds.height } };
+    const { result } = select({ app: 'TextEdit', title: 'Table', windowNumber: id }, [panel], { cgWindows: [row], mainStatus: -1, raiseStatus: -1 });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.identity.windowNumber, id);
+    const foreign = select({ app: 'TextEdit', title: 'Table', windowNumber: id }, [panel],
+      { cgWindows: [{ ...row, kCGWindowOwnerPID: 2 }] });
+    assert.equal(foreign.result.ok, false, 'another app cannot supply the CG binding');
+  }
+});
+test('GXD5b each backend leaves a null-number success unclassified', () => {
+  const { result } = select({ app: 'TextEdit', title: 'left.txt' }, [{ AXTitle: 'left.txt', AXRole: 'AXWindow' }]);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.identity.windowNumber, null);
+  assert.equal(Object.hasOwn(result, 'delivery'), false);
+  assert.notEqual(result.deliveryVerified, true);
+});
 const left = { AXTitle: 'left.txt', AXDocument: 'file:///tmp/left.txt' };
 test('missing title metadata cannot match an explicitly empty title', () => {
   for (const window of [{}, { AXTitle: null }]) {
@@ -213,7 +237,7 @@ test('suffix matching preserves expected app, document and window-number checks'
   for (const [request, windows] of [
     [{ expectedAppId: 'other.app' }, [window]],
     [{ windowNumber: 11 }, [window]],
-    [{}, [{ ...window, AXDocument: 'https://example.com' }]],
+    ...backend === 'driver' ? [] : [[{}, [{ ...window, AXDocument: 'custom:document' }]]],
     [{ windowNumber: 22 }, [{ AXTitle: suffix, AXWindowNumber: 11 }, window]],
   ]) {
     const { result, events } = select({ app: 'TextEdit', title: suffix, ...request }, windows);
@@ -263,6 +287,30 @@ test('invalid, absent or ambiguous selection sends no AX actions', () => {
     assert.equal(result.ok, false); assert.equal(events.length, 0);
   }
 });
+// A browser window's AXDocument is its page's address. Chromium windows were "found 0" by their exact title (2026-12-24).
+test('a window with a web address is selected by its title or its ending, and never by a file URL', () => {
+  const page = { AXTitle: 'Settings · Relaybox - Browser', AXDocument: 'http://127.0.0.1:5413/settings' };
+  const other = { AXTitle: 'Inbox - Browser', AXDocument: 'https://example.com/' };
+  for (const title of [page.AXTitle, 'Relaybox - Browser']) {
+    const { result, events } = select({ app: 'TextEdit', title }, [other, page]);
+    assert.equal(result.ok, true, result.error); assert.equal(result.target.title, page.AXTitle);
+    assert.equal(events[0].window, page);
+  }
+  const twin = select({ app: 'TextEdit', title: page.AXTitle }, [page, { ...page, AXDocument: 'http://127.0.0.1:5413/other' }]);
+  assert.match(twin.result.error, /found 2/); assert.deepEqual(twin.events, []);
+  assert.match(select({ app: 'TextEdit', url: 'file:///settings' }, [page]).result.error, /found 0/);
+});
+test('duplicate exact titles count internal pages before raising a web window', () => {
+  const page = { AXTitle: 'Settings - Browser', AXDocument: 'https://example.com/', AXWindowNumber: 11 };
+  for (const AXDocument of ['chrome://settings/', 'about:blank', 'chrome-extension://abc/x.html']) {
+    const windows = [{ ...page, AXDocument, AXWindowNumber: 12 }, page];
+    const { result, events } = select({ app: 'TextEdit', title: page.AXTitle }, windows);
+    assert.match(result.error, /found 2/);
+    assert.deepEqual(events, []);
+    assert.equal(select({ app: 'TextEdit', title: page.AXTitle, windowNumber: 11 }, windows).result.ok, true);
+  }
+});
+
 test('non-file AXDocument values do not prevent selecting a different file window', () => {
   for (const document of ['https://example.com/a', 'custom:document', 'not a URL']) {
     const { result, events } = select({ app: 'TextEdit', url: left.AXDocument }, [{ AXTitle: 'web', AXDocument: document }, left]);

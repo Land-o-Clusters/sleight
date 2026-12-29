@@ -1,8 +1,10 @@
+import { moneyFigures } from '../payment-figures.mjs';
+import { paymentWords, pricedOrder } from './payment-signals.mjs';
+
 // Only risk classification and a comparison fingerprint cross this boundary.
 // Form values never enter an outcome line or a snapshot through this reader.
 export function inspectTarget(el, unused, read = (node, key) => { const value = node?.[key]; return typeof value === 'function' ? value.bind(node) : value; }) {
   const words = node => [read(node, 'getAttribute')('aria-label'), read(node, 'textContent'), read(node, 'getAttribute')('value')].filter(Boolean).join(' ');
-  const payment = text => /\b(?:pay|payment|purchase|buy|checkout|donate|subscribe|place order|complete order|order now|book now|upgrade|send money|charge)\b/i.test(text);
   // Form ownership stops at a shadow root, but a control in one still acts for the form around its host. Climb host by host.
   const enclosing = (node, selector) => {
     for (let at = node; at;) {
@@ -39,18 +41,20 @@ export function inspectTarget(el, unused, read = (node, key) => { const value = 
     // Any frame in a form may hold hosted payment fields (default path unchanged by fd2f).
     if (read(node, 'localName') === 'iframe') return true;
     return /^cc-/i.test(read(node, 'getAttribute')('autocomplete') ?? '') || /(?:card|cc[-_ ]?(?:number|csc)|cvv|cvc)/i.test(read(node, 'id') + ' ' + read(node, 'getAttribute')('name')) ||
-      (read(node, 'localName') === 'button' || read(node, 'type') === 'submit') && payment(words(node));
+      (read(node, 'localName') === 'button' || read(node, 'type') === 'submit') && paymentWords(words(node));
   });
   // navigate follows only a plain http(s) link; any other scheme, or an element with no href, is a click's job.
   const link = (() => { try { if (tag !== 'a' && tag !== 'area') return false; const href = read(el, 'getAttribute')('href'); if (href == null) return false;
     const url = new URL(href, read(read(el, 'ownerDocument'), 'baseURI')); return /^https?:$/.test(url.protocol) && !url.username && !url.password; } catch { return false; } })();
-  const submit = !!(button && (read(el, 'type') === 'submit' && form || /\b(?:save|submit|send|confirm|book|pay|place order|finish|complete)\b/i.test(name) || payment(name)));
+  const order = (button || tag === 'a' || role === 'link') && pricedOrder(el, read, button);
+  const submit = !!(button && (order || read(el, 'type') === 'submit' && form || /\b(?:save|submit|send|confirm|book|pay|place order|finish|complete)\b/i.test(name) || paymentWords(name)));
   const scriptButton = !submit && !!(button && form && formPayment && read(el, 'type') !== 'reset');
   let hash = 2166136261;
   if (form) {
     const content = read(form, 'textContent') + [...read(form, 'querySelectorAll')('input,select,textarea')].map(n => [read(n, 'value'), read(n, 'checked'), read(n, 'selectedIndex')].join(':')).join('|');
     for (let i = 0; i < content.length; i++) hash = Math.imul(hash ^ content.charCodeAt(i), 16777619);
   }
+  let orderEnter = false;
   const nativeActivation = implicit => {
     const nativeURL = (node, href) => {
       if (!href) return false;
@@ -68,12 +72,14 @@ export function inspectTarget(el, unused, read = (node, key) => { const value = 
     const root = read(form, 'getRootNode')?.() ?? read(form, 'ownerDocument'), query = read(root, 'querySelectorAll');
     const candidates = query ? [...query('button,input')].filter(node => read(node, 'form') === form) : [...read(form, 'querySelectorAll')('button,input')];
     const submitter = control && isSubmitter(control) ? control : candidates.find(isSubmitter);
+    if (implicit && !explicit && submitter) orderEnter = pricedOrder(submitter, read);
     const override = submitter && read(submitter, 'getAttribute')('formaction');
     return nativeURL(form, override == null ? read(form, 'getAttribute')('action') : override);
   };
   const appLink = nativeActivation(false), nativeFormEnter = nativeActivation(true);
-  return { name, accName, tag, role, inputType: read(el, 'type') ?? '', cursorTitle: read(el, 'getAttribute')('title') ?? '', cursorDescription: read(el, 'getAttribute')('aria-description') ?? '', appLink, nativeFormEnter, kind: ['file', 'color'].includes(forwarded) ? forwarded : button ? 'button' : ['file', 'color'].includes(read(el, 'type')) ? read(el, 'type') : tag === 'select' ? 'select' : 'text', button, form: !!form, link, submit: submit || scriptButton, scriptButton, payment: payment(name) || submit && formPayment,
+  return { name, accName, tag, role, inputType: read(el, 'type') ?? '', cursorTitle: read(el, 'getAttribute')('title') ?? '', cursorDescription: read(el, 'getAttribute')('aria-description') ?? '', appLink, nativeFormEnter, kind: ['file', 'color'].includes(forwarded) ? forwarded : button ? 'button' : ['file', 'color'].includes(read(el, 'type')) ? read(el, 'type') : tag === 'select' ? 'select' : 'text', button, form: !!form, link, submit: submit || scriptButton, scriptButton, payment: order || paymentWords(name) || submit && formPayment,
     // An anchor whose only payment word is "checkout": the trusted context may drop this as the prior of a released navigation link (v3-context).
-    checkoutLink: tag === 'a' && payment(name) && (name.match(/\b(?:pay|payment|purchase|buy|checkout|donate|subscribe|place order|complete order|order now|book now|upgrade|send money|charge)\b/gi) ?? []).every(word => word.toLowerCase() === 'checkout'),
-    formPayment, formSignature: form ? hash : null };
+    checkoutLink: tag === 'a' && paymentWords(name, true),
+    orderEnter, formPayment, formSignature: form ? hash : null };
 }
+inspectTarget.helpers = [paymentWords, pricedOrder, moneyFigures];

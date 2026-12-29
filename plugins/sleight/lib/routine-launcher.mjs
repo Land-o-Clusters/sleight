@@ -1,12 +1,12 @@
-// Copied to a stable user-data path at explicit installation; no versioned imports.
-import { readFileSync, statSync, lstatSync, existsSync, writeFileSync, mkdirSync, rmSync, renameSync, readdirSync, appendFileSync, chmodSync } from 'node:fs';
+// The installer copies this to a stable user-data path and embeds the atomic writer.
+import { readFileSync, statSync, lstatSync, existsSync, mkdirSync, rmSync, readdirSync, appendFileSync, renameSync, chmodSync, accessSync, constants } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { userInfo } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { randomUUID, createHash } from 'node:crypto';
+import { writeFileAtomic } from './atomic-write.mjs';
 
 // Kept self-contained because launchd runs a copy of this module without its neighbours.
 // The installer stamps this literal from SETTINGS_BUILD_POLICY, without adding imports to each tick.
@@ -19,13 +19,22 @@ function ordinary(path) {
   return path;
 }
 
+// launchd reopens stderr on the next tick. Keep the previous generation beside each file.
+function rotate(file) {
+  try {
+    const stat = lstatSync(file);
+    if (stat.isFile() && stat.size >= 1024 * 1024) renameSync(file, file + '.1');
+  } catch { /* A blocked backup must not prevent a receipt or pause. */ }
+}
+export function appendScheduleLog(path, line) {
+  rotate(path);
+  rotate(path + '.stderr');
+  appendFileSync(path, line, { mode: 0o600 });
+}
+
 export function queueWatchNotice(directory, error) {
   const pending = ordinary(join(directory, 'notice-pending.json'));
-  const temporary = ordinary(join(directory, `notice-pending.${randomUUID()}.tmp`));
-  try {
-    writeFileSync(temporary, JSON.stringify({ error }) + '\n', { flag: 'wx', mode: 0o600 });
-    renameSync(temporary, pending);
-  } finally { rmSync(temporary, { force: true }); }
+  writeFileAtomic(pending, JSON.stringify({ error }) + '\n', { mode: 0o600 });
 }
 
 // Reserve before attempting delivery. A failed delivery or crash cannot flood the next tick.
@@ -34,7 +43,6 @@ export function claimWatchNotice(directory, at = Date.now()) {
   const admission = ordinary(join(directory, 'notice.lock')), marker = ordinary(join(directory, 'notice.json'));
   try { mkdirSync(admission, { mode: 0o700 }); }
   catch (error) { if (error.code === 'EEXIST') return false; throw error; }
-  const temporary = ordinary(join(directory, `notice.${randomUUID()}.tmp`));
   try {
     if (!Number.isFinite(at)) throw Error('invalid notice time');
     if (existsSync(marker)) {
@@ -42,12 +50,9 @@ export function claimWatchNotice(directory, at = Date.now()) {
       try { last = JSON.parse(readFileSync(marker, 'utf8'))?.at; } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
       if (Number.isFinite(last) && at - last < 3600000) return false;
     }
-    writeFileSync(temporary, JSON.stringify({ at }) + '\n', { flag: 'wx', mode: 0o600 });
-    renameSync(temporary, marker);
+    writeFileAtomic(marker, JSON.stringify({ at }) + '\n', { mode: 0o600 });
     return true;
-  } finally {
-    rmSync(temporary, { force: true }); rmSync(admission, { recursive: true });
-  }
+  } finally { rmSync(admission, { recursive: true }); }
 }
 
 function watchPaths(home, id) {
@@ -59,11 +64,7 @@ function watchPaths(home, id) {
     log: ordinary(join(home, 'Library/Logs/sleight/watches', `${id}.jsonl`)) };
 }
 function privateJSON(path, value) {
-  const temporary = ordinary(`${path}.${randomUUID()}.tmp`);
-  try {
-    writeFileSync(temporary, JSON.stringify(value) + '\n', { flag: 'wx', mode: 0o600 });
-    renameSync(temporary, ordinary(path));
-  } finally { rmSync(temporary, { force: true }); }
+  writeFileAtomic(ordinary(path), JSON.stringify(value) + '\n', { mode: 0o600, beforeRename: () => ordinary(path) });
 }
 const bootout = args => promisify(execFile)('/bin/launchctl', args, { timeout: 10000 });
 
@@ -80,6 +81,12 @@ export async function withWatchLifecycle(home, id, action) {
   } finally { db.close(); }
 }
 
+function validRetirement(record) {
+  if (record?.ok !== false) return false;
+  if (record.error === 'WATCH_EXPIRED' || record.error === 'WATCH_REBOOTED') return true;
+  return record.error === 'WATCH_NEEDS_ONE_EXISTING_TAB' && Number.isSafeInteger(record.missingTabs) && record.missingTabs >= 3;
+}
+
 // This must also work from the copied launcher when the plugin has been uninstalled.
 export async function retireWatch(id, { home = userInfo().homedir, result, launchctl = bootout,
   notify = async () => {}, now = Date.now } = {}) {
@@ -87,23 +94,29 @@ export async function retireWatch(id, { home = userInfo().homedir, result, launc
     const paths = watchPaths(home, id);
     const receipt = value => {
       mkdirSync(dirname(paths.log), { recursive: true, mode: 0o700 });
-      appendFileSync(paths.log, JSON.stringify({ at: new Date(now()).toISOString(), id, result: value }) + '\n', { mode: 0o600 });
+      appendScheduleLog(paths.log, JSON.stringify({ at: new Date(now()).toISOString(), id, result: value }) + '\n');
     };
-    let pending;
-    if (existsSync(paths.marker)) {
-      try { pending = JSON.parse(readFileSync(paths.marker, 'utf8')); } catch { /* A damaged tombstone still needs bootout. */ }
-    } else if (!existsSync(paths.directory) && result?.error !== 'WATCH_NOT_FOUND') return { ok: false, error: 'WATCH_NOT_FOUND' };
-    else {
-      const error = /^WATCH_[A-Z_]+$/.test(result?.error) ? result.error : 'WATCH_REMOVED';
-      pending = { ok: false, error, ...(Number.isSafeInteger(result?.missingTabs) && result.missingTabs > 0 ? { missingTabs: result.missingTabs } : {}) };
+    const retry = existsSync(paths.marker), installed = existsSync(paths.directory);
+    if (!retry && !installed && result?.error !== 'WATCH_NOT_FOUND') return { ok: false, error: 'WATCH_NOT_FOUND' };
+    if (!retry && installed && result?.error === 'WATCH_NOT_FOUND') return { ok: false, busy: true };
+    const record = retry ? optionalJSON(paths.marker) : result;
+    const error = /^WATCH_[A-Z_]+$/.test(record?.error) ? record.error : 'WATCH_REMOVED';
+    const pending = { ok: false, error, ...(Number.isSafeInteger(record?.missingTabs) && record.missingTabs > 0 ? { missingTabs: record.missingTabs } : {}) };
+    // A leftover marker may finish bootout, but only a recorded retirement can delete a live watch.
+    if (installed && !validRetirement(retry ? record : pending)) {
+      const paused = ordinary(join(paths.directory, 'paused.json')), previous = optionalJSON(paused);
+      if (!previous || (previous.error === 'WATCH_INSTALL_MISSING' && !previous.previous))
+        privateJSON(paused, { ok: false, error: 'WATCH_RETIREMENT_INVALID' });
+      if (retry) rmSync(paths.marker, { force: true });
+      return { ok: false, paused: true };
+    }
+    if (!retry) {
       // Persist the once-only decision before attempting delivery, then delete all installed files.
       privateJSON(paths.marker, pending);
       if (!result?.noticeAttempted) {
         try { if (claimWatchNotice(paths.directory, now())) await notify(`Watch retired (${error}).`); } catch { /* Delivery cannot prevent retirement. */ }
       }
     }
-    pending = { ok: false, error: /^WATCH_[A-Z_]+$/.test(pending?.error) ? pending.error : 'WATCH_REMOVED',
-      ...(Number.isSafeInteger(pending?.missingTabs) && pending.missingTabs > 0 ? { missingTabs: pending.missingTabs } : {}) };
     rmSync(paths.plist, { force: true });
     rmSync(paths.directory, { recursive: true, force: true });
     receipt({ ...pending, installationRemoved: true, bootout: 'pending' });
@@ -137,9 +150,13 @@ export function resolveInstall(home = userInfo().homedir) {
   const root = entries[0].installPath;
   if (resolve(root) !== root) throw new Error('plugin install path must be absolute');
   for (const candidate of [join(root, 'bin/sleight-mcp'), join(root, 'plugins/sleight/bin/sleight-mcp')]) {
-    try { if (statSync(candidate).isFile()) return candidate; } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try {
+      if (!statSync(candidate).isFile()) continue;
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch (error) { if (!['ENOENT', 'EACCES', 'ENOTDIR'].includes(error.code)) throw error; }
   }
-  throw new Error('current Sleight install has no launcher');
+  throw new Error('current Sleight install has no executable launcher');
 }
 async function notifyFailure(message) {
   await promisify(execFile)('/usr/bin/osascript', ['-e',
@@ -151,44 +168,30 @@ function optionalJSON(path) {
   catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return; throw error; }
 }
 
-// The pause is the durable retirement decision, independent of notice delivery or storage.
-async function retireMissingInstall(id, { home, directory, launchctl, notify, now }) {
-  const paused = ordinary(join(directory, 'paused.json')), decision = optionalJSON(paused);
-  if (decision?.error !== 'WATCH_INSTALL_MISSING') return;
-  const at = now();
-  const since = Number.isFinite(decision.since) && decision.since >= 0 && decision.since <= at ? decision.since : at;
-  if (decision.since !== since) privateJSON(paused, { ...decision, since });
-  if (decision.noticeAttempted !== true) {
-    let claimed = false;
-    try { claimed = claimWatchNotice(directory, at); }
-    catch { /* A failed claim must not postpone retirement forever. */ }
-    if (!claimed && at - since < 3600000) return;
-    // Persist before delivery or retirement, so a failed retirement retries on the next tick.
-    privateJSON(paused, { ...decision, since, noticeAttempted: true });
-    if (claimed) {
-      try { await notify('Watch retired: the current sleight plugin install is unavailable. Reinstall the plugin and create a new public watch.'); }
-      catch { /* A failed delivery consumes its notice allowance. */ }
-    }
-  }
-  await retireWatch(id, { home, launchctl, now, result: { error: 'WATCH_INSTALL_MISSING', noticeAttempted: true } });
+export const isoTime = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
+export function watchExpiry({ created, expires } = {}) {
+  if (isoTime(created) && isoTime(expires) && Date.parse(expires) > Date.parse(created) && Date.parse(expires) - Date.parse(created) <= 31 * 86400000)
+    return Date.parse(expires);
 }
 
-async function missingInstallTick(id, error, options) {
-  const { home, directory, now } = options;
-  await withWatchLifecycle(home, id, () => {
+export const installPause = 'Watch paused: the Claude Code plugin registry or launcher is unavailable. Check the installation. The next tick retries, or use watch run-now ID.';
+
+async function pauseForInstall(id, { home, directory, now, notify, launchctl }) {
+  // Without a working CLI, enforce the same expiry and damaged-metadata age limit here.
+  const plan = optionalJSON(join(directory, 'routine.json')), plist = watchPaths(home, id).plist;
+  const at = now();
+  if ((existsSync(plist) && at - statSync(plist).mtimeMs >= 31 * 86400000) || at >= watchExpiry(plan ?? {}))
+    return retireWatch(id, { home, launchctl, now, notify, result: { error: 'WATCH_EXPIRED' } });
+  await withWatchLifecycle(home, id, async () => {
     if (!existsSync(directory)) return;
-    const paused = ordinary(join(directory, 'paused.json'));
-    if (optionalJSON(paused)?.error === 'WATCH_INSTALL_MISSING') return;
-    const path = ordinary(join(directory, 'launcher-health.json')), before = optionalJSON(path);
-    const failure = createHash('sha256').update(`${error.code ?? error.name}:${error.message}`).digest('hex');
-    const failures = before?.failure === failure && Number.isSafeInteger(before.failures) && before.failures > 0
-      ? Math.min(3, before.failures + 1) : 1;
-    privateJSON(path, { failure, failures });
-    if (failures < 3) return;
-    privateJSON(paused, { ok: false, error: 'WATCH_INSTALL_MISSING', since: now() });
-    try { queueWatchNotice(directory, 'WATCH_INSTALL_MISSING'); } catch { /* Retirement does not need a queued notice. */ }
+    const paused = ordinary(join(directory, 'paused.json')), previous = optionalJSON(paused);
+    const decision = previous?.error === 'WATCH_INSTALL_MISSING' ? previous : { ok: false, error: 'WATCH_INSTALL_MISSING', previous };
+    if (decision !== previous) privateJSON(paused, decision);
+    if (!decision.noticeAttempted && claimWatchNotice(directory, at)) {
+      privateJSON(paused, { ...decision, noticeAttempted: true });
+      await notify(installPause);
+    }
   });
-  if (existsSync(directory)) await retireMissingInstall(id, options);
 }
 
 // Resolve through the installed CLI, because launchd runs this file without adjacent plugin modules.
@@ -215,6 +218,9 @@ export async function launchRoutine(id, { home = userInfo().homedir, notify = no
   try {
     if (!/^[a-f0-9]{20}$/.test(id ?? '')) throw new Error('invalid routine ID');
     if (!['routine', 'watch'].includes(kind)) throw new Error('invalid scheduled task kind');
+    // Even a missing plugin can write to launchd's stderr.
+    const folder = kind === 'watch' ? 'watches' : 'routines';
+    rotate(ordinary(join(home, 'Library/Logs/sleight', folder, id + '.jsonl.stderr')));
     let bin, installError;
     try { bin = resolveInstall(home); }
     catch (error) { if (kind !== 'watch') throw error; installError = error; }
@@ -231,17 +237,25 @@ export async function launchRoutine(id, { home = userInfo().homedir, notify = no
         if (!wasRetiring) await retireWatch(id, { home, launchctl, now, result: { error: 'WATCH_NOT_FOUND', noticeAttempted: true } });
         return 1;
       }
-      if (optionalJSON(join(directory, 'paused.json'))?.error === 'WATCH_INSTALL_MISSING') {
-        await retireMissingInstall(id, { home, directory, launchctl, notify, now }); return 1;
+      if (installError) {
+        await pauseForInstall(id, { home, directory, now, notify, launchctl });
+        return 1;
       }
-      // The installed CLI must still see paused watches so expiry and reboot cleanup can run.
+      const paused = ordinary(join(directory, 'paused.json')), decision = optionalJSON(paused);
+      if (decision?.error === 'WATCH_INSTALL_MISSING') {
+        if (decision.previous) privateJSON(paused, decision.previous);
+        else rmSync(paused, { force: true });
+        const pending = ordinary(join(directory, 'notice-pending.json'));
+        if (optionalJSON(pending)?.error === decision.error) rmSync(pending, { force: true });
+      }
     }
-    if (installError) {
-      await missingInstallTick(id, installError, { home, directory, launchctl, notify, now }); return 1;
+    try {
+      const child = spawnChild(bin, [kind, 'run-now', id, '--scheduled'], { stdio: 'inherit' });
+      return await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', code => resolve(code ?? 1)); });
+    } catch (error) {
+      if (kind === 'watch') await pauseForInstall(id, { home, directory, now, notify, launchctl });
+      throw error;
     }
-    if (kind === 'watch') rmSync(ordinary(join(directory, 'launcher-health.json')), { force: true });
-    const child = spawnChild(bin, [kind, 'run-now', id, '--scheduled'], { stdio: 'inherit' });
-    return await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', code => resolve(code ?? 1)); });
   } catch (error) {
     process.stderr.write(`sleight: current plugin install or registry unavailable: ${error.message}\n`);
     try {
@@ -251,6 +265,6 @@ export async function launchRoutine(id, { home = userInfo().homedir, notify = no
     return 1;
   }
 }
-// This file is copied alone to Application Support, so it must have no relative imports.
+// The installed copy runs from Application Support with only built-in imports.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   process.exitCode = await launchRoutine(process.argv[2], { kind: process.argv[3] ?? 'routine' });

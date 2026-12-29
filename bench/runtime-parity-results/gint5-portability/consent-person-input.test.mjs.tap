@@ -1,0 +1,54 @@
+TAP version 13
+# Subtest: protected consent buttons use the input guard on every native card
+ok 1 - protected consent buttons use the input guard on every native card
+  ---
+  duration_ms: 2.549042
+  type: 'test'
+  ...
+# Subtest: Swift consent input fixture refuses AX and posted input but admits a HID event seam
+ok 2 - Swift consent input fixture refuses AX and posted input but admits a HID event seam
+  ---
+  duration_ms: 2092.586458
+  type: 'test'
+  ...
+# Subtest: INT23 in-memory mutation: AX-press accepted
+ok 3 - INT23 in-memory mutation: AX-press accepted
+  ---
+  duration_ms: 1938.803375
+  type: 'test'
+  ...
+# AX-press accepted: optimized compile exit 0, fixture exit 1; production source unchanged
+# Subtest: INT23 in-memory mutation: posted-event accepted
+ok 4 - INT23 in-memory mutation: posted-event accepted
+  ---
+  duration_ms: 1963.229792
+  type: 'test'
+  ...
+# posted-event accepted: optimized compile exit 0, fixture exit 1; production source unchanged
+# Subtest: the complete sealed Swift consent helper compiles optimized without launching it
+ok 5 - the complete sealed Swift consent helper compiles optimized without launching it
+  ---
+  duration_ms: 37566.06725
+  type: 'test'
+  ...
+# Subtest: GL1A 8: personInput contains no process-name trust shortcut
+ok 6 - GL1A 8: personInput contains no process-name trust shortcut
+  ---
+  duration_ms: 0.141209
+  type: 'test'
+  ...
+# Subtest: GL1A 8: unposted events from consent-host and the renamed probe poster fail personInput
+ok 7 - GL1A 8: unposted events from consent-host and the renamed probe poster fail personInput
+  ---
+  duration_ms: 528.714625
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 44133.837709

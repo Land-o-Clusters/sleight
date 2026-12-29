@@ -59,7 +59,9 @@ full by default. `SLEIGHT_GLIDE_COMPACT_READS=1`, sampled at server startup, ena
 changed lines at the parent's final display boundary. It imports the ChatGPT
 path's compactor without changing that module. The diff retains the window header
 and root, removed lines and added lines with current numbers. An unchanged read
-uses the existing no-change sentence. The parent sends the full tree when a diff
+uses the existing no-change sentence. When the delivered belief matches every
+complete numbered row, the parent ends it with "the numbers you have for it are
+current" (gturns1). The parent sends the full tree when a diff
 exceeds 60% of its size.
 Secure fields retain the helper's `<redacted>` text.
 

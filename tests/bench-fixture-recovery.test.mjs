@@ -188,13 +188,19 @@ test('strict discard normalizes a fixture path containing spaces and a URL fragm
   assert.equal(f.window.AXRole, '');
 });
 
-for (const receipt of [true, false]) test(`parent recovery ${receipt ? 'confirms all app exits' : 'refuses a missing native receipt'}`, async t => {
+for (const [name, receipt, survivor] of [
+  ['confirms all app exits', true, false],
+  ['refuses a missing native receipt', false, false],
+  ['refuses a surviving second process', true, true],
+]) test('parent recovery ' + name, async t => {
+  const probes = [], confirmed = receipt && !survivor;
   const dir = mkdtempSync(join(tmpdir(), 'fc2-recovery-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const calls = [], ctx = { dir, nonce: 'nonce', beforeFixtureCleanup: async () => calls.push('observe') };
   let collected = false;
   const lease = await openFixture(ctx, { app: 'Editor', bundle: 'com.apple.TextEdit', target: join(dir, 'File-nonce.txt'), token: 'File-nonce.txt', mode: 'document', refuseDialogs: true }, {
     open: async () => {},
+    exited: async pid => { probes.push(pid); return !survivor || pid !== 5000043; },
     run: async (_command, args, options) => {
       const request = JSON.parse(args.at(-1));
       if (request.mode === 'recover') {
@@ -206,10 +212,10 @@ for (const receipt of [true, false]) test(`parent recovery ${receipt ? 'confirms
         assert.ok(request.startedAtMs > 0);
         assert.deepEqual(calls, ['collect', 'observe']);
         calls.push('recover');
-        return { groupClean: true, exit: { code: 0 }, stdout: receipt ? '{"stage":"recovered","pids":[42,43]}\n' : '' };
+        return { groupClean: true, exit: { code: 0 }, stdout: receipt ? '{"stage":"recovered","pids":[5000042,5000043]}\n' : '' };
       }
       assert.equal(request.runToken, 'nonce');
-      options.onStdout('{"stage":"armed","running":false,"pid":42}\n{"stage":"ready"}\n');
+      options.onStdout('{"stage":"armed","running":false,"pid":5000042}\n{"stage":"ready"}\n');
       return new Promise(resolve => options.signal.addEventListener('abort', () => {
         collected = true; calls.push('collect');
         resolve({ groupClean: true, exit: { code: 1 }, stdout: '', stderr: 'Ambiguous fixture process' });
@@ -217,10 +223,12 @@ for (const receipt of [true, false]) test(`parent recovery ${receipt ? 'confirms
     },
   });
   ctx.fixtureDiagnostics[0].appQuit = true;
-  if (receipt) await lease.recover();
+  if (survivor) await assert.rejects(lease.recover(), /exit disagreement after recovery: .*5000043.*live lock kept/);
+  else if (receipt) await lease.recover();
   else await assert.rejects(lease.recover(), /recovery unconfirmed/);
-  assert.equal(ctx.fixtureDiagnostics[0].appQuit, receipt, 'an old single-PID quit must not survive failed recovery');
-  assert.equal(ctx.fixtureDiagnostics[0].windowCleanupConfirmed, receipt ? true : undefined);
+  assert.deepEqual(probes, receipt ? [5000042, 5000043] : []);
+  assert.equal(ctx.fixtureDiagnostics[0].appQuit, confirmed, 'an old single-PID quit must not survive failed recovery');
+  assert.equal(ctx.fixtureDiagnostics[0].windowCleanupConfirmed, confirmed ? true : undefined);
   assert.equal(ctx.fixtureDiagnostics[0].helperCollectionConfirmed, true);
   assert.deepEqual(calls, ['collect', 'observe', 'recover']);
 });
@@ -386,8 +394,8 @@ test('each parent recovery sends its own lease start and all recorded handoff pi
         return { groupClean: true, exit: { code: 0 }, stdout: '{"stage":"recovered"}\n' };
       }
       started.push(request.startedAtMs);
-      options.onStdout('{"stage":"armed","running":false,"pid":40,"pids":[39,40]}\n' +
-        '{"stage":"process-handoff","pid":42,"pids":[40,42],"processHandoff":{"fromPid":40,"toPid":42}}\n{"stage":"ready"}\n');
+      options.onStdout('{"stage":"armed","running":false,"pid":5000040,"pids":[5000039,5000040]}\n' +
+        '{"stage":"process-handoff","pid":5000042,"pids":[5000040,5000042],"processHandoff":{"fromPid":5000040,"toPid":5000042}}\n{"stage":"ready"}\n');
       return new Promise(resolve => options.signal.addEventListener('abort', () => resolve({ groupClean: true, exit: { code: 1 } }), { once: true }));
     },
   };
@@ -399,7 +407,7 @@ test('each parent recovery sends its own lease start and all recorded handoff pi
   assert.deepEqual(recovered.map(request => request.startedAtMs), started);
   for (const request of recovered) {
     assert.equal(request.fixtureMode, 'document');
-    assert.deepEqual(request.pids.toSorted(), [39, 40, 42]);
+    assert.deepEqual(request.pids.toSorted(), [5000039, 5000040, 5000042]);
   }
 });
 

@@ -1,8 +1,0 @@
-{
-  "id": "LB1",
-  "source": "<private-evidence>/race-1017/chrome-sleight-turbo-rel131-r2/mobile",
-  "switch": "SLEIGHT_LB12", "tool": "browser_act", "argumentPattern": "viewport.*none",
-  "toolRatioBelow": 1,
-  "resultExcludes": "not run|not reached|unconfirmed",
-  "assertion": "The viewport-only restore with observe:none has a lower per-call median than baseline. Full snapshots and mixed batches do not isolate viewport step time."
-}

@@ -23,9 +23,16 @@ const methods = new Set(['getApp', 'getState', 'listApps', 'listWindows', 'getAX
   'slice', 'includes', 'indexOf', 'lastIndexOf', 'startsWith', 'endsWith', 'trim', 'split', 'join', 'map', 'some', 'every',
   'match', 'test', 'codePointAt', 'toString', 'toLowerCase', 'toUpperCase', 'at', 'keys', 'values', 'entries']);
 function refusedBeforeExecution(name, success, content) {
-  if (success || name !== 'mcp__plugin_sleight_computer__js') return false;
+  if (success || !name.startsWith(sleightPrefix)) return false;
   const text = typeof content === 'string' ? content : Array.isArray(content) && content.length === 1 && content[0]?.type === 'text' ? content[0].text : '';
-  return /^(?:sleight stopped this call before it ran: `js` has no `require` and no file system access\.|sleight skipped this call: `js` has no `require` or file access\.)$/.test(text);
+  const tool = name.slice(sleightPrefix.length);
+  // worker failure() also follows attempted writes. Only the read tool cannot
+  // have typed or pasted before returning this exact unavailable message.
+  if (tool === 'browser_read') {
+    if (text === 'Turbo is unavailable for this turn. Use the engine browser path instead of browser_* tools. With js: let app = await cua.getApp("<browser>")') return true;
+    return text === 'Turbo is unavailable for this turn. Use the engine browser path.';
+  }
+  return tool === 'js' && /^(?:sleight stopped this call before it ran: `js` has no `require` and no file system access\.|sleight skipped this call: `js` has no `require` or file access\.)$/.test(text);
 }
 function literal(node) {
   if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) ||
@@ -65,10 +72,33 @@ export function dragMethodAudit(transcript, { diagnostics = false } = {}) {
     }
     if (tool === 'replay') incomplete('replay');
     if (tool === 'blocked_app' && input.op === 'type') audit.replacement = true;
+    // A wait-only Turbo call has no input operation. Reject an extra envelope
+    // field even when the generic action or code parser recognizes its value.
+    const waitOnly = sleight && tool === 'browser_act' && Array.isArray(input.steps) && input.steps.length > 0 &&
+      input.steps.every(step => step && typeof step === 'object' && !Array.isArray(step) && step.do === 'wait' &&
+        Object.keys(step).every(key => key === 'do' || key === 'ms'));
+    if (waitOnly && (Object.keys(input).some(key => key !== 'steps' && key !== 'tab') ||
+        Object.hasOwn(input, 'tab') && (typeof input.tab !== 'string' || !/^t[A-Za-z0-9_-]{1,64}$/.test(input.tab)))) incomplete('unknown-action');
     if (typeof input.code === 'string') {
       const file = ts.createSourceFile('tool.js', input.code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
       if (file.parseDiagnostics.length) incomplete('invalid-code');
       if (!success) apps.clear();
+      const knownCall = node => {
+        const expr = node.expression;
+        if (!ts.isPropertyAccessExpression(expr)) return ts.isIdentifier(expr) && builtins.has(expr.text);
+        const method = expr.name.text;
+        let base = expr.expression;
+        while (ts.isParenthesizedExpression(base)) base = base.expression;
+        // Promise continuations only extend calls already understood by this audit.
+        // The visitor still inspects the receiver, arguments and every callback body.
+        if (['catch', 'then'].includes(method)) return ts.isCallExpression(base) && knownCall(base) &&
+          node.arguments.every(arg => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg) || literal(arg));
+        if (ts.isIdentifier(base) && base.text === 'Object') return ['keys', 'values', 'entries'].includes(method);
+        const receiver = ts.isIdentifier(base) && (apps.has(base.text) || engine && base.text === 'cua');
+        const read = sleight && openedHandle && receiver && (node.flags & ts.NodeFlags.OptionalChain) && optionalReads.has(method) &&
+          node.arguments.every(arg => literal(arg) && !cutOrPaste(arg.getText(file)));
+        return methods.has(method) || writers.test(method) || read || ['nodeRepl.write', 'nodeRepl.emitImage'].includes(expr.getText(file));
+      };
       const bind = (name, value, deferred) => {
         if (!ts.isIdentifier(name)) { apps.clear(); return; }
         if (name.text === 'cua') { engine = false; apps.clear(); incomplete('engine-rebound', name, file); }
@@ -125,14 +155,14 @@ export function dragMethodAudit(transcript, { diagnostics = false } = {}) {
           if (ts.isIdentifier(node.left)) bind(node.left, node.operatorToken.kind === ts.SyntaxKind.EqualsToken ? node.right : undefined, deferred);
           else { apps.clear(); incomplete('property-assignment', node, file); }
         }
+        if (ts.isDeleteExpression(node) || (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+            [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)) {
+          apps.clear(); incomplete('property-assignment', node, file);
+        }
         if (ts.isCallExpression(node)) {
           const expr = node.expression, method = ts.isPropertyAccessExpression(expr) ? expr.name.text :
             ts.isElementAccessExpression(expr) && ts.isStringLiteral(expr.argumentExpression) ? expr.argumentExpression.text : '';
-          const receiver = ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression) &&
-            (apps.has(expr.expression.text) || engine && expr.expression.text === 'cua');
-          const read = sleight && openedHandle && receiver && (node.flags & ts.NodeFlags.OptionalChain) && optionalReads.has(method) &&
-            node.arguments.every(arg => literal(arg) && !cutOrPaste(arg.getText(file)));
-          const known = ts.isPropertyAccessExpression(expr) ? methods.has(method) || writers.test(method) || read || ['nodeRepl.write', 'nodeRepl.emitImage'].includes(expr.getText(file)) : ts.isIdentifier(expr) && builtins.has(expr.text);
+          const known = knownCall(node);
           if (!known || indirect.test(method)) incomplete(indirect.test(method) ? 'indirect-call' : 'unknown-call', node, file);
           if (writers.test(method)) audit.replacement = true;
           if (/^(pressKey|press|keypress|keyPress)$/.test(method)) {
@@ -149,6 +179,7 @@ export function dragMethodAudit(transcript, { diagnostics = false } = {}) {
       };
       visit(file);
     } else {
+      if (waitOnly) return;
       const action = String(input.action ?? input.op ?? tool);
       if (tool === 'js_reset') { apps.clear(); engine = true; openedHandle = false; }
       // A refused drag moved nothing and typed nothing, so it neither proves nor spoils the method (WD1, 2026-10-17).

@@ -66,7 +66,7 @@ test('approval, lease and identity precede reads, approval is remembered per app
   assert.doesNotMatch(JSON.stringify(second), /hidden fixture secret|password fixture secret|secret help/);
   await f.safety.request('getApp', { selector: 'Calculator' });
   assert.equal(f.cards.length, 2);
-  assert.deepEqual(f.calls.slice(0, 3).map(c => c.method), ['getState', 'verifyWindowIdentity', 'getAXState']);
+  assert.deepEqual(f.calls.slice(0, 2).map(c => c.method), ['getState', 'getAXState']);
   assert.equal(f.lease.owned.size, 2);
 });
 
@@ -191,12 +191,27 @@ test('declining a replacement binary stops before its first identity query or tr
   assert.deepEqual(f.calls.slice(count).map(c => c.method), ['getState']);
 });
 
-test('parent action admission carries the native foreground observation', async t => {
+test('a stale caller cannot substitute the read id of a newly acquired HWND', async t => {
+  const f = fixture(t, { driverScenario: 'actions' });
+  f.windows[0].bindingId = 'a'.repeat(32);
+  const old = await f.safety.request('getApp', { selector: 'Notepad' });
+  f.windows[0].bindingId = 'b'.repeat(32);
+  const fresh = await f.safety.request('getApp', { selector: 'Notepad' });
+  const click = read => f.safety.request('click', { ...binding(read.window), readId: read.readId, args: [2] });
+  const before = f.calls.length;
+  await assert.rejects(click(old), { code: 'STALE_READ' });
+  assert.equal(f.calls.length, before);
+  await click(fresh);
+  assert.deepEqual(f.calls.slice(before).map(c => [c.method, c.params.readId]), [['click', fresh.readId]]);
+});
+
+test('parent withholds foreground names without inventory after input', async t => {
   const f = fixture(t, { driverScenario: 'foreground-changed' });
   const first = await f.safety.request('getApp', { selector: 'Notepad' });
   const result = await f.safety.request('click', { ...binding(first.window), readId: first.readId, args: [2] });
   assert.equal(result.foregroundChanged, true);
-  assert.equal(result.foregroundExecutable, 'Calculator.exe');
+  assert.equal(result.foregroundExecutable, null);
+  assert.equal(f.calls.filter(c => c.method === 'getState').length, 1);
   assert.equal(Object.hasOwn(result, 'tookFocus'), false);
 });
 
@@ -217,7 +232,7 @@ test('foreground names are bounded plain basenames and the change flag is boolea
     foreground.foregroundChanged = false;
     f.windows[1].image = 'C:\\Apps\\' + name;
     current = await f.safety.request('click', { ...binding(current.window), readId: current.readId, args: [2] });
-    assert.equal(current.foregroundExecutable, name);
+    assert.equal(current.foregroundExecutable, null);
     assert.equal(current.foregroundChanged, false);
   }
 });
@@ -235,14 +250,14 @@ for (const [name, mutate] of [
   const observed = [];
   f.safety.setPolicy({ beforeAction: async ({ args }) => args, checkPause() {}, observe: result => observed.push(result) });
   const first = await f.safety.request('getApp', { selector: 'Notepad' });
-  // The foreground can become unsafe after acquisition, so use a fresh inventory.
+  // The foreground can become unsafe after acquisition, so always withhold it.
   mutate(f.windows[1]);
   foreground.foregroundExecutable = f.windows[1].image.split('\\').at(-1);
   const result = await f.safety.request('click', { ...binding(first.window), readId: first.readId, args: [2] });
   assert.equal(result.foregroundExecutable, null);
   assert.equal(result.foregroundChanged, true);
   assert.equal(observed.at(-1).foregroundExecutable, null, 'policy observers receive the sanitized result');
-  assert.equal(f.calls.at(-1).method, 'getState');
+  assert.equal(f.calls.at(-1).method, 'click');
 });
 
 test('unknown or ambiguously refused foreground names are private', async t => {
@@ -318,14 +333,15 @@ test('shared popup access reserves every HWND of an executable despite optional 
   } finally { second.close(); }
 });
 
-test('changed incarnation or image refuses before a later read', async t => {
+test('changed incarnation or image releases no later read', async t => {
   for (const field of ['processStart', 'image', 'pid']) {
     const f = fixture(t);
     const first = await f.safety.request('getApp', { selector: 'Notepad' });
+    const admitted = binding(first.window);
     f.windows[0][field] = field === 'pid' ? 99 : field === 'image' ? 'C:\\other.exe' : '134059077770000002';
     const reads = f.calls.filter(c => c.method === 'getAXState').length;
-    await assert.rejects(f.safety.request('getAXState', binding(first.window)), /IDENTITY_CHANGED/);
-    assert.equal(f.calls.filter(c => c.method === 'getAXState').length, reads);
+    await assert.rejects(f.safety.request('getAXState', admitted), /IDENTITY_CHANGED/);
+    assert.equal(f.calls.filter(c => c.method === 'getAXState').length, reads + 1);
   }
 });
 
@@ -341,7 +357,7 @@ test('forged IPC validates every key, type, bound and read id before driver call
     ['getAXState', { windowId: '18446744073709551616', processStart: first.window.processStart }],
     ['click', { ...valid, args: [-1] }], ['click', { ...valid, args: [[Infinity, 1]] }],
     ['click', { ...valid, args: [3000] }], ['click', { ...valid, readId: '1' }],
-    ['click', { ...valid, readId: first.readId + 100 }], ['click', { ...valid, extra: 1 }],
+    ['click', { ...valid, extra: 1 }],
     ['typeText', { ...valid, args: ['x'.repeat(4001)] }],
     ['stuckMenuEscape', valid], ['verifyWindowIdentity', binding(first.window)],
   ]) {
@@ -385,17 +401,17 @@ test('sanitized inventory retains one app group per process incarnation', async 
   assert.doesNotMatch(JSON.stringify(inventory), /Another private document|Untitled/);
 });
 
-test('terminal list and switch match Windows identities, settings stay blocked', () => {
+test('terminal list and switch match Windows identities, opt-in is independent of window titles', () => {
   for (const image of ['WindowsTerminal', 'conhost', 'OpenConsole', 'powershell_ise', 'mintty', 'bash', 'wsl',
-    'ConEmu', 'ConEmu64', 'Cmder', 'Alacritty', 'wezterm-gui', 'Hyper', 'Tabby', 'ChatGPT', 'Codex', 'Atlas']) {
+    'ConEmu', 'ConEmu64', 'Cmder', 'Alacritty', 'wezterm-gui', 'Hyper', 'Tabby']) {
     const w = { image: `C:\\Apps\\${image}.exe`, app: image, title: 'ordinary window' };
     assert.ok(matchBlockedWindowsApp(w), image);
     assert.equal(forbiddenWindowsTarget(w)?.code, 'FORBIDDEN_TARGET');
     assert.equal(forbiddenWindowsTarget(w, { allowForbidden: true }), undefined);
-    assert.equal(forbiddenWindowsTarget({ ...w, title: 'Settings' }, { allowForbidden: true })?.code, 'FORBIDDEN_SETTINGS');
+    assert.equal(forbiddenWindowsTarget({ ...w, title: 'Settings' }, { allowForbidden: true }), undefined);
   }
   assert.ok(matchBlockedWindowsApp({ aumid: 'Microsoft.WindowsTerminal_8wekyb3d8bbwe!App' }));
-  assert.ok(matchBlockedWindowsApp({ aumid: 'OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT' }));
+  assert.ok(!matchBlockedWindowsApp({ aumid: 'OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT' }));
   assert.equal(matchBlockedWindowsApp({ image: 'C:\\Apps\\Notepad.exe' }), undefined);
 });
 
@@ -471,7 +487,7 @@ test('native reads prune foreign provider subtrees before retrieving text and li
   assert.ok(uia.indexOf('if (!OwnedProcess(element.') < uia.indexOf('node = Node('));
   const actions = readFileSync(new URL('DriverActions.cs', nativeDirectory), 'utf8');
   assert.match(actions, /OwnedProcess\(node.Element.GetCurrentPropertyValueEx\(ProcessId, true\), window.Pid\)/);
-  assert.match(actions, /OwnedProcess\(current.GetCurrentPropertyValueEx\(ProcessId, true\), window.Pid\)/);
+  assert.match(actions, /DriverInput.Check\(node.Host, node.Host.InputRoot\)/);
 });
 
 test('native identity resolves long image paths and carries PE identity through observations', () => {
@@ -501,11 +517,13 @@ test('native token denial preserves ELEVATED_TARGET and compares actual token RI
   assert.match(source, /catch \(DriverFault error\) \{ row.Refused = error.Code; \}/);
   const actions = readFileSync(new URL('DriverActions.cs', nativeDirectory), 'utf8');
   const run = actions.slice(actions.indexOf('    object RunAction('));
-  assert.ok(run.indexOf('window.RequireReadable();') < run.indexOf('Apply(secondary,'));
-  assert.ok(run.indexOf('window.RequireReadable();') < run.indexOf('DriverInput.Click('));
-  assert.ok(run.indexOf('window.RequireReadable();') < run.indexOf('latestWindow.SameIdentity(window)'));
+  const processCheck = run.indexOf('DriverInventory.RequireProcess(window);');
+  assert.ok(processCheck >= 0 && processCheck < run.indexOf('Apply(secondary,'));
+  assert.ok(processCheck < run.indexOf('DriverInput.Click('));
   const input = readFileSync(new URL('DriverInput.cs', nativeDirectory), 'utf8');
-  assert.ok(input.indexOf('current.RequireReadable();') < input.indexOf('window.SameIdentity(current)'));
+  assert.match(input, /current\.Refused != null\) throw new DriverFault\(current\.Refused\)/);
+  assert.match(input, /window\.BindingId != current\.BindingId \|\| window\.ProcessStart != current\.ProcessStart/);
+  assert.doesNotMatch(input, /window\.SameIdentity\(current\)/);
   const uia = readFileSync(new URL('DriverUia.cs', nativeDirectory), 'utf8');
   assert.ok(uia.indexOf('after.RequireReadable();') < uia.indexOf('window.SameIdentity(after)'));
 });
@@ -532,14 +550,13 @@ test('app consent is off by default, session only, and uses the guarded card pat
 test('forbidden settings policy covers every native root, popup fetch and live action root', () => {
   const directory = new URL('../plugins/sleight/lib/direct-browser/native/win/', import.meta.url);
   const identity = readFileSync(new URL('DriverIdentity.cs', directory), 'utf8');
-  assert.match(identity, /if \(ForbiddenSettings\(window\)\) \{ window.Refused = "FORBIDDEN_SETTINGS"; return; \}/);
+  assert.match(identity, /window.Refused = ProtectedSurface\(window\)/);
   const inventory = readFileSync(new URL('DriverInventory.cs', directory), 'utf8');
   assert.match(inventory, /DriverIdentity.ApplyPolicy\(row\)/);
   const uia = readFileSync(new URL('DriverUia.cs', directory), 'utf8');
   assert.match(uia, /if \(popup.Refused != null/);
   const actions = readFileSync(new URL('DriverActions.cs', directory), 'utf8');
-  assert.match(actions, /var host = DriverInventory.Observe\(node.Host.Handle\)/);
-  assert.match(actions, /host.RequireReadable\(\)/);
+  assert.match(actions, /DriverInput.Check\(node.Host, node.Host.InputRoot\)/);
 });
 
 test('app card flag permits session only and authenticates a native answer once', async () => {

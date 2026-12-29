@@ -1,3 +1,4 @@
+import { fileBrowser } from './fixtures/file-browser.mjs';
 import { testChromiumExecutable, launchTestChromium } from './fixtures/chromium-isolated.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ const fixtures=await import('../bench/fowl/site/whole-thread.mjs').catch(()=>({}
 const live=process.env.SLEIGHT_LIVE_DOM_TEST==='1';
 const pin=JSON.parse(readFileSync(new URL('../plugins/sleight/vendor/playwright-core/browsers.json',import.meta.url))).browsers.find(b=>b.name==='chromium-headless-shell');
 const executablePath=testChromiumExecutable({ revision: pin.revision, platform: 'darwin' });
+const browserForFile=fileBrowser(chromium,{headless:true,executablePath});
 const skip=!live?'requires headless fixture opt-in':!existsSync(executablePath)?'pinned headless shell unavailable':false;
 const seeds=Number(process.env.LR1_SEEDS??1);
 async function harness(t){
@@ -24,7 +26,7 @@ async function harness(t){
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>{server.closeAllConnections();return new Promise(r=>server.close(r));});
-  const browser=await launchTestChromium(chromium, {headless:true,executablePath});t.after(()=>browser.close());
+  const browser=await browserForFile();
   return {bank,requests,browser,base:'http://127.0.0.1:'+server.address().port};
 }
 function items(text){return [...text.matchAll(/^item \d+ of \d+: (.+)$/gm)].map(m=>JSON.parse(m[1]));}

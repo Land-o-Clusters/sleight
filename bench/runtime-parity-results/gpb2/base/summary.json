@@ -1,0 +1,17 @@
+{
+  "baseCommit": "b35a0496fe683b2f1392622d6ef47320bc7943a6",
+  "modules": [
+    "plugins/sleight/lib/setup.mjs",
+    "plugins/sleight/lib/runtime-doctor.mjs",
+    "plugins/sleight/lib/launch.mjs",
+    "bench/compat.mjs"
+  ],
+  "testFile": "tests/glide-install.test.mjs",
+  "testSha256": "064031288ee6f7e833bbb1239206fa972d5c7d507fcb1e6b5342916cdf0fd257",
+  "method": "Node load hook replaces the four modules with exact base-commit bytes; test bytes remain current",
+  "exitCode": 1,
+  "tests": 15,
+  "passed": 0,
+  "failed": 15,
+  "outputSha256": "5c8d8ae0f072f71f0225ed960ff44311d430808b5507cf0df7a3be2274b7f333"
+}

@@ -38,8 +38,8 @@ test('probe uses card receipts for all six steps and closes its owned host, fake
   const host = join(directory, 'host'), poster = join(directory, 'poster'), stopped = join(directory, 'stopped');
   const shown = join(directory, 'shown');
   writeFileSync(host, `#!${process.execPath}
-const { createInterface } = require('node:readline');
-  const { writeFileSync } = require('node:fs');
+import { createInterface } from 'node:readline';
+import { writeFileSync } from 'node:fs';
 const emit = record => console.log(JSON.stringify(record));
 writeFileSync(${JSON.stringify(shown)}, String(Date.now()));
 emit({ outcome: 'ready', pid: process.pid, x: 10, y: 20 });
@@ -61,7 +61,7 @@ lines.on('line', line => {
 });
 `);
   writeFileSync(poster, `#!${process.execPath}
-const { readFileSync } = require('node:fs');
+import { readFileSync } from 'node:fs';
 const sinceShow = Date.now() - Number(readFileSync(${JSON.stringify(shown)}, 'utf8'));
 console.log(JSON.stringify({ mode: process.argv[2], sinceShow }));
 process.exitCode = sinceShow >= 600 ? 0 : 1;

@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "66baea052042ec4ef92c7ce7e278d6495bb4fc29",
+  "dirty": false,
+  "testFile": "tests/mac-driver-person-control.test.mjs",
+  "testSha256": "f7d09f9b461b917280de46c484c7ff159cc6d168eb50351d43307ee687968da1",
+  "exitCode": 0,
+  "output": "mac-driver-person-control.test.mjs.tap",
+  "outputSha256": "147f4b9ba2ac0cf2333e21b503bdc88144e04f42299eab35ff3af5b3e0ec086d",
+  "rawOutputSha256": "147f4b9ba2ac0cf2333e21b503bdc88144e04f42299eab35ff3af5b3e0ec086d",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

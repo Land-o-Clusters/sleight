@@ -41,5 +41,6 @@ export function classify(build, inspector = rules.inspectElement) {
     globalThis.mk = { Element, HTMLInputElement, HTMLButtonElement };
   `, ctx);
   ctx.target = build(ctx.mk); ctx.URL = URL;
+  for (const helper of inspector.helpers ?? []) runInNewContext(helper.toString(), ctx);
   return runInNewContext(`(${inspector.toString()})(target)`, ctx);
 }

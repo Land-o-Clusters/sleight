@@ -18,13 +18,20 @@ function worldApps(env) {
   } catch { return []; }
 }
 
-export function benchmarkDecision(e, env = process.env) {
-  const app = /^Allow Computer Use to use "(.+)"\?$/.exec(e.message ?? '')?.[1] ??
-    /^Allow Claude to (?:drag|hover|open files) in (.+?)\? /.exec(e.message ?? '')?.[1] ??
-    /^Allow Claude to use (.+)'s menu bar item\?$/.exec(e.message ?? '')?.[1] ??
-    /^Allow Claude to select a window in (.+?)\? /.exec(e.message ?? '')?.[1];
-  const generic = Boolean(env.BENCH_ARM_SERVERS);
-  const servers = generic ? JSON.parse(env.BENCH_ARM_SERVERS) : ['plugin:sleight:computer', 'lcu'];
+// Glide's running-app file card. Match the whole card and decode each JSON
+// string separately so a filename cannot impersonate the app or hide a warning.
+function fileCardApp(message) {
+  const card = /^Allow Computer Use in ("(?:[^"\\\u0000-\u001f]|\\.)*") to open ("(?:[^"\\\u0000-\u001f]|\\.)*")\?$/.exec(message);
+  if (!card || card[0] !== message) return undefined;
+  try {
+    JSON.parse(card[2]);
+    const bundle = JSON.parse(card[1]);
+    return /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundle) ? bundle : undefined;
+  }
+  catch { return undefined; }
+}
+
+export function benchmarkApps(env = process.env) {
   // iPhone Mirroring stays on the owner's real-suite, owner-present boundary.
   const ownerPresentApps = ['iPhone Mirroring', 'com.apple.ScreenContinuity'];
   const speedApps = env.BENCH_SUITE === 'app-speed-map' ? speedPlan({ ownerPresent: env.BENCH_OWNER_PRESENT === '1' }).apps
@@ -33,9 +40,20 @@ export function benchmarkDecision(e, env = process.env) {
   const raceApps = env.BENCH_SUITE === 'browser-race' ? (() => {
     try { return JSON.parse(env.BENCH_RACE_APPS ?? '[]').filter(app => [...BENCH_APPS, ...REAL_APPS].includes(app)); } catch { return []; }
   })() : undefined;
-  const apps = speedApps ?? raceApps ?? (env.BENCH_SUITE === 'world' ? worldApps(env) : env.BENCH_SUITE === 'battery' ? approvedApps(env.BENCH_OWNER_PRESENT === '1') :
+  return speedApps ?? raceApps ?? (env.BENCH_SUITE === 'world' ? worldApps(env) : env.BENCH_SUITE === 'battery' ? approvedApps(env.BENCH_OWNER_PRESENT === '1') :
     [...BENCH_APPS, ...(env.BENCH_SUITE === 'real' ? REAL_APPS : []),
     ...(env.BENCH_SUITE === 'real' && env.BENCH_OWNER_PRESENT === '1' ? ownerPresentApps : [])]);
+}
+
+export function benchmarkDecision(e, env = process.env) {
+  const app = /^Allow Computer Use to use "(.+)"\?$/.exec(e.message ?? '')?.[1] ??
+    fileCardApp(e.message ?? '') ??
+    /^Allow Claude to (?:drag|hover|open files|move the current text selection) in (.+?)\? /.exec(e.message ?? '')?.[1] ??
+    /^Allow Claude to use (.+)'s menu bar item\?$/.exec(e.message ?? '')?.[1] ??
+    /^Allow Claude to select a window in (.+?)\? /.exec(e.message ?? '')?.[1];
+  const generic = Boolean(env.BENCH_ARM_SERVERS);
+  const servers = generic ? JSON.parse(env.BENCH_ARM_SERVERS) : ['plugin:sleight:computer', 'lcu'];
+  const apps = benchmarkApps(env);
   const properties = e.requested_schema?.properties ?? {};
   const remember = Object.hasOwn(properties, 'remember');
   const remembered = properties.remember?.enum;

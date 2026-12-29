@@ -1,0 +1,213 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF1 a 10 MiB decoded capture reaches both pane surfaces through the real mod and driver client
+not ok 1 - SF1 a 10 MiB decoded capture reaches both pane surfaces through the real mod and driver client
+  ---
+  duration_ms: 143.2935
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:31:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Pane screenshot conversion failed.
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:47:10)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# decoded=10485760 PNG=4900825 base64=6534436 bytes
+# Subtest: SF1 malformed base64 remains refused before pane decoding
+ok 2 - SF1 malformed base64 remains refused before pane decoding
+  ---
+  duration_ms: 0.228791
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin without a direct host gains no quit-key authority
+not ok 3 - SF3 turbo begin without a direct host gains no quit-key authority
+  ---
+  duration_ms: 216.943292
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:109:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    pressKey("cmd+q") sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:117:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin without a direct host gains no menu authority
+not ok 4 - SF3 turbo begin without a direct host gains no menu authority
+  ---
+  duration_ms: 194.490541
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:109:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 5 sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    2 menu bar
+    	3 TextEdit
+    		4 menu (collapsed)
+    			5 menu item Quit TextEdit
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:117:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin with a direct host retains quit-key authority
+ok 5 - SF3 turbo begin with a direct host retains quit-key authority
+  ---
+  duration_ms: 111.595667
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF3 turbo begin with a direct host retains menu authority
+ok 6 - SF3 turbo begin with a direct host retains menu authority
+  ---
+  duration_ms: 128.933375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF4 an attributed begin refused for stale nonce retires the old payment message
+not ok 7 - SF4 an attributed begin refused for stale nonce retires the old payment message
+  ---
+  duration_ms: 150.400958
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:122:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 5 sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    	2 HTML content Checkout, URL: https://shop.invalid/checkout
+    		3 text Total $268.00
+    		4 text field Card number
+    		5 button Pay now
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:137:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: SF4 an attributed begin refused for duplicate turn retires the old payment message
+not ok 8 - SF4 an attributed begin refused for duplicate turn retires the old payment message
+  ---
+  duration_ms: 163.439209
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:122:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 5 sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    	2 HTML content Checkout, URL: https://shop.invalid/checkout
+    		3 text Total $268.00
+    		4 text field Card number
+    		5 button Pay now
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:137:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: SF4 an attributed begin refused for unexpected arguments retires the old payment message
+not ok 9 - SF4 an attributed begin refused for unexpected arguments retires the old payment message
+  ---
+  duration_ms: 250.615333
+  type: 'test'
+  location: '<repo>/tests/gint6-review.test.mjs:122:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    click 5 sent, unverified
+    Window: "Draft", App: TextEdit.
+    0 standard window Draft
+    	1 button Done
+    	2 HTML content Checkout, URL: https://shop.invalid/checkout
+    		3 text Total $268.00
+    		4 text field Card number
+    		5 button Pay now
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/gint6-review.test.mjs:137:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 3
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1910.166333

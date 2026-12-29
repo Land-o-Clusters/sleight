@@ -194,7 +194,7 @@ export function renderWhole(bank, options = {}) {
   return text+footer;
 }
 
-export async function readWhole(entry, options, { ref, siteCheck = () => {} } = {}) {
+export async function readWhole(entry, options, { ref, siteCheck = () => {}, now = Date.now, pause = sleep } = {}) {
   validateWholeOptions(options);
   const { page } = entry, url = page.url();
   if (!tracked.has(page)) {
@@ -217,13 +217,13 @@ export async function readWhole(entry, options, { ref, siteCheck = () => {} } = 
       transcripts.delete(page);
     } else if (options.from !== undefined) throw Error('whole transcript expired; read whole:{} again');
   }
-  const start = Date.now(), deadline = start + (options.max_seconds ?? 45)*1000;
+  const start = now(), deadline = start + (options.max_seconds ?? 45)*1000;
   const limit = options.max_items ?? 1000, clickLimit = options.max_clicks ?? 30, stepLimit = options.max_steps ?? 200;
   const bank = { url,ref,items:[],gaps:0,ends:{start:{state:'not reached',reason:'not searched'},end:{state:'not reached',reason:'not searched'}},
     reasons:[],refused:[],blocked:[],clicked:[],clicks:0,steps:0,seconds:0 };
   let dom, guard;
-  const budget = () => { siteCheck(); if(Date.now()>=deadline)throw Error('time cap');if(page.url()!==url)throw Error('page changed');if(page.isClosed())throw Error('page closed'); };
-  const bounded = promise => boundWhole(promise,Math.min(20000,Math.max(1,deadline-Date.now())),deadline-Date.now()<20000?'time cap':'page unresponsive at 20 s');
+  const budget = () => { siteCheck(); if(now()>=deadline)throw Error('time cap');if(page.url()!==url)throw Error('page changed');if(page.isClosed())throw Error('page closed'); };
+  const bounded = promise => boundWhole(promise,Math.min(20000,Math.max(1,deadline-now())),deadline-now()<20000?'time cap':'page unresponsive at 20 s');
   const view = async () => {budget();await bounded(guard.poll());if(bank.blocked.length)throw Error('blocked expander effect');await bounded(assertEndpointRead(page));const v=await dom.view();
     bank.refused=[...new Set([...bank.refused,...v.refused])].slice(0,100);
     if(v.fragments&&!bank.reasons.includes('possible fragments'))bank.reasons.push('possible fragments');
@@ -236,12 +236,12 @@ export async function readWhole(entry, options, { ref, siteCheck = () => {} } = 
   };
   const signatureOf = v => JSON.stringify([v.rows,v.top,v.height,v.busy]);
   const quiet = async (floor=300, previous) => {
-    const began=Date.now();let stable=previous?.stableSince??Date.now(),signature=previous?signatureOf(previous):undefined;
-    for(;;){budget();const v=await view();const sig=signatureOf(v);if(sig!==signature){signature=sig;stable=Date.now();}
-      if(!v.busy&&!guard.pending()&&Date.now()-stable>=floor&&v.quiet>=floor)return {...v,stableSince:stable};
-      if(Date.now()-began>=6000&&!v.busy&&!guard.pending())throw Error('DOM never quiet at 6 s');
-      if(Date.now()-began>=15000)throw Error(v.busy?'loading indicator stalled at 15 s':'request stalled at 15 s');
-      await sleep(Math.min(80,Math.max(1,deadline-Date.now())));
+    const began=now();let stable=previous?.stableSince??now(),signature=previous?signatureOf(previous):undefined;
+    for(;;){budget();const v=await view();const sig=signatureOf(v);if(sig!==signature){signature=sig;stable=now();}
+      if(!v.busy&&!guard.pending()&&now()-stable>=floor&&v.quiet>=floor)return {...v,stableSince:stable};
+      if(now()-began>=6000&&!v.busy&&!guard.pending())throw Error('DOM never quiet at 6 s');
+      if(now()-began>=15000)throw Error(v.busy?'loading indicator stalled at 15 s':'request stalled at 15 s');
+      await pause(Math.min(80,Math.max(1,deadline-now())));
     }
   };
   try {
@@ -349,7 +349,7 @@ export async function readWhole(entry, options, { ref, siteCheck = () => {} } = 
     invalidateRefs(page);
   }
   if(bank.total!==undefined&&bank.total!==bank.items.length)bank.reasons.push(`declared total ${bank.total} differs from ${bank.items.length}`);
-  bank.seconds=(Date.now()-start)/1000;
+  bank.seconds=(now()-start)/1000;
   if(bank.blocked.length)bank.reasons.push('blocked effects');
   transcripts.set(page,bank);
   return {text:renderWhole(bank,options)};

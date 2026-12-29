@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { createCharacterDecisions } from './character-decisions.mjs';
 import { privateHandGeometry } from './client.mjs';
 import { privateGlideObservation } from '../mac-driver/geometry.mjs';
 
@@ -6,7 +7,7 @@ const rectangle = r => Array.isArray(r) && r.length === 4 && r.every(n => typeof
 const outward = r => [Math.floor(r[0]), Math.floor(r[1]), Math.ceil(r[0] + r[2]) - Math.floor(r[0]), Math.ceil(r[1] + r[3]) - Math.floor(r[1])];
 
 // Runtime geometry replaces predictive planning. Nothing here locates or approves a target.
-export function createRuntimeHand({ events, client, producer = false, onReceipt = () => {} } = {}) {
+export function createRuntimeHand({ events, client, producer = false, trace, glide = false, onReceipt = () => {} } = {}) {
   const geometry = producer === true ? privateHandGeometry(client) : undefined, bindings = new Map(), windows = new Map();
   let turn, ordinal = 0, failed = false, stopped = false, lastWindow;
   const refuse = () => { failed = true; return false; };
@@ -18,9 +19,43 @@ export function createRuntimeHand({ events, client, producer = false, onReceipt 
     if (result === false && lastWindow) client?.send({ hand: 'status', state: 'handback', ...lastWindow, turn });
     turn = undefined; bindings.clear(); windows.clear(); return result;
   };
+  const decide = createCharacterDecisions(events, trace);
+  let active = false, unhappy = false, generation = 1;
+  const anchor = record => record.window?.pid && record.window?.id ? {
+    pid: record.window.pid, windowId: record.window.id, windowRect: record.window.rect,
+    ...record.point ? { at: record.point } : { area: 'window' },
+  } : record.appPid ? { pid: record.appPid, windowId: 0, area: 'app' } : undefined;
+  const status = (state, record, target) => {
+    events?.status(state, { call: record.call, detail: record.detail, index: record.index }, target);
+    if (!client?.cursor && (state === 'error' || record.detail === 'person'))
+      client?.send?.({ hand: 'status', state, ...target ?? lastWindow, detail: record.detail });
+  };
   const consume = record => {
-    if (record.type === 'status') { events?.status(record.state, { call: record.call, detail: record.detail }); return; }
-    const { outcome, geometryTurn, ...action } = record;
+    if (record.type === 'boundary') {
+      if (record.dropped) {
+        decide({ phase: 'handback', terminal: true, turn: generation, disposition: 'dropped', hide: 'backlog' });
+        status('error', record);
+      }
+      if (!active && !record.dropped) return;
+      const state = unhappy || record.dropped || record.state === 'handback' ? 'handback' : 'done';
+      decide({ phase: state, turn: generation++, terminal: true, disposition: 'admitted' });
+      events?.status(state); events?.status('idle');
+      active = unhappy = false; lastWindow = undefined;
+      return;
+    }
+    active = true;
+    const target = anchor(record);
+    decide({ call: record.call, index: record.index, kind: record.cueKind ?? record.kind,
+      detail: record.cueDetail, phase: record.phase ?? record.state, turn: generation,
+      outcome: record.outcome?.userStopped ? 'cancelled' : record.outcome?.eventRecord ?? record.outcome?.delivery,
+      point: !!record.point, window: !!target, rect: !!record.rect, disposition: record.kind === 'move' ? 'silent' : 'admitted' });
+    if (record.type === 'status') {
+      if (record.detail === 'person') client?.yieldForPerson?.(record.window);
+      status(record.state, record, target);
+      return;
+    }
+    client?.yieldForPerson?.();
+    const { outcome, geometryTurn, aimed, cueKind, cueDetail, ...action } = record;
     if (geometry && geometryTurn !== undefined && geometryTurn !== turn) {
       // Attribution can refuse the cursor event, but the target must still reach ordinary protection.
       if (action.phase === 'act' && action.point && action.window?.id && action.window?.pid)
@@ -29,25 +64,43 @@ export function createRuntimeHand({ events, client, producer = false, onReceipt 
           delayMs: 0, beats: 1, turn: geometryTurn });
       return;
     }
+    if (action.phase === 'aim') {
+      if (!geometry) events?.action(action, { held: action.kind === 'move' });
+      return;
+    }
     if (action.phase === 'act') {
-      events?.action({ ...action, phase: 'aim' });
+      if ((!aimed && action.point && target) || geometry) events?.action({ ...action, phase: 'aim' }, { held: action.kind === 'move' });
       events?.action(action);
+      // Semantic hover holds artwork hidden through capture. Its move event
+      // remains in cursor/1, without inventing a key or sending a hand act.
+      if (action.kind === 'move') return;
       if (action.point && action.window?.id && action.window?.pid) {
-        lastWindow = { pid: action.window.pid, windowId: action.window.id };
+        lastWindow = target;
         const frame = { kind: action.kind === 'select' ? 'click' : action.kind,
           pid: action.window.pid, windowId: action.window.id, at: action.point,
           path: action.path ?? [action.point], rect: action.rect, windowRect: action.window?.rect, delayMs: 0, beats: 1 };
-        if (!geometry) client?.send(frame);
+        if (!geometry) client?.send?.(frame, action);
         else if (turn && (geometryTurn === undefined || geometryTurn === turn)) {
           const seq = geometry.admit(frame, { call: action.call, action: action.index + 1, attempt: 1, ordinal: ++ordinal });
           if (seq !== false && seq !== undefined) bindings.set(`${action.call}:${action.index}`, seq);
           else refuse();
         } else refuse();
       } else if (geometry) refuse();
+      else if (target) {
+        lastWindow = target;
+        client?.send?.({ hand: 'status', state: 'thinking', ...target, kind: cueKind ?? action.kind,
+          ...cueDetail ? { detail: cueDetail } : {}, rect: action.rect }, action);
+      }
     } else {
-      events?.action(action);
-      events?.status(action.phase === 'done' ? 'done' : action.phase === 'skipped' ? 'idle' : 'error', { call: action.call });
-      if (action.phase !== 'done' || outcome?.eventRecord === 'missing') client?.hide();
+      // Glide acknowledges delivery. Only the private receipt says whether
+      // a change was verified. A successful retry may finish the turn well.
+      const sent = outcome?.delivery === 'sent-verified' || outcome?.delivery === 'sent-unverified';
+      const failure = action.phase !== 'done' || outcome?.eventRecord || outcome?.userStopped || glide && !sent;
+      const uncertain = !glide && outcome && outcome.delivery !== 'sent-verified';
+      unhappy = Boolean(failure || uncertain);
+      events?.action(failure && action.phase === 'done' ? { ...action, phase: 'failed' } : action);
+      status(failure ? 'error' : uncertain ? 'thinking' : 'done', action, target);
+      if (!failure && !uncertain && glide) status('thinking', action);
       // The cursor/1 schema has no settle field. Keep this fixed-enum receipt
       // on the internal consumer seam, separate from the public record.
       onReceipt({ call: action.call, index: action.index, ...outcome });
@@ -110,6 +163,8 @@ export function createRuntimeHand({ events, client, producer = false, onReceipt 
     if (result !== false) windows.set(key, { start: o.processStart, incarnation });
     return result;
   };
+  consume.decision = decide;
+  consume.touch = state => { active = true; if (state === 'error' || state === 'handback') unhappy = true; };
   consume.endTurn = endTurn;
   // Stop revokes observations, not the logical visual turn. In-flight targets
   // still admit; only the next attributed boundary can release their protection.
@@ -119,4 +174,52 @@ export function createRuntimeHand({ events, client, producer = false, onReceipt 
     return geometry.invalidate('ambient');
   };
   return consume;
+}
+
+// Only real boundaries may release the stage's protection bank. Idle cleanup,
+// relay disposal and per-call success are deliberately not turn boundaries.
+export function connectGlideCues({ events, client, feed, trace, hintOwner }) {
+  const hand = createRuntimeHand({ events, client, trace, glide: true });
+  events.connectHost?.(client);
+  client.onCharacterDecision?.(hand.decision, () => !!trace || events.recordingEnabled);
+  feed.connect(hand);
+  let hint, delivered = -Infinity, handback = false;
+  client.onHint?.(value => {
+    hint = value;
+    if (value) hand.decision({ disposition: 'hint', window: true, point: true });
+  });
+  return {
+    read(window) {
+      if (!window?.identityVerified || !Number.isSafeInteger(window.pid) || !/^[1-9][0-9]{0,9}$/.test(window.windowId)) return;
+      feed.observe(hand, { id: Number(window.windowId), pid: window.pid });
+    },
+    begin() { feed.observe(hand); },
+    takeHint() {
+      const now = Date.now();
+      if (!hint || now - delivered < 2000) return;
+      const value = hint; hint = undefined;
+      const owner = hintOwner(value);
+      if (!owner || now < value.ts || now - value.ts >= 60000 || client.enabled === false) return;
+      delivered = now;
+      return { app: owner, windowId: value.windowId, at: value.at, age: Math.floor((now - value.ts) / 1000) };
+    },
+    local(record, identity) {
+      const id = identity?.windowNumber, pid = identity?.pid;
+      if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(pid) || pid < 1) return;
+      record.window = { id, pid };
+      hand.touch();
+      hand.decision({ ...record, window: true, point: false, phase: 'act', disposition: 'admitted' });
+      events.action({ ...record, phase: 'act' });
+      client.send?.({ hand: 'status', state: 'thinking', area: 'window', pid, windowId: id, kind: record.kind }, record);
+    },
+    status(state) {
+      if (state === 'handback') handback = true;
+      if (state === 'error') hand.touch(state);
+    },
+    end() {
+      if (!feed.boundary(hand, handback ? 'handback' : 'done'))
+        hand({ type: 'boundary', state: 'handback', dropped: true });
+      handback = false;
+    },
+  };
 }

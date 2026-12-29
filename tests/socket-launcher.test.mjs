@@ -26,8 +26,8 @@ for (const stop of ['idle', 'SIGTERM', 'turbo']) test(stop === 'turbo'
   session = await startSocketSession({ directory, signals, idleClock: clock, accessibility: () => false,
     peerUid: async () => process.getuid(), startRelay: async () => relay = await createShellRelay({
       args: [fileURLToPath(new URL('fixtures/socket-launcher.mjs', import.meta.url)), join(bank, 'leases')],
-      env: { ...process.env, HOME: bank, CODEX_HOME: codexHome, SLEIGHT_TEST_ENGINE_LOG: log, SLEIGHT_TRACE: traces,
-        SLEIGHT_HAND: '0', SLEIGHT_SURFACES: 'computer', SLEIGHT_WARM_REPL: '0', SLEIGHT_WARM_ENGINE: '0',
+      env: { ...process.env, SLEIGHT_RUNTIME: 'engine', HOME: bank, CODEX_HOME: codexHome, SLEIGHT_TEST_ENGINE_LOG: log, SLEIGHT_TRACE: traces,
+        SLEIGHT_HAND: '0', SLEIGHT_SURFACES: 'computer',
         SLEIGHT_CHANGE_REVIEW: '0', SLEIGHT_SKILL: 'none', SLEIGHT_TURBO: '1', SLEIGHT_CONFIRM_PAYMENTS: 'never',
         SLEIGHT_APPROVAL_PROMPT: 'client', SLEIGHT_TEST_CONFIRM: '1', SLEIGHT_REMOTE_APPROVALS: '0' },
     }),
@@ -68,8 +68,8 @@ for (const kind of ['app', 'action']) for (const mode of ['allow', 'cancel', 'un
   session = await startSocketSession({ directory, accessibility: () => false, peerUid: async () => process.getuid(),
     startRelay: options => createShellRelay({ ...options,
       args: [fileURLToPath(new URL('fixtures/socket-launcher.mjs', import.meta.url)), join(bank, 'leases')],
-      env: { ...process.env, HOME: bank, CODEX_HOME: codexHome, SLEIGHT_TEST_ENGINE_LOG: log,
-        SLEIGHT_HAND: '0', SLEIGHT_SURFACES: 'computer', SLEIGHT_WARM_REPL: '0', SLEIGHT_WARM_ENGINE: '0',
+      env: { ...process.env, SLEIGHT_RUNTIME: 'engine', HOME: bank, CODEX_HOME: codexHome, SLEIGHT_TEST_ENGINE_LOG: log,
+        SLEIGHT_HAND: '0', SLEIGHT_SURFACES: 'computer',
         SLEIGHT_CHANGE_REVIEW: '0', SLEIGHT_SKILL: 'none', SLEIGHT_TURBO: '0',
         SLEIGHT_TEST_CARD_MODE: mode, SLEIGHT_TEST_CARD_KIND: kind, SLEIGHT_REMOTE_APPROVALS: '0' },
     }) });

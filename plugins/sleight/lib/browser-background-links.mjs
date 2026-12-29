@@ -1,3 +1,5 @@
+import { treeRowFieldsCode } from './tree-fields.mjs';
+
 // FowlBrowser's MIT mcp/src/popups.mjs suggested opening noopener links through
 // the tab API. This read-only adapter leaves opener-dependent navigation alone.
 export function inspectBackgroundLink(element) {
@@ -52,7 +54,7 @@ export function inspectBackgroundLink(element) {
   return { url: link.href };
 }
 
-function installBackgroundLinks(cua, inspect) {
+function installBackgroundLinks(cua, inspect, treeRowFields) {
   if (globalThis.__sleightBackgroundLinks || typeof cua?.getBrowser !== 'function') return;
   globalThis.__sleightBackgroundLinks = true;
   const views = new WeakMap(), browsers = new WeakSet(), originals = new WeakMap();
@@ -86,10 +88,12 @@ function installBackgroundLinks(cua, inspect) {
           // Resolve a unique ID or exact role from the engine tree, never a DOM index.
           const tree = await tab.getAXState({ disableDiffing: true, emit: false });
           const line = String(tree).split('\n').find(row => new RegExp('^\\t*' + args[0] + ' ').test(row));
-          const id = /\bID: (.*?)(?=, (?:Value|Help|Description):|$)/.exec(line ?? '')?.[1];
-          const role = /^\t*\d+ (link|button) (.*?)(?=, (?:Value|Help|Description|ID):|$)/.exec(line ?? '');
+          const body = line?.replace(/^\t*\d+ /, '') ?? '';
+          const { label, fields } = treeRowFields(body);
+          const id = fields.find(([key]) => key === 'ID')?.[1];
+          const role = /^(link|button)(?: |$)/.exec(body)?.[1];
           const loc = id ? tab.playwright.locator('[id=' + JSON.stringify(id) + ']')
-            : role ? tab.playwright.getByRole(role[1], { name: role[2], exact: true }) : undefined;
+            : role && label ? tab.playwright.getByRole(role, { name: label, exact: true }) : undefined;
           if (loc && await loc.count() === 1) candidate = await loc.evaluate(inspect);
         }
         if (!candidate) return value.apply(target, args.map(unwrap));
@@ -134,5 +138,5 @@ function installBackgroundLinks(cua, inspect) {
 }
 
 export function backgroundLinksCode(code) {
-  return `(${installBackgroundLinks.toString()})(cua, (${inspectBackgroundLink.toString()}));\n${code}`;
+  return `(${installBackgroundLinks.toString()})(cua, (${inspectBackgroundLink.toString()}), ${treeRowFieldsCode()});\n${code}`;
 }

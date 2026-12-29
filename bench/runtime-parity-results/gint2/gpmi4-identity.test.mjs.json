@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "0fa4ff28eb4bd406b8b808332f27fa55883bd237",
+  "dirty": false,
+  "testFile": "tests/gpmi4-identity.test.mjs",
+  "testSha256": "64ace5e8e61b24271aea7eef56f09687102353dff6d23122fd218e50c5c8a494",
+  "exitCode": 0,
+  "output": "gpmi4-identity.test.mjs.tap",
+  "outputSha256": "559d97afcb30ca105287c921b291d842bc578686ca790458353004ee479191ac",
+  "rawOutputSha256": "559d97afcb30ca105287c921b291d842bc578686ca790458353004ee479191ac",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

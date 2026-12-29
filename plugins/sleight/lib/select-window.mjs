@@ -1,8 +1,8 @@
 export const SELECT_WINDOW_TOOL = {
   name: 'select_window',
   description: 'Choose one running app window by exact title or file URL through AXRaise/AXMain, without activating the app. ' +
-    'If no title matches exactly, a unique ending may match within that app only at the title start or after whitespace. ' +
-    'The request must contain at least 12 Unicode code points after trim(), excluding format (Cf) and combining (M) characters from the count. Matching still uses the original request. ' +
+    'No exact title: unique same-app suffix after whitespace or at title start. ' +
+    'Suffix needs 12+ code points after trim(), excluding Cf/M. Match original request. ' +
     'Then use one standalone js call to acquire the app and verify its full Window/URL header before acting. ' +
     'Use windowNumber to distinguish equal titles. Missing or duplicate matches stop selection. The user approves window selection once per app per session.',
   inputSchema: { type: 'object', properties: {
@@ -21,7 +21,7 @@ export async function selectWindow(args, { approve, runScript }) {
     return text(/* notice */ 'select_window needs app and one title or file URL. No exact title: unique ending after whitespace; 12+ code points after trim(), excluding Cf/M.', true);
   }
   if (!await approve(['select_window', args.app], `Allow Claude to select a window in ${args.app}? It changes the app's main window without activating the app.`)) {
-    return text(`The user didn't allow window selection in ${args.app}. Stop and tell them.`, true);
+    return text(`The user didn't allow window selection in ${args.app}. Stop and tell them. Their next message lets you ask again.`, true);
   }
   const result = await runScript('select-window.js', args);
   return result.ok ? text(JSON.stringify(result)) : text(result.error, true);

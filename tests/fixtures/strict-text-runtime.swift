@@ -20,11 +20,13 @@ final class PoisonBoard {
 var activeFixture: StrictFixture!
 enum NSPasteboard {
     static var general: PoisonBoard {
-        get throws { try activeFixture.board.forbidden("factory"); return activeFixture.board }
+        activeFixture.board.operations["factory", default: 0] += 1
+        return activeFixture.board
     }
 }
 final class StrictFixture {
     let board = PoisonBoard()
+    let person = DriverPerson(providers: .fixture)
     var records = ["snapshot-a": "O:rich:empty-representation", "runtime-snapshot-b": "corrupt:retained"]
     var sends = [0, 0], trace = [String](), boundaries = [String: Int]()
     var metadataCalls = 0, listCalls = 0, scans = [Int](), outcomes = [DriverObject]()
@@ -63,6 +65,7 @@ final class StrictFixture {
         let nonce = String(repeating: "a", count: 64)
         let request = try! DriverRequest(["protocol": driverProtocol, "platform": "darwin", "nonce": nonce,
             "id": 1, "method": "paste", "params": [:], "deadline": Int(Date().timeIntervalSince1970 * 1000) + 30000], nonce: nonce, previous: 0)
+        request.startGatePersonHistory(person.startRequestHistory(parentToken: nil))
         do {
             let result = try request.withSessionCheck({ try self.boundary("check") }) {
                 try DriverStrictText.dispatch(request, text: text, format: "text", resolve: {
@@ -103,7 +106,7 @@ func fixtureMutation(_ point: String) throws {
 }
 func fixtureForbiddenAccess() throws {
     switch activeFixture.micro {
-    case "factory": _ = try NSPasteboard.general
+    case "factory": try activeFixture.board.forbidden("factory")
     case "clear": try activeFixture.board.clear()
     case "write": try activeFixture.board.write("T")
     case "provider": try activeFixture.board.provider()
@@ -211,6 +214,19 @@ func explore(_ depth: Int, mutation: String = "") -> DriverObject {
             "dispatchCalls": dispatchCalls, "lifecycleCalls": lifecycleCalls, "violationStages": violationStages, "checkpointChoices": cuts.count,
             "externalChoices": externalEvents.count + 1]
 }
-let command = try! DriverJSON.decode(Data(readLine()!.utf8))
-let output = command["explore"] as? Int != nil ? explore(command["explore"] as! Int, mutation: command["mutation"] as? String ?? "") : attack(command)
-print(String(data: try! JSONSerialization.data(withJSONObject: output, options: [.sortedKeys]), encoding: .utf8)!)
+// Batch cases (tests/helpers/batch-child.mjs) end as a fresh process would: every queued diagnostic written and the
+// per-process diagnostic caps cleared. Then the case end is marked on both streams.
+extension DriverInputDiagnostics {
+    func endBatchCase() {
+        flushPopupForFixture(); writer.sync {}
+        lock.lock(); count = 0; verifyPending = 0; verifyCount = 0; lock.unlock()
+        print("\u{1E}SLEIGHT-CASE-END"); fflush(stdout); fputs("\u{1E}SLEIGHT-CASE-END\n", stderr)
+    }
+}
+// One plan per stdin line; every plan builds its own StrictFixture.
+while let line = readLine() {
+    let command = try! DriverJSON.decode(Data(line.utf8))
+    let output = command["explore"] as? Int != nil ? explore(command["explore"] as! Int, mutation: command["mutation"] as? String ?? "") : attack(command)
+    print(String(data: try! JSONSerialization.data(withJSONObject: output, options: [.sortedKeys]), encoding: .utf8)!)
+    DriverInputDiagnostics.shared.endBatchCase()
+}

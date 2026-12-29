@@ -74,3 +74,32 @@ test('results without the refusal pass through unchanged', async () => {
   await tick();
   assert.equal(h.toClient[0].result.content.length, 1);
 });
+
+for (const [name, bundleId] of [['ChatGPT', 'com.openai.chat'], ['Codex', 'com.openai.codex'], ['Atlas', 'com.openai.atlas']]) {
+  test(`Glide reading a quoted ${name} engine refusal adds no override advice`, async () => {
+    const h = harness({ nativeMac: true, nativeRuntime: true, ask: async () => 'accept' });
+    h.fromClient({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'js',
+      arguments: { code: `const app = await cua.getApp(${JSON.stringify(name)})` } } });
+    const quote = `Computer Use is not allowed to use the app '${bundleId}' for safety reasons.`;
+    h.fromServer({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: quote }] } });
+    await tick();
+    const lines = h.toClient[0].result.content.map(row => row.text);
+    assert.ok(lines.includes(quote));
+    assert.ok(!lines.join('\n').includes(ALLOW_FORBIDDEN_COMMAND));
+  });
+
+  test(`ChatGPT engine keeps ${name}'s refusal before approval`, async () => {
+    let approvals = 0;
+    const h = harness({ ask: async () => { approvals++; return 'accept'; } });
+    h.fromClient({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'js',
+      arguments: { code: `const app = await cua.getApp(${JSON.stringify(name)})` } } });
+    const refusal = `Computer Use is not allowed to use the app '${bundleId}' for safety reasons.`;
+    h.fromServer({ jsonrpc: '2.0', id: 1, result: { isError: true, content: [{ type: 'text', text: refusal }] } });
+    await tick();
+    const result = h.toClient[0].result;
+    assert.equal(result.isError, true);
+    assert.ok(result.content.some(row => row.text === refusal));
+    assert.match(result.content.map(row => row.text).join('\n'), /Don't work around this/);
+    assert.equal(approvals, 0);
+  });
+}

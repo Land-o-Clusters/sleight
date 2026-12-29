@@ -17,7 +17,7 @@ function fixture(t, options = {}) {
   const home = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-page-watch-')))));
   const calls = [], notices = [];
   let matched = false, reads = 0, time = Date.parse('2026-10-24T12:00:00.000Z');
-  const store = new WatchStore({ home, now: () => time, boot: () => 'boot1', launchctl: async args => calls.push(args), confirm: async () => true,
+  const store = new WatchStore({ home, launcher: () => join(home, 'fixture/bin/sleight-mcp'), now: () => time, boot: () => 'boot1', launchctl: async args => calls.push(args), confirm: async () => true,
     read: async (spec, previous) => { reads++; assert.deepEqual(spec, query); if (previous) assert.deepEqual(previous, binding); return { matched, binding }; },
     notify: async value => notices.push(value), ...options });
   return { home, store, calls, notices, reads: () => reads, match: value => { matched = value; }, advance: ms => { time += ms; } };
@@ -180,21 +180,20 @@ test('CLI installs URL or demonstrated reads, lists notes, and rejects extra cap
 });
 
 test('the copied standalone routine launcher resolves the current install and routes watches explicitly', async t => {
-  const f = fixture(t), copy = join(f.home, 'routine-launcher.mjs');
-  writeFileSync(copy, readFileSync(new URL('../plugins/sleight/lib/routine-launcher.mjs', import.meta.url)));
-  const { launchRoutine } = await import(pathToFileURL(copy).href);
+  const f = fixture(t), plan = f.store.plan(query, '10m');
+  await f.store.install(plan, query, {});
+  const { launchRoutine } = await import(pathToFileURL(plan.launcherPath).href);
   const installPath = join(f.home, 'installed'); mkdirSync(join(installPath, 'bin'), { recursive: true });
-  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture');
+  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture', { mode: 0o700 });
   mkdirSync(join(f.home, '.claude/plugins'), { recursive: true });
   writeFileSync(join(f.home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'sleight@sleight': [{ scope: 'user', installPath }] } }));
   const sent = [], notify = async () => {};
   const spawnChild = (file, args) => {
     sent.push({ file, args }); const child = new EventEmitter(); queueMicrotask(() => child.emit('close', 0)); return child;
   };
-  mkdirSync(join(f.store.root, 'a'.repeat(20)), { recursive: true });
-  assert.equal(await launchRoutine('a'.repeat(20), { home: f.home, spawnChild, notify, launchctl: f.store.launchctl, kind: 'watch' }), 0);
-  assert.deepEqual(sent[0], { file: join(installPath, 'bin/sleight-mcp'), args: ['watch', 'run-now', 'a'.repeat(20), '--scheduled'] });
-  assert.equal(await launchRoutine('a'.repeat(20), { home: f.home, spawnChild, notify, launchctl: f.store.launchctl, kind: 'arbitrary' }), 1);
+  assert.equal(await launchRoutine(plan.id, { home: f.home, spawnChild, notify, launchctl: f.store.launchctl, kind: 'watch' }), 0);
+  assert.deepEqual(sent[0], { file: join(installPath, 'bin/sleight-mcp'), args: ['watch', 'run-now', plan.id, '--scheduled'] });
+  assert.equal(await launchRoutine(plan.id, { home: f.home, spawnChild, notify, launchctl: f.store.launchctl, kind: 'arbitrary' }), 1);
   assert.equal(sent.length, 1);
 });
 
@@ -322,17 +321,16 @@ test('all notices share a rolling hourly cap and retain only the latest undelive
   f.advance(1); await f.store.run(plan.id); assert.equal(f.notices.length, 1, 'return to the last announced state cancels the pending change');
 });
 
-test('missing plugin notifies once and retires across launcher restarts', async t => {
+test('missing plugin notifies once and stays paused across launcher restarts', async t => {
   const f = fixture(t), plan = await f.store.add(query, '10m');
   const { launchRoutine } = await import(pathToFileURL(plan.launcherPath).href);
   const notices = [], calls = [], spawnChild = () => { throw Error('must not spawn a missing install'); };
-  for (let n = 0; n < 3; n++) assert.equal(await launchRoutine(plan.id, { home: f.home, kind: 'watch', spawnChild,
+  for (let n = 0; n < 3; n++) assert.equal(await launchRoutine(plan.id, { home: f.home, kind: 'watch', now: f.store.now, spawnChild,
     launchctl: async args => calls.push(args), notify: async message => notices.push(message) }), 1);
   assert.equal(notices.length, 1);
-  assert.equal(existsSync(plan.directory), false);
-  assert.equal(existsSync(plan.plistPath), false);
-  assert.deepEqual(calls, [['bootout', `gui/${process.getuid()}/${plan.label}`]]);
-  assert.match(readFileSync(plan.logPath, 'utf8'), /WATCH_INSTALL_MISSING/);
+  assert.ok(existsSync(plan.directory) && existsSync(plan.plistPath));
+  assert.deepEqual(calls, []);
+  assert.match((await f.store.listings())[0].status, /paused.*launcher/);
 });
 
 test('CLI accepts a bounded custom lifetime for URL and recorded watches', async () => {
@@ -364,7 +362,7 @@ test('a failed or concurrent missing-install notice still consumes its hour and 
   const { launchRoutine, claimWatchNotice } = await import('../plugins/sleight/lib/routine-launcher.mjs');
   const f = fixture(t), plan = await f.store.add(query, '10m');
   let notices = 0;
-  const options = { home: f.home, kind: 'watch', launchctl: async () => {}, notify: async () => { notices++; throw Error('fixture delivery unavailable'); } };
+  const options = { home: f.home, kind: 'watch', now: f.store.now, launchctl: async () => {}, notify: async () => { notices++; throw Error('fixture delivery unavailable'); } };
   await launchRoutine(plan.id, options);
   await launchRoutine(plan.id, options);
   await Promise.all([launchRoutine(plan.id, options), launchRoutine(plan.id, options)]);
@@ -434,7 +432,7 @@ test('self-bootout leaves a visible retirement record, swept by list, install or
 test('retirement notices are attempted once and share the hourly allowance', async t => {
   for (const reason of ['WATCH_EXPIRED', 'WATCH_REBOOTED', 'WATCH_NEEDS_ONE_EXISTING_TAB']) {
     const f = fixture(t), plan = await f.store.add(query, '10m');
-    await f.store.retire(plan.id, { error: reason });
+    await f.store.retire(plan.id, { error: reason, missingTabs: reason === 'WATCH_NEEDS_ONE_EXISTING_TAB' ? 3 : undefined });
     assert.equal(f.notices.length, 1); assert.match(f.notices[0].status, /retired/i);
     await f.store.run(plan.id); assert.equal(f.notices.length, 1);
   }
@@ -519,7 +517,7 @@ test('unconfirmed tombstones never consume installation slots and a sweep does n
   assert.equal(f.notices.length, 1);
 });
 
-test('missing-plugin launcher waits for its shared hour, then retires even an already paused watch', async t => {
+test('missing-plugin launcher waits for its shared hour, then explains the pause', async t => {
   const { launchRoutine } = await import('../plugins/sleight/lib/routine-launcher.mjs');
   const f = fixture(t), plan = await f.store.add(query, '10m');
   f.match(true); await f.store.run(plan.id);
@@ -533,8 +531,8 @@ test('missing-plugin launcher waits for its shared hour, then retires even an al
   await launchRoutine(plan.id, options);
   at += 3600000;
   await launchRoutine(plan.id, options);
-  assert.equal(notices.length, 1); assert.match(notices[0], /retired/);
-  assert.equal(calls.length, 1); assert.equal(existsSync(plan.directory), false);
+  assert.equal(notices.length, 1); assert.match(notices[0], /paused/);
+  assert.equal(calls.length, 0); assert.equal(existsSync(plan.directory), true);
 });
 
 test('a concurrent retirement sweep cannot boot out a new installation of the same watch', async t => {
@@ -558,74 +556,24 @@ test('a concurrent retirement sweep cannot boot out a new installation of the sa
   assert.equal(f.calls.at(-1)[0], 'bootstrap');
 });
 
-test('plugin loss requires the same registry failure on three consecutive ticks', async t => {
+test('an old missing-install marker cannot remove a watch or erase an unrelated pause', async t => {
   const f = fixture(t), plan = await f.store.add(query, '10m');
   const { launchRoutine } = await import(pathToFileURL(plan.launcherPath).href);
-  const calls = [], notices = [], options = { home: f.home, kind: 'watch',
-    launchctl: async args => calls.push(args), notify: async value => notices.push(value),
-    spawnChild: () => { const child = new EventEmitter(); queueMicrotask(() => child.emit('close', 0)); return child; } };
-  const registry = join(f.home, '.claude/plugins/installed_plugins.json');
+  const paused = join(plan.directory, 'paused.json'), previous = { error: 'WATCH_PROTECTED_FIELDS' };
+  writeFileSync(paused, JSON.stringify(previous));
+  writeFileSync(f.store.retirementPath(plan.id), JSON.stringify({ error: 'WATCH_INSTALL_MISSING' }));
+  const options = { home: f.home, kind: 'watch', now: f.store.now, launchctl: f.store.launchctl, notify() {},
+    spawnChild() { const child = new EventEmitter(); queueMicrotask(() => child.emit('close', 0)); return child; } };
+  assert.equal(await launchRoutine(plan.id, options), 1);
+  assert.equal(JSON.parse(readFileSync(paused)).error, 'WATCH_INSTALL_MISSING');
+  const installPath = join(f.home, 'installed');
+  mkdirSync(join(installPath, 'bin'), { recursive: true });
+  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture', { mode: 0o700 });
   mkdirSync(join(f.home, '.claude/plugins'), { recursive: true });
-  writeFileSync(registry, '{');
-  await launchRoutine(plan.id, options);
-  assert.equal(existsSync(plan.directory), true); assert.equal(notices.length, 0);
-  const installPath = join(f.home, 'installed'); mkdirSync(join(installPath, 'bin'), { recursive: true });
-  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture');
-  writeFileSync(registry, JSON.stringify({ plugins: { 'sleight@sleight': [{ scope: 'user', installPath }] } }));
+  writeFileSync(join(f.home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'sleight@sleight': [{ scope: 'user', installPath }] } }));
   assert.equal(await launchRoutine(plan.id, options), 0);
-  writeFileSync(registry, '{');
-  for (let n = 1; n <= 2; n++) {
-    await launchRoutine(plan.id, options);
-    assert.equal(existsSync(plan.directory), true); assert.equal(notices.length, 0);
-  }
-  // A different failure breaks the streak too.
-  writeFileSync(registry, '{}');
-  for (let n = 1; n <= 3; n++) {
-    await launchRoutine(plan.id, options);
-    assert.equal(existsSync(plan.directory), n < 3);
-  }
-  assert.equal(notices.length, 1); assert.equal(calls.length, 1);
-});
-
-for (const pending of [false, true]) test(`paused install retirement retries without depending on pending notice (${pending})`, async t => {
-  const f = fixture(t), plan = await f.store.add(query, '10m');
-  const { launchRoutine } = await import(pathToFileURL(plan.launcherPath).href);
-  writeFileSync(join(plan.directory, 'paused.json'), JSON.stringify({ error: 'WATCH_INSTALL_MISSING', since: 10000000 }));
-  if (pending) writeFileSync(join(plan.directory, 'notice-pending.json'), JSON.stringify({ error: 'WATCH_INSTALL_MISSING' }));
-  // A notice succeeds, but a storage refusal prevents even creating the tombstone.
-  const locks = join(f.store.root, '.locks'); rmSync(locks, { recursive: true });
-  symlinkSync(join(f.home, 'external-locks'), locks);
-  const calls = [], notices = [], options = { home: f.home, kind: 'watch', now: () => 10000000,
-    launchctl: async args => calls.push(args), notify: async value => notices.push(value),
-    spawnChild: () => assert.fail('a retirement decision must not launch the plugin') };
-  await launchRoutine(plan.id, options);
-  assert.equal(existsSync(plan.directory), true);
-  assert.equal(notices.length, 1);
-  rmSync(locks);
-  rmSync(join(plan.directory, 'notice-pending.json'), { force: true });
-  await launchRoutine(plan.id, options);
-  assert.equal(existsSync(plan.directory), false); assert.equal(calls.length, 1);
-  assert.ok(notices.length <= 1);
-  assert.equal(existsSync(join(f.home, 'external-locks')), false);
-});
-
-for (const obstruction of ['symlink', 'stale-lock', 'hourly-cap']) test(`missing install retirement has a bounded wait with ${obstruction} notice admission`, async t => {
-  const f = fixture(t), plan = await f.store.add(query, '10m');
-  const { launchRoutine } = await import(pathToFileURL(plan.launcherPath).href);
-  let at = 10000000;
-  writeFileSync(join(plan.directory, 'paused.json'), JSON.stringify({ error: 'WATCH_INSTALL_MISSING', since: at }));
-  if (obstruction === 'symlink') symlinkSync(join(f.home, 'external-notice'), join(plan.directory, 'notice.json'));
-  if (obstruction === 'stale-lock') mkdirSync(join(plan.directory, 'notice.lock'));
-  if (obstruction === 'hourly-cap') writeFileSync(join(plan.directory, 'notice.json'), JSON.stringify({ at }));
-  const calls = [], notices = [], options = { home: f.home, kind: 'watch', now: () => at,
-    launchctl: async args => calls.push(args), notify: async value => notices.push(value) };
-  await launchRoutine(plan.id, options);
-  at += 3599999; await launchRoutine(plan.id, options);
-  assert.equal(existsSync(plan.directory), true); assert.equal(calls.length, 0); assert.equal(notices.length, 0);
-  at++; await launchRoutine(plan.id, options);
-  assert.equal(existsSync(plan.directory), false); assert.equal(calls.length, 1);
-  assert.equal(notices.length, obstruction === 'hourly-cap' ? 1 : 0);
-  assert.equal(existsSync(join(f.home, 'external-notice')), false);
+  assert.deepEqual(JSON.parse(readFileSync(paused)), previous);
+  assert.equal(f.calls.length, 1);
 });
 
 test('an orphan launchd watch boots itself out without an existing tombstone or plugin', async t => {
@@ -680,15 +628,15 @@ test('an installed launcher spawn failure is not evidence that the plugin is gon
   const f = fixture(t), plan = await f.store.add(query, '10m');
   const { launchRoutine } = await import(pathToFileURL(plan.launcherPath).href);
   const installPath = join(f.home, 'installed'); mkdirSync(join(installPath, 'bin'), { recursive: true });
-  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture');
+  writeFileSync(join(installPath, 'bin/sleight-mcp'), 'fixture', { mode: 0o700 });
   mkdirSync(join(f.home, '.claude/plugins'), { recursive: true });
   writeFileSync(join(f.home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'sleight@sleight': [{ scope: 'user', installPath }] } }));
   const calls = [], notices = [];
   for (let n = 0; n < 3; n++) {
-    assert.equal(await launchRoutine(plan.id, { home: f.home, kind: 'watch',
+    assert.equal(await launchRoutine(plan.id, { home: f.home, kind: 'watch', now: f.store.now,
       spawnChild: () => { throw Error('fixture spawn unavailable'); },
       launchctl: async args => calls.push(args), notify: async value => notices.push(value) }), 1);
   }
-  assert.equal(existsSync(plan.directory), true); assert.equal(existsSync(join(plan.directory, 'paused.json')), false);
-  assert.deepEqual(calls, []); assert.deepEqual(notices, []);
+  assert.equal(existsSync(plan.directory), true); assert.equal(existsSync(join(plan.directory, 'paused.json')), true);
+  assert.deepEqual(calls, []); assert.equal(notices.length, 1);
 });

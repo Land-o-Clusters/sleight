@@ -135,9 +135,14 @@
     "disposition": "on-action"
   },
   "NO_WINDOWS_AVAILABLE": {
-    "next": "none",
+    "next": "ask-user",
     "unhealthy": false,
     "disposition": "on-action"
+  },
+  "MENU_BELIEF_UNAVAILABLE": {
+    "next": "stop-tell-user",
+    "unhealthy": false,
+    "disposition": "required"
   },
   "OUTPUT_LIMIT": {
     "next": "none",
@@ -149,8 +154,13 @@
     "unhealthy": false,
     "disposition": "required"
   },
+  "OPEN_VALUE_MISMATCH": {
+    "next": "read-again",
+    "unhealthy": false,
+    "disposition": "required"
+  },
   "PERSON_TOOK_OVER": {
-    "next": "stop-tell-user",
+    "next": "read-again",
     "unhealthy": false,
     "disposition": "required"
   },
@@ -210,6 +220,11 @@
     "disposition": "on-action"
   },
   "VALUE_NOT_SETTABLE": {
+    "next": "none",
+    "unhealthy": false,
+    "disposition": "required"
+  },
+  "VALUE_UNREADABLE": {
     "next": "none",
     "unhealthy": false,
     "disposition": "required"

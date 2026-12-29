@@ -1,7 +1,9 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { tmpdir } from 'node:os';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
@@ -13,12 +15,12 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 let binary;
 function host() {
   if (binary) return binary;
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   let worker = source.slice(source.indexOf('func stageCallQuery()'), source.indexOf('final class StageCallMonitor {'));
   worker = worker.replace('let result = poll(&fds, 2, Int32(ceil(remaining * 1000)))',
     'let result = poll(&fds, 2, Int32(ceil(remaining * 1000))); if result == 0 { fputs("idle-wake\\n", stderr) }');
   const mutations = {
-    'timed-idle': ['let deadline = CACurrentMediaTime() + 30', 'let deadline = CACurrentMediaTime() + 0.05'],
+    'timed-idle': ['let deadline = CACurrentMediaTime() + 120', 'let deadline = CACurrentMediaTime() + 0.05'],
     'no-process-list-listener': ['guard audio.add(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList, queue, listener) == noErr', 'guard noErr == noErr'],
     'no-input-listener': ['guard audio.add(object, kAudioProcessPropertyIsRunningInput, queue, listener) == noErr', 'guard noErr == noErr'],
     'notification-is-quiet': ['var result = UInt8(stageCallQueryMain())', 'var result: UInt8 = 0'],
@@ -81,7 +83,7 @@ DispatchQueue.global(qos: .utility).async {
 }
 exit(stageCallWorkerMain())
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', output],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr); binary = output; return binary;
 }

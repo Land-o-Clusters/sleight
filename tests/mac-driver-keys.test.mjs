@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseKeyChord, keyboardArguments, keyPlan, textPlan } from '../plugins/sleight/lib/mac-driver/keys.mjs';
+import { normalizeMacAction } from '../plugins/sleight/lib/repl/arguments.mjs';
+
+test('a CRLF carries both scalars on one Return stroke', () => {
+  const events = textPlan('A\r\nB\rC\n🙂', new Map());
+  assert.deepEqual(events.filter(e => e.keyCode === 36 && e.type === 'keyDown').map(e => e.unicode), ['\r\n', '\r', '\n']);
+});
 
 // Deliberately non-US: a and q occupy each other's US positions.
 const layout = new Map([
@@ -10,6 +16,28 @@ const layout = new Map([
   ['@', { keyCode: 19, modifiers: ['alt'] }],
 ]);
 const event = (type, keyCode, flags = 0, unicode) => ({ type, keyCode, flags, ...(unicode === undefined ? {} : { unicode }) });
+
+test('Glide shortcuts use the unshifted letter on the active layout and retain explicit and punctuation Shift', () => {
+  const wire = chord => normalizeMacAction('pressKey', [chord]).args[0];
+  const keys = new Map([...layout, ['t', { keyCode: 17, modifiers: [] }], ['T', { keyCode: 17, modifiers: ['shift'] }],
+    ['?', { keyCode: 44, modifiers: ['shift'] }], ['{', { keyCode: 33, modifiers: ['shift'] }],
+    ['c', { keyCode: 8, modifiers: [] }], ['z', { keyCode: 6, modifiers: [] }]]);
+  const down = chord => keyPlan(wire(chord), keys).find(e => e.type === 'keyDown');
+  assert.deepEqual(down('Command+T'), event('keyDown', 17, 0x100000));
+  assert.deepEqual(down('Shift+Command+T'), event('keyDown', 17, 0x120000));
+  assert.deepEqual(down('Ctrl+A'), event('keyDown', 12, 0x40000));
+  assert.deepEqual(down('Option+A'), event('keyDown', 12, 0x80000));
+  assert.deepEqual(down('Command+Z'), event('keyDown', 6, 0x100000));
+  assert.throws(() => down('Command+C'), { code: 'ACTION_UNSUPPORTED', clipboard: 'untouched' });
+  assert.deepEqual(down('T'), event('keyDown', 17, 0x20000));
+  assert.deepEqual(down('cmd+plus'), event('keyDown', 24, 0x120000));
+  assert.deepEqual(down('cmd+?'), event('keyDown', 44, 0x120000));
+  assert.deepEqual(down('cmd+{'), event('keyDown', 33, 0x120000));
+  assert.throws(() => down('cmd++'), { code: 'INVALID_PARAMS' });
+  for (const key of ['Shift_L+T', 'ctrl+Page_Down', 'cmd+t', 'cmd+İ']) assert.equal(wire(key), key);
+  for (const mod of ['Command', 'cmd', 'Super_L', 'meta_R', 'Ctrl_R', 'Control', 'Option_L', 'ALT'])
+    for (const letter of ['A', 'C', 'T', 'Z', 'É', 'Ч']) assert.equal(wire(mod + '+' + letter), mod + '+' + letter.toLowerCase());
+});
 
 test('chords canonicalize aliases and modifier order without changing letter case', () => {
   assert.deepEqual(parseKeyChord('Command+Option+Control+Shift+A'), { modifiers: ['control', 'alt', 'shift', 'meta'], key: 'A' });
@@ -49,12 +77,13 @@ test('text maps characters and carries their Unicode payload without inheriting 
   assert.deepEqual(textPlan('aA@', layout), [event('keyDown', 12, 0, 'a'), event('keyUp', 12, 0, 'a'), event('flagsChanged', 56, 131072), event('keyDown', 12, 131072, 'A'), event('keyUp', 12, 131072, 'A'), event('flagsChanged', 56), event('flagsChanged', 58, 524288), event('keyDown', 19, 524288, '@'), event('keyUp', 19, 524288, '@'), event('flagsChanged', 58)]);
 });
 
-test('Unicode fallback chunks never split a surrogate pair or exceed 32 UTF-16 units', () => {
+test('Unicode fallback posts one character pair and bounds its UTF-16 payload', () => {
   const text = '界'.repeat(31) + '🪄' + '界'.repeat(34);
   const plan = textPlan(text, layout), downs = plan.filter(e => e.type === 'keyDown');
-  assert.deepEqual(downs.map(e => e.unicode.length), [31, 32, 4]);
+  assert.deepEqual(downs.map(e => e.unicode.length), [...Array(31).fill(1), 2, ...Array(34).fill(1)]);
   assert.equal(downs.map(e => e.unicode).join(''), text);
-  assert.equal(plan.length, 6);
+  assert.equal(plan.length, 132);
+  assert.throws(() => textPlan("e" + "\u0301".repeat(32), layout), { code: "ACTION_UNSUPPORTED" });
   assert.deepEqual(textPlan('', layout), []);
 });
 
@@ -119,9 +148,8 @@ for (const [name, copy, copyCode, cut, cutCode] of [
   });
 }
 
-test('UC2F Unicode plan refuses embedded control keys without changing the default planner', () => {
+test('the text planner preserves embedded control keys', () => {
   for (const text of ['\r', '\n', '\t']) {
-    assert.throws(() => textPlan(text, layout, { unicodeOnly: true }), { code: 'ACTION_UNSUPPORTED' });
     assert.equal(textPlan(text, layout).length, 2);
   }
 });

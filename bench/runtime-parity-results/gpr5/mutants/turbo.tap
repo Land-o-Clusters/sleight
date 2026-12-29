@@ -1,0 +1,56 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-41 browser_read retains turbo routing with Glide selected (broken variant: turbo)
+not ok 1 - rt1-41 browser_read retains turbo routing with Glide selected (broken variant: turbo)
+  ---
+  duration_ms: 16.696042
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-offline.test.mjs:169:53'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /turbo fixture receipt/. Input:
+    
+    ''
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: ''
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-offline.test.mjs:187:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: rt1-41 browser_act retains turbo routing with Glide selected (broken variant: turbo)
+not ok 2 - rt1-41 browser_act retains turbo routing with Glide selected (broken variant: turbo)
+  ---
+  duration_ms: 1.975791
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-offline.test.mjs:169:53'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /turbo fixture receipt/. Input:
+    
+    ''
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: ''
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/runtime-parity-offline.test.mjs:187:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 179.303584

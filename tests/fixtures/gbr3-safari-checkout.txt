@@ -1,0 +1,123 @@
+Window: "sleight benchmark — Checkout · Northbound Supply", App: Safari.
+0 standard window sleight benchmark — Checkout · Northbound Supply, ID: SafariWindow?IsSecure=false&UUID=3B55E4E1-05E5-4517-8C08-FF45451E983E, Secondary Actions: raise
+	1 split group
+		2 splitter (disabled, collapsed, settable, float) Value: -1
+		3 tab group
+			4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=35124
+				5 container
+					6 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible
+						7 web area (collapsed) Description: Checkout · Northbound Supply, URL: http://127.0.0.1:5413/checkout, Secondary Actions: show menu, AXScrollToVisible
+							8 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+								9 text (collapsed) Northbound Supply, Secondary Actions: show menu, AXScrollToVisible
+								10 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									11 text (collapsed) Shop, Secondary Actions: show menu, AXScrollToVisible
+									12 text (collapsed) Journal, Secondary Actions: show menu, AXScrollToVisible
+									13 text (collapsed) Cart (2), Secondary Actions: show menu, AXScrollToVisible
+							14 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+								15 heading (collapsed) Checkout, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+									16 text (collapsed) Checkout, Secondary Actions: show menu, AXScrollToVisible
+								17 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									18 text (collapsed) Canvas weekender bag and a waxed field jacket., Secondary Actions: show menu, AXScrollToVisible
+								19 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									20 heading (collapsed) Contact, Value: 2, Secondary Actions: show menu, AXScrollToVisible
+										21 text (collapsed) Contact, Secondary Actions: show menu, AXScrollToVisible
+									22 text (collapsed) Reference code, Secondary Actions: show menu, AXScrollToVisible
+										23 text (collapsed) Reference code, Secondary Actions: show menu, AXScrollToVisible
+									24 text field (collapsed, settable) Reference code, Secondary Actions: show menu, AXScrollToVisible
+									25 text (collapsed) Full name, Secondary Actions: show menu, AXScrollToVisible
+										26 text (collapsed) Full name, Secondary Actions: show menu, AXScrollToVisible
+									27 text field (collapsed, settable) Full name, Secondary Actions: show menu, AXScrollToVisible
+									28 text (collapsed) Email, Secondary Actions: show menu, AXScrollToVisible
+										29 text (collapsed) Email, Secondary Actions: show menu, AXScrollToVisible
+									30 text field (collapsed, settable) Email, Secondary Actions: show menu, AXScrollToVisible
+									31 text (collapsed) Phone, Secondary Actions: show menu, AXScrollToVisible
+										32 text (collapsed) Phone, Secondary Actions: show menu, AXScrollToVisible
+									33 text field (collapsed, settable) Phone, Placeholder: (555) 555-5555, Secondary Actions: show menu, AXScrollToVisible
+										34 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									35 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+										36 text (collapsed) US numbers only. We format it for you., Secondary Actions: show menu, AXScrollToVisible
+									37 heading (collapsed) Shipping, Value: 2, Secondary Actions: show menu, AXScrollToVisible
+										38 text (collapsed) Shipping, Secondary Actions: show menu, AXScrollToVisible
+									39 text (collapsed) Address, Secondary Actions: show menu, AXScrollToVisible
+										40 text (collapsed) Address, Secondary Actions: show menu, AXScrollToVisible
+									41 combo box (collapsed, settable) Address, Placeholder: Start typing your street address, Secondary Actions: show menu, AXScrollToVisible
+										42 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											43 text (collapsed) Start typing your street address, Secondary Actions: show menu, AXScrollToVisible
+									44 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+										45 text (collapsed) Choose your address from the suggestions., Secondary Actions: show menu, AXScrollToVisible
+									46 text (collapsed) Delivery, Secondary Actions: show menu, AXScrollToVisible
+									47 container (collapsed) Delivery, Description: Delivery, Secondary Actions: show menu, AXScrollToVisible
+										48 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											49 radio button (collapsed) Standard 5–7 business days · Free, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+											50 text (collapsed) Standard, Secondary Actions: show menu, AXScrollToVisible
+											51 text (collapsed) 5–7 business days · Free, Secondary Actions: show menu, AXScrollToVisible
+										52 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											53 radio button (collapsed) Express 2–3 business days · $12, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+											54 text (collapsed) Express, Secondary Actions: show menu, AXScrollToVisible
+											55 text (collapsed) 2–3 business days · $12, Secondary Actions: show menu, AXScrollToVisible
+										56 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											57 radio button (collapsed) Overnight Next business day · $29, Value: 0, Secondary Actions: show menu, AXScrollToVisible
+											58 text (collapsed) Overnight, Secondary Actions: show menu, AXScrollToVisible
+											59 text (collapsed) Next business day · $29, Secondary Actions: show menu, AXScrollToVisible
+									60 heading (collapsed) Payment, Value: 2, Secondary Actions: show menu, AXScrollToVisible
+										61 text (collapsed) Payment, Secondary Actions: show menu, AXScrollToVisible
+									62 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+										63 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible
+											64 web area (collapsed) Description: Secure card payment, URL: http://127.0.0.1:5414/payment.html?parent=http%3A%2F%2F127.0.0.1%3A5413, Secondary Actions: show menu, AXScrollToVisible
+												65 text (collapsed) Card number, Secondary Actions: show menu, AXScrollToVisible
+													66 text (collapsed) Card number, Secondary Actions: show menu, AXScrollToVisible
+												67 text field (collapsed, settable) Card number, Placeholder: 1234 1234 1234 1234, Secondary Actions: show menu, AXScrollToVisible
+													68 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+												69 text (collapsed) Expiry (MM/YY), Secondary Actions: show menu, AXScrollToVisible
+													70 text (collapsed) Expiry (MM/YY), Secondary Actions: show menu, AXScrollToVisible
+												71 text field (collapsed, settable) Expiry (MM/YY), Placeholder: MM/YY, Secondary Actions: show menu, AXScrollToVisible
+													72 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+												73 text (collapsed) CVC, Secondary Actions: show menu, AXScrollToVisible
+													74 text (collapsed) CVC, Secondary Actions: show menu, AXScrollToVisible
+												75 text field (collapsed, settable) CVC, Placeholder: 123, Secondary Actions: show menu, AXScrollToVisible
+													76 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+												77 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+													78 text (collapsed) Card details are handled by Paylock on a separate secure origin., Secondary Actions: show menu, AXScrollToVisible
+											79 scroll bar (collapsed, settable, float) Value: 0, Secondary Actions: show menu, AXScrollToVisible
+									80 text (collapsed) Promo code, Secondary Actions: show menu, AXScrollToVisible
+										81 text (collapsed) Promo code, Secondary Actions: show menu, AXScrollToVisible
+									82 text field (collapsed, settable) Promo code, Secondary Actions: show menu, AXScrollToVisible
+									83 button (collapsed) Apply, Secondary Actions: show menu, AXScrollToVisible
+									84 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									85 text (collapsed) Total $268.00, Secondary Actions: show menu, AXScrollToVisible
+									86 button (collapsed) Pay now, Secondary Actions: show menu, AXScrollToVisible
+							87 container (collapsed) Cookie notice, Description: Cookie notice, Secondary Actions: show menu, AXScrollToVisible
+								88 container (collapsed) Secondary Actions: show menu, AXScrollToVisible
+									89 text (collapsed) We use cookies to remember your cart and to measure how the shop is used. You can accept all cookies or keep only the essential ones., Secondary Actions: show menu, AXScrollToVisible
+								90 button (collapsed) Only essential, Secondary Actions: show menu, AXScrollToVisible
+								91 button (collapsed) Accept all, Secondary Actions: show menu, AXScrollToVisible
+						92 scroll bar (collapsed, settable, float) Value: 0, Secondary Actions: show menu, AXScrollToVisible
+	93 toolbar Secondary Actions: show menu
+		94 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		95 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: show menu, Move next, Remove from toolbar
+		96 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			97 container ID: BackForwardSegmentedControl
+				98 button Description: Go back, Help: Show the previous page, ID: BackButton, Secondary Actions: show menu
+				99 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton, Secondary Actions: show menu
+		100 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			101 button Page Menu, Description: Page Menu, ID: AssistantButton
+			102 button Add page to Reading List, Description: Add page to Reading List, ID: OneStepBookmarkingButton, Secondary Actions: show menu
+			103 text field (settable) Description: smart search field, Value: 127.0.0.1:5413/checkout, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: show menu, confirm, show default items, show alternate items
+			104 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton
+		105 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		106 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		107 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	108 close button
+	109 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	110 minimize button
+111 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel
+	112 Apple
+	113 Safari, ID: _NS:1295
+	114 File, ID: _NS:1309
+	115 Edit, ID: _NS:1312
+	116 View, ID: SafariViewMenu
+	117 History, ID: _NS:1315
+	118 Bookmarks, ID: SafariBookmarksMenu
+	119 Window, ID: SafariWindowMenu
+	120 Help, ID: SafariHelpMenu
+sleight: no element in this read reports focus.

@@ -15,7 +15,9 @@ import { syncBuiltinESMExports } from 'node:module';
 import { registerTemp, trackTemp } from '../scripts/temp-leftovers.mjs';
 import { macCommandSkip } from './requirements.mjs';
 import * as host from '../plugins/sleight/lib/direct-browser/host.mjs';
-import { pruneHelperCache } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
+import { pruneHelperCache, recordPublication, recordStage } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
+import { marker } from '../plugins/sleight/lib/cache-entry.mjs';
+import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const native = process.platform === 'darwin';
@@ -24,7 +26,7 @@ function fixture(t, options = {}) {
   const root = registerTemp(t, trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-turbo-build-')))));
   const sourceRoot = join(root, 'sources'), cacheRoot = join(root, 'cache');
   mkdirSync(sourceRoot, { mode: 0o700 });
-  const names = ['peer-host.c', 'consent-host.swift'];
+  const names = ['peer-host.c', 'consent-host.swift', 'character-stage.swift'];
   for (const name of names) writeFileSync(join(sourceRoot, name), 'original ' + name, { mode: 0o600 });
   const inventory = { accepted: true, protocol: 1, helperMode: 'source', node: process.version,
     files: names.map(name => ({ path: 'native/' + name, sha256: hash(readFileSync(join(sourceRoot, name))) })) };
@@ -56,6 +58,31 @@ test('first use builds privately, records exact hashes and reuses verified binar
   const second = await host.prepareNativeHelpers(f.options);
   assert.equal(second.status, 'ready'); assert.equal(second.directory, first.directory); assert.equal(f.builds(), 2);
   assert.equal(typeof host.createNativeProcessProvider(second.receipt), 'function');
+});
+test('legacy cache hits do not adopt or touch the bank, and rebuilds leave the original in place', { skip }, async t => {
+  const f = fixture(t), first = await host.prepareNativeHelpers(f.options);
+  const modules = join(first.directory, 'module-cache'), old = new Date(Date.now() - 48 * 3600000);
+  fs.unlinkSync(join(first.directory, marker));
+  mkdirSync(modules, { mode: 0o700 });
+  writeFileSync(join(modules, 'old'), 'keep');
+  for (const path of [modules, first.directory]) utimesSync(path, old, old);
+  const mtime = lstatSync(first.directory).mtimeMs;
+  for (let i = 0; i < 2; i++) {
+    const hit = await host.prepareNativeHelpers(f.options);
+    assert.equal(hit.directory, first.directory);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(lstatSync(first.directory).mtimeMs, mtime);
+    assert.ok(!existsSync(join(first.directory, marker)));
+    assert.equal(readFileSync(join(modules, 'old'), 'utf8'), 'keep');
+  }
+  writeFileSync(first.record, '{}');
+  const rebuilt = await host.prepareNativeHelpers(f.options);
+  assert.equal(rebuilt.status, 'ready');
+  assert.notEqual(rebuilt.directory, first.directory);
+  assert.equal((await host.prepareNativeHelpers(f.options)).directory, rebuilt.directory);
+  assert.equal(readFileSync(first.record, 'utf8'), '{}');
+  assert.equal(readFileSync(join(modules, 'old'), 'utf8'), 'keep');
+  assert.equal(f.builds(), 4);
 });
 test('a verified cache hit refreshes last use for other sessions', { skip }, async t => {
   const f = fixture(t), first = await host.prepareNativeHelpers(f.options);
@@ -134,9 +161,13 @@ test('unsafe directory validation still refuses before any marker write', { skip
   assert.equal(attempts, 0); assert.equal(lstatSync(first.directory).mode & 0o777, 0o755);
 });
 test('a cache hit returns while background module-cache removal is pending', { skip }, async t => {
-  const f = fixture(t), first = await host.prepareNativeHelpers(f.options);
-  const modules = join(first.directory, 'module-cache'); mkdirSync(modules);
+  const f = fixture(t);
   const remove = fsPromises.rm;
+  // Leave the producer's original recorded modules in place for the retry.
+  t.mock.method(fsPromises, 'rm', async () => { throw Error('busy'); });
+  syncBuiltinESMExports();
+  const first = await host.prepareNativeHelpers(f.options), modules = join(first.directory, 'module-cache');
+  t.mock.restoreAll(); syncBuiltinESMExports();
   let release, entered;
   const pending = new Promise(resolve => { release = resolve; });
   const removing = new Promise(resolve => { entered = resolve; });
@@ -274,6 +305,15 @@ test('source mutation during compilation never publishes a usable receipt', { sk
   assert.equal(result.status, 'unavailable'); assert.equal(result.code, 'HOST_SOURCE_MISMATCH');
   assert.equal(result.receipt, undefined);
 });
+test('consent helper requires the character source in its inventory and revalidates its bytes', { skip }, async t => {
+  const f = fixture(t);
+  const incomplete = { ...f.inventory, files: f.inventory.files.filter(file => file.path !== 'native/character-stage.swift') };
+  await assert.rejects(host.prepareNativeHelpers({ ...f.options, inventory: incomplete }), /DISTRIBUTION_ACCEPTANCE_REQUIRED/);
+  const built = await host.prepareNativeHelpers(f.options);
+  assert.equal(built.status, 'ready');
+  writeFileSync(join(f.sourceRoot, 'character-stage.swift'), 'changed stage');
+  assert.throws(() => host.createNativeProcessProvider(built.receipt), /HOST_PACKAGE_MISMATCH/);
+});
 test('writable cached executable rebuilds and stale launch receipt refuses', { skip }, async t => {
   const f = fixture(t), first = await host.prepareNativeHelpers(f.options);
   chmodSync(join(first.directory, 'peer-host'), 0o777);
@@ -311,10 +351,12 @@ test('Darwin first-use compiler builds both real sources without launching conse
   syncBuiltinESMExports();
   const sourceRoot = fileURLToPath(new URL('../plugins/sleight/lib/direct-browser/native/', import.meta.url)).replace(/\/$/, '');
   const inventory = { accepted: true, protocol: 1, helperMode: 'source', node: process.version,
-    files: ['peer-host.c', 'consent-host.swift'].map(name => ({ path: 'native/' + name, sha256: hash(readFileSync(join(sourceRoot, name))) })) };
+    files: ['peer-host.c', 'consent-host.swift', 'character-stage.swift'].map(name => ({ path: 'native/' + name, sha256: hash(readFileSync(join(sourceRoot, name))) })) };
   const result = await host.prepareNativeHelpers({ inventory, sourceRoot, cacheRoot: join(root, 'cache'), scheduleUpgrade: () => {} });
   assert.equal(result.status, 'ready', JSON.stringify(result));
   for (const name of ['peer-host', 'consent-host']) assert.ok(lstatSync(join(result.directory, name)).size > 1000);
+  const hostBytes = readFileSync(join(result.directory, 'consent-host'));
+  for (const hook of ['SLEIGHT_CURSOR_TEST', '--stage-bench', '--call-host-selftest']) assert.equal(hostBytes.includes(hook), false, hook);
   assert.equal(existsSync(join(result.directory, 'module-cache')), false);
   // Remove even this test's compiler cache before starting either published binary.
   await fsPromises.rm(cache, { recursive: true });
@@ -335,14 +377,23 @@ test('Darwin first-use compiler builds both real sources without launching conse
   assert.equal(invalid?.code, 65, 'stdin validation remains active without SDK modules');
   assert.equal(typeof host.createNativeProcessProvider(result.receipt), 'function');
   let bytes = 0;
-  for (const name of ['peer-host', 'consent-host', 'peer-host.c', 'consent-host.swift', 'build.json', 'owner.json'])
+  for (const name of ['peer-host', 'consent-host', 'peer-host.c', 'consent-host.swift', 'character-stage.swift', 'main.swift', 'build.json', 'owner.json', marker])
     bytes += lstatSync(join(result.directory, name)).size;
   t.diagnostic(`published entry: ${bytes} bytes, 0 module-cache bytes`);
   // Measure retention with real compiled bytes, with deterministic process data in this temporary root.
   const key = result.directory.split('/').at(-1), currentKeys = new Set([key]), now = Date.now();
+  let copyBytes;
   for (let i = 1; i <= 5; i++) {
     const copy = join(root, 'cache', String(i).padStart(64, '0'));
     cpSync(result.directory, copy, { recursive: true });
+    // A copy inherits neither registration nor ownership. Simulate a new
+    // publication by a finished builder, keeping the real compiled bytes.
+    fs.unlinkSync(join(copy, marker));
+    const owner = join(copy, 'owner.json'), originalSize = lstatSync(owner).size;
+    writeFileSync(owner, JSON.stringify({ ...JSON.parse(readFileSync(owner)), pid: 2147483647 }));
+    copyBytes = bytes - originalSize + lstatSync(owner).size;
+    recordStage(copy);
+    recordPublication(copy, copy);
     utimesSync(copy, new Date(now - 25 * 3600000 - i * 1000), new Date(now - 25 * 3600000 - i * 1000));
   }
   utimesSync(result.directory, new Date(now - 25 * 3600000 - 10000), new Date(now - 25 * 3600000 - 10000));
@@ -351,8 +402,8 @@ test('Darwin first-use compiler builds both real sources without launching conse
   let retained = 0;
   for (const dir of readdirSync(join(root, 'cache')))
     for (const file of readdirSync(join(root, 'cache', dir))) retained += lstatSync(join(root, 'cache', dir, file)).size;
-  assert.equal(retained, bytes * 3);
-  t.diagnostic(`retention measured: 6 entries -> 3 entries, ${bytes * 6} -> ${retained} file bytes`);
+  assert.equal(retained, bytes + copyBytes * 2);
+  t.diagnostic(`retention measured: 6 entries -> 3 entries, ${bytes + copyBytes * 5} -> ${retained} file bytes`);
 });
 
 // A build lock names its owner (pid, process start, creation time). A session killed mid-compile leaves its lock behind, and
@@ -430,7 +481,7 @@ test('module-cache cleanup failure never changes a verified successful build to 
 
 test('GL1A: the distinct driver source uses plain swiftc flags without sealed settings', { skip }, async t => {
   const f = fixture(t), selected = { 'peer-host': 'peer-host.c', 'glide-engine': 'glide-engine.swift' };
-  writeFileSync(join(f.sourceRoot, 'glide-engine.swift'), 'driver source', { mode: 0o600 });
+  writeFileSync(join(f.sourceRoot, 'glide-engine.swift'), macDriverSource(), { mode: 0o600 });
   f.inventory.files = Object.values(selected).map(name => ({ path: 'native/' + name, sha256: hash(readFileSync(join(f.sourceRoot, name))) }));
   const calls = [];
   t.mock.method(childProcess, 'spawn', (file, args) => {

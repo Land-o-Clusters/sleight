@@ -11,7 +11,7 @@ import { trackTemp } from './temp-leftovers.mjs';
 
 const rows = text => text.split('\n').filter(line => /^\t*\d+ /.test(line));
 const body = line => line.replace(/^(\t*)\d+ /, '$1');
-function applyRecordedDiff(text, diff) {
+export function applyRecordedDiff(text, diff) {
   const current = rows(text), removed = [], added = [];
   for (const line of diff.split('\n')) {
     if (line.startsWith('- ')) removed.push(line.slice(2));

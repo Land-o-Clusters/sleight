@@ -1,3 +1,5 @@
+import { escapeTreeValue, unescapeTreeValue } from './repl/tree-value.mjs';
+import { cutListNumber, treeRowFields } from './tree-fields.mjs';
 // The window guard reads the whole tree with diffing off after every js action,
 // so the lease can check the window header (document-scope.mjs guardedCode).
 // That read is also the engine's new diff baseline. Sending it whole costs
@@ -27,7 +29,7 @@ import { bareValue, finalExpression, printValueCode } from './no-output.mjs';
 import { promptNotice } from './prompt-notice.mjs';
 import { unchangedListClicks } from './offscreen-click.mjs';
 import { sortedListShift } from './native-list-pick.mjs';
-import { underDocument } from './menu-continuation.mjs';
+import { callInventory, invalidHandleNames, memberCall, parseCell } from './code-ast.mjs';
 import { renderOutcomes } from './action-outcomes.mjs';
 import { wrongFieldEffects } from './write-effect.mjs';
 
@@ -35,12 +37,16 @@ export { GUARD_END, GUARD_MARK, GUARD_OMIT_MARK };
 const MAX_LINES = 3000; // above this, the line diff costs more than it saves
 const MAX_SHARE = 0.6; // a diff longer than this share of the tree is sent whole
 const ELEMENT = /^(\t*)(\d+) (.*)$/;
+const rowField = (body, name) => treeRowFields(body.trimStart()).fields.find(([key]) => key === name)?.[1];
 const FILTERED_MARK = '[sleight:filtered-read]';
 const maskCode = code => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g,
   value => ' '.repeat(value.length));
 
 // Recognize the common read/filter/write shape without changing bindings or evaluating twice.
 // The runtime receipt, not source order, decides whether input happened after that read.
+// Glide's ending for the unchanged-read line (below, in compact) when the numbers the model holds are current
+// (mac-driver/diff.mjs, gturns1). Glide replaces the line's final period with it.
+export const UNCHANGED_NUMBERS_CURRENT = /* notice */ '; the numbers you have for it are current.';
 export const filteredReadMark = () => `[sleight:filtered-read:${randomBytes(8).toString('hex')}]`;
 
 export function filteredReadCode(code, mark = FILTERED_MARK) {
@@ -50,7 +56,7 @@ export function filteredReadCode(code, mark = FILTERED_MARK) {
   const expression = write ? write[3].replace(/,(?:\s|\/\/[^\n\r\u2028\u2029]*(?:\r\n|[\n\r\u2028\u2029]|$)|\/\*[\s\S]*?\*\/)*$/, '') : final.expression;
   // A computed property accepts one assignment expression, not a comma list or spread arguments.
   if (write ? !finalExpression(`({[\n${expression}\n]: 0})`) : !bareValue(expression)) return code;
-  // A bare read or read variable keeps its ordinary diff; so does autoprint's own wrapper (SLEIGHT_AUTOPRINT=1).
+  // A bare read or read variable keeps its ordinary diff.
   if (!write && (/^(?:await\s+)?[A-Za-z_$][\w$]*(?:\s*\.\s*getAXState\s*\([^)]*\))?$/.test(expression.trim()) || /__sleightValue/.test(expression))) return code;
   const masked = maskCode(code);
   const reads = [...masked.matchAll(/\b([A-Za-z_$][\w$]*)\s*\.\s*getAXState\s*\(/g)];
@@ -98,7 +104,7 @@ function parse(line) {
 // Fold only a button's unique ID, never a lost value, state, indentation or guessed label.
 function degradedButton(full, bare) {
   const m = /^(\t*)button ([^,:]+)$/.exec(bare);
-  return !!m && full.startsWith(m[1] + 'button ') && !/\(|\bValue:/.test(full) &&
+  return !!m && full.startsWith(m[1] + 'button ') && !full.includes('(') && rowField(full, 'Value') === undefined &&
     full !== bare && hasIdentifier(full, m[2]);
 }
 const bareButtonId = key => /^\t*button ([^,:]+)$/.exec(key)?.[1];
@@ -161,6 +167,7 @@ const locatorMatches = (locator, body) => locator.bare !== undefined ? hasLabel(
   : (locator.id === undefined || hasIdentifier(body, locator.id)) && (locator.label === undefined || hasLabel(body, locator.label)) &&
     (locator.line === undefined || body === locator.line);
 
+const CLOSE_KEY = /^(?:super|cmd|command)\+w$/i;
 // Recognize literal native calls without treating strings or comments as actions. This is
 // advisory, like the window headers themselves; computed methods and aliases are not receipts.
 function actionKind(code, before) {
@@ -174,6 +181,8 @@ function actionKind(code, before) {
   const argsOf = call => code.slice(call.index + call[0].length).split(')')[0];
   const savePanel = /\b(?:sheet|dialog)\b.*\b(?:save-panel|save)\b/i.test(before?.root ?? '');
   let save = false, opens = false, navigates = false, deletes = false, reorders = false, saveCall, saveHandle;
+  // gcc1f: navigation other than a close key (Cmd+W), which edits nothing after a save.
+  let otherNavigation = false;
   const editableClicks = new Set();
   // A folder and name count only on the way to a save: an Open panel reached the same way named the
   // file it opened, and its URL would have read as a save.
@@ -196,7 +205,9 @@ function actionKind(code, before) {
         (isReturn && !gotoReturn && saveOpened && folder && fileName && handle === folderHandle);
       deletes ||= /^(?:fn\+)?(?:delete|backspace|forwarddelete)$/i.test(key);
       opens ||= key.includes('+') || /^(?:return|enter|escape|esc)$/i.test(key);
-      navigates ||= !isSave && !gotoReturn && /^(?:(?:super|cmd|command)\+(?:[a-z]+\+)*[now]|return|enter|escape|esc)$/i.test(key);
+      const navigation = !isSave && !gotoReturn && /^(?:(?:super|cmd|command)\+(?:[a-z]+\+)*[now]|return|enter|escape|esc)$/i.test(key);
+      navigates ||= navigation;
+      otherNavigation ||= navigation && !CLOSE_KEY.test(key);
     }
     if (call[1] === 'click') {
       opens = true;
@@ -213,12 +224,13 @@ function actionKind(code, before) {
       const followsEdit = calls.slice(calls.indexOf(call) + 1).some(next => receiver(call) && receiver(next) === receiver(call) &&
         (['paste', 'typeText'].includes(next[1]) || next[1] === 'pressKey' && /^(?:super|cmd|command)\+a$/i.test(literal(argsOf(next)) ?? '')));
       const editable = target ? /^text (?:entry area|area|field)\b/.test(target) ||
-        (!/^(?:[^(:]*button|menu item|row|link)\b/.test(target) && /^[^(,:]+\([^)]*\bsettable\b[^)]*\).*\bValue:/.test(target))
+        (!/^(?:[^(:]*button|menu item|row|link)\b/.test(target) && /^[^(,:]+\([^)]*\bsettable\b[^)]*\)/.test(target) && rowField(target, 'Value') !== undefined)
         : !before || followsEdit;
       if (editable) editableClicks.add(call);
       const locatorValue = locator && (locator.bare ?? locator.label ?? locator.id ?? locator.line);
       isSave = (!!target && hasLabel(target, 'Save')) || ['Save', 'button Save'].includes(locatorValue);
       navigates ||= !isSave && !editable;
+      otherNavigation ||= !isSave && !editable;
     }
     if (call[1] === 'typeText' && folderHandle && receiver(call) === folderHandle) {
       const value = literal(args);
@@ -280,29 +292,34 @@ function actionKind(code, before) {
     if (matches.length !== 1 || !textField(matches[0].key.trim())) return [];
     return [{ key: fieldKey(matches[0].key), was: fieldValue(matches[0].key), value, pasted: later.some(next => next[1] === 'paste') }];
   });
-  // WB1: a click on a single-line field, then typing on the same handle (missedFieldNote). Text areas are documents.
-  const fieldTypings = calls.flatMap((call, index) => {
-    const next = calls[index + 1];
-    if (!before || call[1] !== 'click' || next?.[1] !== 'typeText' || receiver(next) !== receiver(call)) return [];
-    const typed = literal(argsOf(next))?.trim().toLowerCase();
-    const args = argsOf(call), number = /^\s*(\d+)\s*$/.exec(args)?.[1], locator = !number && clickLocator(args);
-    if (!typed || typed.length < 3 || (!number && !locator)) return [];
-    const matches = before.lines.map(parse).filter(line => line.num !== undefined &&
-      (number ? line.num === Number(number) : locatorMatches(locator, line.key.trim())));
-    if (matches.length !== 1 || !/^\s*(?:text field|search (?:text )?field|combo box)\b/.test(matches[0].key) || !textField(matches[0].key)) return [];
-    return [{ key: fieldKey(matches[0].key), typed }];
-  });
-  return { save, opens, deletes, clickAndTyping, typedTarget, typing, setValues, fieldTypings, namedURL, mixedSave: save && (otherTarget || calls.at(-1) !== saveCall),
-    fileSaveSafe: save && !otherTarget && calls.slice(calls.indexOf(saveCall) + 1).every(call => editableClicks.has(call)) };
+  // gcc1f: a save, then only the same handle's close key (Cmd+S then Cmd+W in one call). The close edits nothing, so the
+  // document's own file changing on disk during the call still proves the save, though no tree of it follows.
+  const afterSave = save ? calls.slice(calls.indexOf(saveCall) + 1) : [];
+  const saveThenClose = save && afterSave.length > 0 && !otherNavigation && !otherRead && !acquisitionAfterSave &&
+    calls.every(call => receiver(call) === saveHandle) &&
+    afterSave.every(call => call[1] === 'pressKey' && CLOSE_KEY.test(literal(argsOf(call)) ?? ''));
+  const saveKey = save && saveCall[1] === 'pressKey' ? literal(argsOf(saveCall)) : undefined;
+  const saveLabel = !save ? undefined : saveKey ? `pressKey ${saveKey}` : saveCall[1] === 'click' && /^\s*(\d+)\s*$/.test(argsOf(saveCall))
+    ? `click ${argsOf(saveCall).trim()}` : saveCall[1];
+  // ff2: the call's last input when it is a click or Return, for the "nothing changed" line.
+  const final = calls.at(-1), finalKey = final[1] === 'pressKey' && literal(argsOf(final));
+  const lastInput = final[1] === 'click' ? `click${/^\s*(\d+)\s*$/.test(argsOf(final)) ? ' ' + argsOf(final).trim() : ''}`
+    : finalKey && /^(?:return|enter)$/i.test(finalKey) ? 'Return' : undefined;
+  return { save, opens, deletes, clickAndTyping, typedTarget, typing, setValues, namedURL, lastInput, mixedSave: save && (otherTarget || calls.at(-1) !== saveCall),
+    fileSaveSafe: save && !otherTarget && calls.slice(calls.indexOf(saveCall) + 1).every(call => editableClicks.has(call)),
+    saveThenClose, saveLabel,
+    readAfterSave: save && /\.\s*(?:getAXState|getAXStateAndScreenshot|waitFor)\s*\(/.test(masked.slice(saveCall.index)) };
 }
 
 // Compare state itself, so losing Help or renaming an unselected row cannot become a value change.
 export function stateFields(line) {
   const fields = [];
-  for (const pattern of [/\bValue: ?(.*?)(?=, (?:Secondary Actions|ID|Help|Description):|$)/,
-    /;value:([^,]*)/, /\bSelected text: (.*?)(?=, (?:Secondary Actions|ID|Help|Description):|$)/]) {
-    const match = pattern.exec(line); if (match) fields.push(match[0].startsWith('Selected') ? 'text:' + match[1] : 'value:' + match[1]);
-  }
+  const { fields: parsed } = treeRowFields(line.trimStart());
+  const attributes = new Map(parsed), value = attributes.get('Value'), selected = attributes.get('Selected text');
+  const embeddedValue = /;value:([^,]*)/.exec(line)?.[1];
+  if (value !== undefined) fields.push('value:' + unescapeTreeValue(value));
+  if (embeddedValue !== undefined) fields.push('value:' + embeddedValue);
+  if (selected !== undefined) fields.push('text:' + selected);
   const flags = /\(([^)]*)\)/.exec(line)?.[1] ?? '';
   if (/\b(?:selected|selectable)\b/.test(flags)) fields.push('selected:' + /\bselected\b/.test(flags));
   if (/\b(?:checked|checkable)\b/.test(flags)) fields.push('checked:' + /\bchecked\b/.test(flags));
@@ -314,21 +331,20 @@ export function stateFields(line) {
 // an untitled row, cell or field without ID or Description keys on its Value too, since that is all that tells repeated
 // blocks such as Finder's file rows apart (LS1 review, 2026-10-17).
 export function structuralKey(key) {
+  const body = key.trimStart(), indent = key.slice(0, key.length - body.length);
+  const { prefix, label, fields } = treeRowFields(body), attributes = new Map(fields);
+  const id = attributes.get('ID'), description = attributes.get('Description');
   const valued = /^(\t*)(text field|text entry area|text area|search field|combo box|scroll bar|value indicator|slider|stepper|disclosure triangle|row|cell)\b/.exec(key);
   if (valued) {
-    const [, depth, role] = valued, id = /(?:^|, )ID: ([^,]*)/.exec(key)?.[1];
-    const description = /\bDescription: (.*?)(?=, (?:ID|Help|Value|Details|Secondary Actions|URL|Placeholder):|$)/.exec(key)?.[1];
+    const [, depth, role] = valued;
     const value = id === undefined && description === undefined && /^(?:row|cell|text field)$/.test(role)
-      ? /\bValue: (.*?)(?=, (?:Help|Details|Secondary Actions|URL|Placeholder):|$)/.exec(key)?.[1] ?? '' : undefined;
-    if (!/^(?:row|cell)$/.test(role) || value !== undefined) return `${depth}${role}|${id ?? description ?? value ?? ''}`;
+      ? attributes.get('Value') ?? '' : undefined;
+    if (!/^(?:row|cell)$/.test(role) || value !== undefined) return `${depth}${role}|${id ?? description ?? unescapeTreeValue(value) ?? ''}`;
   }
-  const plain = key.replace(/ \((?:[a-z]+(?:, )?)+\)/, '');
-  const at = plain.search(/,|\b(?:Value|Help|Description|Details|ID|Secondary Actions|URL|Selected text):/);
-  const head = (at < 0 ? plain : plain.slice(0, at)).trimEnd(), id = /(?:^|, )ID: ([^,]*)/.exec(plain)?.[1];
-  const description = id === undefined && /^[^,]*?\bDescription: (.*?)(?=, (?:ID|Help|Value|Details|Secondary Actions|URL):|$)/.exec(plain)?.[1];
-  return `${head}|${id ?? description ?? ''}`;
+  const head = indent + prefix.replace(/ \((?:[a-z]+(?:, )?)+\)/, '').trimEnd();
+  return `${head}|${id ?? (label ? '' : description) ?? ''}`;
 }
-const attributes = line => (line.match(/\b(?:Help|Description|ID):/g) ?? []).length;
+const attributes = line => treeRowFields(line.trimStart()).fields.filter(([key]) => ['Help', 'Description', 'ID'].includes(key)).length;
 const windowRoot = root => /^(?:(?:standard|floating|system|dialog) window|window|sheet|dialog)\b/.test(root);
 const panel = line => /(?:^|\t)(?:sheet|dialog)\b/.test(line);
 const saveSheet = root => /\bsave-panel\b/.test(root ?? '') && !/\bopen-panel\b/.test(root ?? '');
@@ -346,6 +362,9 @@ function saveFinishLine(after, before, failed, overlap) {
     JSON.stringify(id) + ' }, "<name>"); await app.pressKey("Return").';
 }
 const edited = title => /(?: — | - )Edited$/.test(title);
+// savemsg2: the ways a read says the document has unsaved changes, the last being macOS's own title bar button.
+const showsEdited = tree => !!tree && (edited(tree.window.title) || /\b(?:Modified|Edited): true\b/i.test(tree.root) ||
+  tree.lines.some(line => /^\t*\d+ menu button(?: \([^)]*\))? Edited, Description: document actions\b/.test(line)));
 // A file:// document's modification time, null when it has none or can't be read.
 function fileTime(url) {
   try { return url?.startsWith('file://') ? statSync(fileURLToPath(url)).mtimeMs : null; } catch { return null; }
@@ -363,6 +382,13 @@ export function spotlightTypes(path) {
   if (!type || type === '(null)') return;
   return [type, ...[...tree.matchAll(/"([^"]+)"/g)].map(m => m[1])];
 }
+// gcc1f: `pressKey super+s -> saved (18 bytes on disk)`. Size from stat only, never content.
+function directSavedLine(label, url) {
+  try {
+    const info = statSync(fileURLToPath(url));
+    return /* lean notice */ `${label} -> saved (${info.isDirectory() ? 'a package folder' : `${info.size} bytes`} on disk)`;
+  } catch { return /* lean notice */ `${label} -> saved`; }
+}
 export function fileReceipt(url, typesOf = spotlightTypes) {
   try {
     const path = fileURLToPath(url), info = statSync(path);
@@ -374,8 +400,11 @@ export function fileReceipt(url, typesOf = spotlightTypes) {
     return /* lean notice */ info.isDirectory() ? `on disk: a package folder, ${kind}` : `on disk: ${info.size} bytes, ${kind}`;
   } catch { return; }
 }
-const withoutValue = line => line.replace(/(?:, )?Value: ?.*?(?=, (?:Secondary Actions|ID|Help|Description):|$)/, '')
-  .replace(/, (?=(?:Secondary Actions|ID|Help|Description):)/g, ' ').replace(/ +/g, ' ').trimEnd();
+const withoutValue = line => {
+  const { prefix, fields } = treeRowFields(line.trimStart());
+  const identity = [prefix, ...fields.filter(([key]) => key !== 'Value').map(([key, value]) => `${key}: ${value}`)].join(' ');
+  return line.slice(0, line.length - line.trimStart().length) + identity.replace(/ +/g, ' ').trimEnd();
+};
 
 const textField = line => /^\s*(?:text (?:entry area|area|field)|search (?:text )?field|combo box)\b/.test(line) &&
   /\([^)]*\bsettable\b[^)]*\)/.test(line);
@@ -445,7 +474,9 @@ function focuslessTypingNote(action, observation) {
   const typed = texts.map(text => text?.trim().toLowerCase()).filter(text => text?.length >= 3);
   if (!typed.length || texts.some(text => text === undefined) || observation.delta?.semantic) return;
   // IDs and Help never hold typed text ("WindowMenu_MenuItem" held "item").
-  const tree = observation.lines.join('\n').replace(/(?:^|, )(?:ID|Help): [^,\n]*/gm, '').toLowerCase();
+  const tree = observation.lines.join('\n').replace(/(?:^|, )(?:ID|Help): [^,\n]*/gm, '')
+    .replace(/\bValue: (.*?)(?=, (?:Description|Value|ID|Help|URL|Placeholder|Secondary Actions): |$)/gm,
+      (_, value) => 'Value: ' + unescapeTreeValue(value)).toLowerCase();
   if (typed.some(text => tree.includes(text)) || valueLines(observation.lines) !== valueLines(action.before.lines)) return;
   const shown = [...action.before.lines, ...observation.lines].filter(line => ELEMENT.test(line));
   if (shown.some(line => /\bsecure\b|\bpassword\b/i.test(line)) || !shown.some(line => textField(ELEMENT.exec(line)[3]) && /\bValue: ?\S/.test(line))) return;
@@ -458,42 +489,6 @@ function focuslessTypingNote(action, observation) {
   return /* lean notice */ 'sleight: typing reached nothing; no typed text or value appears. Click the target first.';
 }
 
-// WB1 (SLEIGHT_WB1=1): a click on a single-line field followed by typing, where the field doesn't hold the text after the
-// call. In word-edit (2026-10-18, 01-26-39 #1 and 00-52-36 #5) the first of two sidebar fields stayed empty, Replace All
-// ran on nothing, and the result said only "UI changed (element)"; finding out took 3 and 4 calls. setValue is the one
-// route that doesn't depend on focus. The typed text stays out of the note, as in the stop notes.
-function missedFieldNote(action, observation) {
-  const missed = (action.fieldTypings ?? []).flatMap(typing => {
-    const fields = observation.lines.map(parse).filter(line => line.num !== undefined && textField(line.key) && fieldKey(line.key) === typing.key);
-    return fields.length === 1 && !fieldValue(fields[0].key)?.includes(typing.typed) ? [fields[0]] : [];
-  }).filter((field, i, all) => all.findIndex(other => other.num === field.num) === i);
-  if (!missed.length) return;
-  const named = missed.map(describeField).join(' and '), numbers = missed.map(field => `setValue(${field.num}, text)`).join(', ');
-  return /* lean notice */ `sleight: the text typed after clicking ${named} isn't in ${missed.length === 1 ? 'that field' : 'those fields'}. \`${numbers}\` sets a field without typing.`;
-}
-
-// WB2 (SLEIGHT_WB2=1): the app's Undo item, a menu item, button or menu button whose title, Description or Help is "Undo
-// <action>" or "Can't Undo" (English titles; other locales stay silent). One distinct title per read, else none. In
-// word-edit (2026-10-18) Haiku saw "Undo Style" after the heading shortcut and still opened the Styles gallery to check in
-// 11 of 18 runs (Fable study 2026-10-17, 1.7 verification turns and 7.2 s a run).
-// Lines under a web or text area are document content (review F3): a page's "Undo Send" button is not the app's item.
-// The Redo item (same shape) tells an undo from an edit (review F2).
-const UNDO_TITLE = /^(?:Undo(?: [^,]{1,60})?|Can['’]t Undo)$/, REDO_TITLE = /^(?:Redo(?: [^,]{1,60})?|Can['’]t Redo)$/;
-function undoTitle(lines, pattern = UNDO_TITLE) {
-  const titles = new Set();
-  const entries = lines.flatMap(line => { const m = ELEMENT.exec(line); return m ? [{ depth: m[1].length, line: m[3] }] : []; });
-  for (const [at, { line: body }] of entries.entries()) {
-    const role = /^(?:menu item|menu button|button|pop up button)\s+(?:\([^)]*\)\s*)?/.exec(body);
-    if (!role || underDocument(entries, at)) continue;
-    const rest = body.slice(role[0].length);
-    const found = [rest.split(', ')[0], /(?:^|, )Description: ([^,]*)/.exec(rest)?.[1], /(?:^|, )Help: ([^,]*)/.exec(rest)?.[1]]
-      .map(field => field?.trim()).filter(field => field && pattern.test(field)).sort((a, b) => b.length - a.length)[0];
-    if (found) titles.add(found);
-  }
-  return titles.size === 1 ? [...titles][0] : undefined;
-}
-const undoNote = (was, now) => /* lean notice */ `sleight: the Undo item changed from "${was}" to "${now}", so the app recorded an edit since your last read of this window. Treat that edit as done; don't open a gallery or pane to confirm it.`;
-
 // A field that reads its old value after setValue and Return: the write never went through the field's own
 // input, so the Return and a paste acted from wherever the app already was. In excel-edit (2026-10-17, runs
 // 23-30, 23-37, r1, r5) the name box kept A1, the paste went over the header, and r5 took "A,1 Apples" as success.
@@ -503,7 +498,7 @@ function setValueNote(set, observation) {
   if (fields.length !== 1 || !set.was || !wanted || wanted === set.was) return;
   const field = fields[0], now = fieldValue(field.key);
   if (now !== set.was || now.includes(wanted)) return;
-  const shown = /\bValue: ?(.*?)(?=, (?:Secondary Actions|ID|Help|Description):|$)/.exec(field.key)?.[1] ?? now;
+  const shown = escapeTreeValue(unescapeTreeValue(/\bValue: ?(.*?)(?=, (?:Secondary Actions|ID|Help|Description):|$)/.exec(field.key)?.[1]) ?? now);
   const label = /\bDescription: (.*?)(?=, (?:Value|Secondary Actions|ID|Help):|$)/.exec(field.key)?.[1] ?? /(?:^|, )ID: ([^,]+)/.exec(field.key)?.[1];
   // Where the input went: a focused element other than the window and the field, else the app's own position,
   // which a go-to field shows as its value.
@@ -557,10 +552,9 @@ function tabSelections(lines) {
       matches.push(node.selection); groups.set(key, matches);
     }
     if (parent?.selection && /^(?:radio button|tab|button|segment|page)\b/.test(body)) {
-      const label = /\bDescription: (.*?)(?=, (?:Value|Secondary Actions|ID|Help):|$)/.exec(body)?.[1] ??
-        body.replace(/^(?:radio button|tab|button|segment|page)\b\s*/, '').replace(/^\([^)]*\)\s*/, '')
-          .replace(/,? (?:Value|Secondary Actions|ID|Help):.*$/, '');
-      const key = /(?:^|, )ID: ([^,]+)/.exec(body)?.[1] ?? body.replace(/\s*\([^)]*\)/g, '');
+      const parsed = treeRowFields(body), attributes = new Map(parsed.fields);
+      const label = attributes.get('Description') ?? parsed.label;
+      const key = attributes.get('ID') ?? withoutValue(body).replace(/\s*\([^)]*\)/g, '');
       parent.selection.children.push({ key, label: label.trim(), selected: /\([^)]*\bselected\b[^)]*\)/.test(body) });
     }
     stack.push(node);
@@ -612,10 +606,10 @@ function siblingGroups(lines) {
     if (!match) { stack.length = 0; continue; }
     const depth = match[1].length;
     const key = match[3].replace(/\s*\((?:selected|selectable|focused)(?:, (?:selected|selectable|focused))*\)/g, '')
-      .replace(/^([a-z][a-z ]*?) Selected, /, '$1 ')
-      .replace(/,? Value:.*?(?=, (?:Secondary Actions|ID|Help|Description):|$)/, '');
+      .replace(/^([a-z][a-z ]*?) Selected, /, '$1 ');
+    const identity = withoutValue(key);
     while (stack.length && stack.at(-1).depth >= depth) stack.pop();
-    const node = { key, depth, body: match[3], role: /^[a-z]+(?: [a-z]+)*/.exec(key)?.[0], children: [] };
+    const node = { key: identity, depth, body: match[3], role: /^[a-z]+(?: [a-z]+)*/.exec(identity)?.[0], children: [] };
     stack.at(-1)?.children.push(node);
     nodes.push(node); stack.push(node);
   }
@@ -805,7 +799,34 @@ export function failureReason(content) {
 }
 
 // outcomes: per-action outcome lines already say what changed, so the call-level UI line is left out.
-function resultNote(action, after, failed, failure, outcomes = false, outcomeRecord) {
+// A close the driver proved (closed) needs no read after it.
+// ff2: a call's input calls in order (receiver, method and argument text), for the repeat line. Strings and comments
+// are masked to find each call's closing parenthesis; the arguments keep their text, so typed text tells calls apart.
+const INPUT_CALL = /([A-Za-z_$][\w$]*)\s*\.\s*(click|doubleClick|rightClick|setValue|selectText|performSecondaryAction|scroll|drag|pressKey|typeText|paste|fill|fillBatch|fillForm|choose|run|open)\s*\(/g;
+export function inputCalls(code) {
+  if (typeof code !== 'string' || code.length > 100000) return [];
+  const masked = maskCode(code), calls = [];
+  for (const match of masked.matchAll(INPUT_CALL)) {
+    const start = match.index + match[0].length;
+    let depth = 1, end = start;
+    while (end < masked.length && depth) { const c = masked[end++]; if (c === '(') depth++; else if (c === ')') depth--; }
+    calls.push({ receiver: match[1], method: match[2], args: code.slice(start, depth ? end : end - 1).replace(/\s+/g, ' ').trim() });
+    if (calls.length >= 64) break;
+  }
+  return calls;
+}
+// Method names, element numbers and pressed keys only: typed text and labels never print.
+const inputLabel = calls => calls.slice(0, 3).map(({ method, args }) => {
+  const key = method === 'pressKey' && /^(['"])([\w+]{1,30})\1$/.exec(args)?.[2];
+  return key ? `pressKey ${key}` : /^\d+(?:\s*,|$)/.test(args) ? `${method} ${parseInt(args, 10)}` : method;
+}).join(', ') + (calls.length > 3 ? ', ...' : '');
+export const repeatLine = calls => /* lean notice */ `sleight: this call repeats the last call's input (${inputLabel(calls)}), which changed nothing.`;
+
+// ff2: a click or Return whose window reads the same after the call's settle wait as before the call. A fact and one
+// hint, never a refusal: pid-posted Return often doesn't submit a web form, and a click on a label's text can miss.
+export const STILL_RETURN = /* lean notice */ 'sleight: nothing changed in this window after Return. It may not submit here; click the page\'s Submit or Search button.';
+export const stillClick = label => /* lean notice */ `sleight: nothing changed in this window after ${label}. If it should have, look for a new window or click another control rather than this one again.`;
+function resultNote(action, after, failed, failure, outcomes = false, outcomeRecord, { closed = false, closedSaveURL, closedSaveAt, saveSentAt, observedOutcome, loading = false, readQuality } = {}) {
   const before = action.before;
   const invalidRead = after?.invalid;
   if (invalidRead) after = undefined;
@@ -832,7 +853,18 @@ function resultNote(action, after, failed, failure, outcomes = false, outcomeRec
     // so the line would only add tokens.
     if (reason) ui = /* lean notice */ reason === 'comparison unavailable' ? undefined : `UI unverified (${reason})`;
   }
-  let saved;
+  // gcc1f: the window closed and the driver proved it (the result says "window closed"), so no read follows by design.
+  // A read earlier in the call (the same document before its close) shows a window that is gone.
+  const closedDocument = closed && !failed && (!after || !!before?.window.url && after.window.url === before.window.url);
+  if (closedDocument || observedOutcome && reason === 'no read after input') ui = undefined;
+  // Tell Glide about the comparison directly. Page or worker text cannot supply this signal.
+  if (readQuality && (after?.degraded || !failed && !windowChanged && (degradedRead || degraded || incomplete)))
+    readQuality.unconfirmed = true;
+  // An unchanged page can still be waiting for the response to a click or Return.
+  const still = !failed && !reason && !ui && !outcomes && !loading && !readQuality?.unconfirmed && !closed && !action.overlap && !action.save &&
+    action.lastInput && after?.delta?.unchanged === true && after.delta.baseline === before?.id
+    ? action.lastInput === 'Return' ? STILL_RETURN : stillClick(action.lastInput) : undefined;
+  let saved, savedURL = after?.window.url;
   if (action.save) {
     // Without a standard-window read just before, the app's last read of the same document (app, title
     // without its Edited marker, file URL) and that file's time at the start of this call stand in.
@@ -841,14 +873,30 @@ function resultNote(action, after, failed, failure, outcomes = false, outcomeRec
       (!before || before.window.app === after.window.app) &&
       action.saveBases?.find(base => base.window.app === after.window.app && base.window.url === after.window.url &&
         unedited(base.window.title) === unedited(after.window.title));
-    const fileWritten = sameDocument ? before.window.app === after.window.app && before.window.title === after.window.title &&
-      action.fileTime !== undefined && (fileTime(after.window.url) ?? -Infinity) > (action.fileTime ?? -Infinity)
+    // savemsg1: a title that says "URL: " can stand where the header's file address is read, so it proves no file.
+    // After a proven close (closedSaveAt) only the close proof below counts: a tree in the result can predate Cmd+S.
+    // savemsg2: where the runtime says when Cmd+S left, the change has to follow it here too (the ChatGPT engine can't say).
+    const beforeSend = saveSentAt !== undefined && !((fileTime(after?.window.url) ?? -Infinity) >= saveSentAt + 1);
+    const fileWritten = closedSaveAt !== undefined || beforeSend || /\bURL: /.test(after?.window.title) ? false : sameDocument ? before.window.app === after.window.app && before.window.title === after.window.title &&
+      typeof action.fileTime === 'number' && (fileTime(after.window.url) ?? -Infinity) > action.fileTime
       : !!base && typeof base.fileTime === 'number' && (fileTime(after.window.url) ?? -Infinity) > base.fileTime;
     // A degraded or incomplete trailing read can't show the save state, but the same window's file changing on disk
     // during the call still can. "not confirmed (degraded read)" after a save that worked sent Claude through six
     // checking turns, about 17 s of a 38.5 s textedit-calculator run (Fable study, 2026-10-17).
     const readIssue = degradedRead ? 'degraded read' : incomplete ? 'incomplete read' : degraded ? 'degraded read' : undefined;
-    const unavailable = /* lean notice */ failed ? 'call failed' : action.overlap ? 'overlapping calls' : action.mixedSave && !(fileWritten && action.fileSaveSafe) ? 'mixed save targets' : !after ? invalidRead ?? 'no read after input'
+    // gcc1f: Cmd+S then Cmd+W on one handle, the close proven. The document Claude last saw (its file URL) changed on
+    // disk during this call, which only a write of that file does. savemsg1: closedSaveURL proves the close on the Mac,
+    // and that the keys went to this same document.
+    // savemsg1: closedSaveAt is when Cmd+S left, cut to the millisecond, so a change within that millisecond proves nothing.
+    const written = fileTime(before?.window.url) ?? -Infinity;
+    const closedWrite = (closedDocument || !failed && closedSaveURL === before?.window.url) &&
+      !action.overlap && action.saveThenClose && before &&
+      /^standard window\b/.test(before.root) && before.window.url?.startsWith('file://') && typeof action.fileTime === 'number' &&
+      written > action.fileTime && (closedDocument || written >= closedSaveAt + 1);
+    if (closedWrite) savedURL = before.window.url;
+    // id2: a save followed only by its close key (saveThenClose) isn't a mixed target either when a read in the call saw
+    // the file written (round 5: a waitFor between Cmd+S and Cmd+W). The close key edits nothing.
+    const unavailable = /* lean notice */ closedWrite ? undefined : failed ? 'call failed' : action.overlap ? 'overlapping calls' : action.mixedSave && !(fileWritten && (action.fileSaveSafe || action.saveThenClose)) ? 'mixed save targets' : !after ? invalidRead ?? 'no read after input'
       : fileWritten ? undefined : !before ? 'no earlier read' : before.window.app !== after.window.app ? 'another app' : readIssue;
     const document = after && /^standard window\b/.test(after.root) && !/\b(?:save|open)-panel\b/.test(after.root);
     const editedTitleCleared = sameDocument && edited(before.window.title) && !edited(after.window.title) &&
@@ -863,28 +911,41 @@ function resultNote(action, after, failed, failure, outcomes = false, outcomeRec
     const panelRoot = root => /^(?:sheet|dialog)\b|\b(?:save|open)-panel\b/.test(root ?? '');
     const panelStep = !unavailable && after && (panelRoot(after.root) ||
       (panelRoot(before?.root) && /^standard window\b/.test(after.root) && after.window.url?.startsWith('file://') && !action.namedURL));
+    // savemsg2: a tree printed beside a proven close can predate the save, so there only a read made after it counts.
+    const stillEdited = (!closedWrite || action.readAfterSave) && showsEdited(after);
     if (panelStep) saved = undefined;
     else saved = /* lean notice */ unavailable ? `not confirmed (${unavailable})`
-      : readIssue ? `observed ${JSON.stringify(after.window.url)} (its file on disk changed during this call)`
+      : stillEdited ? 'not confirmed (the document still shows as edited)'
+      : closedWrite || readIssue ? `observed ${JSON.stringify(savedURL)} (its file on disk changed during this call)`
       : !document ? 'not confirmed (no document save state change seen)'
       : !sameDocument && !named && !fileWritten ? `not confirmed (${after.window.url ? 'different document' : 'document identity unavailable'})`
       : modifiedCleared || editedTitleCleared ? `observed ${JSON.stringify(after.window.url)} (modified state cleared; cause unknown)`
       : named ? `observed ${JSON.stringify(after.window.url)} (named file URL)`
       : fileWritten ? `observed ${JSON.stringify(after.window.url)} (its file on disk changed during this call)` : 'not confirmed (no document save state change seen)';
+    // The native display can keep this read whole when it matches the native
+    // receipt for the actual save key. Keep the proof off the wire.
+    if (fileWritten && saved?.startsWith('observed') && !action.mixedSave && !closedWrite)
+      action.fileSaveRead = { tree: after.lines.join('\n') };
   }
   const selectedTabs = !reason && !incomplete && !degraded && after?.delta?.baseline === before.id
     ? after.delta.selectedTabs : [];
   const textOutcome = outcomeRecord?.outcomes?.findLast(rec => /^(?:setValue|typeText|paste)$/.test(rec.a));
   const valueMatches = !textOutcome?.x && textOutcome?.f?.some(fact => fact.o === 'value' && fact.m === true);
+  // Use the same byte receipt after a proven close. File-type discovery is
+  // useful for an open document, but cannot inform a next edit here.
+  const savedLine = closedDocument && action.saveThenClose && saved?.startsWith('observed') && action.saveLabel
+    ? directSavedLine(action.saveLabel, savedURL) : undefined;
   const fields = [/* lean notice */ failed ? 'call failed (' + (failure?.noInput && !action.overlap ? 'no input was sent' :
     failure?.delivery === 'not-sent' ? 'failed action sent no input' : 'partial input possible') + ')' +
-    (failure?.message ? ': ' + failure.message : ': engine returned no error text') : outcomes ? undefined : ui, ...selectedTabs, saved && /* lean notice */ 'saved: ' + saved,
-    saved?.startsWith('observed') && after.window.url?.startsWith('file://') && fileReceipt(after.window.url),
+    (failure?.message ? ': ' + failure.message : failure?.shown ? '' : ': engine returned no error text') : outcomes ? undefined : ui, ...selectedTabs,
+    !savedLine && saved && /* lean notice */ 'saved: ' + saved,
+    !savedLine && saved?.startsWith('observed') && savedURL?.startsWith('file://') && fileReceipt(savedURL),
     saved?.startsWith('observed') && !valueMatches && /* lean notice */ 'requested text: unverified (save evidence only)'].filter(Boolean);
   const finish = saveFinishLine(after, before, failed, action.overlap);
-  if (!fields.length) return finish;
+  if (!fields.length) return [savedLine, finish, still].filter(Boolean).join('\n') || undefined;
   const note = fields.join('; ');
-  return /* lean notice */ 'sleight: ' + note + (/[.!?]$/.test(note) ? '' : '.') + (finish ? '\n' + finish : '');
+  return /* lean notice */ 'sleight: ' + note + (/[.!?]$/.test(note) ? '' : '.') + (savedLine ? '\n' + savedLine : '') + (finish ? '\n' + finish : '') +
+    (still ? '\n' + still : '');
 }
 
 // Whether text holds a full tree: a window header whose next lines aren't a diff of an earlier one.
@@ -900,177 +961,28 @@ export function hasFullTree(text) {
 // A split acquisition's tree, left out when the rest of its call returns a full tree of the same app:
 // that later tree is newer, and in 74 of 150 results (2026-10-11) the acquisition's tree came first,
 // 370,328 of 1,620,273 characters Claude read. Text before the tree (the engine's docs) stays.
-// With SLEIGHT_COMPACT_REACQUIRE=0 (reacquire false) this is the rule as it was before compacted
-// re-acquisitions, for the A/B baseline. Otherwise a whole tree is numbered 0, 1, 2… without a gap,
-// which a filtered or folded print is not. Code that slices its output can print a whole tree's first
-// part, so there a tree counts only when the engine's "The focused UI element" or "Selected:" footer
-// follows it. A compacted re-acquisition that found no change also goes when the call's own diff or
-// "no change" for that window follows: that diff was taken against the same lines. A full head stays
-// then (the diff is against it), and so does a head diff (its changes are in no later view).
-export function dropAcquisitionTree(head, rest, code, reacquire = true) {
+export function dropAcquisitionTree(head, rest) {
   const later = (rest ?? []).filter(c => c?.type === 'text').map(c => c.text).join('\n');
-  if (!reacquire) {
-    const laterWindow = hasFullTree(later) && windowFromText(later.slice(later.search(/^Window: /m)));
-    if (!laterWindow) return head;
-    return head.flatMap(item => {
-      if (item?.type !== 'text' || typeof item.text !== 'string') return [item];
-      const at = item.text.search(/^Window: /m);
-      if (at < 0 || documentKey(windowFromText(item.text.slice(at)) ?? {}) !== documentKey(laterWindow)) return [item];
-      const kept = item.text.slice(0, at).replace(/\n+$/, '');
-      return kept ? [{ ...item, text: kept }] : [];
-    });
-  }
-  const sliced = typeof code === 'string' && /\.\s*(?:slice|substring|substr)\s*\(/.test(maskCode(code));
-  const views = windowViews(later);
-  if (!views.length) return head;
-  const out = head.flatMap(item => {
+  const laterWindow = hasFullTree(later) && windowFromText(later.slice(later.search(/^Window: /m)));
+  if (!laterWindow) return head;
+  return head.flatMap(item => {
     if (item?.type !== 'text' || typeof item.text !== 'string') return [item];
     const at = item.text.search(/^Window: /m);
-    const window = at >= 0 && windowFromText(item.text.slice(at));
-    if (!window) return [item];
-    // Only the same window's view: an acquisition of another window is the only view Claude has of it.
-    const same = views.filter(view => documentKey(view.window) === documentKey(window));
-    const unchanged = /^Window: [^\n]*\n0 [^\n]*\nsleight: no change since the last full tree you saw for this window\.\s*$/.test(item.text.slice(at));
-    if (!same.some(view => view.full && (view.footer || !sliced)) && !(unchanged && same.some(view => view.compact))) return [item];
+    if (at < 0 || documentKey(windowFromText(item.text.slice(at)) ?? {}) !== documentKey(laterWindow)) return [item];
     const kept = item.text.slice(0, at).replace(/\n+$/, '');
     return kept ? [{ ...item, text: kept }] : [];
   });
-  return out.length === head.length && out.every((item, i) => item === head[i]) ? head : out;
-}
-
-function windowViews(text) {
-  return [...text.matchAll(/^Window: [^\n]*\n/gm)].flatMap(match => {
-    const body = text.slice(match.index + match[0].length).split('\n');
-    const window = /^0 /.test(body[0] ?? '') && windowFromText(match[0] + body[0]);
-    if (!window) return [];
-    const end = body.findIndex((line, i) => i > 0 && /^(?:Window: |Selected:|The focused UI element )/.test(line));
-    const numbers = (end < 0 ? body : body.slice(0, end)).map(line => ELEMENT.exec(line)?.[2]).filter(n => n !== undefined);
-    return [{ window, compact: /^sleight: (?:lines changed|no change since)/.test(body[1] ?? ''),
-      full: numbers.length > 1 && numbers.every((n, i) => n === String(i)), footer: end >= 0 && !/^Window: /.test(body[end]) }];
-  });
-}
-
-function trimSiblingRows(text, fullRead = '') {
-  if (text.length < 25000 || !hasFullTree(text) || !windowFromText(text)) return;
-  const lines = text.split('\n'), names = [windowFromText(text).title];
-  for (const line of lines) {
-    if (/\btext (?:field|entry area)\b/.test(line) && /\b(?:Name|saveAsNameTextField|nameField)\b/i.test(line)) {
-      const value = /\bValue: (.*?)(?=, (?:ID|Help|Description|Secondary Actions):|$)/.exec(line)?.[1];
-      if (value) names.push(value);
-    }
-  }
-  const targets = names.filter(name => name.length >= 3).map(name => name.toLowerCase());
-  const stack = [], groups = [];
-  for (let i = 0; i < lines.length; i++) {
-    const m = ELEMENT.exec(lines[i]);
-    if (!m) { stack.length = 0; continue; }
-    const depth = m[1].length;
-    while (stack.length && stack.at(-1).depth >= depth) stack.pop();
-    const parent = stack.at(-1);
-    if (/^row\b/.test(m[3]) && /^(?:list|outline)\b/.test(parent?.role ?? '')) {
-      let end = i + 1;
-      while (end < lines.length) {
-        const child = ELEMENT.exec(lines[end]);
-        if (!child || child[1].length <= depth) break;
-        end++;
-      }
-      const body = lines.slice(i, end).join('\n');
-      const keep = /\([^)]*\bselected\b[^)]*\)|\b(?:folder|directory)\b/i.test(body) ||
-        targets.some(name => body.toLowerCase().includes(name));
-      let group = groups.at(-1);
-      if (!group || group.parent !== parent.index || group.rows.at(-1).end !== i) {
-        group = { parent: parent.index, rows: [] }; groups.push(group);
-      }
-      group.rows.push({ start: i, end, keep });
-    }
-    stack.push({ depth, index: i, role: m[3] });
-  }
-  const replacements = new Map(), hidden = new Set();
-  for (const group of groups) {
-    if (group.rows.length < 20) continue;
-    let run = [];
-    const flush = () => {
-      if (!run.length) return;
-      replacements.set(run[0].start, { end: run.at(-1).end,
-        text: /* notice */ `sleight: ${run.length} sibling rows omitted (${run.reduce((count, row) => count + row.end - row.start, 0)} lines).${replacements.size ? '' : fullRead}` });
-      for (const row of run) for (const line of lines.slice(row.start, row.end)) {
-        const num = parse(line).num; if (num !== undefined) hidden.add(num);
-      }
-      run = [];
-    };
-    for (const row of group.rows) { if (row.keep) flush(); else run.push(row); }
-    flush();
-  }
-  if (!replacements.size) return;
-  const out = [];
-  for (let i = 0; i < lines.length;) {
-    const replacement = replacements.get(i);
-    if (replacement) { out.push(replacement.text); i = replacement.end; }
-    else out.push(lines[i++]);
-  }
-  return { text: out.join('\n'), hidden };
 }
 
 // First-read hints are per document, plus the root element's ID when the tree names one:
 // two windows with one title and no URL are otherwise the same key.
 function hintKey(window, root = '') {
-  const key = documentKey(window), id = /\bID: ([^,]+)/.exec(root)?.[1];
+  const key = documentKey(window), id = rowField(root, 'ID');
   return key && id ? `${key}#${id.trim()}` : key;
-}
-// One key per window section in the text (a multi-window acquisition holds several).
-function hintKeys(text) {
-  const starts = [...text.matchAll(/^Window: /gm)];
-  return starts.map((start, i) => {
-    const section = text.slice(start.index, starts[i + 1]?.index);
-    return hintKey(windowFromText(section), parse(section.split('\n')[1] ?? '').key);
-  }).filter(Boolean);
-}
-
-function trimAcquisition(text, fullRead = '', hinted = new Set()) {
-  if (!hasFullTree(text) || !windowFromText(text) || /…\(\d+\)/.test(text)) return;
-  const starts = [...text.matchAll(/^Window: /gm)];
-  if (starts.length > 1) {
-    let out = text.slice(0, starts[0].index);
-    const hidden = new Set();
-    for (let i = 0; i < starts.length; i++) {
-      const section = text.slice(starts[i].index, starts[i + 1]?.index), body = section.replace(/\n+$/, '');
-      const trimmed = trimAcquisition(body, fullRead, hinted);
-      out += trimmed ? trimmed.text + section.slice(body.length) : section;
-      for (const num of trimmed?.hidden ?? []) hidden.add(num);
-    }
-    return hidden.size ? { text: out, hidden } : undefined;
-  }
-  const at = text.search(/^Window: /m), lines = text.slice(at).split('\n');
-  if (!/^(?:(?:standard|floating|system|dialog) window|window|sheet|dialog)\b/.test(parse(lines[1]).key)) return;
-  // Unknown continuations may be document text or separate output. Keep them whole.
-  if (lines.slice(2).some(line => line.trim() && !ELEMENT.test(line))) return;
-  const out = lines.slice(0, 2), hidden = new Set(), stack = [];
-  for (const line of lines.slice(2)) {
-    const match = ELEMENT.exec(line);
-    if (!match) { out.push(line); continue; }
-    const depth = match[1].length, key = match[3];
-    while (stack.length && stack.at(-1).depth >= depth) stack.pop();
-    const menu = /^menu\b/.test(key) || stack.at(-1)?.menu;
-    stack.push({ depth, menu });
-    const actionable = menu || /^(?:[a-z ]*button|text field|text entry area|search field|combo box|check box|checkbox|link|slider|stepper|switch|tab|disclosure triangle|scroll bar)\b/.test(key) ||
-      /\bSecondary Actions:|\([^)]*\b(?:settable|selectable|checkable)\b/.test(key);
-    const value = /\bValue: ?(.*?)(?=, (?:Secondary Actions|ID|Help|Description):|$)/.exec(key)?.[1] ??
-      key.replace(/^(?:static )?text\s*/, '');
-    const shortText = /^(?:static )?text\b/.test(key) && value.length < 80;
-    if (actionable || shortText) out.push(line);
-    else hidden.add(Number(match[2]));
-  }
-  if (!hidden.size) return;
-  const key = hintKey(windowFromText(text), parse(lines[1]).key);
-  out.push(/* notice */ `sleight: ${hidden.size} static or structural lines omitted.${hinted.has(key) ? '' : fullRead}`);
-  const compacted = text.slice(0, at) + out.join('\n');
-  if (compacted.length >= text.length) return;
-  hinted.add(key);
-  return { text: compacted, hidden };
 }
 
 // relay.mjs finds this note by its exact text in either wording.
-export const TEXTLESS_NOTE = /* lean notice */ 'sleight: the document area exposes no text values. Read the window with `nodeRepl.emitImage(await app.getScreenshot())`.';
+export const TEXTLESS_NOTE = /* lean notice */ 'sleight: the document area exposes no text values. Read the window with `await app.getScreenshot()`.';
 
 // Inspect each document subtree, not toolbar values or the compacted diff (which may hide text).
 // With openedFiles (path -> size), an empty text area counts only for a file open_file found non-empty on
@@ -1094,151 +1006,13 @@ function textlessDocument(observation, openedFiles) {
       const child = lines[j], body = child.key.trimStart();
       if (j > i && child.num !== undefined && child.key.length - body.length <= depth) break;
       if (child.num === undefined || !/^(?:(?:static )?text|cell|row)\b/.test(body)) continue;
-      const value = /\bValue:\s*(.*)/.exec(body)?.[1];
+      const { prefix, fields } = treeRowFields(body.replace(/^static text\b/, 'text'));
+      const value = fields.find(([name]) => name === 'Value')?.[1];
       if (value !== undefined) {
-        if (value.split(/,?\s*(?:ID|Help|Description|Secondary Actions):/)[0].trim().replace(/^(?:""|'')$/, '')) return false;
-      } else if (/^(?:static text|text)\s+(?!entry area\b|area\b|field\b)/.test(body) &&
-          !/^(?:static text|text)\s+(?:ID|Help|Description|Secondary Actions):/.test(body)) return false;
+        if (unescapeTreeValue(value).trim().replace(/^(?:""|'')$/, '')) return false;
+      } else if (/^text\s+(?!entry area\b|area\b|field\b)/.test(prefix)) return false;
     }
     return true;
-  });
-}
-
-const toolbarGroup = key => /^toolbar\b/.test(key) ||
-  /^(?:tab group|group) (?:Description: )?ribbon(?:,|$)/i.test(key);
-const control = key => /^(?:[a-z ]*button|text field|text entry area|search field|combo box|check box|checkbox|link|slider|stepper|switch|tab|disclosure triangle|scroll bar)\b/.test(key) ||
-  /\bSecondary Actions:|\([^)]*\b(?:settable|selectable|checkable)\b/.test(key);
-
-function toolbarGroups(lines) {
-  const groups = [];
-  for (let i = 0; i < lines.length; i++) {
-    const row = ELEMENT.exec(lines[i]);
-    if (!row || !toolbarGroup(row[3])) continue;
-    let end = i + 1;
-    while (end < lines.length) {
-      const child = ELEMENT.exec(lines[end]);
-      if (!child || child[1].length <= row[1].length) break;
-      end++;
-    }
-    groups.push({ start: i, end, key: parse(lines[i]).key.trim() });
-  }
-  return groups;
-}
-
-// Uncertain or non-element input keeps every group. Match targets in the earlier
-// observation too: a click can remove its control or renumber the whole ribbon.
-function actedToolbars(code, action, lines, window) {
-  if (!action) return new Set();
-  if (action.overlap || !action.before || documentKey(action.before.window) !== documentKey(window) || typeof code !== 'string') return;
-  const masked = maskCode(code), calls = [...masked.matchAll(/\.\s*(click|setValue|selectText|performSecondaryAction|scroll|drag|pressKey|typeText|paste)\s*\(/g)];
-  if (!calls.length) return;
-  const kept = new Set(), before = action.before.lines;
-  for (const call of calls) {
-    if (!['click', 'setValue', 'selectText', 'performSecondaryAction', 'scroll'].includes(call[1])) return;
-    const args = code.slice(call.index + call[0].length);
-    const number = /^\s*(\d+)\s*(?:,|\))/.exec(args);
-    const named = /^\s*\{\s*(id|label|line)\s*:\s*(["'])([^"'\\]*)\2\s*\}\s*(?:,|\))/.exec(args);
-    const label = /^\s*(["'])([^"'\\]*)\1\s*(?:,|\))/.exec(args);
-    if (!number && !named && !label) return;
-    let found = false;
-    for (const source of [before, lines]) {
-      const groups = toolbarGroups(source);
-      for (let i = 0; i < source.length; i++) {
-        const row = parse(source[i]);
-        if (row.num === undefined) continue;
-        const matches = number ? row.num === Number(number[1]) : named?.[1] === 'id' ? hasIdentifier(row.key, named[3])
-          : named?.[1] === 'line' ? row.key.trim() === named[3] : hasLabel(row.key, named?.[3] ?? label[2]);
-        if (!matches) continue;
-        found = true;
-        for (const group of groups) if (i >= group.start && i < group.end) kept.add(group.key);
-      }
-    }
-    if (!found) return;
-  }
-  const current = new Set(toolbarGroups(lines).map(group => group.key));
-  if ([...kept].some(key => !current.has(key))) return;
-  return kept;
-}
-
-function trimToolbars(text, code, action, fullRead = '') {
-  const window = windowFromText(text);
-  if (!window || !hasFullTree(text) || /…\(\d+\)/.test(text)) return;
-  const lines = text.split('\n'), at = lines.findIndex(line => /^Window: /.test(line));
-  if (!/^(?:(?:standard|floating|system|dialog) window|window|sheet|dialog)\b/.test(parse(lines[at + 1] ?? '').key)) return;
-  // Allow the engine's focus footer, but don't guess around multiline values or diffs.
-  let end = at + 1;
-  while (end < lines.length && ELEMENT.test(lines[end])) end++;
-  if (lines.slice(end).some(line => line.trim() && !/^The focused UI element (?:is|was) \d+ /.test(line))) return;
-  if (textlessDocument({ root: parse(lines[at + 1]).key, lines: lines.slice(at, end) })) return;
-  const kept = actedToolbars(code, action, lines, window);
-  if (!kept) return;
-  const groups = toolbarGroups(lines), hidden = new Set(), out = [];
-  for (let i = 0; i < lines.length;) {
-    const group = groups.find(group => group.start === i);
-    const children = group && lines.slice(i + 1, group.end);
-    const count = children?.filter(line => control(parse(line).key.trim())).length ?? 0;
-    if (!group || count <= 20 || kept.has(group.key)) { out.push(lines[i++]); continue; }
-    out.push(lines[i] + /* notice */ ` — sleight: ${count} controls omitted (${children.length} lines).${hidden.size ? '' : fullRead}`);
-    for (const line of children) hidden.add(parse(line).num);
-    i = group.end;
-  }
-  return hidden.size ? { text: out.join('\n'), hidden } : undefined;
-}
-
-// Numbers in these tree lines that a toolbar fold may hide: the conservative superset of what trimToolbars decides per result.
-function foldableNumbers(lines) {
-  const out = new Set(), at = lines.findIndex(line => /^Window: /.test(line)), root = parse(lines[at + 1] ?? '').key;
-  if (at < 0 || !/^(?:(?:standard|floating|system|dialog) window|window|sheet|dialog)\b/.test(root) ||
-      textlessDocument({ root, lines: lines.slice(at) })) return out;
-  for (const group of toolbarGroups(lines)) {
-    const children = lines.slice(group.start + 1, group.end);
-    if (children.filter(line => control(parse(line).key.trim())).length > 20) for (const line of children) out.add(parse(line).num);
-  }
-  return out;
-}
-
-// Copies must match numbered lines in order, including values and indentation.
-// Keep differing snapshots, non-tree output and ambiguous windowless copies.
-// With folds on, a shorter copy that names controls the longer tree's fold hides stays: Claude asked for those lines.
-function dedupeTrees(content, copiesOnly = false, allowCopies = true, sliced = false, folds = false) {
-  const blocks = content.flatMap((item, index) => {
-    if (item?.type !== 'text' || typeof item.text !== 'string') return [];
-    return [...item.text.matchAll(/^(?:Window: [^\n]*\n)?(?:\t*\d+ [^\n]*(?:\n|$))+/gm)].map(match => {
-      const text = match[0].replace(/\n+$/, ''), lines = text.split('\n');
-      const diff = /^sleight: (?:lines changed|no change since)/.test(item.text.slice(match.index + match[0].length));
-      const omitted = item.text.lastIndexOf(GUARD_OMIT_MARK, match.index) > item.text.lastIndexOf(GUARD_END, match.index);
-      return { index, at: match.index, length: match[0].length, lines,
-        full: !diff && !omitted && hasFullTree(text), diff, omitted,
-        marked: item.text.lastIndexOf(GUARD_MARK, match.index) > item.text.lastIndexOf(GUARD_END, match.index),
-        window: windowFromText(text) };
-    });
-  });
-  const removed = new Set();
-  for (const block of blocks) {
-    if (block.diff || block.omitted || copiesOnly && block.marked) continue;
-    const matches = blocks.filter(other => {
-      if (other === block || !other.full || other.lines.length < block.lines.length ||
-          (copiesOnly && other.lines.length === block.lines.length) ||
-          (!allowCopies && other.lines.length !== block.lines.length)) return false;
-      if (folds && other.lines.length > block.lines.length) {
-        const folded = foldableNumbers(other.lines);
-        if (block.lines.some(line => folded.has(parse(line).num))) return false;
-      }
-      let at = 0;
-      for (const line of other.lines) if (line === block.lines[at] ||
-          sliced && block.window && at === block.lines.length - 1 && line.startsWith(block.lines[at])) at++;
-      return at === block.lines.length;
-    });
-    if (!block.window && new Set(matches.map(other => documentKey(other.window))).size !== 1) continue;
-    const keeper = matches.sort((a, b) => b.lines.length - a.lines.length || blocks.indexOf(a) - blocks.indexOf(b))[0];
-    if (keeper && (keeper.lines.length > block.lines.length || blocks.indexOf(keeper) < blocks.indexOf(block))) removed.add(block);
-  }
-  return content.flatMap((item, index) => {
-    const spans = blocks.filter(block => block.index === index && removed.has(block)).reverse();
-    if (!spans.length) return [item];
-    let text = item.text;
-    for (const block of spans) text = text.slice(0, block.at) + text.slice(block.at + block.length);
-    return text ? [{ ...item, text }] : [];
   });
 }
 
@@ -1269,7 +1043,7 @@ function omitEarlierReads(content, code, limit = CALL_TREES) {
       if (end < 0) break;
       const tree = item.text.slice(at + GUARD_MARK.length, end), window = windowFromText(tree), root = tree.split('\n')[1] ?? '';
       if (window && ELEMENT.test(root) && !/…\(\d+\)/.test(tree)) {
-        const key = documentKey(window), id = /\bID: ([^,]+)/.exec(root)?.[1]?.trim();
+        const key = documentKey(window), id = rowField(parse(root).key, 'ID')?.trim();
         reads.push({ index, at, key, id, root: JSON.stringify([key, rootRole(tree, root), id ?? '']) });
       }
       pos = end + GUARD_END.length;
@@ -1302,9 +1076,35 @@ export const SCROLL_LOOP_NOTE = /* lean notice */ 'sleight: 3 calls in a row scr
   '`await app.pickFromList("<whole row text>")`, which pages by key and clicks that row. If it stops, loop up to a fixed count: ' +
   'scroll, read with getAXState(), and stop when the target shows or the rows stop changing.';
 
-// CC1: the first call that scrolls or pages a sorted list names the helper, once per list (codex-vs-cc-1019: Haiku scrolled
-// first in 5 of 6 Firefox travel runs, and the scroll calls cost 19 to 33 s against one pick).
-export const listPickNote = (handle, number) => /* lean notice */ `sleight: ${number} is a sorted list. Pick its row in one call: \`await ${handle}.pickFromList(${number}, "<whole row text>")\`.`;
+export const listPickNote = (handle, number) => /* lean notice */ `If sorted, even offscreen: \`await ${handle}.pickFromList(${number}, "<whole row text>")\`.`;
+
+// A helper's parameter may shadow the handle the next cell would use.
+// Accept only direct top-level calls on one unchanged binding.
+function listReceiver(code) {
+  const { ast } = parseCell(code);
+  if (!ast) return;
+  let handle, move = false, read = false, calls = 0;
+  for (const statement of ast.body) {
+    if (statement.expression?.type === 'Identifier') continue;
+    const decl = statement.declarations?.length === 1 && statement.declarations[0];
+    const value = decl ? decl.init : statement.expression;
+    if (value?.type !== 'AwaitExpression' || decl && decl.id.type !== 'Identifier') return;
+    const call = memberCall(value);
+    if (!call || call.computed || call.optional || call.receiver.type !== 'Identifier') return;
+    calls++;
+    if (call.receiver.name === 'cua') {
+      if (handle || !decl || call.method !== 'getApp') return;
+      handle = decl.id.name;
+      read = true;
+    } else {
+      handle ??= call.receiver.name;
+      if (handle !== call.receiver.name || decl && decl.id.name === handle) return;
+      read ||= ['getAXState', 'getAXStateAndScreenshot'].includes(call.method);
+      move ||= call.method === 'scroll' || call.method === 'pressKey' && ['Page_Down', 'Page_Up'].includes(call.args[0]?.value);
+    }
+  }
+  if ((read || move) && calls === callInventory(ast).length && !invalidHandleNames(ast).has(handle)) return { handle, move };
+}
 
 // The guard trees in a call's output that answer Claude's own reads and went out compacted or were left out (omitted). Without
 // a read in the code every guard tree is the guard's; a call whose last action comes after its last read ends on the guard's
@@ -1317,40 +1117,42 @@ function claudeReads(code, compacted, omitted) {
   return omitted + (lastAction > lastRead ? compacted.slice(0, -1) : compacted).filter(Boolean).length;
 }
 
-export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TRIM === '1', leanCalls = false, prompt,
+export function createReadCompactor({ prompt,
   // The Glide parent tracks delivered views separately from the ChatGPT relay.
-  renumberRefusalNote = true, reacquireNumbers = true, removalDiffs = false,
-  callTrees = process.env.SLEIGHT_CALL_TREES !== 'all', scrollNote = process.env.SLEIGHT_SCROLL_NOTE !== '0',
-  compactAcquisition = process.env.SLEIGHT_COMPACT_ACQUISITION === '1',
-  compactReacquire = process.env.SLEIGHT_COMPACT_REACQUIRE === '1',
-  screenshotReads = process.env.SLEIGHT_SCREENSHOT_READS !== '0',
-  compactToolbars = process.env.SLEIGHT_COMPACT_TOOLBARS === '1', readHints = {},
-  // WB1 and WB2, off by default until their held-out A/B: the missed-field note and the changed-Undo note.
-  routeSteering = process.env.SLEIGHT_WB1 === '1', undoReceipts = process.env.SLEIGHT_WB2 === '1',
+  renumberRefusalNote = true, reacquireNumbers = true, removalDiffs = false, stableNumbers = false,
+  callTrees = true, scrollNote = true,
+  // Glide compacts a window acquired again. In the relay that lost its A/B (excel-edit and word-edit, 2026-10-17: 156.3 s and
+  // 9/10 against 149.4 s and 10/10), so there it stays whole.
+  compactReacquire = false,
+  // A read whose document area exposes no text values gets one note to screenshot it. Claude's first Excel
+  // read returned no cell values and a screenshot followed in 5/5 excel-edit runs, about 3 s a run (2026-10-17).
+  // The note costs about 30 tokens and no engine call; attaching a screenshot would cost an image and a
+  // serial capture on every such read.
+  screenshotReads = true,
+  readHints = {},
   // SLEIGHT_OUTCOMES=1 (A/B, off by default): one line per action from the guard's records (action-outcomes.mjs).
   outcomes = false,
   // CC6: a call that acted shows renumbered elements Claude knew on + lines with their current numbers, as a call that ends
   // on getAXState() does, so ending on the action loses nothing (the relay sets it with SLEIGHT_WORKFLOW_DOCS).
-  actionNumbers = false } = {}) {
+  actionNumbers = false, endorseNumbers = true } = {}) {
   // window key -> { lines, valid }: the last full tree Claude got, and the
   // element numbers in it Claude knows are current (undefined: all of them).
   const seen = new Map(), pendingSwaps = new Map(), pendingClicks = new Map();
   // window key -> { sets, calls }: setValue checks whose call ended in another window, such as an alert.
   const pendingSetValues = new Map();
   const flaggedWrites = new Set();
-  // window key -> { title, history }: the Undo item's title in that window's last complete read, and every title it showed (WB2).
-  const undoSeen = new Map();
   // window key -> { target, calls }: the current run of calls that scrolled one target in that window.
   const scrolls = new Map();
   // Lists (window key and list line) whose sorted rows a scroll already moved once, with the helper named (CC1).
   const listsNoted = new Set();
   // window key -> the last element Claude aimed input at there (null: unknown), for where typing should go.
   const aims = new Map();
-  const omissionHints = readHints.omissionHints ??= new Set();
   const screenshotHints = readHints.screenshotHints ??= new Set();
   const screenshotWindows = readHints.screenshotWindows ??= new Set();
   const openedFiles = readHints.openedFiles ??= new Map();
   let latest, effectBaseline, observedInResult, observationId = 0, textlessNoted = false, resultObservations = [], callCount = 0, listClicks = [], lastOutcomes;
+  // ff2: { signature, key, tree } of the last call that took input and changed nothing in its window, for the repeat line.
+  let repeatBase;
   // Reads the last call got as changed lines or not at all, for the action log's reads-saved count (action-stats.mjs). Only
   // reads Claude's code asked for count: guardTrees is whether each guard tree went out compacted, and the read the guard
   // adds after a call's last action is sleight's own, so it never counts.
@@ -1366,8 +1168,9 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
     const degraded = (ELEMENT.test(lines[1] ?? '') && !windowRoot(root)) ||
       // Only the same window losing its URL: another window or a Save sheet has none of its own.
       !!(latest?.window.app === window.app && latest.window.title === window.title && latest.window.url && !window.url);
-    const observation = { id: ++observationId, window, lines, root, degraded,
-      incomplete: !ELEMENT.test(lines[1] ?? '') || /…\(\d+\)|sleight: (?:lines changed|no change since)/.test(tree) };
+    const sliced = cutListNumber(tree) !== undefined;
+    const observation = { id: ++observationId, window, lines, root, degraded, sliced,
+      incomplete: sliced || !ELEMENT.test(lines[1] ?? '') || /…\(\d+\)|sleight: (?:lines changed|no change since)/.test(tree) };
     observedInResult = observation; resultObservations.push(observation);
     if (!degraded) latest = observation;
     if (/^standard window\b/.test(root) && window.url?.startsWith('file://')) documents.set(window.app, observation);
@@ -1424,7 +1227,7 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
     seen.set(key, { lines, observation });
     // An ambiguous read can leave only revoked numbers, with no observation to
     // compare. This complete read establishes a new baseline without a delta.
-    if (!before?.observation) return tree;
+    if (!before?.observation || before.observation.sliced || observation.sliced) return tree;
     const old = before.lines.map(parse), now = lines.map(parse);
     const keys = now.map(line => line.key);
     const degraded = new Set();
@@ -1437,7 +1240,7 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
         keys[j] = matches[0].key; degraded.add(j);
       }
     }
-    const pairs = alignLines(old.map(line => line.key), keys);
+    const pairs = stableNumbers ? alignLines(before.lines, lines) : alignLines(old.map(line => line.key), keys);
     if (!pairs) return tree;
     // What Claude takes each number to be: the full tree it saw, plus the lines shown since.
     const believed = new Map(before.believed ?? numbered(before.lines));
@@ -1455,13 +1258,14 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
         continue;
       }
       const { num } = now[j];
+      // Stable numbers align full lines, so a degraded button arrives as an addition.
+      if (degraded.has(j) && (stableNumbers || i >= 0)) fewerAttributes++;
       if (i < 0) {
         const fields = stateFields(now[j].key); addedState.push(...fields); addedAttributes += attributes(now[j].key); changedPanel ||= panel(now[j].key);
         addedNodes.set(num ?? withoutValue(now[j].key), { ...now[j], fields });
         changes.push('+ ' + lines[j]); if (num !== undefined) { valid.add(num); believed.set(num, now[j].key); } continue;
       }
       if (num === undefined) continue;
-      if (degraded.has(j)) fewerAttributes++;
       if (num !== old[i].num) renumbered++;
       else if (!before.valid || before.valid.has(num)) valid.add(num);
       if (refreshNumbers && known.has(now[j].key) && (num !== old[i].num || before.valid && !before.valid.has(num))) {
@@ -1481,6 +1285,8 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
       selectedTabs: [...selectedTabChanges(before.lines, lines), ...focusedDescriptionChange(before.lines, lines)],
       semantic: removedState.length > 0 && addedState.length > 0 && JSON.stringify(removedState.sort()) !== JSON.stringify(addedState.sort()),
       panel: changedPanel, renumbered, element,
+      // ff2: every line, the header and focus line included, matches the earlier tree at the same number.
+      unchanged: !renumbered && pairs.every(([i, j]) => i >= 0 && j >= 0),
       lostState: removedState.length > addedState.length,
       clearedValue: clearedFields > 0 && clearedFields >= removedState.length - addedState.length,
       degraded: fewerAttributes > 0 || removedAttributes > addedAttributes };
@@ -1493,7 +1299,8 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
     }
     const header = lines.slice(0, 2).join('\n');
     const body = changes.length
-      ? promptNotice(/* lean notice */ 'sleight: lines changed since the last full tree you saw for this window (- removed, + added; numbers on + lines are current):', prompt) + `\n${changes.join('\n')}`
+      ? (endorseNumbers ? promptNotice(/* lean notice */ 'sleight: lines changed since the last full tree you saw for this window (- removed, + added; numbers on + lines are current):', prompt)
+        : /* notice */ 'sleight: lines changed (- removed, + added):') + `\n${changes.join('\n')}`
       // Other modules match this exact text, so it has no lean wording.
       : /* notice */ 'sleight: no change since the last full tree you saw for this window' + (renumbered ? ', apart from numbering.' : '.');
     const note = renumbered
@@ -1504,7 +1311,7 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
       .replace('; sleight refuses actions on changed numbers.', '.');
     const degradedNote = fewerAttributes ? promptNotice(/* lean notice */ `\nsleight: ${fewerAttributes} button lines returned fewer attributes. Their unique IDs still match; missing descriptions and help are unavailable in this read.`, prompt) : '';
     const text = `${header}\n${body}${renumberNote}${degradedNote}`;
-    if (!(leanCalls && action) && text.length > tree.length * MAX_SHARE) {
+    if (text.length > tree.length * MAX_SHARE) {
       // Bulk known-number refreshes can dwarf a removed block. Retry without
       // them, retaining all actual edits and the same 60% churn limit. Those
       // omitted shifted numbers gain no belief and require a selector or read.
@@ -1616,7 +1423,9 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
     // as one item, so marked trees (Claude's reads and the guard's) sit among
     // Claude's other output. Each is compacted against what Claude saw before it.
     process(content, { forceFull = false, explicitFull = false, acquisition = false, action, failed = false, failure, code, screenshotWindow, filterMark = FILTERED_MARK,
-      outcomeStart = 0, outcomeContinuing = false } = {}) {
+      outcomeStart = 0, outcomeContinuing = false, readQuality,
+      // gcc1f: the Glide runtime proved this call's close key closed its window (runtime-select.mjs closeDecision).
+      windowClosed = false, observedOutcome = false, closedSaveURL, closedSaveAt, saveSentAt } = {}) {
       listClicks = []; savedReads = 0; lastSaved = 0; guardTrees = [];
       if (!Array.isArray(content)) return content;
       let filtered, typed, outcomeRecord;
@@ -1654,18 +1463,12 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
       // unanchored match marked every first read as stopped, so AN4's open screenshot never fired (A/B 2, 2026-10-17).
       const stopped = content.some(item => item?.type === 'text' &&
         /sleight: an action in this call failed|engine's JavaScript session restarted|(?:(?:^|\n)(?:sleight: )?the user (?:changed|switched)|(?:Input lease|Document scope|Selected window).*?(?:stopped|changed)|outcome unconfirmed|this call acted on)/i.test(item.text));
-      if (compactAcquisition && acquisition && (failed || stopped)) forceFull = true;
-      const firstAcquisition = compactAcquisition && acquisition && !forceFull && !explicitFull && !action &&
-        windowFromText(content.filter(item => item?.type === 'text').map(item => item.text).join('\n'));
-      const priorWindows = firstAcquisition && new Set(seen.keys());
       const reacquire = compactReacquire && acquisition && !forceFull && !explicitFull && !failed && !stopped && !action && !filtered;
       if (filtered && (failed || stopped || action?.overlap)) forceFull = true;
       const visible = filtered?.visible;
       // Only a call that took no input: an action's result needs its tree diff and UI-change note.
       const filter = !forceFull && !failed && !stopped && !action &&
         (typeof visible === 'string' || Array.isArray(visible) && visible.every(line => typeof line === 'string'));
-      const sliced = /\.\s*slice\s*\(/.test(maskCode(code ?? ''));
-      if (compactToolbars && !filter && !failed && !stopped && !action) content = dedupeTrees(content, true, true, sliced, !forceFull && !explicitFull);
       const shownText = filter ? content.filter(item => item?.type === 'text').map(item => item.text
         .replace(/\[sleight:guard-read(?:-omitted)?\]\n[\s\S]*?(?:\n\[\/sleight:guard-read\]\n|$)/g, '')).join('\n') : '';
       observedInResult = undefined; textlessNoted = false; resultObservations = []; callCount++;
@@ -1683,7 +1486,7 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
           const reacquired = reacquire && item?.type === 'text' && typeof item.text === 'string' ? compactReacquired(item.text) : undefined;
           if (reacquired !== undefined && reacquired !== item.text) { savedReads++; return { ...item, text: reacquired }; }
           if (reacquired === undefined && item?.type === 'text' && typeof item.text === 'string') remember(item.text, forceFull ? undefined : action);
-          if ((action || compactToolbars) && hasFullTree(item.text)) {
+          if (action && hasFullTree(item.text)) {
             const at = item.text.lastIndexOf('Window: ');
             shownTrees.add(item.text.slice(at).replace(/\n+$/, ''));
           }
@@ -1697,7 +1500,7 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
           const at = omitted ? omittedAt : visibleAt;
           const plain = item.text.slice(pos, at < 0 ? undefined : at);
           remember(plain, forceFull ? undefined : action); seenText += plain; add(plain);
-          if ((action || compactToolbars) && hasFullTree(plain)) shownTrees.add(plain.slice(plain.lastIndexOf('Window: ')).replace(/\n+$/, ''));
+          if (action && hasFullTree(plain)) shownTrees.add(plain.slice(plain.lastIndexOf('Window: ')).replace(/\n+$/, ''));
           if (at < 0) break;
           const start = at + (omitted ? GUARD_OMIT_MARK : GUARD_MARK).length, end = item.text.indexOf(GUARD_END, start);
           const tree = item.text.slice(start, end < 0 ? undefined : end);
@@ -1707,10 +1510,8 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
             pos = end + GUARD_END.length;
             continue;
           }
-          if (end >= 0 && (compactToolbars || action && full && !forceFull) && !failed && !stopped && !action?.overlap && shownTrees.has(tree.replace(/\n+$/, ''))) {
-            if (compactToolbars) {
-              if (observedInResult?.lines?.join('\n') !== tree.replace(/\n+$/, '')) compact(tree, seenText, action, refreshNumbers);
-            } else remember(tree, action);
+          if (end >= 0 && action && full && !forceFull && !failed && !stopped && !action.overlap && shownTrees.has(tree.replace(/\n+$/, ''))) {
+            remember(tree, action);
             pos = end + GUARD_END.length;
             continue;
           }
@@ -1727,14 +1528,14 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
           // A call that acted and ended on exactly the tree Claude saw before it gets that tree whole:
           // "no change" read as if the actions hadn't run, and Claude read again in 2 of 9 traced
           // calculator-click runs (2026-10-10). Claude's own full read earlier in this result is enough.
-          // The whole tree is now what Claude saw, so its numbers become known (a compact acquisition hid some).
+          // The whole tree is now what Claude saw, so its numbers become known (some may have been omitted).
           // Only numbers in this tree: one Claude never saw anywhere still stops.
-          if (!leanCalls && action && !forceFull && sent !== tree && /sleight: no change since/.test(sent) && !/^Window: /m.test(seenText)) {
+          if (action && !forceFull && sent !== tree && /sleight: no change since/.test(sent) && !/^Window: /m.test(seenText)) {
             sent = tree;
             const entry = seen.get(documentKey(windowFromText(tree) ?? {}));
             if (entry?.valid) for (const [num, key] of numbered(tree.replace(/\n+$/, '').split('\n'))) { entry.valid.add(num); entry.believed?.set(num, key); }
           }
-          if (compactToolbars || sent === tree) shownTrees.add(tree.replace(/\n+$/, ''));
+          if (sent === tree) shownTrees.add(tree.replace(/\n+$/, ''));
           guardTrees.push(sent !== tree);
           if (end < 0 && observedInResult && !observedInResult.invalid) observedInResult.incomplete = true;
           add(sent); seenText += '\n' + sent;
@@ -1764,9 +1565,25 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
       const outcomeLines = outcomes && outcomeRecord && renderOutcomes(outcomeRecord, { start: outcomeStart, continuing: outcomeContinuing,
         notSent: content.some(item => item?.type === 'text' && /\bnot sent\b/.test(item.text ?? '')) });
       if (outcomeLines) out.push({ type: 'text', text: promptNotice(outcomeLines, prompt) });
+      // A Glide refusal ("sleight: action 1 click: CODE: ...") already ends its own item, so the failure line
+      // leaves it out: printed twice, it made Safari error results 4,462 characters against the engine's 2,214
+      // (GX1-fable 1.2.5). Engine and guard causes, which a tree can bury, are still repeated.
+      const failureText = failure ?? { message: failureReason(content) };
+      const failureShown = failed && typeof failureText.message === 'string' &&
+        /^sleight: (?:action \d+ \w+: )?[A-Z][A-Z_]+: /.test(failureText.message) &&
+        out.some(item => item?.type === 'text' && typeof item.text === 'string' &&
+          item.text.trimEnd().split('\n').at(-1).includes(failureText.message));
       const note = action && (failed || !action.writeEffects?.length) && resultNote(action, observedInResult, failed,
-        failure ?? { message: failureReason(content) }, !!outcomeLines, outcomeRecord);
-      if (note) out.push({ type: 'text', text: promptNotice(note, prompt) });
+        failureShown ? { ...failureText, message: undefined, shown: true } : failureText, !!outcomeLines, outcomeRecord,
+        { readQuality, observedOutcome, closed: windowClosed === true && action.saveThenClose, closedSaveURL, closedSaveAt, saveSentAt,
+          // ff2: a page still loading or changing at the read hasn't finished its wait, so "nothing changed" stays out.
+          loading: content.some(item => item?.type === 'text' && typeof item.text === 'string' &&
+            /^sleight: page (?:loading|may be incomplete)|still loading|still changing/m.test(item.text)) });
+      if (note) {
+        const printed = promptNotice(note, prompt);
+        if (action.fileSaveRead) action.fileSaveRead.note = printed;
+        out.push({ type: 'text', text: printed });
+      }
       const omittedNote = /* lean notice */ `sleight: ${omittedReads} earlier reads of the same window in this call left out; the last is shown. Element numbers refer to the last tree.`;
       if (omittedReads) out.push({ type: 'text', text: promptNotice(omittedNote, prompt) });
       // Calls in a row that each return the window's tree and scroll one target the same way. A call that
@@ -1790,19 +1607,25 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
       const checked = complete(observation) ? observation : trailingDegraded ? resultObservations.findLast(item =>
         complete(item) && swapDocumentKey(item.window) === swapDocumentKey(observation.window)) : undefined;
       const clickHalted = failed || stopped || forceFull || action?.overlap;
-      const lister = scrollNote && action?.before && !action.before.incomplete && !action.before.degraded && checked &&
-        documentKey(action.before.window) === documentKey(checked.window) && typeof code === 'string' && !/\.\s*pickFromList\s*\(/.test(code)
-        ? /([A-Za-z_$][\w$]*)\s*\.\s*(?:scroll\s*\(|pressKey\s*\(\s*["']Page_(?:Down|Up)["'])/.exec(code)?.[1] : undefined;
-      const shifted = lister && sortedListShift(action.before.lines, checked.lines);
-      if (shifted && !listsNoted.has(documentKey(checked.window) + '\n' + shifted.body)) {
-        listsNoted.add(documentKey(checked.window) + '\n' + shifted.body);
-        out.push({ type: 'text', text: promptNotice(listPickNote(lister, shifted.number), prompt) });
+      if (scrollNote && checked && typeof code === 'string' && !/\.\s*pickFromList\s*\(/.test(code) &&
+          checked.lines.some(line => /^\t*\d+ list(?:box)?\b/.test(line))) {
+        const { handle, move } = listReceiver(code) ?? {};
+        const root = rowField(checked.root, 'ID');
+        const sameWindow = o => documentKey(o.window) === documentKey(checked.window) && rowField(o.root, 'ID') === root;
+        const before = move && complete(action?.before) && sameWindow(action.before) && action.before.lines;
+        const list = handle && (!move || before) && resultObservations.every(sameWindow) && sortedListShift(before, checked.lines);
+        const key = list && JSON.stringify([checked.window.app, root || documentKey(checked.window),
+          rowField(list.body, 'ID') || list.body.replace(' (focused)', '').replace('(focused, ', '(')]);
+        if (list && !listsNoted.has(key)) {
+          listsNoted.add(key);
+          out.push({ type: 'text', text: promptNotice(listPickNote(handle, list.number), prompt) });
+        }
       }
       // List rows a numbered click left unchanged, compared against the tree the call started from.
       listClicks = !clickHalted && action?.before && !action.before.incomplete && !action.before.degraded && complete(observation) &&
         observation.delta?.baseline === action.before.id && documentKey(action.before.window) === documentKey(observation.window)
         ? unchangedListClicks(action.code, action.before.lines, observation.lines).map(click => ({ ...click, window: observation.window })) : [];
-      const own = action && !clickHalted ? clickedSiblings(action) : [];
+      const own = !stableNumbers && action && !clickHalted ? clickedSiblings(action) : [];
       let moved;
       if (!clickHalted && checked) {
         const key = swapDocumentKey(checked.window), pending = pendingClicks.get(key);
@@ -1844,7 +1667,7 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
           const misplaced = misplacedTextNote(action, observedInResult, typed);
           if (misplaced) out.push({ type: 'text', text: promptNotice(misplaced, prompt) });
         }
-        const swap = checked && checked.delta?.baseline === action.before.id &&
+        const swap = !stableNumbers && checked && checked.delta?.baseline === action.before.id &&
           documentKey(action.before.window) === documentKey(checked.window) && swappedSiblings(action.before.lines, checked.lines);
         if (swap) {
           pendingSwaps.set(swapDocumentKey(checked.window), swap);
@@ -1857,7 +1680,7 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
       else if (swapReminder) out.push(swapReminder);
       if (action?.typing && action.before && !action.writeEffects?.length) {
         const key = documentKey(action.before.window);
-        if (!failed && !stopped && !action.overlap && !action.before.incomplete && observedInResult && !observedInResult.invalid &&
+        if (!failed && !stopped && !readQuality?.followed && !action.overlap && !action.before.incomplete && observedInResult && !observedInResult.invalid &&
             !observedInResult.incomplete && !observedInResult.degraded && observedInResult.delta?.baseline === action.before.id &&
             key === documentKey(observedInResult.window)) {
           const typing = strayTypingNote(action, observedInResult, aims.get(key)) ?? focuslessTypingNote(action, observedInResult);
@@ -1891,54 +1714,26 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
         const alert = alertNote(observedInResult);
         if (alert) out.push({ type: 'text', text: promptNotice(alert, prompt) });
       }
-      // WB2: the Undo item in the call's last complete read against that window's last read before this call. A call that
-      // ends in a dialog or gallery says nothing; the next one that ends in the document compares with the read before it.
-      // An undo (Cmd+Z moving "Undo Style" back to "Undo Typing") gives the Redo item the title Undo had; without a Redo item,
-      // a title this window already showed proves no new edit. Neither says anything.
-      if (undoReceipts && action && !action.writeEffects?.length && !action.overlap && complete(observedInResult)) {
-        const was = undoSeen.get(documentKey(observedInResult.window)), now = undoTitle(observedInResult.lines);
-        const redo = undoTitle(observedInResult.lines, REDO_TITLE);
-        const undid = was && (redo !== undefined ? redo === 'Redo' + was.title.slice(4) : was.history.has(now));
-        if (was && now && now !== was.title && /^Undo /.test(now) && !undid) out.push({ type: 'text', text: promptNotice(undoNote(was.title, now), prompt) });
-      }
-      if (undoReceipts) for (const item of resultObservations) {
-        const title = complete(item) && undoTitle(item.lines);
-        if (!title) continue;
-        const key = documentKey(item.window), entry = undoSeen.get(key) ?? undoSeen.set(key, { history: new Set() }).get(key);
-        entry.title = title; entry.history.add(title);
-      }
-      if (routeSteering && action?.fieldTypings?.length && !action.writeEffects?.length && action.before && !action.overlap && complete(observedInResult) &&
-          documentKey(action.before.window) === documentKey(observedInResult.window)) {
-        const missed = missedFieldNote(action, observedInResult);
-        if (missed) out.push({ type: 'text', text: promptNotice(missed, prompt) });
-      }
       if (moved) out.push({ type: 'text', text: promptNotice(moved, prompt) });
+      // ff2: the same input as the last call that took input, which left its window as it was, with no read of that
+      // window since showing a change. A line only: the call has already run.
+      const inputs = inputCalls(code);
+      // Reads between calls carry no diff, so they compare whole: any other or partial tree of that window ends the claim.
+      if (!inputs.length) {
+        if (repeatBase && (halted || resultObservations.some(item => !item.invalid && documentKey(item.window) === repeatBase.key &&
+            (item.incomplete || item.degraded || item.lines.join('\n') !== repeatBase.tree)))) repeatBase = undefined;
+      } else {
+        const signature = JSON.stringify(inputs);
+        if (repeatBase?.signature === signature && settled && settledKey === repeatBase.key)
+          out.push({ type: 'text', text: promptNotice(repeatLine(inputs), prompt) });
+        repeatBase = !readQuality?.unconfirmed && settled && observedInResult.delta?.unchanged === true
+          ? { signature, key: settledKey, tree: observedInResult.lines.join('\n') } : undefined;
+      }
       if (failed || observedInResult?.degraded || (action && (!observedInResult || observedInResult.invalid || action.overlap))) latest = undefined;
       // A failed batch can still return a complete observation. Keep that observation for the next
       // effect comparison, without restoring the guard's bindings or its normal success baseline.
       effectBaseline = observedInResult && !observedInResult.invalid && !observedInResult.incomplete &&
         !observedInResult.degraded && !action?.overlap ? observedInResult : undefined;
-      if (compactToolbars) out = dedupeTrees(out, false, !action && !failed && !stopped, sliced, !full && !failed && !stopped);
-      if ((resultTrim || firstAcquisition || compactToolbars) && !full) for (let i = 0; i < out.length; i++) {
-        const item = out[i];
-        if (item?.type !== 'text' || typeof item.text !== 'string') continue;
-        const key = documentKey(windowFromText(item.text)), hints = hintKeys(item.text);
-        const fullRead = hints.some(hint => !omissionHints.has(hint)) ? /* notice */ promptNotice(' A full read includes the omitted lines.', prompt) : '';
-        let trimmed = firstAcquisition && key && !priorWindows.has(key) ? trimAcquisition(item.text, fullRead, new Set(omissionHints))
-          : resultTrim ? trimSiblingRows(item.text, fullRead) : undefined;
-        if (compactToolbars && !failed && !stopped) {
-          const toolbar = trimToolbars(trimmed?.text ?? item.text, code ?? action?.code, action, trimmed ? '' : fullRead);
-          if (toolbar) trimmed = { text: toolbar.text, hidden: new Set([...(trimmed?.hidden ?? []), ...toolbar.hidden]) };
-        }
-        if (!trimmed) continue;
-        for (const hint of hints) omissionHints.add(hint);
-        const entry = seen.get(key);
-        if (entry) {
-          entry.valid = new Set([...(entry.valid ?? numbered(entry.lines).map(([num]) => num))].filter(num => !trimmed.hidden.has(num)));
-          entry.believed = new Map([...(entry.believed ?? numbered(entry.lines))].filter(([num]) => !trimmed.hidden.has(num)));
-        }
-        out[i] = { ...item, text: trimmed.text };
-      }
       const hasScreenshot = content.some(item => item?.type === 'image');
       if (screenshotReads && hasScreenshot && !failed && !stopped) {
         const text = content.filter(item => item?.type === 'text').map(item => item.text).join('\n');
@@ -2073,7 +1868,17 @@ export function createReadCompactor({ resultTrim = process.env.SLEIGHT_RESULT_TR
     staleIndex(window, code) {
       const valid = window && seen.get(documentKey({ title: window.title, app: window.app, url: window.url }))?.valid;
       if (!valid || typeof code !== 'string') return undefined;
-      for (const [, arg] of code.matchAll(/\.(?:click|setValue|selectText|performSecondaryAction|scroll)\(\s*([^,)\s]+)/g)) {
+      const args = [];
+      for (const match of code.matchAll(/\.(click|setValue|selectText|performSecondaryAction|scroll|drag)\(\s*(\[[^\]]*\]|\{[^}]*\}|[^,)\s]+)/g)) {
+        args.push(match[2]);
+        // Drag's second argument is another target, including when its source
+        // is a point or selector. The parent still checks the full call.
+        if (match[1] === 'drag') {
+          const second = /^\s*,\s*(\[[^\]]*\]|\{[^}]*\}|[^,)\s]+)/.exec(code.slice(match.index + match[0].length));
+          if (second) args.push(second[1]);
+        }
+      }
+      for (const arg of args) {
         // Coordinates aren't element numbers, and an { id } is resolved fresh inside the call.
         if (arg.startsWith('[') || arg.startsWith('{')) continue;
         if (!/^\d+$/.test(arg)) return { computed: arg };

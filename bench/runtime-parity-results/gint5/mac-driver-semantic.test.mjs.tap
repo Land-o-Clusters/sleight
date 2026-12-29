@@ -1,0 +1,204 @@
+TAP version 13
+# Subtest: conditional control-character refusal has a separate notice pin
+ok 1 - conditional control-character refusal has a separate notice pin
+  ---
+  duration_ms: 1.847459
+  type: 'test'
+  ...
+# Subtest: semantic actions use retained bindings and injected providers only
+    # Subtest: setValue verifies string, numeric and boolean values without returning them
+    ok 1 - setValue verifies string, numeric and boolean values without returning them
+      ---
+      duration_ms: 145.613542
+      type: 'test'
+      ...
+    # Subtest: setValue cannot claim success for a refused or ignored AX write
+    ok 2 - setValue cannot claim success for a refused or ignored AX write
+      ---
+      duration_ms: 27.0145
+      type: 'test'
+      ...
+    # Subtest: setValue readback stops at 1 MiB and keeps an oversized delivered write unverified
+    ok 3 - setValue readback stops at 1 MiB and keeps an oversized delivered write unverified
+      ---
+      duration_ms: 114.61025
+      type: 'test'
+      ...
+    # Subtest: selection and paste reject values above 1 MiB of UTF-8 before any write
+    ok 4 - selection and paste reject values above 1 MiB of UTF-8 before any write
+      ---
+      duration_ms: 76.45175
+      type: 'test'
+      ...
+    # Subtest: boolean readback accepts AX numeric zero/one and exact text cannot normalize away a change
+    ok 5 - boolean readback accepts AX numeric zero/one and exact text cannot normalize away a change
+      ---
+      duration_ms: 26.154792
+      type: 'test'
+      ...
+    # Subtest: secure fields, changed subroles and secure descendants never read a value
+    ok 6 - secure fields, changed subroles and secure descendants never read a value
+      ---
+      duration_ms: 55.264167
+      type: 'test'
+      ...
+    # Subtest: binding, stale read, disabled and lease/person refusals precede all writes
+    ok 7 - binding, stale read, disabled and lease/person refusals precede all writes
+      ---
+      duration_ms: 31.466
+      type: 'test'
+      ...
+    # Subtest: selection finds exact text and verifies UTF-16 selected ranges
+    ok 8 - selection finds exact text and verifies UTF-16 selected ranges
+      ---
+      duration_ms: 24.422875
+      type: 'test'
+      ...
+    # Subtest: duplicate and overlapping matches require exact adjacent prefix/suffix
+    ok 9 - duplicate and overlapping matches require exact adjacent prefix/suffix
+      ---
+      duration_ms: 58.440459
+      type: 'test'
+      ...
+    # Subtest: secondary actions must still match the retained printed action name
+    ok 10 - secondary actions must still match the retained printed action name
+      ---
+      duration_ms: 43.183625
+      type: 'test'
+      ...
+    # Subtest: alternate UI actions cannot bypass the hover transaction
+    ok 11 - alternate UI actions cannot bypass the hover transaction
+      ---
+      duration_ms: 18.22475
+      type: 'test'
+      ...
+    # Subtest: only a plain left single click on sibling buttons or tabs can use AXPress
+    ok 12 - only a plain left single click on sibling buttons or tabs can use AXPress
+      ---
+      duration_ms: 134.397125
+      type: 'test'
+      ...
+    # Subtest: sibling press uses one live witness and three input guards for a 50-button group
+    ok 13 - sibling press uses one live witness and three input guards for a 50-button group
+      ---
+      duration_ms: 41.370125
+      type: 'test'
+      ...
+    # Subtest: delivered semantic writes return sent-unverified when their target closes
+    ok 14 - delivered semantic writes return sent-unverified when their target closes
+      ---
+      duration_ms: 34.00475
+      type: 'test'
+      ...
+    # Subtest: pre-press AX errors and ineligible groups leave pointer dispatch available
+    ok 15 - pre-press AX errors and ineligible groups leave pointer dispatch available
+      ---
+      duration_ms: 63.337791
+      type: 'test'
+      ...
+    # Subtest: strict selected-text insertion sends once without any clipboard access
+    ok 16 - strict selected-text insertion sends once without any clipboard access
+      ---
+      duration_ms: 9.586875
+      type: 'test'
+      ...
+    # Subtest: Unicode event preparation preserves scalars and every post uses the leased pid
+    ok 17 - Unicode event preparation preserves scalars and every post uses the leased pid
+      ---
+      duration_ms: 40.954709
+      type: 'test'
+      ...
+    # Subtest: systemUnicode constructs real events into a recording sink, with scalar-safe chunks and paired edges
+    ok 18 - systemUnicode constructs real events into a recording sink, with scalar-safe chunks and paired edges
+      ---
+      duration_ms: 161.391417
+      type: 'test'
+      ...
+    # Subtest: systemUnicode directly refuses invalid chunks before constructing a sendable pair
+    ok 19 - systemUnicode directly refuses invalid chunks before constructing a sendable pair
+      ---
+      duration_ms: 214.701542
+      type: 'test'
+      ...
+    # Subtest: strict Unicode route posts explicit text once to the leased pid
+    ok 20 - strict Unicode route posts explicit text once to the leased pid
+      ---
+      duration_ms: 18.233292
+      type: 'test'
+      ...
+    # Subtest: LF, CRLF, Tab and trailing newline insert as selected text or refuse with zero Unicode events
+    ok 21 - LF, CRLF, Tab and trailing newline insert as selected text or refuse with zero Unicode events
+      ---
+      duration_ms: 161.816875
+      type: 'test'
+      ...
+    # Subtest: selection insertion never splits a surrogate pair or normalizes combining text
+    ok 22 - selection insertion never splits a surrogate pair or normalizes combining text
+      ---
+      duration_ms: 20.937875
+      type: 'test'
+      ...
+    # Subtest: unqualified targets and rich formats refuse before input with useful advice
+    ok 23 - unqualified targets and rich formats refuse before input with useful advice
+      ---
+      duration_ms: 48.590083
+      type: 'test'
+      ...
+    # Subtest: failed AX insertion never falls back to Unicode or clipboard staging
+    ok 24 - failed AX insertion never falls back to Unicode or clipboard staging
+      ---
+      duration_ms: 11.447334
+      type: 'test'
+      ...
+    # Subtest: unknown delivery, observation timeout and cancellation are read-first and never replayed
+    ok 25 - unknown delivery, observation timeout and cancellation are read-first and never replayed
+      ---
+      duration_ms: 47.059166
+      type: 'test'
+      ...
+    # Subtest: Unicode observation settles within ten polls without resending input
+    ok 26 - Unicode observation settles within ten polls without resending input
+      ---
+      duration_ms: 34.320417
+      type: 'test'
+      ...
+    # Subtest: post-send refusal and person takeover retain unknown delivery without a pre-input subreason
+    ok 27 - post-send refusal and person takeover retain unknown delivery without a pre-input subreason
+      ---
+      duration_ms: 21.418083
+      type: 'test'
+      ...
+    # Subtest: over-limit and secure values never become an insertion baseline
+    ok 28 - over-limit and secure values never become an insertion baseline
+      ---
+      duration_ms: 27.835625
+      type: 'test'
+      ...
+    # Subtest: every clipboard representation is opaque to strict text delivery
+    ok 29 - every clipboard representation is opaque to strict text delivery
+      ---
+      duration_ms: 109.709916
+      type: 'test'
+      ...
+    # Subtest: malformed semantic arguments cannot reach input
+    ok 30 - malformed semantic arguments cannot reach input
+      ---
+      duration_ms: 69.4605
+      type: 'test'
+      ...
+    1..30
+ok 2 - semantic actions use retained bindings and injected providers only
+  ---
+  duration_ms: 9451.454167
+  type: 'test'
+  ...
+# semanticBinaryBytes=4497272
+1..2
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9496.173708

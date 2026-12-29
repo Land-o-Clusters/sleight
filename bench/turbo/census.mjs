@@ -11,6 +11,7 @@ const toolName = name => typeof name === 'string' ? name.split('__').at(-1) : ''
 const names = new Set(['browser_open', 'browser_read', 'browser_act', 'browser_fill', 'browser_tabs']);
 const inputUnknown = 'Input outcome is unconfirmed. Read state before retrying; use the engine browser path if needed.';
 const turnUnavailable = 'Turbo is unavailable for this turn. Use the engine browser path.';
+const currentUnavailable = 'Turbo is unavailable for this turn. Use the engine browser path instead of browser_* tools. With js: let app = await cua.getApp("<browser>")';
 const stageName = value => typeof value === 'string' && /^[a-z][a-z-]{1,31}$/.test(value) ? value : 'unknown';
 const codeName = value => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{1,47}$/.test(value) ? value : 'UNKNOWN';
 
@@ -63,7 +64,7 @@ export function censusEvents(events) {
     const first = firstCalls.find(call => call.id === id);
     if (first) {
       first.unconfirmed = name !== 'browser_read' && block.is_error !== true && text === inputUnknown;
-      first.unavailable = block.is_error === true && text === turnUnavailable;
+      first.unavailable = block.is_error === true && (text === turnUnavailable || text === currentUnavailable);
     }
     tool.results++; tool.characters += characters; row.characters += characters;
     if (block.is_error === true) { row.errors++; tool.errors++; }

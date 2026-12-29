@@ -3,6 +3,20 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import Carbon
+import IOKit
+
+// IOHIDSystem is independent of Quartz's per-event totals. An unavailable
+// reading supplies no evidence of quiet.
+private func deviceIdleSeconds() -> Double {
+    let service = IOServiceGetMatchingService(0, IOServiceMatching("IOHIDSystem"))
+    guard service != 0 else { return 0 }
+    defer { IOObjectRelease(service) }
+    guard let value = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString,
+        kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return 0 }
+    let seconds = value.doubleValue / 1e9
+    return seconds.isFinite && seconds >= 0 ? seconds : 0
+}
 
 // Subscription results are coverage evidence, independent of front-app state.
 // The same policy runs with injected registrations in the offline self-test.
@@ -117,6 +131,82 @@ func windowID(_ pid: pid_t) -> Int? {
     guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else { return nil }
     return windows.first { ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) &&
         ($0[kCGWindowLayer as String] as? Int) == 0 }?[kCGWindowNumber as String] as? Int
+}
+// GCS sitting mode. It runs in its own process, outside the target application.
+final class DesktopSampler {
+    typealias Connection = @convention(c) () -> Int32
+    typealias Displays = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    typealias WindowID = @convention(c) (AXUIElement, UnsafeMutablePointer<UInt32>) -> AXError
+    let library = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY)
+    var previousFocus: AXUIElement?, focusRevision = 0, spacesChanged = 0
+    func attribute(_ e: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(e, key as CFString, &value) == .success ? value : nil
+    }
+    func activeSpaces() -> [String]? {
+        guard let library, let main = dlsym(library, "CGSMainConnectionID"),
+              let copy = dlsym(library, "CGSCopyManagedDisplaySpaces"),
+              let rows = unsafeBitCast(copy, to: Displays.self)(unsafeBitCast(main, to: Connection.self)())?.takeRetainedValue() as? [[String: Any]], !rows.isEmpty else { return nil }
+        var result = [String]()
+        for row in rows {
+            guard let display = row["Display Identifier"] as? String, let current = row["Current Space"] as? [String: Any],
+                  let id = current["ManagedSpaceID"] as? NSNumber else { return nil }
+            result.append(display + "=" + id.stringValue)
+        }
+        return result.sorted()
+    }
+    func sample(_ reason: String) {
+        let front = NSWorkspace.shared.frontmostApplication, menu = NSWorkspace.shared.menuBarOwningApplication
+        var focusID: Any = NSNull(), window: Any = NSNull()
+        if let front {
+            let app = AXUIElementCreateApplication(front.processIdentifier); AXUIElementSetMessagingTimeout(app, 0.004)
+            if let value = attribute(app, "AXFocusedUIElement"), CFGetTypeID(value) == AXUIElementGetTypeID() {
+                let focus = value as! AXUIElement
+                if previousFocus.map({ CFEqual($0, focus) }) != true { focusRevision += 1; previousFocus = focus }
+                focusID = "\(front.processIdentifier):\(focusRevision)"
+            }
+            if let value = attribute(app, "AXFocusedWindow"), CFGetTypeID(value) == AXUIElementGetTypeID(),
+               let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") {
+                var id: UInt32 = 0
+                if unsafeBitCast(symbol, to: WindowID.self)(value as! AXUIElement, &id) == .success, id > 0 { window = id }
+            }
+        }
+        let pointer = CGEvent(source: nil)?.location
+        let events: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .mouseMoved, .leftMouseDown, .leftMouseUp,
+            .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
+        let counters = events.map { CGEventSource.counterForEventType(.hidSystemState, eventType: $0) }
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        emit(["record": "desktopSnapshot", "timestamp": ProcessInfo.processInfo.systemUptime, "reason": reason,
+              "spaceNotifications": spacesChanged, "activeSpaces": activeSpaces() as Any? ?? NSNull(),
+              "frontPID": front?.processIdentifier as Any? ?? NSNull(), "menuPID": menu?.processIdentifier as Any? ?? NSNull(),
+              "frontWindow": window, "focusedElement": focusID,
+              "pointer": pointer.map { [$0.x, $0.y] } as Any? ?? NSNull(), "hidCounters": counters, "deviceIdle": deviceIdleSeconds(),
+              "windowOrder": windows?.compactMap { $0[kCGWindowNumber as String] as? UInt32 } as Any? ?? NSNull(),
+              "clipboard": NSPasteboard.general.changeCount, "hidFlags": CGEventSource.flagsState(.hidSystemState).rawValue,
+              "secureInput": IsSecureEventInputEnabled()])
+    }
+}
+if CommandLine.arguments.dropFirst() == ["--desktop-json"] {
+    let sampler = DesktopSampler()
+    let center = NSWorkspace.shared.notificationCenter
+    let names = [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification,
+                 NSWorkspace.didDeactivateApplicationNotification]
+    let observers = names.map { name in center.addObserver(forName: name, object: nil, queue: .main) { _ in
+        if name == NSWorkspace.activeSpaceDidChangeNotification { sampler.spacesChanged += 1 }
+        sampler.sample(name.rawValue)
+    } }
+    let timer = Timer(timeInterval: 0.02, repeats: true) { _ in sampler.sample("timer") }
+    timer.tolerance = 0; RunLoop.main.add(timer, forMode: .common)
+    sampler.sample("ready")
+    DispatchQueue.global().async {
+        while let line = readLine() {
+            guard let row = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  row["op"] as? String == "sample", row.count == 1 else { exit(65) }
+            DispatchQueue.main.async { sampler.sample("sample") }
+        }
+        DispatchQueue.main.async { timer.invalidate(); for token in observers { center.removeObserver(token) }; exit(0) }
+    }
+    RunLoop.main.run(); exit(0)
 }
 let ignored = IgnoredPids(alive: { kill(pid_t($0), 0) == 0 || errno == EPERM })
 var axObservers = [pid_t: AXObserver]()

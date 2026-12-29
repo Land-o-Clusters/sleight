@@ -32,16 +32,3 @@ expectCompound(.incomplete, "owner relation absent") {
 expectCompound(.missing, "foreign container never searched") {
     _ = try DriverCompoundResolver.exact(selector, container: "other", complete: true, ownerProved: true, nodes: [coast])
 }
-func sample(_ sequence: UInt64, _ last: Double = 0, _ quiet: Bool = true) -> DriverCompoundPersonSample {
-    DriverCompoundPersonSample(at: 1000, lastInput: last, sequence: sequence, valid: true, targetScopedQuiet: quiet,
-        heldModifiers: false, heldButtons: false, secureInput: false, locked: false, onConsole: true, focusChanged: false)
-}
-let watch = DriverCompoundGlobalWatch()
-try watch.check(sample(0))
-try watch.check(sample(0))
-assertCompound(watch.stopped == nil, "same watch across quiet RPCs")
-expectCompound(.takeover, "global sequence catches another app input") { try watch.check(sample(1)) }
-expectCompound(.takeover, "takeover remains sticky across later quiet RPC") { try watch.check(sample(0)) }
-let timestampWatch = DriverCompoundGlobalWatch()
-try timestampWatch.check(sample(0))
-expectCompound(.takeover, "global last event catches sequence loss") { try timestampWatch.check(sample(0, 1)) }

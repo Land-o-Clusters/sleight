@@ -1,15 +1,19 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { macCommandSkip } from './requirements.mjs';
+import { addInputAwait } from './helpers/mutation-sites.mjs';
 
 const replaceSite = (source, from, to) => {
   assert.ok(source.includes(from), 'named mutation site ' + from);
@@ -18,7 +22,6 @@ const replaceSite = (source, from, to) => {
 
 const variant = process.env.GP4_VARIANT;
 const root = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-gp4-'))));
-after(() => rmSync(root, { recursive: true, force: true }));
 const clientURL = new URL('../plugins/sleight/lib/hand/client.mjs', import.meta.url).href;
 const handURL = new URL('../plugins/sleight/lib/hand/runtime-hand.mjs', import.meta.url).href;
 const driverURL = new URL('../plugins/sleight/lib/driver-client.mjs', import.meta.url).href;
@@ -36,12 +39,7 @@ const hooks = registerHooks({ load(url, context, next) {
     "return geometry.invalidate('ambient');\n  };", 'return endTurn();\n  };');
   if (url === overlapURL && variant === 'self-box-oracle') source = replaceSite(source,
     'for (const target of targets) {', 'for (const target of [plan.box]) {');
-  if (url === driverURL && variant === 'added-input-await') {
-    source = replaceSite(source, 'function send(g, method, params, budget, context, beforeInput, operation) {',
-      'async function send(g, method, params, budget, context, beforeInput, operation) {');
-    source = replaceSite(source, "line = line.slice(0, -1) + ',\"geometryTurn\":\"' + geometryTurn + '\"}';\n    }",
-      "line = line.slice(0, -1) + ',\"geometryTurn\":\"' + geometryTurn + '\"}';\n    }\n    if (observeGeometry) await Promise.resolve();");
-  }
+  if (url === driverURL && variant === 'added-input-await') source = addInputAwait(source);
   return source === undefined ? loaded : { ...loaded, source };
 } });
 const { harness, row, call } = await import('./fixtures/glide-hand.mjs');
@@ -175,14 +173,15 @@ writeFileSync(fixture, JSON.stringify({ hand: 'character', nonce, seq: 1, id: 'f
 let binary;
 function host() {
   if (binary) return binary;
-  let source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  let source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   if (variant === 'status-anchor-target') source = replaceSite(source,
     'guard ordinary || !producer.active || handKinds.contains(incoming.state) || incoming.state == "aim" else { return }', '/* status anchors become targets */');
   if (variant === 'delayed-plan-applies') source = replaceSite(source,
     'if stage.producerOwner != nil || stage.producerCollectionOnly {', 'if false {');
   // Instrument the existing no-window reader. Only test-owned Swift gains these
   // scheduler controls. Application still goes through production performStage.
-  const start = source.indexOf('func stageProducerDump('), end = source.indexOf('\nlet arguments =', start);
+  const start = source.indexOf('func stageProducerDump('), end = source.indexOf('\n#if SLEIGHT_CALL_SELFTEST', start);
+  assert.ok(start >= 0 && end > start, 'stage producer dump source');
   let dump = source.slice(start, end);
   dump = replaceSite(dump, 'host.perch.stageEffects = { _ in }', `
     var queuedStage: StageDraw?, installedStage: StageDraw?, applications = 0, nonzeroHides = 0
@@ -221,38 +220,111 @@ function host() {
                 let cg = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState)!, virtualKey: 0, keyDown: true)!
                 cg.type = .leftMouseDown; cg.timestamp = UInt64(stamp * 1e9)
                 cg.setIntegerValueField(.eventSourceUnixProcessID, value: 0); cg.setIntegerValueField(.eventSourceUserData, value: 0)
-                guard host.badgeDrag.begin(NSEvent(cgEvent: cg), windowMatches: true) else { exit(65) }
+                guard let down = NSEvent(cgEvent: cg) else { exit(65) }
+                // AppKit's timestamp conversion can round beyond the original stamp.
+                host.ownPause.now = { down.timestamp + 0.001 }
+                guard host.badgeDrag.begin(down, windowMatches: true) else { exit(65) }
             } else { exit(65) }; continue
         }
         if let raw = data["mainQueueProducer"] as? [String: Any], let f = StageProducerFrame.parse(raw, bytes: 1024) { host.receiveProducer(f); continue }
         if let raw = data["ringStatus"] as? [String: Any], case let .status(_, event)? = handFrame(raw) { host.ringFrame(event, delay: 0); continue }
         if data["dumpStats"] as? Bool == true`);
+  // A case owns the whole dump, including its host, nonce and injected state.
+  // The boundary command exists only in this generated test executable.
+  dump = replaceSite(dump, 'characterPath: String? = nil) {', 'characterPath: String? = nil) {\n    func runCase() -> Bool {');
+  dump = replaceSite(dump, 'if data["queueStage"]', `if data["gp4EndCase"] as? Bool == true {
+            FileHandle.standardOutput.write(Data(#"{"gp4EndCase":true}"#.utf8) + Data([10]))
+            ${variant === 'skip-case-reset' ? 'continue' : 'return true'}
+        }
+        if data["queueStage"]`);
+  const close = dump.lastIndexOf('\n}');
+  assert.ok(close > 0);
+  dump = dump.slice(0, close) + `\n    return false
+    }
+    while runCase() {}
+}
+`;
+  dump = replaceSite(dump, '    host.cursorStyle = "sprite"', `    defer {
+        host.readerFaulted = nil
+        host.ringEffects = nil
+        host.producerAck = nil
+        host.perch.stageEffects = nil
+        ringOrbitCache.removeAll()
+    }
+    host.cursorStyle = "sprite"`);
   source = source.slice(0, start) + dump + source.slice(end);
-  const path = join(root, 'host.swift'); writeFileSync(path, source); binary = join(root, 'host');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', binary],
+  const path = join(root, 'host.swift'); writeFileSync(path, source); const output = join(root, 'host');
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', output],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
-  assert.equal(built.status, 0, built.stderr); return binary;
+  assert.equal(built.status, 0, built.stderr);
+  return (binary = output);
 }
-function replay(frames) {
-  const result = spawnSync(host(), ['--stage-producer-dump', fixture], { input: frames.map(JSON.stringify).join('\n') + '\n',
-    encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim().split('\n').filter(Boolean).map(JSON.parse);
+let sessionHost, caseCount = 0, hostSpawns = 0;
+function startReplayHost() {
+  const child = spawn(host(), ['--stage-producer-dump', fixture], { timeout: 120000, killSignal: 'SIGKILL' });
+  child.once('spawn', () => { hostSpawns++; });
+  let stderr = '', error;
+  child.stderr.setEncoding('utf8').on('data', text => { stderr += text; });
+  child.on('error', failure => { error = failure; });
+  child.stdin.on('error', failure => { error = failure; });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const closed = new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal })));
+  return {
+    async replay(frames) {
+      child.stdin.write([...frames, { gp4EndCase: true }].map(JSON.stringify).join('\n') + '\n');
+      const rows = [];
+      for (;;) {
+        const line = await lines.next();
+        assert.equal(line.done, false, `host closed before the GP4 case boundary: code ${child.exitCode}, signal ${child.signalCode} ${error ?? ''} ${stderr}`);
+        const row = JSON.parse(line.value);
+        if (row.gp4EndCase === true) return rows;
+        rows.push(row);
+      }
+    },
+    async close() {
+      child.stdin.end();
+      const { code, signal } = await closed;
+      assert.equal(code, 0, `GP4 host exit ${code}, signal ${signal}: ${error ?? ''} ${stderr}`);
+    },
+  };
 }
+async function replay(frames) {
+  sessionHost ??= startReplayHost();
+  caseCount++;
+  return sessionHost.replay(frames);
+}
+let closing;
+function closeReplayHost() { return closing ??= sessionHost?.close(); }
+after(async () => {
+  try { await closeReplayHost(); }
+  finally {
+    process.stdout.write(`GP4 helper spawns=${hostSpawns} replay cases=${caseCount}\n`);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 const native = { skip: macCommandSkip('xcrun') };
 
-test('a previously planned drawing cannot apply while producer presentation is withheld', native, () => {
-  const rows = replay([{ queueStage: true }, frame(1, 'begin', { barrier: 0 }), { applyStage: true }]);
+test('a GP4 case starts with fresh host state', native, async () => {
+  const populated = await replay([frame(1, 'begin', { barrier: 0 }), baseline, admit, { dumpStats: true }]);
+  assert.deepEqual(populated.at(-1).retained, [3], 'the first case leaves a protected reference');
+  const fresh = (await replay([{ dumpStats: true }]))[0];
+  assert.deepEqual(fresh.retained, [], 'a fresh GP4 case has no protected references');
+  assert.equal(fresh.active, false);
+  assert.equal(fresh.applications, 1, 'the fresh host applies only its positive control drawing');
+});
+
+test('a previously planned drawing cannot apply while producer presentation is withheld', native, async () => {
+  const rows = await replay([{ queueStage: true }, frame(1, 'begin', { barrier: 0 }), { applyStage: true }]);
   assert.equal(rows[0].applications, 1, 'the delayed plan is a real nonempty positive drawing');
   assert.equal(rows.at(-1).applications, 1, 'no drawing application after producer ownership');
   assert.equal(rows.at(-1).presentation, null);
 });
 
-test('ring status anchors under drag and capture hold neither admit nor release producer targets', native, () => {
+test('ring status anchors under drag and capture hold neither admit nor release producer targets', native, async () => {
   for (const hold of ['drag', 'capture']) for (const route of ['dumpPublic', 'ringStatus']) for (const state of ['thinking', 'done', 'handback', 'paused', 'error']) {
     const status = { hand: 'status', nonce, seq: 6, state, pid: 42, windowId: 7, at: [850, 730], windowRect: bounds,
       ...state === 'done' ? { ok: true } : {} };
-    const rows = replay([frame(1, 'begin', { barrier: 0 }), baseline, admit, { hold }, { [route]: status }, { dumpStats: true }]);
+    const rows = await replay([frame(1, 'begin', { barrier: 0 }), baseline, admit, { hold }, { [route]: status }, { dumpStats: true }]);
     assert.deepEqual(rows.at(-1).retained, [3], `${hold}/${route}/${state} keeps exactly the action reference`);
     assert.deepEqual(rows.at(-1).references, [3]);
     assert.equal(rows.at(-1).active, true);
@@ -260,8 +332,8 @@ test('ring status anchors under drag and capture hold neither admit nor release 
   }
 });
 
-test('the host refuses a late observation and keeps its protected prefix', native, () => {
-  const rows = replay([frame(1, 'begin', { barrier: 0 }), baseline, admit, invalidate,
+test('the host refuses a late observation and keeps its protected prefix', native, async () => {
+  const rows = await replay([frame(1, 'begin', { barrier: 0 }), baseline, admit, invalidate,
     { mainQueueProducer: { ...observed, epoch: 0 } }, { dumpStats: true }]);
   assert.equal(rows[1].accepted, true, 'the baseline is a real collected certificate');
   assert.equal(rows.at(-2).accepted, false, 'a later invalidation revokes the observation at host application');
@@ -283,8 +355,12 @@ const shiftPlan = (plan, by) => ({ ...plan, positions: plan.positions.map(([time
   box: [plan.box[0] + by, plan.box[1] + by, plan.box[2], plan.box[3]] });
 const coveredBy = (plan, target) => visibleSweeps(plan).filter(box => intersects(box, target)).length;
 
-test('the overlap oracle reports a protected target the drawing covers, and none after the drawing moves clear', native, () => {
-  const control = replay([{ dumpStats: true }])[0].presentation;
+let oracleControl;
+test('the overlap oracle reports a protected target the drawing covers, and none after the drawing moves clear', native, async () => {
+  const control = variant === 'self-box-oracle' && process.env.GP4_ORACLE_CONTROL
+    ? JSON.parse(process.env.GP4_ORACLE_CONTROL)
+    : (await replay([{ dumpStats: true }]))[0].presentation;
+  if (!variant) oracleControl = control;
   const sweeps = visibleSweeps(control);
   assert.ok(sweeps.length > 0, 'the offline drawing control has nonzero opacity');
   const protectedTarget = sweeps[0];
@@ -310,9 +386,11 @@ function schedules() {
       for (const drop of ['none', 'invalidation', 'observation']) result.push({ scope, invalidationDelay, observationDelay, applicationDelay, drop });
   return result;
 }
-test('controlled native scheduler keeps every unsupported scope hidden across delayed and lost work', native, t => {
+test('controlled native scheduler keeps every unsupported scope hidden across delayed and lost work', native, async t => {
   let checkpoints = 0, applications = 0, overlaps = 0, segments = 0, pairs = 0, acceptedMaps = 0;
-  for (const s of schedules()) {
+  const cases = schedules();
+  assert.equal(cases.length, 810);
+  for (const s of cases) {
     const action = { ...admit, frame: { ...admit.frame,
       kind: s.scope === 'drag' ? 'drag' : s.scope === 'scroll' ? 'scroll' : s.scope === 'typing' ? 'type' : 'click' } };
     const input = [{ queueStage: true }, frame(1, 'begin', { barrier: 0 }), baseline, action];
@@ -333,7 +411,7 @@ test('controlled native scheduler keeps every unsupported scope hidden across de
       }
       input.push({ dumpStats: true });
     }
-    const rows = replay(input);
+    const rows = await replay(input);
     for (const r of rows) {
       checkpoints++;
       assert.deepEqual(r.retained, r.op === 'begin' || r.seq === 2 ? [] : [3]);
@@ -352,8 +430,9 @@ test('controlled native scheduler keeps every unsupported scope hidden across de
     }
   }
   assert.equal(applications, 0); assert.equal(overlaps, 0);
-  assert.ok(acceptedMaps >= schedules().length, 'the scheduler exercises accepted baseline observations');
-  t.diagnostic(`schedules=${schedules().length} checkpoints=${checkpoints} acceptedMaps=${acceptedMaps} presentationApplications=${applications} visibleSegments=${segments} rectanglePairs=${pairs} nonzeroOpacityOverlaps=${overlaps} enabledRecoveryScopes=0 clientFrames=literal`);
+  assert.ok(acceptedMaps >= cases.length, 'the scheduler exercises accepted baseline observations');
+  assert.deepEqual({ checkpoints, acceptedMaps, segments, pairs }, { checkpoints: 8370, acceptedMaps: 882, segments: 0, pairs: 0 });
+  t.diagnostic(`schedules=${cases.length} checkpoints=${checkpoints} acceptedMaps=${acceptedMaps} presentationApplications=${applications} visibleSegments=${segments} rectanglePairs=${pairs} nonzeroOpacityOverlaps=${overlaps} enabledRecoveryScopes=0 clientFrames=literal`);
 });
 
 test('one scheduler is fed through the real hand client and the host keeps that drawing hidden', native, async t => {
@@ -379,33 +458,43 @@ test('one scheduler is fed through the real hand client and the host keeps that 
   const input = [{ queueStage: true }, ...produced.slice(0, 3)];
   for (const frame of produced.slice(3)) input.push({ mainQueueProducer: frame }, { dumpStats: true });
   input.push({ applyStage: true }, { dumpStats: true });
-  const rows = replay(input);
+  const rows = await replay(input);
   assert.equal(rows.at(-1).presentation, null, 'the client schedule stays hidden on the host');
   assert.deepEqual(rows.at(-1).retained, [admit.seq]);
   assert.equal(rows.at(-1).collectionOnly, true);
   t.diagnostic(`realClientFrames=${produced.length} hostRows=${rows.length} literalSchedulerLoop=false`);
 });
 
-if (!variant) test('required broken variants fail behavioral assertions', { timeout: 900000 }, t => {
+if (!variant) test('required broken variants fail behavioral assertions', { timeout: 900000 }, async t => {
+  if (!native.skip && !oracleControl) oracleControl = (await replay([{ dumpStats: true }]))[0].presentation;
+  await closeReplayHost();
+  let allHostSpawns = hostSpawns;
   for (const [broken, pattern, assertion] of [ ['observation-after-invalidation', '^an observation', /later epoch revokes/],
     ['dropped-invalidation', '^a dropped', /refused invalidation must poison/],
     ['restore-reuses-certificate', '^change and restore', /old evidence is single use/],
     ['stop-retires-targets', '^Stop is', /Stop must invalidate rather than retire/],
+    ['skip-case-reset', '^a GP4 case', /a fresh GP4 case has no protected references/],
     ['status-anchor-target', '^ring status', /keeps exactly the action reference/],
     ['added-input-await', '^native dispatch', /input dispatch adds zero microtask awaits/],
     ['delayed-plan-applies', '^a previously', /no drawing application after producer ownership/],
     ['self-box-oracle', '^the overlap oracle', /moved clear of the protected target reports no overlap/] ]) {
-    const nativeSkip = ['status-anchor-target', 'delayed-plan-applies', 'self-box-oracle'].includes(broken) && macCommandSkip('xcrun');
+    const nativeSkip = ['skip-case-reset', 'status-anchor-target', 'delayed-plan-applies', 'self-box-oracle'].includes(broken) && macCommandSkip('xcrun');
     if (nativeSkip) { t.diagnostic(`variant=${broken} skipped: ${nativeSkip}`); continue; }
     const env = { ...process.env, GP4_VARIANT: broken, CLAUDE_CONFIG_DIR: mkdtempSync(join(root, 'lane-claude-')) };
+    if (broken === 'self-box-oracle') env.GP4_ORACLE_CONTROL = JSON.stringify(oracleControl);
     delete env.NODE_TEST_CONTEXT;
-    const result = spawnSync(process.execPath, ['--test', '--test-timeout=900000', '--test-name-pattern=' + pattern, new URL(import.meta.url).pathname], {
+    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=900000', '--test-name-pattern=' + pattern, new URL(import.meta.url).pathname], {
       env,
       encoding: 'utf8', timeout: 900000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 });
     writeFileSync(join(root, `variant-${broken}.log`), result.stdout + result.stderr);
     assert.equal(result.status, 1, broken + result.stdout + result.stderr);
     assert.match(result.stdout + result.stderr, /AssertionError|ERR_ASSERTION/, broken);
     assert.match(result.stdout + result.stderr, assertion, broken + ' must fail its expected behavioral assertion');
-    t.diagnostic(`variant=${broken} exit=${result.status}`);
+    const count = /GP4 helper spawns=(\d+) replay cases=(\d+)/.exec(result.stdout);
+    assert.ok(count, broken + ' must report helper launches');
+    allHostSpawns += Number(count[1]);
+    t.diagnostic(`variant=${broken} exit=${result.status} hostSpawns=${count[1]} replayCases=${count[2]}`);
   }
+  assert.ok(allHostSpawns <= 4, 'the full file and its mutants may launch at most four Swift hosts');
+  t.diagnostic(`totalGP4HelperSpawns=${allHostSpawns}`);
 });

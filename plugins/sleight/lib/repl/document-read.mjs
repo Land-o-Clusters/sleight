@@ -1,3 +1,4 @@
+import { unescapeTreeValue } from './tree-value.mjs';
 // Runtime-only display projection. The numbered tree remains the sole source
 // for guards and delivered-number admission. Only display hashes are retained.
 import { createHash } from 'node:crypto';
@@ -59,15 +60,26 @@ export function documentReadText(result, { label } = {}) {
         section.text.split('\n').some(line => /^\s*\d+\s|^Window:|^The focused UI element|^\[sleight:/.test(line))) throw Error('DRIVER_PROTOCOL');
     sections.set(section.element, section.text);
   }
+  // Native section references are traversal offsets. A previously sliced
+  // window can now print those controls out of numeric order.
+  if (document.byOffset && sections.size) {
+    const numbers = Array.from(tree.matchAll(/^\t*(\d+) /gm), match => Number(match[1]));
+    if (numbers.some((n, i) => n !== i)) {
+      const native = [...sections];
+      sections.clear();
+      for (const [i, text] of native) sections.set(numbers[i], text.replace(/^element (\d+) /gm,
+        (line, index) => numbers[index] === undefined ? line : 'element ' + numbers[index] + ' '));
+    }
+  }
   const found = new Set(), rows = [], lines = tree.split('\n');
   const headingLevels = new Map();
   for (const line of lines) {
     const match = /^\t*(\d+) heading (.*)$/.exec(line);
     if (!match) continue;
-    const fields = match[2].split(/, (?=(?:Description|Help|Value|Details|Placeholder|ID|URL|Selected text|Secondary Actions): )/);
+    const fields = match[2].split(/, (?=(?:Description|Help|Field Label|Value|Details|Placeholder|ID|URL|Selected text|Secondary Actions): )/);
     // Page text can sit in the title or in any later field, so a Value anywhere else makes
     // the level ambiguous. Only a line with exactly one Value lets the supplement drop its heading.
-    const values = fields.slice(1).filter(field => field.startsWith('Value: ')).map(field => field.slice(7));
+    const values = fields.slice(1).filter(field => field.startsWith('Value: ')).map(field => unescapeTreeValue(field.slice(7)));
     if (values.length === 1 && /^[1-6]$/.test(values[0])) headingLevels.set(Number(match[1]), Number(values[0]));
   }
   for (const line of lines) {

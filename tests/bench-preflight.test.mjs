@@ -29,7 +29,7 @@ for (const world of [false, true]) test(`turbo login preflight checks the actual
   t.after(() => { if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous; });
   const task = { name: 'fixture', browser: 'chrome', surface: 'sleight-turbo', prompt: 'Read http://127.0.0.1:1234/' };
   const actual = turboSetup({ task, repo: new URL('..', import.meta.url).pathname, dir: join(home, 'out'), prompt: task.prompt,
-    env: { HOME: home, PATH: '/usr/bin' } });
+    env: { HOME: home, PATH: '/usr/bin', SLEIGHT_RUNTIME: 'own' } });
   let checked;
   await fowlPreflight({ tasks: [task], model: 'opus', world, home, env: {} }, {
     spend() { assert.fail('unexpected spend'); }, fowlSocket() { assert.fail('unexpected monitor'); }, engineSockets() {},

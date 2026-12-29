@@ -110,7 +110,9 @@ test('files created under a 002 umask refuse until group-write access is removed
 });
 
 test('macOS per-account temp paths pass the complete authority and retain staging cleanup', { skip: process.platform !== 'darwin' }, async t => {
-  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'fd4b-temp-'));
+  const accountTemp = execFileSync('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR'],
+    { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' }).trim();
+  const directory = mkdtempSync(join(realpathSync(accountTemp), 'fd4b-temp-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   assert.match(directory, /^\/private\/var\/folders\/[^/]+\/[^/]+\/T\//);
   const file = join(directory, 'resume.txt'); writeFileSync(file, 'temporary bytes', { mode: 0o600 });

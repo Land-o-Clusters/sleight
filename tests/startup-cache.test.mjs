@@ -5,9 +5,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { createStartupCache, startupIdentity } from '../plugins/sleight/lib/startup-cache.mjs';
+import { createStartupCache, startupIdentity } from '../plugins/sleight/lib/legacy-engine/startup-cache.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
-import { INVENTORY_NOTE, INVENTORY_SENTENCE } from '../plugins/sleight/lib/engine-app-docs.mjs';
 import { trackTemp, removeTemp } from '../scripts/temp-leftovers.mjs';
 
 const init = { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } };
@@ -67,40 +66,6 @@ test('tool calls wait for the live handshake and tool-list verification', t => {
   h.reply({ jsonrpc: '2.0', id: 11, result: structuredClone(tools) });
   assert.equal(h.server.at(-1).id, 12);
 });
-for (const initial of [false, true]) test(`changing lean calls from ${initial} uses the live description and admits queued calls`, t => {
-  const { connect } = fixture(t);
-  const previous = warm(connect({ leanCalls: initial }));
-  const h = connect({ leanCalls: !initial });
-  h.send(initialization(10));
-  h.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-  h.send({ jsonrpc: '2.0', id: 11, method: 'tools/list' });
-  h.send({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'js', arguments: { code: '1' } } });
-  h.reply({ jsonrpc: '2.0', id: 10, result: structuredClone(init) });
-  h.reply({ jsonrpc: '2.0', id: 11, result: structuredClone(tools) });
-  assert.equal(h.client.some(msg => msg.id === 12 && msg.error), false,
-    JSON.stringify(h.client.find(msg => msg.id === 12)));
-  assert.ok(h.server.some(msg => msg.id === 12), 'the live tool list admits the queued call');
-  const description = h.client.find(msg => msg.id === 11).result.tools.find(tool => tool.name === 'js').description;
-  assert.equal(description.includes('Native calls: keep the app handle across calls.'), !initial);
-  assert.notEqual(description, previous.find(msg => msg.id === 2).result.tools.find(tool => tool.name === 'js').description);
-});
-for (const leanCalls of [false, true]) test(`lean calls ${leanCalls} reuses its selected cached description before the engine replies`, t => {
-  const { connect } = fixture(t);
-  const fresh = warm(connect({ leanCalls }));
-  const h = connect({ leanCalls });
-  h.send(initialization(10));
-  h.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-  h.send({ jsonrpc: '2.0', id: 11, method: 'tools/list' });
-  assert.deepEqual(h.client, fresh.map((msg, index) => ({ ...msg, id: index ? 11 : 10 })));
-  const description = h.client.find(msg => msg.id === 11).result.tools.find(tool => tool.name === 'js').description;
-  assert.equal(description.includes('Native calls: keep the app handle across calls.'), leanCalls);
-  h.send({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'js', arguments: { code: '1' } } });
-  assert.equal(h.server.some(msg => msg.id === 12), false, 'cached replies still wait for live verification');
-  h.reply({ jsonrpc: '2.0', id: 10, result: structuredClone(init) });
-  h.reply({ jsonrpc: '2.0', id: 11, result: structuredClone(tools) });
-  assert.ok(h.server.some(msg => msg.id === 12));
-  assert.equal(h.client.some(msg => msg.id === 12 && msg.error), false);
-});
 for (const [label, identity, params] of [
   ['engine version', { engine: '2', sleight: '1' }],
   ['sleight version', { engine: '1', sleight: '2' }],
@@ -115,6 +80,7 @@ for (const [label, identity, params] of [
   h.reply({ jsonrpc: '2.0', id: 3, result: structuredClone(init) });
   assert.equal(h.client.length, 1);
 });
+const FIRST_RULE = 'execute exactly one of the API calls shown below, optionally assigning its result to a variable. Do not add other API calls, waits, or snapshots to that invocation.';
 // The cache holds the engine's own replies, and the relay rewrites them for each session, so a relay setting changed
 // between sessions answers as a cold session with that setting would (SLEIGHT_FS race, 2026-10-19).
 for (const [label, options] of [
@@ -123,10 +89,8 @@ for (const [label, options] of [
   ['prompt variant', { prompt: 'lean' }],
   ['local tool schema', { localTools: { tools: [{ name: 'local', inputSchema: { type: 'object' } }] } }],
   ['change review', { changeReview: false }],
-  ['first-call steering (SLEIGHT_FS)', { firstCallSteering: true }],
-  ['first-call windows (SLEIGHT_TS3)', { firstCallWindows: true }],
 ]) test(`${label} change reuses the cached engine handshake and answers as a cold session`, t => {
-  const steering = { tools: [{ ...tools.tools[0], description: `Run code. ${INVENTORY_SENTENCE} Then act.` }, tools.tools[1]] };
+  const steering = { tools: [{ ...tools.tools[0], description: `Run code. On the first invocation, ${FIRST_RULE}` }, tools.tools[1]] };
   const cold = warm(fixture(t).connect(options), steering);
   const { connect } = fixture(t); warm(connect(), steering);
   const h = connect(options);
@@ -138,15 +102,15 @@ for (const [label, options] of [
   h.reply({ jsonrpc: '2.0', id: 2, result: structuredClone(steering) });
   assert.deepEqual(h.client, cold, 'the live replies verify without an error or a second answer');
 });
-test('SLEIGHT_FS flipped on between sessions keeps every call working (race 2026-10-19)', t => {
-  const steering = { tools: [{ ...tools.tools[0], description: `Run code. ${INVENTORY_SENTENCE} Then act.` }] };
-  const { connect } = fixture(t); warm(connect({ firstCallSteering: false }), steering);
-  const h = connect({ firstCallSteering: true });
+test('a wording switch flipped between sessions keeps every call working (race 2026-10-19)', t => {
+  const steering = { tools: [{ ...tools.tools[0], description: `Run code. On the first invocation, ${FIRST_RULE}` }] };
+  const { connect } = fixture(t); warm(connect({ firstCallBatch: false }), steering);
+  const h = connect({ firstCallBatch: true });
   h.send(initialization(10));
   h.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
   h.send({ jsonrpc: '2.0', id: 11, method: 'tools/list' });
   h.send({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'js', arguments: { code: '1' } } });
-  assert.match(h.client.find(msg => msg.id === 11).result.tools[0].description, new RegExp(INVENTORY_NOTE.slice(0, 20)));
+  assert.match(h.client.find(msg => msg.id === 11).result.tools[0].description, /sleight acquires the app/);
   h.reply({ jsonrpc: '2.0', id: 10, result: structuredClone(init) });
   h.reply({ jsonrpc: '2.0', id: 11, result: structuredClone(steering) });
   assert.ok(h.server.some(msg => msg.id === 12));
@@ -278,6 +242,19 @@ test('source changes sharing a plugin version change the cache identity', t => {
   const source = join(directory, 'lib/example.mjs'); writeFileSync(source, 'export const value = 1;');
   const server = { version: '1', command: '/fixture', args: [] };
   const before = startupIdentity(server, directory, {});
+  writeFileSync(source, 'export const value = 2;');
+  assert.notDeepEqual(startupIdentity(server, directory, {}), before);
+});
+test('changing a moved engine source changes the cache identity', t => {
+  const { directory } = fixture(t);
+  mkdirSync(join(directory, 'lib/legacy-engine/hand'), { recursive: true });
+  mkdirSync(join(directory, '.claude-plugin'));
+  writeFileSync(join(directory, '.claude-plugin/plugin.json'), JSON.stringify({ version: '1' }));
+  const source = join(directory, 'lib/legacy-engine/hand/relay-hand.mjs');
+  writeFileSync(source, 'export const value = 1;');
+  const server = { version: '1', command: '/fixture', args: [] };
+  const before = startupIdentity(server, directory, {});
+  assert.ok(before);
   writeFileSync(source, 'export const value = 2;');
   assert.notDeepEqual(startupIdentity(server, directory, {}), before);
 });

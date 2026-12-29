@@ -1,0 +1,33 @@
+Window: "418 I'm a teapot - HTTP | MDN", App: Firefox.
+0 standard window 418 I'm a teapot - HTTP | MDN, Secondary Actions: raise
+	1 container (collapsed) Description: 418 I'm a teapot - HTTP | MDN
+		2 toolbar Description: Browser tabs
+			3 tab group
+				4 tab (selected, checked, boolean) 418 I'm a teapot - HTTP | MDN, Value: 1
+					5 text 418 I'm a teapot - HTTP | MDN
+					6 button Close tab
+				7 button Description: Open a new tab (⌘T)
+			8 splitter
+			9 button Description: Search and manage tabs
+		10 toolbar Description: Navigation
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			12 button Description: Back
+			13 button (disabled) Description: Forward
+			14 button Description: Reload
+			15 splitter
+			16 container
+				17 button Description: View site information, Help: Verified by: Let's Encrypt
+				18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+					19 text developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+				20 button Description: Enter Reader View
+				21 button Bookmark this page (⌘D)
+			22 splitter
+			23 button Description: Account
+			24 button Description: Extensions
+			25 button Description: Firefox, Help: Open application menu
+		26 toolbar
+		27 container
+			28 container
+				29 scroll area
+					30 web area (focused) Description: 418 I'm a teapot - HTTP | MDN, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418
+The focused UI element is 30 web area (focused) Description: 418 I'm a teapot - HTTP | MDN, URL: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418

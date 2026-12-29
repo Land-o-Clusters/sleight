@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { lstatSync, writeFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, basename } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export function noHold() {
@@ -29,13 +29,28 @@ export function publishJSON(path, report) {
   const target = checkJSONOutput(path);
   writeFileSync(target, JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 }
-export function jsonChild(command, args, { onRecord = () => {}, onFault = () => {}, maxBytes = 64 * 1024 * 1024, detached = false } = {}) {
+export function jsonChild(command, args, { name = basename(command), onRecord = () => {}, onFault = () => {}, maxBytes = 64 * 1024 * 1024, detached = false } = {}) {
   const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], detached });
   let fault, exit, bytes = 0;
+  // Keep one record through early pipe/protocol errors and the final close.
+  // close follows stderr EOF, so the saved tail and exit status are complete.
+  let stderr = Buffer.alloc(0);
+  const helper = { name, code: null, signal: null, stderr: '', error: null };
   const records = [], waiters = [];
-  const reject = e => { if (!fault) onFault(e); fault ??= e; for (const w of waiters.splice(0)) w.reject(fault); };
-  child.stdin.on('error', reject); child.on('error', reject); child.stderr.resume();
-  const done = new Promise(resolveDone => child.once('close', (code, signal) => { exit = { code, signal }; reject(Error('CHILD_EXIT')); resolveDone(exit); }));
+  const reject = e => {
+    if (!fault) { fault = e; helper.error = e.code ?? e.message; e.helper = helper; onFault(e); }
+    for (const w of waiters.splice(0)) w.reject(fault);
+  };
+  child.stdin.on('error', reject); child.on('error', reject);
+  child.stderr.on('data', chunk => {
+    stderr = Buffer.concat([stderr, chunk]).subarray(-4096);
+    let start = 0;
+    while (start < stderr.length && (stderr[start] & 0xc0) === 0x80) start++;
+    helper.stderr = stderr.subarray(start).toString('utf8');
+  });
+  const done = new Promise(resolveDone => child.once('close', (code, signal) => {
+    exit = { code, signal }; Object.assign(helper, exit); reject(Error('CHILD_EXIT')); resolveDone(exit);
+  }));
   const lines = createInterface({ input: child.stdout });
   lines.on('line', line => {
     bytes += Buffer.byteLength(line);

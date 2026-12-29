@@ -1,5 +1,6 @@
-// The optional PATH command resolves Claude Code's current install on every invocation.
+// The optional PATH command follows plugin updates on every invocation.
 import * as fs from 'node:fs';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { userInfo } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,7 @@ const receiptName = 'settings-link.json';
 const privateFolder = home => path.join(home, 'Library/Application Support/sleight');
 // Self-contained because a plugin update may remove the version that wrote the shim. All components from the user's
 // home to the executable must be ordinary, owned by that user and not writable by a group or anyone else.
-export function resolveShimLauncher({ fs, path, home, config, recorded, uid = process.getuid() }) {
+export function resolveShimLauncher({ fs, path, home, config, recorded, codexHome, exact = false, uid = process.getuid() }) {
   const within = (file, root) => file.startsWith(root + path.sep);
   const safe = file => {
     if (!path.isAbsolute(file) || path.normalize(file) !== file || !within(file, home)) return false;
@@ -37,6 +38,32 @@ export function resolveShimLauncher({ fs, path, home, config, recorded, uid = pr
       fs.accessSync(bin, fs.constants.X_OK); return bin;
     } catch {}
   };
+  if (exact) {
+    const chosen = usable(recorded);
+    if (chosen) return chosen;
+  }
+  // Stay in the marketplace that created the link, even if Claude Code is installed too.
+  // Codex caches versions. Cursor caches commit IDs, so prefer the newest directory there.
+  const parent = path.dirname(recorded);
+  const missing = () => Error('sleight: no installed sleight launcher found. Reinstall sleight, then run its bin/sleight-mcp link in your terminal.');
+  for (const root of [path.join(home, '.codex'), path.join(home, '.cursor'), codexHome].filter(Boolean)) {
+    const base = path.join(root, 'plugins/cache');
+    if (!within(parent, home) || !within(parent, base) || !/^[^/]+\/sleight$/.test(path.relative(base, parent))) continue;
+    try {
+      const versions = /^\d+\.\d+\.\d+$/.test(path.basename(recorded));
+      const choices = [];
+      for (const name of fs.readdirSync(parent)) {
+        if (!(versions ? /^\d+\.\d+\.\d+$/ : /^[a-f0-9]{7,64}$/i).test(name)) continue;
+        const dir = path.join(parent, name), bin = usable(dir);
+        if (bin) choices.push({ name, bin, time: fs.lstatSync(dir).mtimeMs });
+      }
+      choices.sort((a, b) => versions ? b.name.localeCompare(a.name, 'en', { numeric: true }) : b.time - a.time);
+      if (choices.length) return choices[0].bin;
+    } catch {}
+    const fallback = usable(recorded);
+    if (fallback) return fallback;
+    throw missing();
+  }
   try {
     const entries = JSON.parse(fs.readFileSync(path.join(config || path.join(home, '.claude'), 'plugins/installed_plugins.json'), 'utf8')).plugins?.['sleight@sleight'];
     const users = Array.isArray(entries) ? entries.filter(e => e?.scope === 'user') : [];
@@ -44,7 +71,7 @@ export function resolveShimLauncher({ fs, path, home, config, recorded, uid = pr
   } catch {}
   const fallback = usable(recorded);
   if (fallback) return fallback;
-  throw Error('sleight: no installed sleight launcher found. Reinstall sleight, then run its bin/sleight-mcp link in your terminal.');
+  throw missing();
 }
 // Shared by recognition and the installed script. HOME cannot redirect this receipt: link records the OS home in the shim.
 export function verifyShim({ fs, path, createHash, home, self, uid = process.getuid(), sealedContent }) {
@@ -71,17 +98,17 @@ export function verifyShim({ fs, path, createHash, home, self, uid = process.get
     };
     const record = JSON.parse(sealedContent ?? read(receipt, 0o600, 4096));
     if (record.version !== 1 || !/^[a-f0-9]{64}$/.test(record.sha256) ||
-        createHash('sha256').update(read(target, 0o700, 32768)).digest('hex') !== record.sha256) throw Error();
+        ![record.sha256, record.nextSha256].includes(createHash('sha256').update(read(target, 0o700, 32768)).digest('hex'))) throw Error();
     return true;
   } catch { throw Error('sleight: shim integrity check failed. Relink sleight from its installed launcher in your terminal.'); }
 }
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
-export function shimText(recorded, home = userInfo().homedir) {
+export function shimText(recorded, home = userInfo().homedir, codexHome, exact = false) {
   const sealCheck = SETTINGS_BUILD_POLICY.enforce
     ? `const seals=await import(require('node:url').pathToFileURL(path.join(path.dirname(bin),'../lib/sealed-settings.mjs')).href),view=seals.observeSettingsFile(path.join(home,'Library/Application Support/sleight/settings-link.json'));if(!view?.enforcing)throw Error('SETTINGS_UNTRUSTED');(${verifyShim.toString()})({fs,path,createHash,home,self:process.argv[1],sealedContent:seals.trustedSettingsContent(view,'settings-link.json','deny')});`
     : '';
-  const script = `const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto'),home=${JSON.stringify(home)};(async()=>{(${verifyShim.toString()})({fs,path,createHash,home,self:process.argv[1]});const bin=(${resolveShimLauncher.toString()})({fs,path,home,config:process.env.CLAUDE_CONFIG_DIR,recorded:${JSON.stringify(recorded)}});${sealCheck}console.log(bin)})().catch(e=>{console.error(e.message);process.exit(1)})`;
-  return `#!/bin/sh\n${marker}\n# installPath: ${JSON.stringify(recorded)}\nAPP_NODE="\${SLEIGHT_CHATGPT_APP:-/Applications/ChatGPT.app}/Contents/Resources/cua_node/bin/node"\nif [ -x "$APP_NODE" ]; then NODE="$APP_NODE"; elif command -v node >/dev/null 2>&1; then NODE="$(command -v node)"; else echo 'sleight: install ChatGPT.app or Node.js to run sleight.' >&2; exit 1; fi\nTARGET="$("$NODE" -e ${quote(script)} "$0")" || exit 1\nexec "$TARGET" "$@"\n`;
+  const script = `const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto'),home=${JSON.stringify(home)};(async()=>{(${verifyShim.toString()})({fs,path,createHash,home,self:process.argv[1]});const bin=(${resolveShimLauncher.toString()})({fs,path,home,config:process.env.CLAUDE_CONFIG_DIR,recorded:${JSON.stringify(recorded)},codexHome:${JSON.stringify(codexHome)},exact:${exact}});${sealCheck}console.log(bin)})().catch(e=>{console.error(e.message);process.exit(1)})`;
+  return `#!/bin/sh\n${marker}\n# installPath: ${JSON.stringify(recorded)}\nAPP_NODE="\${SLEIGHT_CHATGPT_APP:-/Applications/ChatGPT.app}/Contents/Resources/cua_node/bin/node"\nif [ -x "$APP_NODE" ]; then NODE="$APP_NODE"; elif command -v node >/dev/null 2>&1; then NODE="$(command -v node)"; else echo 'sleight: install Node 25 or later from nodejs.org or Homebrew to run sleight.' >&2; exit 1; fi\nTARGET="$("$NODE" -e ${quote(script)} "$0")" || exit 1\nexec "$TARGET" "$@"\n`;
 }
 export function managedShim(home = userInfo().homedir) {
   const seals = observeSettingsFile(path.join(privateFolder(home), receiptName));
@@ -134,7 +161,7 @@ function folders(home, privateSettings = false) {
         folder === privateFolder(home) && (st.mode & 0o7777) !== 0o700) throw Error('the link folder must be an ordinary directory owned by you, without group or other write access');
   }
 }
-export async function linkCommand(op, args, { home = userInfo().homedir, recorded = install, env = process.env,
+export async function linkCommand(op, args, { home = userInfo().homedir, recorded = install, env = process.env, automatic = false,
   ask = askPerson, out = text => process.stdout.write(text) } = {}) {
   if (args.length || !['link', 'unlink'].includes(op)) { out('usage: sleight-mcp link|unlink\n'); return 2; }
   const file = path.join(home, '.local/bin/sleight'), target = path.join(home, '.local/bin', shimName), receipt = path.join(privateFolder(home), receiptName);
@@ -144,7 +171,22 @@ export async function linkCommand(op, args, { home = userInfo().homedir, recorde
     folders(home); fs.unlinkSync(target); fs.unlinkSync(file); fs.unlinkSync(receipt);
     out('Removed ~/.local/bin/sleight and its managed shim.\n'); return 0;
   }
-  if (!managedShim(home)) {
+  const hash = text => createHash('sha256').update(text).digest('hex');
+  const digest = (text, nextSha256) => JSON.stringify({ version: 1, sha256: hash(text), nextSha256 }) + '\n';
+  if (managedShim(home)) {
+    if (automatic) return 0;
+    const previous = fs.readFileSync(target, 'utf8');
+    const updated = shimText(recorded, home, env.CODEX_HOME, true);
+    const publish = bytes => writeFileAtomic(receipt, bytes, { mode: 0o600, exactMode: true });
+    if (previous !== updated) {
+      // Old shims check sha256. New shims also accept nextSha256 until link finishes.
+      publish(digest(previous, hash(updated)));
+      writeFileAtomic(target, updated, { mode: 0o700, exactMode: true, beforeRename() {
+        if (!managedShim(home) || fs.readFileSync(target, 'utf8') !== previous) throw Error('The managed command changed during link.');
+      } });
+    }
+    if (previous !== updated || JSON.parse(fs.readFileSync(receipt, 'utf8')).nextSha256) publish(digest(updated));
+  } else {
     try { fs.lstatSync(file); out('~/.local/bin/sleight already exists and was not made by sleight. Nothing changed.\n'); return 1; }
     catch (e) { if (e.code !== 'ENOENT') throw e; }
     try { fs.lstatSync(target); out('The shim already exists at ~/.local/bin/.sleight-shim-v1. Remove it in your terminal before relinking. Nothing changed.\n'); return 1; }
@@ -153,11 +195,11 @@ export async function linkCommand(op, args, { home = userInfo().homedir, recorde
     catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (!await ask('Create ~/.local/bin/sleight so you can run sleight menu? [y/N] ')) { out('No command created.\n'); return 0; }
     folders(home); folders(home, true);
-    const text = shimText(recorded, home);
+    const text = shimText(recorded, home, env.CODEX_HOME, !automatic);
     fs.writeFileSync(target, text, { mode: 0o700, flag: 'wx' });
     let saved = false;
     try {
-      fs.writeFileSync(receipt, JSON.stringify({ version: 1, sha256: createHash('sha256').update(text).digest('hex') }) + '\n', { mode: 0o600, flag: 'wx' });
+      fs.writeFileSync(receipt, digest(text), { mode: 0o600, flag: 'wx' });
       saved = true; fs.symlinkSync(shimName, file);
     } catch (error) { fs.unlinkSync(target); if (saved) fs.unlinkSync(receipt); throw error; }
   }

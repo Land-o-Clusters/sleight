@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { acquireLiveLock } from './live-lock.mjs';
 import { createAppHealthHelper, spawnAppHealthHelper } from '../plugins/sleight/lib/read-failure.mjs';
 import { discoverExtensions } from '../plugins/sleight/lib/browser-discovery.mjs';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const scrub = value => String(value).replace(/\/Users\/[^/\s"']+/g, '~');

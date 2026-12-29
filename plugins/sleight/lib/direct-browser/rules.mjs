@@ -4,7 +4,10 @@
 // synchronous providers. An allow consumes payment authority immediately before
 // dispatch. target carries final element metadata, prior metadata, page-observed
 // {terms:{page:{item,amount,payee,currency?},method}}, and the owning tab state.
-import { moneyConflicts } from '../payment-figures.mjs';
+import { moneyConflicts, moneyFigures } from '../payment-figures.mjs';
+
+import { paymentWords, pricedOrder } from './payment-signals.mjs';
+export { paymentWords, pricedOrder };
 
 const allow = Object.freeze({ verdict: 'allow' });
 const refuse = (message, capability = false) => ({ verdict: 'refuse', message: message + (capability || process.env.SLEIGHT_MT === '0' ? ' Use the engine browser path if needed.' : '') });
@@ -22,20 +25,18 @@ function nativeKeyboardInput(kind, target) {
       && ['payment', 'submit', 'formPayment'].every(key => el[key] === false));
 }
 const paymentPages = new WeakSet(), historyRequests = new WeakMap();
-export const paymentWords = text => /\b(?:pay|payment|purchase|buy|checkout|donate|subscribe|place order|complete order|order now|book now|upgrade|send money|charge)\b/i.test(text ?? '');
 const ordinary = new Set(['read', 'open', 'click', 'type', 'paste', 'press', 'select', 'check', 'uncheck', 'hover', 'scroll', 'drag', 'upload',
   'dialog', 'wait', 'back', 'forward', 'reload', 'viewport', 'close', 'keep', 'handoff', 'Target.createTarget']);
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const sameTerms = (a, b) => ['item', 'method', 'amount', 'payee', 'currency'].every(key => a?.[key] === b?.[key]);
 const sameDocument = (a, b) => ['session', 'turn', 'document', 'origin'].every(key => text(a?.[key]) && a[key] === b?.[key]);
 
-// Closure-free: pass to locator.evaluate in the target's own frame. Page words
+// Pass to trustedRead in the target's own frame. Page words
 // can only increase risk. Read visible text, aria-label and input value together.
-export function inspectElement(el, unused, read = (node, key) => { const value = node?.[key]; return typeof value === 'function' ? value.bind(node) : value; }, seal) {
+export function inspectElement(el, injected, read = (node, key) => { const value = node?.[key]; return typeof value === 'function' ? value.bind(node) : value; }, seal) {
   const get = (node, key) => Element.prototype.getAttribute.call(node, key) ?? '';
   const inputType = node => node instanceof HTMLInputElement ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'type').get.call(node).toLowerCase() : '';
   const words = node => [get(node, 'aria-label'), read(node, 'textContent'), get(node, 'value'), inputType(node) === 'image' ? get(node, 'alt') : ''].join(' ');
-  const payment = value => /\b(?:pay|payment|purchase|buy|checkout|donate|subscribe|place order|complete order|order now|book now|upgrade|send money|charge)\b/i.test(value);
   const type = inputType(el);
   // Form ownership stops at a shadow root, but a control in one still acts for the form around its host. Climb host by host.
   const enclosing = (node, selector) => {
@@ -72,9 +73,10 @@ export function inspectElement(el, unused, read = (node, key) => { const value =
   const button = tag === 'button' || role === 'button' || ['submit', 'image', 'button', 'reset'].includes(type);
   const state = { tag, role, kind: ['file', 'color'].includes(type) ? type : ['file', 'color'].includes(forwarded) ? forwarded : tag === 'select' ? 'select' : button ? 'button' : tag === 'a' || role === 'link' ? 'link' : 'text',
     form: !!form, connected: read(el, 'isConnected'), visible: rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none',
-    enabled: !read(el, 'matches')(':disabled') && get(el, 'aria-disabled') !== 'true', payment: payment(words(el)), accName,
+    enabled: !read(el, 'matches')(':disabled') && get(el, 'aria-disabled') !== 'true', payment: paymentWords(words(el)), accName,
     submit: ['submit', 'image'].includes(type) || tag === 'button' && !!form && get(el, 'type') !== 'button' && get(el, 'type') !== 'reset' ||
       button && /\b(?:save|submit|send|confirm|book|pay|place order|finish|complete)\b/i.test(words(el)) };
+  if ((button || state.kind === 'link') && pricedOrder(el, read, button)) state.payment = true;
   const nativeActivation = implicit => {
     const nativeURL = (node, href) => {
       if (!href) return false;
@@ -92,6 +94,7 @@ export function inspectElement(el, unused, read = (node, key) => { const value =
     const root = read(form, 'getRootNode')?.() ?? read(form, 'ownerDocument'), query = read(root, 'querySelectorAll');
     const candidates = query ? [...query('button,input')].filter(node => read(node, 'form') === form) : [...read(form, 'querySelectorAll')('button,input')];
     const submitter = control && isSubmitter(control) ? control : candidates.find(isSubmitter);
+    if (implicit && !explicit && submitter) state.orderEnter = pricedOrder(submitter, read);
     const override = submitter && read(submitter, 'getAttribute')('formaction');
     return nativeURL(form, override == null ? read(form, 'getAttribute')('action') : override);
   };
@@ -102,7 +105,7 @@ export function inspectElement(el, unused, read = (node, key) => { const value =
     if (/\bcc-|card|cvv|cvc/i.test(attrs)) return true;
     // Any cross-origin frame in a form may hold hosted payment fields (default path unchanged by fd2f).
     if (read(node, 'localName') === 'iframe') { try { return new URL(get(node, 'src'), location.href).origin !== location.origin; } catch { return true; } }
-    return (read(node, 'localName') === 'button' || ['submit', 'image'].includes(inputType(node))) && payment(words(node));
+    return (read(node, 'localName') === 'button' || ['submit', 'image'].includes(inputType(node))) && paymentWords(words(node));
   });
   // A candidate for navigation, not yet one: a plain http(s) link whose only payment word is "checkout". The element keeps its payment
   // classification until the caller has the page's listener evidence on the element and calls releaseNavigation, so every other caller of
@@ -111,20 +114,51 @@ export function inspectElement(el, unused, read = (node, key) => { const value =
   // non-anchor link; or a declarative handler attribute (on*, ping, Rails data-method, Turbo, Stimulus, htmx, Vue, Alpine, Angular).
   const href = get(el, 'href').replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
   const names = Element.prototype.getAttributeNames ? Array.from(Element.prototype.getAttributeNames.call(el)) : null;
-  const matched = words(el).match(/\b(?:pay|payment|purchase|buy|checkout|donate|subscribe|place order|complete order|order now|book now|upgrade|send money|charge)\b/gi) ?? [];
   state.navigation = state.payment && tag === 'a' && !button && state.kind === 'link' && !state.formPayment && href !== '' && !href.startsWith('#') &&
     (!/^[a-z][a-z0-9+.\-]*:/i.test(href) || /^https?:/i.test(href)) && ['', 'link'].includes(role.toLowerCase()) &&
-    matched.length > 0 && matched.every(word => word.toLowerCase() === 'checkout') &&
+    paymentWords(words(el), true) &&
     names !== null && !names.some(name => /^(?:ping$|on|data-(?:method|turbo|remote|action|confirm)|hx-|@|x-on|v-on|ng-|\(click\)|\[)/i.test(name)) &&
     !/[$\u20ac\u00a3\u00a5]\s*\d|\d\s*(?:usd|eur|gbp|dollars?|euros?)\b|\d[.,]\d{2}\b/i.test(words(el));
   if ((button || state.kind === 'link') && state.payment) state.submit = true;
   // Any script-driven button in a payment form (div[role=button], button type=button) can charge: its handler is invisible here.
   if (button && state.formPayment && !state.submit && get(el, 'type').toLowerCase() !== 'reset') { state.submit = true; state.scriptButton = true; }
   if (state.submit && state.formPayment) state.payment = true;
+  if (state.scriptButton && injected) state.promoPay = promoSubmit(el, form, read, injected);
   // Digest of the same node in the same step, for the click shield to compare with what it sealed.
   if (typeof seal === 'function') state.seal = seal(el, read);
   return state;
 }
+// Retain the last AI read's button identities and names for comparison with Chrome.
+function promoSubmit(el, form, read, injected) {
+  const name = node => {
+    const saved = node?._ariaRef;
+    if (saved?.role === 'button' && saved.ref && injected?._lastAriaSnapshotForQuery?.refs.get(node) === saved.ref) return saved.name;
+  };
+  const apply = name(el), text = read(el, 'innerText')?.trim(), controls = Array.from(read(form, 'elements')), at = controls.indexOf(el);
+  if (at < 1 || read(el, 'localName') !== 'button' || read(el, 'type') !== 'button' ||
+      ![apply, text].every(value => /^apply(?: code| coupon| discount| promo(?: code)?| voucher)?$/i.test(value)) ||
+      ['::before','::after'].some(part => !['none','normal','""',undefined].includes(getComputedStyle(el, part).content))) return;
+  const visible = node => read(node, 'checkVisibility')?.({ checkOpacity: true, checkVisibilityCSS: true }) &&
+    read(node, 'getBoundingClientRect')().width > 0 && read(node, 'getBoundingClientRect')().height > 0 &&
+    !read(node, 'closest')('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],dialog,[role="dialog"],[role="alertdialog"]') &&
+    !read(node, 'matches')(':disabled') && getComputedStyle(node).pointerEvents !== 'none';
+  const field = controls.slice(0, at).findLast(node => read(node, 'type') !== 'hidden');
+  if (!visible(el) || read(field, 'localName') !== 'input' || read(field, 'type') !== 'text' || read(field, 'form') !== form || !visible(field) ||
+      ![...['id','name','placeholder','aria-label'].map(k => read(field, 'getAttribute')(k)), ...Array.from(read(field, 'labels') ?? [], l => read(l, 'innerText'))]
+        .some(value => /^(?:enter )?(promo|coupon|discount|voucher)([ _-]?code)?(?:-input)?$/i.test(value?.trim()))) return;
+  const later = [];
+  for (const pay of controls.slice(at + 1)) {
+    if (read(el, 'contains')(pay)) return;
+    const label = name(pay);
+    if (!label || label.length > 256 || read(pay, 'form') !== form || !visible(pay)) continue;
+    const rect = read(pay, 'getBoundingClientRect')(), doc = read(pay, 'ownerDocument'), root = read(doc, 'documentElement');
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    if (x >= 0 && x < read(root, 'clientWidth') && y >= 0 && (y >= read(root, 'clientHeight') || read(pay, 'contains')(read(doc, 'elementFromPoint')(x, y))))
+      later.push([pay._ariaRef.ref, label, read(pay, read(pay, 'localName') === 'input' && ['button', 'submit'].includes(read(pay, 'type')) ? 'value' : 'innerText')?.trim()]);
+  }
+  if (later.length) return JSON.stringify([apply, text, later]);
+}
+inspectElement.helpers = [paymentWords, pricedOrder, moneyFigures, promoSubmit];
 
 // The caller read the listeners on the link and its descendants (closed-handle.mjs clickListeners): false means none for click,
 // mousedown, pointerdown, pointerup, auxclick or keydown. Only then does a navigation candidate stop being a payment. true or
@@ -171,7 +205,12 @@ export function textChord(key, el) {
 // Chrome takes text inserted into a single-line input as implicit submission when it is a lone line break.
 export const lineBreakRefusal = 'A line break in a single-line input acts like pressing Enter. Press Enter on it instead, or use the engine browser path';
 
+// Only the trusted context raises this bit, on the final element read.
+const charges = new WeakMap();
+export function markPayment(element, named) { charges.set(element, named); }
+
 export function intent(kind, target = {}) {
+  if (charges.has(target.element)) return { submit: true, payment: true };
   const key = keyClass(target.key).name ?? target.key?.split('+').at(-1), activation = kind === 'press' && ['Enter', 'Space'].includes(key);
   let submit = kind === 'submit', payment = false, plain = kind === 'submit';
   for (const el of [target.prior, target.element].filter(Boolean)) {
@@ -179,7 +218,7 @@ export function intent(kind, target = {}) {
     const sends = kind === 'click' || activation && (['Enter', 'Return'].includes(key) ? button || link || el.submit || el.form && (el.tag !== 'textarea' || keyClass(target.key).chord) : button);
     const submits = kind === 'submit' || sends && (el.submit || el.payment && (button || link) || el.form && activation);
     submit ||= !!submits;
-    payment ||= !!submits && (el.payment === true || el.formPayment === true);
+    payment ||= !!submits && (el.payment === true || el.formPayment === true || activation && key === 'Enter' && el.orderEnter === true);
   }
   if (kind === 'dialog' && target.accept === true) { payment ||= target.element?.payment === true || paymentWords(target.message); submit = payment; }
   return { submit, payment };
@@ -283,7 +322,8 @@ export function check(ctx, kind, target = {}) {
       const open = termsOf(target.terms.unchecked); if (complete(open) && named(open)) terms = open;
     }
     const ask = () => ({ verdict: 'confirm', terms });
-    if (!complete(terms) || !sameDocument(target, target)) return ask();
+    const ordinaryNamed = charges.get(el) === true && user && setting !== 'always';
+    if (!sameDocument(target, target) || !complete(terms) && !ordinaryNamed) return ask();
     let bank = payments.get(ctx); if (!bank) { bank = { used: new Set() }; payments.set(ctx, bank); }
     settleRefund(bank);
     if (kind === 'dialog' && bank.dialog &&
@@ -297,14 +337,27 @@ export function check(ctx, kind, target = {}) {
     const strict = setting === 'always';
     // One payment activation per user request, whichever kind of control it is: a script-driven button may be Apply or a
     // disguised charge, so it spends the same budget as the real submit. Past the budget, the user is asked through consume.
-    if (!(requested && !strict && !bank.used.has(requestKey)) && ctx.consent?.consume(terms, target) !== true) return ask();
+    const automatic = (requested || ordinaryNamed) && !strict && !bank.used.has(requestKey);
+    if (!automatic && (!complete(terms) || ctx.consent?.consume(terms, target) !== true)) return ask();
     // Remember what this activation spent so a quiet click on a closed-list control can give it back at the next payment check (deferRefund).
     target.paymentSpent = requestKey ? { requestKey, fresh: !bank.used.has(requestKey) } : undefined;
+    bank.order = automatic && kind === 'click' ? target.paymentSpent : undefined;
     if (requestKey) bank.used.add(requestKey);
     if (target.state) paymentPages.add(target.state);
-    bank.dialog = kind === 'dialog' ? undefined : { session: target.session, turn: target.turn, document: target.document, origin: target.origin, terms: { ...terms } };
+    bank.dialog = kind === 'dialog' || !complete(terms) ? undefined : { session: target.session, turn: target.turn, document: target.document, origin: target.origin, terms: { ...terms } };
     return allow;
   } catch { return refuse('Trusted rule evidence is unavailable.', true); }
+}
+
+// A signed veto before the first event can return only this automatic
+// debit. Never restore consent. Keep the fresh-read fence until delivery.
+const unsent = new WeakSet();
+export function returnUnsentOrder(ctx, target, submit) {
+  const bank = payments.get(ctx), spent = target.paymentSpent;
+  if (!spent?.fresh || bank?.order !== spent || target.state.submitUnconfirmed !== submit) return false;
+  bank.order = target.paymentSpent = bank.dialog = undefined;
+  unsent.add(submit);
+  return bank.used.delete(spent.requestKey);
 }
 
 // One state per document, retained across turns. Capture when the snapshot read
@@ -329,6 +382,6 @@ export function deliverSnapshot(state, snapshot) {
   state.snapshotNo = Math.max(state.snapshotNo ?? 0, snapshot.number);
   const submit = state.submitUnconfirmed;
   if (!submit || !Number.isFinite(submit.settledAt) || snapshot.number <= submit.snapshotNo ||
-      snapshot.capturedAt < submit.settledAt || snapshot.capturedAt < submit.startedAt + 1000) return false;
+      snapshot.capturedAt < submit.settledAt || !unsent.has(submit) && snapshot.capturedAt < submit.startedAt + 1000) return false;
   state.submitUnconfirmed = false; return true;
 }

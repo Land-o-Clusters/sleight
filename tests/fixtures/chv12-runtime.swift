@@ -114,7 +114,7 @@ if CommandLine.arguments.dropFirst().first == "--chv12-runtime" {
             let wide = runtime.wideWindows.count, shown = runtime.shown
             let clockPreserved = began == runtime.planBegan
             let reaction = runtime.reaction, installedReaction = runtime.installedReaction
-            if !protectsTarget { runtime.admitTargets(event, seq: 1, rect: nil, world: world(pair[direction]), turnEnd: false) }
+            if !protectsTarget { runtime.admitTargets(event, seq: 1, rect: nil, world: world(pair[direction]), turnEnd: false, now: 0.2) }
             _ = runtime.observe(0.2, world: world(pair[1].offsetBy(dx: 3, dy: 0)), reduced: true)
             rows.append(["hides": hides, "wide": wide, "shown": shown, "draws": draws, "reseats": reseats,
                 "clockPreserved": clockPreserved, "maximumSeatError": maximumSeatError, "distantWide": runtime.wideWindows.count,

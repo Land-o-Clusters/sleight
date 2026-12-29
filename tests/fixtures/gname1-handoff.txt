@@ -1,0 +1,74 @@
+Window: "Fjord mug · Tidewell Demo Shop", App: Firefox.
+0 standard window Fjord mug · Tidewell Demo Shop, Secondary Actions: raise
+	1 container (collapsed) Description: Fjord mug · Tidewell Demo Shop
+		2 toolbar Description: Browser tabs
+			3 tab group
+				4 tab (selected, checked, boolean) Fjord mug · Tidewell Demo Shop, Value: 1
+					5 text Fjord mug · Tidewell Demo Shop
+					6 button Close tab
+				7 button Description: Open a new tab (⌘T)
+			8 splitter
+			9 button Description: Search and manage tabs
+		10 toolbar Description: Navigation
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			12 button Description: Back
+			13 button (disabled) Description: Forward
+			14 button Description: Reload
+			15 splitter
+			16 container
+				17 button Description: View site information
+				18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5420/t/handoff/shop/product/fjord
+					19 text http://127.0.0.1:5420/t/handoff/shop/product/fjord
+				20 button Bookmark this page (⌘D)
+			21 splitter
+			22 button Description: Account
+			23 button Description: Extensions
+			24 button Description: Firefox, Help: Open application menu
+		25 toolbar
+		26 container
+			27 container
+				28 scroll area
+					29 web area (focused) Description: Fjord mug · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/product/fjord
+						30 container
+							31 container
+								32 text Tidewell Demo Shop
+							33 link Shop, URL: http://127.0.0.1:5420/t/handoff/shop/
+								34 text Shop
+							35 link Cart, URL: http://127.0.0.1:5420/t/handoff/shop/cart
+								36 text Cart
+							37 link Sign in, URL: http://127.0.0.1:5420/t/handoff/shop/account
+								38 text Sign in
+						39 container
+							40 heading Fjord mug, Value: 1
+								41 text Fjord mug
+							42 image Description: Fjord mug photo
+							43 container
+								44 text Colour: blue
+							45 container
+								46 text Price: $14.00
+							47 container
+								48 text Hand-glazed stoneware, 350 ml, microwave and dishwasher safe.
+							49 container
+								50 button Size guide
+								51 link Shipping rates, URL: http://127.0.0.1:5420/t/handoff/shop/shipping
+									52 text Shipping rates
+							53 container
+								54 container
+									55 text $14.00
+								56 button Add to cart
+		57 container
+	58 close button
+	59 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	60 minimize button
+61 menu bar (collapsed) Secondary Actions: cancel
+	62 Apple
+	63 Firefox, ID: _NS:15
+	64 File
+	65 Edit
+	66 View
+	67 History
+	68 Bookmarks
+	69 Tools
+	70 Window
+	71 Help
+The focused UI element is 29 web area (focused) Description: Fjord mug · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/product/fjord

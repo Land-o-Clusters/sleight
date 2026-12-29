@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -156,6 +157,7 @@ for (const pageRole of ['HTML Content', 'web area', 'AXWebArea']) {
   }
 }
 
+tableTest("sf6-root-focus table 159", test => {
 for (const [name, rawAfter, rawInitial = tree] of refusals) {
   const after = ordered(rawAfter), initial = ordered(rawInitial);
   test(`SF6 root focus refuses ${name}`, () => {
@@ -168,6 +170,7 @@ for (const [name, rawAfter, rawInitial = tree] of refusals) {
     assert.equal(f.events.filter(([event]) => event === 'typeText' || event === 'paste').length, 0);
   });
 }
+}, 669);
 
 for (const read of firefoxReads) test(`SF6 guard admits ${read.control} Firefox 158 read ${read.callId}`, async () => {
   // Call 1 exposes an unnamed text field at 27; call 2 exposes Memo at 32.
@@ -180,6 +183,7 @@ for (const read of firefoxReads) test(`SF6 guard admits ${read.control} Firefox 
 test('SF6 smoke fixture retains 91 unique element rows', () => {
   assert.equal(smokeRows.length, 91);
 });
+tableTest("sf6-root-focus table 183", test => {
 for (const [index, line] of smokeRows.entries()) {
   for (const pageRole of ['HTML Content', 'group']) {
     for (const method of ['typeText', 'paste']) test(`SF6 guard admits toolbar smoke row ${index + 1} in ${pageRole} via ${method}: ${line}`, async () => {
@@ -191,6 +195,7 @@ for (const [index, line] of smokeRows.entries()) {
     });
   }
 }
+}, 364);
 
 // Without web ancestry the container fallback still excludes navigation toolbars.
 for (const pageRole of ['group']) {

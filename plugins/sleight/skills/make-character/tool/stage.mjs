@@ -35,31 +35,81 @@ export function stageBlock(D) {
   return isCritter(D) ? critterStageBlock(D) : D.style === 'toon' ? humanStageBlock(D) : stageManifest(D);
 }
 
+export function rasterCrop(bounds, cell, frames, budget, medium = false) {
+  // One padded union across the animation keeps the paw fixed during frame changes.
+  const axis = (lo, hi, limit) => {
+    const start = Math.max(0, Math.min(...bounds.map(b => b[lo])) - 4);
+    const end = Math.min(limit, Math.max(...bounds.map(b => b[hi])) + 5);
+    const length = Math.max(192, end - start);
+    return [Math.min(start, limit - length), length];
+  };
+  const [x, w] = axis('minX', 'maxX', cell.w), [y, h] = axis('minY', 'maxY', cell.h);
+  for (const z of medium ? [1] : [2, 1.75, 1.5, 1.25, 1]) {
+    const width = Math.ceil(w*z), height = Math.ceil(h*z);
+    if (width <= 1024 && height <= 1024 && width * frames <= 4096 && width * height * frames <= budget)
+      return [x, y, width, height, z];
+  }
+  return null;
+}
+
 // The caller owns a private temporary directory. This renderer never writes into the plugin or user bank.
-export async function renderStage(id, output) {
+export async function renderStage(id, output, { dense = false, medium = false } = {}) {
   if (!CAST.includes(id)) throw Error('Unknown built-in character');
   const D = (await import(`./cast/${id}.mjs`)).default, block = stageBlock(D);
   const clips = isCritter(D) ? stageClips() : D.style === 'toon' ? STAGE_TOON_CLIPS : STAGE_CLIPS;
   fs.mkdirSync(join(output, 'stage'), { mode: 0o700 });
   const nest = (svg, x, w, key) => svg.replace(/id="([^"]+)"/g, `id="${key}_$1"`).replace(/url\(#([^)]+)\)/g, `url(#${key}_$1)`)
     .replace(/^<svg[^>]*>/, `<svg x="${x}" y="0" width="${w}" height="416" viewBox="0 0 ${w / 2} 208">`);
-  for (const c of clips) {
-    const state = block.states[c.name], lie = /^stage-(lie|lie-reach|lie-peek|sleep)$/.test(c.name);
-    const cell = state.cell ?? (lie ? block.lie?.cell : undefined) ?? block.cell;
-    const width = cell.w / 2;
-    const body = Array.from({ length: c.frames }, (_, i) => nest(renderPose(D, c, i, width), i * cell.w, cell.w, `c${i}`)).join('');
+  function rasterize(body, width, height) {
     const svg = join(output, 'render.svg'), png = join(output, 'render.png');
-    fs.writeFileSync(svg, `<svg xmlns="http://www.w3.org/2000/svg" width="${cell.w * c.frames}" height="${cell.h}">${body}</svg>`, { mode: 0o600 });
+    fs.writeFileSync(svg, `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`, { mode: 0o600 });
     execFileSync('/usr/bin/sips', ['-s', 'format', 'png', svg, '--out', png], { stdio: 'pipe', timeout: 10000, maxBuffer: 65536, killSignal: 'SIGKILL' });
     fs.chmodSync(png, 0o600);
-    const image = decodePNG(fs.readFileSync(png)), checked = checkStagePixels(image, c.frames, cell.w, cell.h);
+    return decodePNG(fs.readFileSync(png));
+  }
+  const priority = ['stage-think','stage-hang','stage-sit','stage-stand','stage-lie','stage-wait','stage-cheer'];
+  const rank = c => priority.includes(c.name) ? priority.indexOf(c.name) : priority.length;
+  const geometry = c => block.states[c.name].cell ?? (/^stage-(lie|lie-reach|lie-peek|sleep)$/.test(c.name) ? block.lie?.cell : undefined) ?? block.cell;
+  const pixels = c => geometry(c).w * geometry(c).h * c.frames;
+  let spare = 24_000_000 - clips.reduce((sum,c) => sum + pixels(c), 0);
+  for (const c of [...clips].sort((a,b) => rank(a)-rank(b))) {
+    const state = block.states[c.name], cell = geometry(c);
+    const width = cell.w / 2;
+    const body = Array.from({ length: c.frames }, (_, i) => nest(renderPose(D, c, i, width), i * cell.w, cell.w, `c${i}`)).join('');
+    const image = rasterize(body, cell.w * c.frames, cell.h), checked = checkStagePixels(image, c.frames, cell.w, cell.h);
     if (checked.problems.length || checked.warnings.length) throw Error(`Stage pixels refused: ${c.name}`);
     if (D.style !== 'toon' && (c.name === 'stage-point' || c.name === 'stage-cheer')) {
       renderPose(D, c, c.name === 'stage-cheer' ? 1 : c.frames - 1, width);
       const a = lastAnchors[c.name === 'stage-point' ? 'tip.r' : 'hand.r'];
       state.hotspot = { x: Math.round(a[0] * 2), y: Math.round(a[1] * 2) };
     }
-    const bytes = encodeWebPLossless(image);
+    let outputImage = image;
+    if (dense && block.filter === 'linear') {
+      const crop = rasterCrop(checked.bounds, cell, c.frames, spare + pixels(c), medium);
+      if (crop) {
+        const [x,y,w,h,z] = crop;
+        let candidate;
+        if (z === 1) {
+          // Medium already has one source pixel per backing pixel. Copy the checked rows verbatim.
+          candidate = { width: w * c.frames, height: h, data: Buffer.alloc(w * c.frames * h * 4) };
+          for (let i = 0; i < c.frames; i++) for (let row = 0; row < h; row++) {
+            const start = ((y + row) * image.width + i * cell.w + x) * 4;
+            candidate.data.set(image.data.subarray(start, start + w * 4), (row * candidate.width + i * w) * 4);
+          }
+        } else {
+          const packed = Array.from({ length: c.frames }, (_, i) =>
+            `<svg x="${i*w}" width="${w}" height="${h}" viewBox="${x} ${y} ${w/z} ${h/z}">${nest(renderPose(D,c,i,width),0,cell.w,'c'+i)}</svg>`).join('');
+          candidate = rasterize(packed, w * c.frames, h);
+        }
+        const check = checkStagePixels(candidate, c.frames, w, h);
+        if (!check.problems.length && !check.warnings.length) {
+          outputImage = candidate;
+          state.crop = crop;
+          spare += pixels(c) - w*h*c.frames;
+        }
+      }
+    }
+    const bytes = encodeWebPLossless(outputImage);
     if (bytes.length > 4 * 1024 ** 2) throw Error('Stage strip size exceeded');
     writePrivateFileAtomic(join(output, state.file), bytes);
   }

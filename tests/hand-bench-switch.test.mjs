@@ -78,7 +78,8 @@ test('the benchmark turbo worker gets the arm\'s SLEIGHT_HAND and SLEIGHT_TRACE,
 test('rounds.sh carries SLEIGHT_BENCH_HAND through its real-browser env -i branch', () => {
   const script = readFileSync(join(root, 'bench/fowl/rounds.sh'), 'utf8');
   const branch = script.slice(script.indexOf('if [ -n "$REAL" ]; then'), script.indexOf('fi\n', script.indexOf('if [ -n "$REAL" ]; then')));
-  assert.match(branch, /env -i[\s\S]*\$\{SLEIGHT_BENCH_HAND:\+SLEIGHT_BENCH_HAND="\$SLEIGHT_BENCH_HAND"\}[\s\S]*node tools\/rounds\.mjs/);
+  // clean_run is rounds.sh's env -i (gfw1); a harness switch such as this one stays named on its command line.
+  assert.match(branch, /clean_run [\s\S]*\$\{SLEIGHT_BENCH_HAND:\+SLEIGHT_BENCH_HAND="\$SLEIGHT_BENCH_HAND"\}[\s\S]*node tools\/rounds\.mjs/);
 });
 
 const line = (direction, msg) => JSON.stringify({ t: '2026-10-19T12:00:00.000Z', direction, msg });

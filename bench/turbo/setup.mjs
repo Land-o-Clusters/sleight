@@ -12,6 +12,8 @@ import { screenshotGuidance } from '../../plugins/sleight/lib/screenshot-guidanc
 // the prefix and skill switch it was measured with. require() keeps setup synchronous for the pinned runner.
 const firstRulesPath = fileURLToPath(new URL('../../plugins/sleight/lib/turbo-first-rules.mjs', import.meta.url));
 const turboFirstRules = existsSync(firstRulesPath) ? createRequire(import.meta.url)(firstRulesPath).turboFirstRules : undefined;
+const skillRulesPath = fileURLToPath(new URL('../../plugins/sleight/lib/skill-rules.mjs', import.meta.url));
+const installedSkillRules = existsSync(skillRulesPath) ? createRequire(import.meta.url)(skillRulesPath).skillRules : undefined;
 
 export const SURFACE = 'sleight-turbo';
 export const MEASUREMENT = 'v3 tools and worker boundary plus engine companion; V10 runtime join excluded';
@@ -40,9 +42,11 @@ export function turboSetup({ task, repo, dir, prompt, env = process.env, realBro
   // Like the installed surface, show an opaque browser id plus the application name.
   // Legacy rounds launch headless Chromium; the real gate supplies its visible browser.
   const browser = 'bbench', application = ' (' + ((realBrowser?.browser ?? task.browser) === 'helium' ? 'Helium' : 'Google Chrome') + ')';
-  // Keep setup synchronous for the pinned runner's require(). launch.mjs has
-  // top-level await, so read its same skill body without importing the launcher.
-  const rules = requestedSubmitRules(screenshotGuidance(readFileSync(new URL('../../plugins/sleight/skills/drive-mac-apps/'
+  // Keep setup synchronous for the pinned runner. New trees share the product
+  // projection without importing the launcher. Turbo's benchmark uses the engine companion.
+  // Project its browser section even on a host where the installed default would be Glide.
+  const rules = installedSkillRules ? installedSkillRules(undefined, { ...env, SLEIGHT_RUNTIME: 'engine', SLEIGHT_SKILL: 'default' }, 'darwin') :
+    requestedSubmitRules(screenshotGuidance(readFileSync(new URL('../../plugins/sleight/skills/drive-mac-apps/'
     + (env.SLEIGHT_PROMPT === 'lean' ? 'SKILL.lean.md' : 'SKILL.md'), import.meta.url), 'utf8')
     .replace(/^---\n[\s\S]*?\n---\n+/, '').trim(), env.SLEIGHT_SCREENSHOT_READS !== '0'), env);
   const section = /## Browsers\n[\s\S]*?(?=\n## |$)/;
@@ -58,14 +62,12 @@ export function turboSetup({ task, repo, dir, prompt, env = process.env, realBro
     command: `node "${join(repo, 'bench/turbo/engine-browser-guard.mjs')}" ${browser}` }] };
   return { command: common.command, args: common.args, settings: { ...common.settings, hooks: { PreToolUse: [guard] } },
     mcpServers: { 'plugin:sleight:computer': { command: join(repo, 'plugins/sleight/bin/sleight-mcp'),
-      // Native how-to is deferred from the turbo prefix, and arrives on native acquisition.
-      env: { SLEIGHT_SURFACES: 'browser,computer', SLEIGHT_SKILL: turboFirstRules ? 'default' : 'none', SLEIGHT_HAND: hand, ...(env.SLEIGHT_RS !== undefined ? { SLEIGHT_RS: env.SLEIGHT_RS } : {}) } },
+      // The explicit server below owns the browser tools and their grants.
+      env: { SLEIGHT_TURBO: '0', SLEIGHT_SURFACES: 'browser,computer', SLEIGHT_SKILL: turboFirstRules ? 'default' : 'none', SLEIGHT_HAND: hand, ...(env.SLEIGHT_RS !== undefined ? { SLEIGHT_RS: env.SLEIGHT_RS } : {}) } },
       // The worker's hand (H8) follows the same switch, and its hand-skipped and hand-shown events reach SLEIGHT_TRACE.
       'sleight-turbo': { command: process.execPath, args: [join(repo, 'bench/turbo/v3-server.mjs')],
       // SLEIGHT_TRACE comes from the arm's env (the real gate passes its traceEnv) or else the runner's own.
       env: { ...(realBrowser ? { SLEIGHT_TURBO_REAL_BROWSER: JSON.stringify(realBrowser) } : {}),
-        ...(env.SLEIGHT_LB12 === '0' || env.SLEIGHT_LB12 === '1' ? { SLEIGHT_LB12: env.SLEIGHT_LB12 } : {}),
-        ...(env.SLEIGHT_MC1 === '0' || env.SLEIGHT_MC1 === '1' ? { SLEIGHT_MC1: env.SLEIGHT_MC1 } : {}),
         ...(env.SLEIGHT_MT === '0' || env.SLEIGHT_MT === '1' ? { SLEIGHT_MT: env.SLEIGHT_MT } : {}),
         SLEIGHT_TURBO_ORIGINS: JSON.stringify(origins), SLEIGHT_TURBO_TASK: prompt, SLEIGHT_TURBO_METRICS: join(dir, 'turbo-metrics.jsonl'),
         SLEIGHT_HAND: hand, ...(env.SLEIGHT_TRACE ? { SLEIGHT_TRACE: env.SLEIGHT_TRACE }

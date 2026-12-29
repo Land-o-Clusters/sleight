@@ -1,7 +1,9 @@
+import { consentHostInputs, readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -12,7 +14,7 @@ import { swiftModuleCache } from '../bench/swift-cache.mjs';
 
 // Feed the optimized consent host through --channels-selftest, with all drawing and menu controls suppressed.
 const sourcePath = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname;
-const source = readFileSync(sourcePath, 'utf8');
+const source = readConsentHostSource(sourcePath);
 const section = name => source.match(new RegExp(`// BEGIN ${name}\\n([\\s\\S]*?)// END ${name}`))?.[1];
 const nonce = 'a'.repeat(64), other = 'b'.repeat(64);
 // pid 2^31-1 and window 2^32-1 belong to nothing, so the window lookup fails and nothing is drawn.
@@ -84,7 +86,7 @@ function build() {
   if (built) return built;
   const dir = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-hand-host-'))));
   const binary = join(dir, 'consent-host');
-  const result = spawnSync('/usr/bin/xcrun', helperCompileArgs('consent-host', { sources: [sourcePath], binary, moduleCache: swiftModuleCache() }), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const result = cachedSwiftc('/usr/bin/xcrun', helperCompileArgs('consent-host', { sources: consentHostInputs(dir, sourcePath), binary, moduleCache: swiftModuleCache() }), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr);
   return (built = binary);
 }

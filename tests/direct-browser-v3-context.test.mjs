@@ -573,3 +573,16 @@ test('own-runtime browser checks the full shared clipboard chord table before re
   assert.equal(inputs, 0); assert.equal(reads, 0);
   await f.ctx.dispose();
 });
+
+// PCARD1 19: the larger add-on read in the readPaymentPage test above blanks
+// amount. The real turbo gate refuses an incomplete operation before any card.
+test('PCARD1 19 turbo never puts a larger add-on into a payment card', async () => {
+  const presentations = [];
+  const f = blankedAmount(fixture(payText(terms), { ui: {
+    present: (...args) => presentations.push(args), authenticate: () => false,
+  } }));
+  const verdict = await f.ctx.check('click', f.target());
+  assert.equal(verdict.verdict, 'confirm');
+  assert.deepEqual(presentations, []);
+  await f.ctx.dispose();
+});

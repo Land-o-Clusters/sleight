@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
@@ -19,7 +20,7 @@ test('native guard excludes fixture apps and restores partial hiding on failure'
   if (process.env.CHV2B_AREA_BROKEN === 'left-hidden') source = source.replace('if app.hidden() { _ = app.unhide() }', 'if false { _ = app.unhide() }');
   if (process.env.CHV2B_AREA_BROKEN === 'stale-state') source = source.replace('let hidden = settle { !app.alive() || app.hidden() }', 'let hidden = app.hidden()');
   const file = join(root, 'area.swift'), binary = join(root, 'area'); writeFileSync(file, source);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compile, 0, compile.stderr);
   const result = spawnSync(binary, ['--selftest'], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });

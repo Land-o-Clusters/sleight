@@ -1,0 +1,79 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: Glide drag performs the real AX text move with WD5 spacing and no pointer or activation
+ok 1 - Glide drag performs the real AX text move with WD5 spacing and no pointer or activation
+  ---
+  duration_ms: 86.390583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: background double-click reaches the bound native window: await app.doubleClick(1);
+ok 2 - background double-click reaches the bound native window: await app.doubleClick(1);
+  ---
+  duration_ms: 101.205208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: background double-click reaches the bound native window: await app.click(1, { clickCount: 2 });
+ok 3 - background double-click reaches the bound native window: await app.click(1, { clickCount: 2 });
+  ---
+  duration_ms: 68.819667
+  type: 'test'
+  ...
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: open_file crosses the real Glide client without a legacy transport
+ok 4 - open_file crosses the real Glide client without a legacy transport
+  ---
+  duration_ms: 55.59675
+  type: 'test'
+  ...
+# Subtest: select_window crosses the real Glide client without a legacy transport
+ok 5 - select_window crosses the real Glide client without a legacy transport
+  ---
+  duration_ms: 2.966125
+  type: 'test'
+  ...
+# Subtest: menu_bar crosses the real Glide client without a legacy transport
+ok 6 - menu_bar crosses the real Glide client without a legacy transport
+  ---
+  duration_ms: 1.049625
+  type: 'test'
+  ...
+# Subtest: notifications crosses the real Glide client without a legacy transport
+ok 7 - notifications crosses the real Glide client without a legacy transport
+  ---
+  duration_ms: 0.905916
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: combined screenshot and tree survive the real worker and client as one capture
+ok 8 - combined screenshot and tree survive the real worker and client as one capture
+  ---
+  duration_ms: 56.573917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a bare yes from an attributed user turn never grants a Glide app
+ok 9 - a bare yes from an attributed user turn never grants a Glide app
+  ---
+  duration_ms: 53.960625
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 541.811708

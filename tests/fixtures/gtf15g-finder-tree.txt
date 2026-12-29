@@ -1,0 +1,6 @@
+				95 outline (focused) Description: list view, ID: ListView
+					96 row (selected) Secondary Actions: Show Default UI, Show Alternate UI
+						97 cell (focused, selected) Secondary Actions: Open Finder item
+							99 text field (selected, settable) Value: renamed.txt, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-12-03T11-33-53-588Z/sleight-finder-rename-1/Files-6f477d1c-946347c1fb916a8d/alpha.txt, Secondary Actions: Open Finder item, confirm
+						104 cell (focused, selected)
+The focused UI element is 104 cell (focused, selected)

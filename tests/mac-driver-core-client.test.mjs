@@ -42,7 +42,8 @@ const reply = (request, result = {}, extra = {}) => ({ protocol: DRIVER_PROTOCOL
         children.push(child); return child;
       } };
     };
-    const client = createMacDriverClient({ platform: 'darwin', prepare, ...options });
+    const { createClient = createMacDriverClient, ...clientOptions } = options;
+    const client = createClient({ platform: 'darwin', prepare, ...clientOptions });
     t.after(() => client.close());
     return { client, prepare, children, requests, handshakes, get prepares() { return prepares; } };
   }
@@ -68,6 +69,20 @@ if (process.argv.includes('--fake-helper')) {
         return true;
       });
     }
+  });
+  test('menu phase diagnostics retain fixed timing fields and discard provider content', async t => {
+    const diagnostics = [];
+    const { client, children } = fixture(t, undefined, { diagnostics: line => diagnostics.push(line) });
+    await client.request('health');
+    const record = { event: 'menu-path', phase: 'command-press', state: 'begin', elapsedMs: 200 };
+    const line = JSON.stringify({ ...record, title: 'PRIVATE', document: 'PRIVATE' }) + '\n';
+    children[0].stderr.write(line.slice(0, 17)); assert.deepEqual(diagnostics, []);
+    children[0].stderr.write(line.slice(17));
+    assert.deepEqual(diagnostics, ['sleight: menu path: ' + JSON.stringify(record)]);
+    for (const bad of [{ ...record, phase: 'PRIVATE' }, { ...record, state: 'PRIVATE' },
+      ...[-1, 600001, null, 'PRIVATE'].map(elapsedMs => ({ ...record, elapsedMs }))])
+      children[0].stderr.write(JSON.stringify(bad) + '\n');
+    assert.equal(diagnostics.length, 1); assert.doesNotMatch(diagnostics.join(''), /PRIVATE/);
   });
   test('focus belief diagnostics survive split stderr and strip every unapproved field', async t => {
     const diagnostics = [];
@@ -104,16 +119,65 @@ if (process.argv.includes('--fake-helper')) {
     assert.equal(diagnostics.length, 2);
     for (let i = 0; i < 70; i++) children[0].stderr.write(JSON.stringify(record) + '\n');
     assert.equal(diagnostics.length, 64);
+    await client.restart(); await client.request('health');
+    children.at(-1).stderr.write(JSON.stringify(record) + '\n');
+    assert.equal(diagnostics.length, 64, 'session cap survives helper retirement');
     assert.equal((await client.request('health')).protocol, DRIVER_PROTOCOL);
   });
-  test('late clipboard changes alone admit not-sent/read-first; every other code keeps its validator rule', async () => {
+  test('GAI3b menu and keyboard diagnostics share the session cap and kill an uncapped mutant', async t => {
+    async function check(createClient = createMacDriverClient) {
+      const diagnostics = [];
+      const { client, children } = fixture(t, undefined, { diagnostics: line => diagnostics.push(line), createClient });
+      await client.request('health');
+      for (let i = 0; i < 70; i++) children[0].stderr.write(JSON.stringify({ event: 'menu-path',
+        phase: 'command-press', state: 'begin', elapsedMs: i }) + '\n');
+      children[0].stderr.write(JSON.stringify({ event: 'keyboard-belief', beliefCleared: true,
+        fakeActiveMs: 20, elapsedMs: 25, guardMs: 1, snapshotMs: 1, beliefMs: 1, restoreMs: 1 }) + '\n');
+      assert.ok(!diagnostics.some(line => line.startsWith('sleight: focus belief: ')), 'keyboard and phase records share the cap');
+      assert.equal(diagnostics.filter(line => line.startsWith('sleight: menu path: ')).length, 64);
+    }
+    await check();
+    const url = new URL('../plugins/sleight/lib/driver-client.mjs', import.meta.url);
+    const original = await import('node:fs/promises').then(fs => fs.readFile(url, 'utf8'));
+    const anchor = "if (diagnosticCount >= 64) return;";
+    assert.equal(original.split(anchor).length, 2);
+    const source = original.replace(anchor, 'if (false) return;').replace(/from (['"])(\.[^'"]+)\1/g,
+      (_, q, path) => 'from ' + q + new URL(path, url).href + q);
+    const broken = (await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))).createMacDriverClient;
+    await assert.rejects(check(broken), { code: 'ERR_ASSERTION' });
+  });
+  // strip3 (D157): an unconfirmed cleanup is tried once and never holds the request.
+  test('GNT4 incomplete recovery stays private and does not hold the app', async t => {
+    let first = true;
+    const f = fixture(t, (request, child) => {
+      if (first) {
+        first = false;
+        child.stderr.write(JSON.stringify({ event: 'menu-belief-recovery', state: 'begin', pid: 42, processStart: '1.2', windowId: '7' }) + '\n');
+        child.send(reply(request, undefined, { ok: false, result: undefined,
+          error: { code: 'AX_TIMEOUT', message: 'timeout', unhealthy: true } }));
+      } else if (request.method === 'verifyWindowIdentity') child.send(reply(request, { window: { windowId: '7', processStart: '1.2', pid: 42 } }));
+      else if (request.method === 'recoverMenuBelief') child.send(reply(request, { beliefCleared: false, menuClosed: false }));
+      else child.send(reply(request, { window: { windowId: '7', processStart: '1.2' }, readId: 1, truncated: false,
+        text: 'Window: "Draft", App: TextEdit.\n0 standard window Draft' }));
+    });
+    await assert.rejects(f.client.request('recoverMenuBelief', {}), { code: 'METHOD_NOT_FOUND' });
+    await assert.rejects(f.client.health(), { code: 'AX_TIMEOUT', menuBeliefUnconfirmed: true });
+    const firstRead = await f.client.request('getAXState', { windowId: '7', processStart: '1.2' });
+    assert.match(firstRead.notices.join(' '), /cleanup unconfirmed; recovery released/);
+    assert.equal((await f.client.request('getAXState', { windowId: '7', processStart: '1.2' })).notices, undefined);
+    assert.equal(f.children.length, 2, 'cooperative incomplete recovery keeps its healthy peer');
+    assert.deepEqual(f.requests.map(row => row.method), ['health', 'verifyWindowIdentity', 'recoverMenuBelief', 'getAXState', 'getAXState']);
+  });
+  // strip2 F8 (D157): delivery and retry are checked each against its own set, without code pairings, so every
+  // declared code crosses with not-sent/read-first. CLIPBOARD_CHANGED still stops the turn.
+  test('every declared code crosses with not-sent/read-first, and a clipboard change stops the turn', async () => {
     for (const [code, row] of Object.entries(DRIVER_CODES)) {
       const result = await clipboardClientReply({ ok: false, error: {
         code, message: code, next: row.next, unhealthy: row.unhealthy,
         delivery: 'not-sent', retry: 'read-first',
       } });
       assert.equal(result.ok, false);
-      assert.equal(result.error.code, code === 'CLIPBOARD_CHANGED' ? code : 'DRIVER_PROTOCOL', code);
+      assert.equal(result.error.code, code, code);
       if (code === 'CLIPBOARD_CHANGED') assert.equal(result.error.next, 'stop-tell-user');
     }
   });
@@ -132,9 +196,13 @@ if (process.argv.includes('--fake-helper')) {
   test('clipboard change result metadata fails closed before mapping when malformed', async () => {
     for (const result of [
       { clipboardChanged: 'true' }, { clipboardChanged: null }, { clipboardChanged: 1 },
-      { clipboardChanged: true }, { clipboardChanged: true, delivery: 'sent-unverified', retry: 'safe' },
-      { clipboardChanged: true, delivery: 'not-sent', retry: 'read-first' },
+      { clipboardChanged: true }, { clipboardChanged: true, delivery: 'sent', retry: 'read-first' },
+      { clipboardChanged: true, delivery: 'not-sent', retry: 'later' },
     ]) assert.equal((await clipboardClientReply({ ok: true, result })).error.code, 'DRIVER_PROTOCOL');
+    // strip2 F8 (D157): a well-formed delivery and retry pair is no longer matched to each other. The change still stops.
+    for (const result of [{ clipboardChanged: true, delivery: 'sent-unverified', retry: 'safe' },
+      { clipboardChanged: true, delivery: 'not-sent', retry: 'read-first' }])
+      assert.equal((await clipboardClientReply({ ok: true, result })).error.code, 'CLIPBOARD_CHANGED');
     assert.equal((await clipboardClientReply({ ok: true, result: { clipboardChanged: false } })).ok, true);
   });
   test('changed-count evidence on an error stops the turn and retains retirement', async () => {
@@ -248,8 +316,9 @@ if (process.argv.includes('--fake-helper')) {
       const value = reply(r, undefined, { ok: false, result: undefined, error: { code: 'STALE_READ', message: 'bad', unhealthy: false } });
       value.error.next = 'none'; c.send(value);
     }],
-    ['unsafe disposition', (r, c) => c.send(reply(r, undefined, { ok: false, result: undefined,
-      error: { code: 'STALE_READ', message: 'bad', unhealthy: false, delivery: 'sent-unverified', retry: 'safe' } }))],
+    // strip2 F8 (D157) deleted the delivery/retry pairing, so sent-unverified/safe is no longer a fault. Malformed values are.
+    ['malformed disposition', (r, c) => c.send(reply(r, undefined, { ok: false, result: undefined,
+      error: { code: 'STALE_READ', message: 'bad', unhealthy: false, delivery: 'sent', retry: 'safe' } }))],
     ['missing mandatory retirement', (r, c) => c.send(reply(r, undefined, { ok: false, result: undefined,
       error: { code: 'AX_TIMEOUT', message: 'bad', unhealthy: false } }))],
     ['invalid UTF8', (r, c) => c.send(Buffer.from([255, 10]))],
@@ -308,17 +377,21 @@ if (process.argv.includes('--fake-helper')) {
     await assert.rejects(client.request('ping', { text: 'a'.repeat(1024) }), { code: 'DRIVER_LINE_LIMIT' });
     assert.equal(f.requests.length, 0);
   });
+  const axRead = { window: { windowId: '7', processStart: '1.2' }, readId: 1, truncated: false,
+    text: 'Window: "Draft", App: TextEdit.\n0 standard window Draft' };
   test('read conveniences pass depth and budget separately from transport timeout', async t => {
-    const f = fixture(t, (r, c) => c.send(reply(r, { params: r.params })));
-    const result = await f.client.getAXState('7', { processStart: '1.2', depth: 3, budgetMs: 400, timeoutMs: 500 });
-    assert.deepEqual(result.params, { windowId: '7', processStart: '1.2', depth: 3, budgetMs: 400 });
+    const f = fixture(t, (r, c) => c.send(reply(r, axRead)));
+    await f.client.getAXState('7', { processStart: '1.2', depth: 3, budgetMs: 400, timeoutMs: 500 });
+    assert.deepEqual(f.requests[0].params, { windowId: '7', processStart: '1.2', depth: 3, budgetMs: 400 });
   });
 
   test('read reuse is allowed only on the two AX read methods', async t => {
-    const f = fixture(t, (request, child) => child.send(reply(request, { params: request.params })));
+    const f = fixture(t, (request, child) => child.send(reply(request, { ...axRead, reused: true })));
     const params = { windowId: '7', processStart: '1.2', reuseIfUnchanged: 1 };
-    for (const method of ['getAXState', 'getAXStateAndScreenshot'])
-      assert.deepEqual((await f.client.request(method, params)).params, params);
+    for (const method of ['getAXState', 'getAXStateAndScreenshot']) {
+      await f.client.request(method, params);
+      assert.deepEqual(f.requests.at(-1).params, params);
+    }
     for (const method of ['getScreenshot', 'verifyWindowIdentity', 'click'])
       await assert.rejects(f.client.request(method, params), { code: 'INVALID_PARAMS' });
   });

@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm, stat } from 'node:fs/promises';
@@ -25,19 +26,11 @@ func run(_ mode: String) throws -> [DriverObject] {
     next += 1
     let params: DriverObject = method == "getAXState" ? ["windowId": "7", "processStart": "start"] :
       ["windowId": "7", "processStart": "start", "readId": 1, "args": args]
-    return try DriverRequest(["protocol": driverProtocol, "platform": "darwin", "nonce": nonce, "id": next,
+    let request = try DriverRequest(["protocol": driverProtocol, "platform": "darwin", "nonce": nonce, "id": next,
       "method": method, "params": params,
       "deadline": Int(Date().timeIntervalSince1970 * 1000) + 30000], nonce: nonce, previous: next - 1)
-  }
-  if mode.hasPrefix("stop-posted") {
-    var rows = [DriverObject]()
-    runtime.postReleaseEvent = { event, pid in
-      rows.append(["type": event.type == .flagsChanged ? "flagsChanged" : "keyUp",
-        "keyCode": Int(event.getIntegerValueField(.keyboardEventKeycode)), "flags": event.flags.rawValue, "pid": Int(pid)])
-    }
-    try runtime.releasePostedInput(["windowId": "7", "processStart": "start", "pid": 42,
-      "holds": mode == "stop-posted-caps" ? [["key": 57]] : [["key": 55], ["key": 56], ["key": 0]]])
-    return rows
+    if request.maySendInput { request.startGatePersonHistory(core.person.startRequestHistory(parentToken: nil)) }
+    return request
   }
   let read = try request("getAXState", [])
   _ = try core.readTree(["windowId": "7", "processStart": "start"], request: read)
@@ -89,18 +82,17 @@ test('ordinary cleanup preserves modifier types and Stop pairs flagsChanged with
     const source = original.replace(anchor,
       'if !(stop && release.type == "flagsChanged" && CommandLine.arguments.contains("--broken-stop")) { out.append(release) }')
       .replace('key.event.type == "flagsChanged" ? "flagsChanged" : "keyUp"',
-        'key.event.type == "flagsChanged" && !CommandLine.arguments.contains("--broken-ordinary") ? "flagsChanged" : "keyUp"')
-      .replace('57: 1 << 16, ', process.env.INT22D_MUTANT === 'd-release' ? '' : '57: 1 << 16, ')
-      .replace('changed.type = .flagsChanged', 'changed.type = CommandLine.arguments.contains("--broken-posted") ? .keyUp : .flagsChanged');
+        'key.event.type == "flagsChanged" && !CommandLine.arguments.contains("--broken-ordinary") ? "flagsChanged" : "keyUp"');
     const at = source.lastIndexOf('\ndriverMain()');
     assert.notEqual(at, -1);
     const path = join(root, 'main.swift'), binary = join(root, 'fixture');
     await writeFile(path, source.slice(0, at) + '\n' + entry);
-    const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', binary],
+    const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', binary],
       { timeout: 240000, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 65536 });
     assert.equal(compile.status, 0, compile.stderr);
     t.diagnostic('binaryBytes=' + (await stat(binary)).size);
-    const modes = ['ordinary', 'ordinary-key-events', 'stop-mid-chord', 'stop-held', 'stop-posted', 'stop-surviving', 'stop-posted-caps'];
+    // ggate-core checks the actual posted Hold pairs with their carried flags.
+    const modes = ['ordinary', 'ordinary-key-events', 'stop-mid-chord', 'stop-held', 'stop-surviving'];
     const run = (flags = []) => {
       const result = spawnSync(binary, flags, { input: modes.join('\n') + '\n',
         timeout: 10000, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 65536 });
@@ -111,12 +103,12 @@ test('ordinary cleanup preserves modifier types and Stop pairs flagsChanged with
       assert.deepEqual(rows[0].map(event => [event.type, event.keyCode, event.flags]),
         [['flagsChanged', 55, 1048576], ['flagsChanged', 55, 0]], 'ordinary cleanup must preserve flagsChanged');
       assert.deepEqual(rows[1].map(event => event.type), ['keyDown', 'keyUp']);
-      const masks = { 55: 1048576, 56: 131072, 57: 65536 };
-      for (const index of [2, 3, 4, 5, 6]) {
+      const masks = { 55: 1048576, 56: 131072 };
+      for (const index of [2, 3, 4]) {
         const events = rows[index];
         assert.ok(events.length > 0);
         let pairs = 0;
-        for (let at = index === 5 ? 2 : 0; at < events.length; at++) {
+        for (let at = index === 4 ? 2 : 0; at < events.length; at++) {
           const event = events[at], mask = masks[event.keyCode];
           if (event.type === 'flagsChanged' && mask && !(event.flags & mask)) {
             assert.deepEqual(events[at + 1], { ...event, type: 'keyUp' }, 'Stop flagsChanged must precede its explicit key-up');
@@ -127,26 +119,16 @@ test('ordinary cleanup preserves modifier types and Stop pairs flagsChanged with
         assert.ok(events.every(event => event.pid === 42));
         assert.equal(events.at(-1).flags, 0);
       }
-      assert.deepEqual(rows[4].map(event => [event.type, event.keyCode, event.flags]), [
-        ['flagsChanged', 55, 131072], ['keyUp', 55, 131072],
-        ['flagsChanged', 56, 0], ['keyUp', 56, 0], ['keyUp', 0, 0],
-      ], 'posted releases preserve remaining modifiers and plain keys stay key-up');
-      assert.deepEqual(rows[5].slice(0, 2).map(event => [event.type, event.keyCode, event.flags]), [
+      assert.deepEqual(rows[4].slice(0, 2).map(event => [event.type, event.keyCode, event.flags]), [
         ['flagsChanged', 56, 1179648], ['flagsChanged', 56, 1048576],
       ], 'ordinary refusal releases Shift while preserving inherited Command');
-      assert.deepEqual(rows[6].map(event => [event.type, event.keyCode, event.flags]), [
-        ['flagsChanged', 57, 0], ['keyUp', 57, 0],
-      ], 'flagsChanged modifier codes include Caps Lock');
-      assert.ok(rows[5].slice(2).length > 0);
-      assert.ok(rows[5].slice(2).every(event => event.keyCode === 55), 'Stop keeps the surviving Command release callback');
+      assert.ok(rows[4].slice(2).length > 0);
+      assert.ok(rows[4].slice(2).every(event => event.keyCode === 55), 'Stop keeps the surviving Command release callback');
     };
     const broken = process.env.INT22D_MUTANT;
-    verify(run(broken === 'a-keyboard' ? ['--broken-stop'] : broken === 'a-posted' ? ['--broken-posted'] : []));
+    verify(run(broken === 'a-keyboard' ? ['--broken-stop'] : []));
     await t.test('broken ordinary key-up cleanup is rejected', () => {
       assert.throws(() => verify(run(['--broken-ordinary'])), /ordinary cleanup must preserve/);
-    });
-    await t.test('broken posted modifier cleanup is rejected', () => {
-      assert.throws(() => verify(run(['--broken-posted'])), /Stop flagsChanged/);
     });
     await t.test('broken Stop key-up-only cleanup is rejected', () => {
       assert.throws(() => verify(run(['--broken-stop'])), /Stop flagsChanged/);

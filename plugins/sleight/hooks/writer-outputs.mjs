@@ -65,7 +65,7 @@ export function writerOutputs(name, args) {
   if (name === 'zip') return args.filter(a => !a.startsWith('-')).slice(0, 1);
   if (name === 'pax' && args.includes('-w')) return optionPaths(args, archive);
   if (name === 'split') return args.filter(a => !a.startsWith('-')).slice(1);
-  if (/^(?:rmdir|mkdir|mktemp|unlink|shred|link|patch|chown|chgrp|chflags)$/.test(name) ||
+  if (/^(?:rmdir|mkdir|mktemp|unlink|trash|shred|link|patch|chown|chgrp|chflags)$/.test(name) ||
       name === 'awk' && args.includes('inplace')) return args.filter(a => !a.startsWith('-'));
   return [];
 }

@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
+import { TREE_FIELD_KEY } from './repl/tree-value.mjs';
+import { treeRowFields } from './tree-fields.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('base64');
 const hidden = text => ({ redacted: true, length: text.length });
 const element = /^(\t*)(\d+) (.*)$/;
 const diff = /^[+~\-] ?\t*(?:\d+ )?[a-z]/m;
-const attribute = /(?:^|, | )(?<name>Selected text|Selected Text|SelectedText|Selected|Value|ID|Description|Help|URL|Secondary Actions): /g;
+const receiptFields = TREE_FIELD_KEY + '|Selected Text|SelectedText|Selected';
 
 // Remove sensitive nodes, continuation lines and descendants before any receipt hashing.
 // Unknown secure-field spellings in an upstream tree cannot be recognized here.
@@ -35,16 +37,15 @@ export function fieldObservation(text, excluded, selection) {
   for (const [i, line] of lines.entries()) {
     const match = element.exec(line);
     if (match) nodes.push({ depth: match[1].length, body: match[3] });
-    else if (nodes.length && (line.trim() || (i < lines.length - 1 && /\bValue:/.test(nodes.at(-1).body)))) nodes.at(-1).body += '\n' + line;
+    else if (nodes.length && (line.trim() || (i < lines.length - 1 &&
+      treeRowFields(nodes.at(-1).body, receiptFields).fields.some(([key]) => key === 'Value')))) nodes.at(-1).body += '\n' + line;
   }
   if (!nodes.length || nodes[0].depth !== 0 ||
       !/^(?:(?:standard|floating|system|dialog) window|window|sheet|dialog)\b/.test(nodes[0].body)) return undefined;
   const fields = [], structure = [], parents = [];
   for (const { depth, body } of nodes) {
-    const marks = [...body.matchAll(attribute)];
-    const attrs = new Map(marks.map((mark, i) => [mark.groups.name,
-      body.slice(mark.index + mark[0].length, marks[i + 1]?.index)]));
-    const prefix = body.slice(0, marks[0]?.index ?? body.length).replace(/,\s*$/, '');
+    const { prefix, fields: parsed } = treeRowFields(body, receiptFields);
+    const attrs = new Map(parsed);
     const role = /^(text entry area|text area|text field|pop up button|popup button|combo box|checkbox|check box|radio button|toggle button|row|cell|tab)(?=\W|$)/.exec(prefix)?.[1];
     // Dynamic values and state flags don't define an element's identity. Labels remain hashes.
     const identity = prefix.replace(/\([^)]*\)/g, '').trim() + '\0' + (attrs.get('Description') ?? '');

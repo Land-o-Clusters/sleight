@@ -213,8 +213,6 @@ for (const [value, range] of [['destination\n\n', { location: 12, length: 1 }],
     const main = { id: 11, title: 'document', bounds: h.bounds };
     const resolve = () => h.context.semanticPoints(h.request, 7, h.window(), main, undefined, 'to', 'area');
     assert.deepEqual(Array.from(resolve().to), [10, 67]);
-    vm.runInContext('dp7 = false', h.context);
-    assert.throws(resolve, /line/);
   });
 }
 

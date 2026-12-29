@@ -1,8 +1,103 @@
 import { test } from 'node:test';
+import { beforeGpay6 } from './fixtures/gpay6-guard.mjs';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
-import { guardedCode } from '../plugins/sleight/lib/document-scope.mjs';
-import { settleLoading } from '../plugins/sleight/lib/loading-settle.mjs';
+import { readFileSync } from 'node:fs';
+import { brotliDecompressSync } from 'node:zlib';
+import { registerHooks } from 'node:module';
+if (['loading', 'payment', 'consent', 'surface', 'glide-list'].includes(process.env.GPMI1_ENGINE_BYTES_MUTANT)) registerHooks({ load(url, context, next) {
+  const loaded = next(url, context);
+  const variants = { loading: ['loading-settle.mjs', '  const rows = value =>'],
+    payment: ['payment-gate.mjs', '  const BUTTON ='],
+    consent: ['consent-wall.mjs', '  const rows = [], stack = [], bodies = new Map();'],
+    surface: ['consent-wall.mjs', '  const surfaces = [], stack = [];'],
+    'glide-list': ['native-list-pick.mjs', '  const source = glide ? listPicker.toString() : engineListPickerSource();'] };
+  const [file, anchor] = variants[process.env.GPMI1_ENGINE_BYTES_MUTANT];
+  if (!url.endsWith('/' + file)) return loaded;
+  const source = String(loaded.source);
+  assert.equal(source.split(anchor).length, 2, 'engine-byte variant anchor occurs once');
+  return { ...loaded, source: source.replace(anchor, process.env.GPMI1_ENGINE_BYTES_MUTANT === 'glide-list'
+    ? '  const source = listPicker.toString();'
+    : '  /* broken: serialized bytes changed */\n' + anchor) };
+} });
+const { guardedCode } = await import('../plugins/sleight/lib/document-scope.mjs');
+const { listPicker } = await import('../plugins/sleight/lib/native-list-pick.mjs');
+const { runtimeHelperSource } = await import('../plugins/sleight/lib/repl/helpers.mjs');
+const { settleLoading } = await import('../plugins/sleight/lib/loading-settle.mjs');
+
+test('the serialized engine guard preserves glint5 bytes outside the frozen guard edits', () => {
+  // Generated from the named revision's modules. CI reads frozen data and
+  // needs neither Git history nor the historical modules at runtime.
+  const glint5 = JSON.parse(brotliDecompressSync(readFileSync(new URL('./fixtures/glint5-guards.json.br', import.meta.url))));
+  assert.equal(glint5.revision, 'ce5c07c6e2a1ff90b4d664c22bf9fcffb2503e43');
+  assert.deepEqual(glint5.cases.map(row => row.options), [{}, { prompt: 'lean' }, { dp1: false }]);
+  // Frozen before/after spans cover only the exact role checks and URL parser
+  // edited by PCARD2. Every other safety and loading-settle byte stays pinned.
+  const edits = JSON.parse(readFileSync(new URL('./fixtures/pglide1-guard-edits.json', import.meta.url)));
+  const paymentEdits = JSON.parse(readFileSync(new URL('./fixtures/pcard1-integrated-guard-edits.json', import.meta.url)));
+  const pauseEdits = JSON.parse(readFileSync(new URL('./fixtures/gpause1-integrated-guard-edits.json', import.meta.url)));
+  // lin160g: the list helper's early-timer top-up after its 600 ms repeat gap.
+  const listEdits = JSON.parse(readFileSync(new URL('./fixtures/lin160g-guard-edits.json', import.meta.url)));
+  // NL1 and NL1B change only Value parsing and embed the shared decoder. Restore
+  // those exact spans before applying the older frozen edits.
+  const valueEdits = JSON.parse(readFileSync(new URL('./fixtures/nl1-guard-edits.json', import.meta.url)));
+  // C2 adds a Glide-only dialect tag. Reverse those two literal changes
+  // before comparing the engine guard byte for byte with the reviewed build.
+  const glidePaymentEdits = [
+    { before: '!(checkoutLink(row) && !row.modal)',
+      after: "!(payment.treeFormat !== 'driver-escaped-url-v2' && checkoutLink(row) && !row.modal)" },
+    { before: "if (payment.treeFormat !== 'driver-escaped-url-v1') return '';",
+      after: "if (!['driver-escaped-url-v1', 'driver-escaped-url-v2'].includes(payment.treeFormat)) return '';" },
+  ];
+  // GPG1 makes enginePayment the one checkout-link rule for both runtimes: one span of the gate, from d0ca6c8ac's
+  // checkoutLink through its unresolved-target check. Reverse it before C2's tags.
+  const gpg1Edits = JSON.parse(readFileSync(new URL('./fixtures/gpg1-guard-edits.json', import.meta.url)));
+  // giv1g and giv1h adopted the shared AX field parser. These exact spans
+  // restore all three gint28 guard arms before the older edits are reversed.
+  const treeFieldEdits = JSON.parse(readFileSync(new URL('./fixtures/giv1-guard-edits.json', import.meta.url)));
+  // Exact serialized deltas from 3ea025ffd through the GPAY4 guard: the linked
+  // field name, explicit authorizers and a fresh observation on a bound stop.
+  const gpayEdits = JSON.parse(readFileSync(new URL('./fixtures/gpay4-guard-edits.json', import.meta.url)));
+  // GSFX4 shares the activation checks across payment and consent.
+  const activationEdits = JSON.parse(readFileSync(new URL('./fixtures/gsfx4-guard-edits.json', import.meta.url)));
+  // GSFX5 gives typed activations the same checks, with five exact serialized edits.
+  const typedActivationEdits = JSON.parse(readFileSync(new URL('./fixtures/gsfx5-guard-edits.json', import.meta.url)));
+  // strip2 F5 (D157) removed the field-name half of the embedded typing-field check (native-arguments.mjs). Its one
+  // span is reversed first, which restores int1 6a8688f30's serialized bytes exactly.
+  const fieldNameEdits = JSON.parse(readFileSync(new URL('./fixtures/strip2-f5-guard-edits.json', import.meta.url)));
+  const comparable = (code, options) => {
+    code = beforeGpay6(code);
+    const payment = paymentEdits.find(row => JSON.stringify(row.options) === JSON.stringify(options));
+    assert.ok(payment, 'each guard variant has exact frozen payment observations');
+    const pause = pauseEdits.find(row => JSON.stringify(row.options) === JSON.stringify(options));
+    assert.ok(pause, 'each guard variant has exact frozen quiet metadata edits');
+    for (const { before, after } of [...fieldNameEdits, ...typedActivationEdits, ...activationEdits, ...gpayEdits]) {
+      assert.equal(code.split(after).length, 2, 'exact safety edit occurs once');
+      code = code.replace(after, () => before);
+    }
+    for (const { before, after } of [...treeFieldEdits, ...gpg1Edits, ...glidePaymentEdits, ...valueEdits, ...pause.edits, ...payment.edits, ...edits, ...listEdits]) {
+      assert.ok(code.includes(after), 'exact frozen safety edit still present');
+      code = code.replace(after, () => before);
+    }
+    return code;
+  };
+  for (const { options, serialized } of glint5.cases) {
+    const actual = guardedCode(glint5.code, glint5.window, undefined, undefined, options);
+    const loading = settleLoading.toString();
+    assert.ok(serialized.includes(loading), 'glint5 loading function: ' + JSON.stringify(options));
+    assert.ok(actual.includes(loading), 'current loading function: ' + JSON.stringify(options));
+    assert.ok(Buffer.from(comparable(actual, options)).equals(Buffer.from(serialized)), 'guard outside frozen edits equals glint5 bytes: ' + JSON.stringify(options));
+  }
+});
+
+test('the Glide guard and REPL worker preserve the full Safari list matcher', () => {
+  const window = { title: 'Fixture', app: 'Safari' };
+  const source = listPicker.toString();
+  const glide = guardedCode('void 0;', window, undefined, undefined, { nativeDialect: 'glide' });
+  assert.ok(glide.includes(source));
+  assert.ok(runtimeHelperSource().includes(source));
+  assert.ok(!guardedCode('void 0;', window).includes(source));
+});
 
 const header = 'Window: "Dependent", App: Fixture.';
 const tree = row => `${header}\n0 standard window Dependent\n\t1 pop up button Parent\n\t${row}`;

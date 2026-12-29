@@ -1,0 +1,135 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: all seven named broken variants have unique production anchors
+ok 1 - all seven named broken variants have unique production anchors
+  ---
+  duration_ms: 1.003
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup payment mode default (broken variants: native-message, payment-setting)
+ok 2 - rt1-20 startup payment mode default (broken variants: native-message, payment-setting)
+  ---
+  duration_ms: 238.802833
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup payment mode always (broken variants: native-message, payment-setting)
+ok 3 - rt1-20 startup payment mode always (broken variants: native-message, payment-setting)
+  ---
+  duration_ms: 124.477333
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup payment mode never (broken variants: native-message, payment-setting)
+ok 4 - rt1-20 startup payment mode never (broken variants: native-message, payment-setting)
+  ---
+  duration_ms: 144.170167
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup default distinguishes a larger page figure (broken variant: payment-setting)
+ok 5 - rt1-20 startup default distinguishes a larger page figure (broken variant: payment-setting)
+  ---
+  duration_ms: 108.614791
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup never distinguishes a larger page figure (broken variant: payment-setting)
+ok 6 - rt1-20 startup never distinguishes a larger page figure (broken variant: payment-setting)
+  ---
+  duration_ms: 134.434125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: rt1-20 ambiguous amount in never mode asks once before dispatch (broken variant: native-message)
+ok 7 - rt1-20 ambiguous amount in never mode asks once before dispatch (broken variant: native-message)
+  ---
+  duration_ms: 219.716083
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: rt1-20 model-produced payment message gains no authority in default mode
+ok 8 - rt1-20 model-produced payment message gains no authority in default mode
+  ---
+  duration_ms: 120.422583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: rt1-20 model-produced payment message gains no authority in always mode
+ok 9 - rt1-20 model-produced payment message gains no authority in always mode
+  ---
+  duration_ms: 102.63625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 model-produced payment message gains no authority in never mode
+ok 10 - rt1-20 model-produced payment message gains no authority in never mode
+  ---
+  duration_ms: 103.277375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 a stored sealed flow fixture is loaded at Glide startup (broken variant: flow-startup)
+ok 11 - rt1-20 a stored sealed flow fixture is loaded at Glide startup (broken variant: flow-startup)
+  ---
+  duration_ms: 905.722625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-22 real desktop pane uses a named Glide handle and image block (broken variants: pane-admission, pane-contract)
+ok 12 - rt1-22 real desktop pane uses a named Glide handle and image block (broken variants: pane-admission, pane-contract)
+  ---
+  duration_ms: 293.564416
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-38 real mod record/replay/pane roundtrip lists replay at startup (broken variant: replay-startup)
+ok 13 - rt1-38 real mod record/replay/pane roundtrip lists replay at startup (broken variant: replay-startup)
+  ---
+  duration_ms: 447.634125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-38 replay reports malformed native input without hanging or dispatch
+ok 14 - rt1-38 replay reports malformed native input without hanging or dispatch
+  ---
+  duration_ms: 101.774791
+  type: 'test'
+  ...
+# Subtest: rt1-38 replay bridge retains final output acknowledgment before read delivery
+ok 15 - rt1-38 replay bridge retains final output acknowledgment before read delivery
+  ---
+  duration_ms: 0.564417
+  type: 'test'
+  ...
+# Subtest: rt1-38 replay bridge retains final output failure before read delivery
+ok 16 - rt1-38 replay bridge retains final output failure before read delivery
+  ---
+  duration_ms: 0.107916
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3371.549208

@@ -13,7 +13,7 @@ childProcess.spawn = (_command, _args, options) => spawn(process.execPath,
   [fileURLToPath(new URL('turbo-stuck-compiler.mjs', import.meta.url)), join(root, 'compiler.pid')], options);
 syncBuiltinESMExports();
 const inventory = { accepted: true, protocol: 1, helperMode: 'source', node: process.version,
-  files: ['peer-host.c', 'consent-host.swift'].map(name => ({ path: 'native/' + name,
+  files: ['peer-host.c', 'consent-host.swift', 'character-stage.swift'].map(name => ({ path: 'native/' + name,
     sha256: createHash('sha256').update(readFileSync(join(root, 'sources', name))).digest('hex') })) };
 try {
   await startInstalledV3Worker({ channel: process }, {

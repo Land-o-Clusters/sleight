@@ -1,0 +1,262 @@
+TAP version 13
+# Subtest: doctor reports the launcher Node and worker flags without probing another executable
+ok 1 - doctor reports the launcher Node and worker flags without probing another executable
+  ---
+  duration_ms: 0.7
+  type: 'test'
+  ...
+# Subtest: engine diagnosis omits the preview worker status regardless of Node flag support
+ok 2 - engine diagnosis omits the preview worker status regardless of Node flag support
+  ---
+  duration_ms: 0.133333
+  type: 'test'
+  ...
+# Subtest: missing worker flags refuse own diagnosis even with a cached helper: none
+ok 3 - missing worker flags refuse own diagnosis even with a cached helper: none
+  ---
+  duration_ms: 0.10725
+  type: 'test'
+  ...
+# Subtest: missing worker flags refuse own diagnosis even with a cached helper: --permission
+ok 4 - missing worker flags refuse own diagnosis even with a cached helper: --permission
+  ---
+  duration_ms: 0.071833
+  type: 'test'
+  ...
+# Subtest: missing worker flags refuse own diagnosis even with a cached helper: --allow-net
+ok 5 - missing worker flags refuse own diagnosis even with a cached helper: --allow-net
+  ---
+  duration_ms: 0.042125
+  type: 'test'
+  ...
+# Subtest: doctor names the fallback Node and never probes for the engine
+ok 6 - doctor names the fallback Node and never probes for the engine
+  ---
+  duration_ms: 0.073458
+  type: 'test'
+  ...
+# Subtest: GL2B doctor worker line includes candidate refusal reasons even when a later Node qualifies
+ok 7 - GL2B doctor worker line includes candidate refusal reasons even when a later Node qualifies
+  ---
+  duration_ms: 0.131875
+  type: 'test'
+  ...
+# Subtest: selection defaults to engine; own is explicit; invalid settings refuse without inspection
+ok 8 - selection defaults to engine; own is explicit; invalid settings refuse without inspection
+  ---
+  duration_ms: 0.091333
+  type: 'test'
+  ...
+# Subtest: unavailable platform never inspects the Mac build
+ok 9 - unavailable platform never inspects the Mac build
+  ---
+  duration_ms: 0.051709
+  type: 'test'
+  ...
+# Subtest: source failure and missing compilers fail; matching cached build needs no compiler
+ok 10 - source failure and missing compilers fail; matching cached build needs no compiler
+  ---
+  duration_ms: 0.087125
+  type: 'test'
+  ...
+# Subtest: compiler discovery uses selected developer files and never runs a command
+ok 11 - compiler discovery uses selected developer files and never runs a command
+  ---
+  duration_ms: 0.103375
+  type: 'test'
+  ...
+# Subtest: compiler discovery requires both Swift and Clang and handles missing selection
+ok 12 - compiler discovery requires both Swift and Clang and handles missing selection
+  ---
+  duration_ms: 0.061041
+  type: 'test'
+  ...
+# Subtest: build diagnosis hashes the same assembled source and peer as first-use compilation
+ok 13 - build diagnosis hashes the same assembled source and peer as first-use compilation
+  ---
+  duration_ms: 5.745209
+  type: 'test'
+  ...
+# Subtest: a linked binary cannot count as a compiled build
+ok 14 - a linked binary cannot count as a compiled build
+  ---
+  duration_ms: 1.168667
+  type: 'test'
+  ...
+# Subtest: missing or malformed source has no invented hash
+ok 15 - missing or malformed source has no invented hash
+  ---
+  duration_ms: 0.093333
+  type: 'test'
+  ...
+# Subtest: last probe reports counts and compares source receipts, not the executable hash
+ok 16 - last probe reports counts and compares source receipts, not the executable hash
+  ---
+  duration_ms: 1.130917
+  type: 'test'
+  ...
+# Subtest: newest invalid report cannot be replaced by an older passing report
+ok 17 - newest invalid report cannot be replaced by an older passing report
+  ---
+  duration_ms: 0.543042
+  type: 'test'
+  ...
+# Subtest: stopped, sitting and unconfirmed-cleanup probes remain labelled saved observations
+ok 18 - stopped, sitting and unconfirmed-cleanup probes remain labelled saved observations
+  ---
+  duration_ms: 0.778208
+  type: 'test'
+  ...
+# Subtest: unrelated JSON and linked reports are not read
+ok 19 - unrelated JSON and linked reports are not read
+  ---
+  duration_ms: 0.558834
+  type: 'test'
+  ...
+# Subtest: invalid probe values never print arbitrary report content
+ok 20 - invalid probe values never print arbitrary report content
+  ---
+  duration_ms: 0.947084
+  type: 'test'
+  ...
+# Subtest: oversized probe report is refused before reading bytes
+ok 21 - oversized probe report is refused before reading bytes
+  ---
+  duration_ms: 0.074416
+  type: 'test'
+  ...
+# Subtest: doctor own returns before all engine or host probes
+ok 22 - doctor own returns before all engine or host probes
+  ---
+  duration_ms: 0.525125
+  type: 'test'
+  ...
+# Subtest: doctor invalid returns before all engine or host probes
+ok 23 - doctor invalid returns before all engine or host probes
+  ---
+  duration_ms: 0.11525
+  type: 'test'
+  ...
+# Subtest: offline renderer diagnosis reports saved assistive-technology-running without live inspection
+ok 24 - offline renderer diagnosis reports saved assistive-technology-running without live inspection
+  ---
+  duration_ms: 0.538042
+  type: 'test'
+  ...
+# Subtest: offline renderer diagnosis reports saved value-changed-since without live inspection
+ok 25 - offline renderer diagnosis reports saved value-changed-since without live inspection
+  ---
+  duration_ms: 0.381459
+  type: 'test'
+  ...
+# Subtest: offline renderer diagnosis reports saved identity-changed without live inspection
+ok 26 - offline renderer diagnosis reports saved identity-changed without live inspection
+  ---
+  duration_ms: 0.347459
+  type: 'test'
+  ...
+# Subtest: offline renderer diagnosis reports saved lease-unavailable without live inspection
+ok 27 - offline renderer diagnosis reports saved lease-unavailable without live inspection
+  ---
+  duration_ms: 0.305125
+  type: 'test'
+  ...
+# Subtest: offline renderer diagnosis reports saved recovery-disabled without live inspection
+ok 28 - offline renderer diagnosis reports saved recovery-disabled without live inspection
+  ---
+  duration_ms: 0.282875
+  type: 'test'
+  ...
+# Subtest: offline renderer reasons accept only fixed strings
+ok 29 - offline renderer reasons accept only fixed strings
+  ---
+  duration_ms: 1.766083
+  type: 'test'
+  ...
+# Subtest: renderer diagnosis names each saved record and its pending reason without inspecting an app
+ok 30 - renderer diagnosis names each saved record and its pending reason without inspecting an app
+  ---
+  duration_ms: 0.606667
+  type: 'test'
+  ...
+# Subtest: renderer diagnosis accepts RTW2B bundleID records while new records use bundleId
+ok 31 - renderer diagnosis accepts RTW2B bundleID records while new records use bundleId
+  ---
+  duration_ms: 0.304917
+  type: 'test'
+  ...
+# Subtest: renderer diagnosis is inert with absent files and excludes unrelated or quarantined data
+ok 32 - renderer diagnosis is inert with absent files and excludes unrelated or quarantined data
+  ---
+  duration_ms: 0.376208
+  type: 'test'
+  ...
+# Subtest: renderer diagnosis refuses links, hardlinks, public modes and invalid content without printing it
+ok 33 - renderer diagnosis refuses links, hardlinks, public modes and invalid content without printing it
+  ---
+  duration_ms: 3.560125
+  type: 'test'
+  ...
+# Subtest: renderer diagnosis refuses linked or public record directories
+ok 34 - renderer diagnosis refuses linked or public record directories
+  ---
+  duration_ms: 0.544917
+  type: 'test'
+  ...
+# Subtest: renderer diagnosis never prepares, spawns, runs recovery or inspects live processes
+ok 35 - renderer diagnosis never prepares, spawns, runs recovery or inspects live processes
+  ---
+  duration_ms: 0.396
+  type: 'test'
+  ...
+# Subtest: GL1A 4: a symlinked glide-engine never supplies bytes for a build receipt
+ok 36 - GL1A 4: a symlinked glide-engine never supplies bytes for a build receipt
+  ---
+  duration_ms: 0.45275
+  type: 'test'
+  ...
+# Subtest: GL1A 13: a Glide build cannot supply the settings helper or confirmation host
+ok 37 - GL1A 13: a Glide build cannot supply the settings helper or confirmation host
+  ---
+  duration_ms: 15.517708
+  type: 'test'
+  ...
+# Subtest: CP1A2 doctor names the consent recipe for the next launch without claiming a live switch
+ok 38 - CP1A2 doctor names the consent recipe for the next launch without claiming a live switch
+  ---
+  duration_ms: 0.108209
+  type: 'test'
+  ...
+# Subtest: build lock reports its timestamp at age 1000 without changing files
+ok 39 - build lock reports its timestamp at age 1000 without changing files
+  ---
+  duration_ms: 0.666417
+  type: 'test'
+  ...
+# Subtest: build lock reports its timestamp at age 600001 without changing files
+ok 40 - build lock reports its timestamp at age 600001 without changing files
+  ---
+  duration_ms: 0.4575
+  type: 'test'
+  ...
+# Subtest: missing, malformed, linked and permissive locks remain read-only and cannot claim compilation
+ok 41 - missing, malformed, linked and permissive locks remain read-only and cannot claim compilation
+  ---
+  duration_ms: 1.006375
+  type: 'test'
+  ...
+# Subtest: build state includes the existing lock while the helper is missing
+ok 42 - build state includes the existing lock while the helper is missing
+  ---
+  duration_ms: 0.676917
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 163.859

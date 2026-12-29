@@ -10,6 +10,7 @@ import { encodePng, syntheticSheet, characterEnv } from './synthetic-character.m
 import { loadCharacter, resolveCharacterStates, checkBuiltinCharacter, builtinCharactersDirectory, installCharacter, prepareCharacterImport } from '../../plugins/sleight/lib/hand/character.mjs';
 import { characterFrame } from '../../plugins/sleight/lib/hand/character-frame.mjs';
 import { compileArgs, compileSwift, helperClient, HOST_SOURCE, ROOT } from './vc7-live.mjs';
+import { cursorTestFlags, readConsentHostSource } from '../consent-host-source.mjs';
 import { PrioritySpawner } from './c10-priority.mjs';
 import { createCostSampler, summarize } from './cost-sampler.mjs';
 import { collectHiddenControl, collectBracketedPhase, collectParkedInterval, stageScriptReceipt, stageMemoryFigures, STAGE_CONTROL_LAYOUT } from './stage-measurement.mjs';
@@ -177,7 +178,7 @@ export async function stageMeasurementBoundary(kind, collect) {
 export async function stageMeasuredSurface(options) {
   return stageMeasurementBoundary('fixture-seat', async () => {
     const check = await collectSurfaceCheck(options);
-    if (!check.valid) throw stageUnitFailure('fixture-seat', 'surface boundary refused', check);
+    if (!check.valid) throw stageUnitFailure('fixture-seat', `surface boundary refused: ${check.reason}`, check);
     return check;
   });
 }
@@ -472,13 +473,22 @@ export function installStageCharacter(base) {
   return { root, folder, frame: characterFrame(pack, { nonce: 'a'.repeat(64), seq: 0, resolve: resolveCharacterStates }) };
 }
 
+function suppliedStagePack(source) {
+  const pack = loadCharacter(source);
+  if (!pack.manifest.stage) throw Error('--character requires a pack with stage art');
+  return pack;
+}
+// Exercise the source substitutions and supplied pack reader without compiling, copying art or opening a fixture.
+export function stageOfflinePreflight(source) {
+  stageCostSource(readConsentHostSource(HOST_SOURCE));
+  if (source) return stageCharacterIdentity(suppliedStagePack(source), 'supplied pack');
+}
 export function prepareStageCharacter(work, source) {
   if (!source) {
     const character = installStageCharacter(work);
     return { ...character, identity: stageCharacterIdentity(loadCharacter(character.folder), 'synthetic') };
   }
-  const pack = loadCharacter(source);
-  if (!pack.manifest.stage) throw Error('--character requires a pack with stage art');
+  const pack = suppliedStagePack(source);
   const files = new Map(pack.files), identity = stageCharacterIdentity(pack, 'supplied pack');
   // A private benchmark id permits testing built-in art without bypassing or changing the installed built-in pins.
   files.set('character.json', Buffer.from(JSON.stringify({ ...JSON.parse(files.get('character.json')), id: 'stage-bench-art' })));
@@ -503,22 +513,30 @@ export function stageCostSource(source) {
   const marker = '    let tracked = spriteTrack(pid)';
   if (source.split(marker).length !== 2) throw Error('Stage microphone spawn observation seam changed');
   const snapshot = 'CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]';
-  if (source.split(snapshot).length !== 9) throw Error('Stage fixture window snapshot seam changed');
-  const badge = 'host?.showCharacterBadge(body, after: plan.duration,';
+  if (source.split(snapshot).length !== 7) throw Error('Stage fixture window snapshot seam changed');
+  const badge = 'host?.showCharacterBadge(body, after: badgeDelay,';
   if (source.split(badge).length !== 2) throw Error('Stage badge delay seam changed');
   return source.replace(marker, '    stageBenchRecordQuerySpawn(pid)\n' + marker)
     .replaceAll(snapshot, `stageBenchWorldSnapshot(${snapshot})`)
-    .replace(badge, 'host?.showCharacterBadge(body, after: stageBenchBadgeDelay(plan.duration),');
+    .replace(badge, 'host?.showCharacterBadge(body, after: stageBenchBadgeDelay(badgeDelay),');
 }
-export async function buildStageBench(work, { executeFile = execute } = {}) {
+export async function buildStageBench(work, { executeFile = execute, cloudRecording = false, cloudRig } = {}) {
   const main = join(work, 'main.swift'), bundle = join(work, 'StageCost.app'), binary = join(bundle, 'Contents/MacOS/consent-host');
   mkdirSync(join(bundle, 'Contents/MacOS'), { recursive: true });
   writeFileSync(join(bundle, 'Contents/Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>consent-host</string><key>CFBundleIdentifier</key><string>dev.sleight.stage-cost</string><key>CFBundleName</key><string>sleight stage fixture</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>`);
-  writeFileSync(main, privateStageHome(stageCostSource(readFileSync(HOST_SOURCE, 'utf8')), work), { mode: 0o600 });
+  let source = stageCostSource(readConsentHostSource(HOST_SOURCE));
+  if (cloudRecording) {
+    if (cloudRig) source = (await import('./cloud-rig.mjs')).instrumentRig(source, cloudRig);
+    const age = 'needsAge ? stageInputAge() : 0';
+    if (source.split(age).length !== 2) throw Error('Cloud input age seam changed');
+    source = source.replace(age, 'needsAge ? cloudInputAge() : 0');
+  }
+  writeFileSync(main, privateStageHome(source, work), { mode: 0o600 });
   const { swiftModuleCache } = await import('../swift-cache.mjs');
   await executeFile('/usr/bin/xcrun', helperCompileArgs('consent-host', {
-    sources: [main, join(ROOT, 'bench/hand/stage-fixture.swift')], binary, moduleCache: swiftModuleCache(),
-    settingsFlags: ['-D', 'SLEIGHT_STAGE_BENCH'],
+    sources: [main, join(ROOT, 'bench/hand/stage-fixture.swift'),
+      ...cloudRecording ? [join(ROOT, 'bench/hand/cloud-fixture.swift')] : []], binary, moduleCache: swiftModuleCache(),
+    settingsFlags: ['-D', 'SLEIGHT_STAGE_BENCH', ...cursorTestFlags, ...cloudRecording ? ['-D', 'CLOUD_RECORDING'] : []],
   }), { timeout: 300000, maxBuffer: 4 << 20 });
   return binary;
 }
@@ -1019,11 +1037,6 @@ export async function runLiveStage(opts, { acquireLock, signal, runtime = {} } =
           throw stageUnitFailure('host-crash', `stage fixture exited ${result.code ?? result.signal}`, { rows: session.rows, exit: result, partial });
       }
     };
-    const probe = await own('stage'), machine = { ...probe.ready.machine,
-      machineId, harnessNice: getPriority(),
-      watchdogMs: timing.watchdogMs, runTiming: timing, sleepAssertion: stageSleepArgs(process.pid), character: character.identity }; await release(probe);
-    const identity = stageIdentity(sourceCommit, character.identity, machine);
-    if (resumeEvidence) validateStageResume(resumeEvidence, { identity, sizes, targetStress: opts.targetStress === true, controlLayout: STAGE_CONTROL_LAYOUT });
     const loadTracker = makeStageLoadTracker({ readLoad, isHeld, check: () => {
       checkEnvironment();
       guard.signal.throwIfAborted(); if (awake.ended) throw Error('sleep assertion exited during stage run');
@@ -1032,6 +1045,22 @@ export async function runLiveStage(opts, { acquireLock, signal, runtime = {} } =
     monitor = setInterval(() => { try { qualify(); } catch (error) { guard.abort(error); } }, 1000);
     monitor.unref?.();
     const wait = async ms => { for (let remaining = ms; remaining > 0; remaining -= 1000) { qualify(); await pause(Math.min(1000, remaining)); } };
+    const probe = await own('stage'), machine = { ...probe.ready.machine,
+      machineId, harnessNice: getPriority(),
+      watchdogMs: timing.watchdogMs, runTiming: timing, sleepAssertion: stageSleepArgs(process.pid), character: character.identity };
+    const identity = stageIdentity(sourceCommit, character.identity, machine);
+    try {
+      if (resumeEvidence) validateStageResume(resumeEvidence, { identity, sizes, targetStress: opts.targetStress === true, controlLayout: STAGE_CONTROL_LAYOUT });
+      // Before spending a unit, check the unseeded probe exactly like a quiet baseline.
+      // A banner can cover the display for a few seconds. Never dismiss or exempt it.
+      for (let retries = 0; ; retries++) {
+        qualify();
+        const check = await collectSurfaceCheck({ session: probe, helper, surface: 'quiet', requiresPanel: false, boundary: 'preflight' });
+        if (check.valid) break;
+        if (!check.interfering.length || retries === 30) throw Error(`quiet surface preflight refused: ${check.reason}`);
+        await wait(1000);
+      }
+    } finally { await release(probe); }
     const hiddenControl = async (surface, size) => {
       qualify();
       let control;

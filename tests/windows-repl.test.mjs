@@ -157,7 +157,8 @@ test('worker environment and arguments exclude inherited Node loaders and creden
   assert.deepEqual(calls[0][2].execArgv, ['--permission',
     `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/repl/', import.meta.url))}`,
     `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/vendor/meriyah/dist/meriyah.min.mjs', import.meta.url))}`,
-    `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/preserve.mjs', import.meta.url))}`]);
+    `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/preserve.mjs', import.meta.url))}`,
+    `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/engine-surface.mjs', import.meta.url))}`]);
 });
 
 test('concurrent calls refuse and reset interrupts pending await', { skip: windowsWorkerSkip }, async t => {

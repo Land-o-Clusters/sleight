@@ -5,6 +5,7 @@ import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { wrongFieldEffects, fieldWrites } from '../plugins/sleight/lib/write-effect.mjs';
 import { createReadCompactor } from '../plugins/sleight/lib/compact-reads.mjs';
 import { recordings, replay } from '../bench/replay/safari-wrong-field.mjs';
+import { escapeTreeValue } from '../plugins/sleight/lib/repl/tree-value.mjs';
 
 const head = 'Window: "Form", App: Fixture.\n0 standard window Form\n\t1 container Shipping\n';
 const before = head + '\t\t26 combo box (settable, collapsed) Address\n\t\t53 text field (settable) Promo\n';
@@ -35,6 +36,21 @@ test('payment and credential recipients lead the notice', () => {
     const a = before.replace('text field (settable) Promo', `${role} (settable) ${label}`);
     const b = a.replace(`${label}\n`, `${label}, Value: street\n`);
     assert.match(wrongFieldEffects(code, a, b)[0].notice, new RegExp(`^sleight: ${expected} field received the text\\.`));
+  }
+});
+
+test('escaped backslashes and newlines preserve credential misdelivery warnings and correct-write silence', () => {
+  const initial = before.replace('Address\n', 'Address, Value: old\n')
+    .replace('text field (settable) Promo', 'secure text field (settable) Password');
+  for (const value of [String.raw`C:\Users\me`, 'first\nsecond', String.raw`literal\n`, 'first\nsecond\\path']) {
+    const source = `await app.setValue(26, ${JSON.stringify(value)});`;
+    const bad = initial.replace('Password\n', 'Password, Value: ' + escapeTreeValue(value) + '\n');
+    const effects = wrongFieldEffects(source, initial, bad);
+    assert.equal(effects.length, 1);
+    assert.equal(effects[0].isError, true);
+    assert.match(effects[0].notice, /^sleight: Credential field received the text\./);
+    const good = initial.replace('Value: old', 'Value: ' + escapeTreeValue(value));
+    assert.deepEqual(wrongFieldEffects(source, initial, good), []);
   }
 });
 

@@ -103,7 +103,7 @@ try {
   report.baseline = baseline;
   report.sources = sourceHashes();
   // Load after the lock: a queued run must not measure pre-edit imports under post-edit hashes.
-  ({ resolveServer } = await import('../plugins/sleight/lib/launch.mjs'));
+  ({ resolveServer } = await import('../plugins/sleight/lib/legacy-engine/engine-config.mjs'));
   ({ createAppHealthHelper } = await import('../plugins/sleight/lib/read-failure.mjs'));
   ({ guardedCode, readCode } = await import('../plugins/sleight/lib/document-scope.mjs'));
   ({ probeClient, benchmarkApproval } = await import('./double-keys-client.mjs'));

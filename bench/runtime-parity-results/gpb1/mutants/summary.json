@@ -1,0 +1,75 @@
+{
+  "sourceCommit": "de28c93d9189f7dfa52950a713f7fc568e3b044c",
+  "runs": [
+    {
+      "variant": "native-message",
+      "exitCode": 1,
+      "output": "native-message.tap",
+      "outputSha256": "b0e57cc7590aaf738b9c574a78bc4f9f5b48ff6a03176587512fa966d8ac3f2b",
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0
+    },
+    {
+      "variant": "payment-setting",
+      "exitCode": 1,
+      "output": "payment-setting.tap",
+      "outputSha256": "7e5da6c12273fd0818f091afcc7aabaf0bbce987326b57027684d40d4a45a8de",
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0
+    },
+    {
+      "variant": "flow-startup",
+      "exitCode": 1,
+      "output": "flow-startup.tap",
+      "outputSha256": "5ba33f672abbb57cbc75eb6093e95809b5f4b10e48cbcb53e0e0dafdc503b8c4",
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0
+    },
+    {
+      "variant": "replay-startup",
+      "exitCode": 1,
+      "output": "replay-startup.tap",
+      "outputSha256": "68932261ce9606ceb6cb68db288599c651f895bdbd5196bf15cea48d7ac662a4",
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0
+    },
+    {
+      "variant": "pane-admission",
+      "exitCode": 1,
+      "output": "pane-admission.tap",
+      "outputSha256": "723e6d1cf48f7b7072957625d54951271ce86d537fdc478cc27b3cce6fcbb0fc",
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0
+    },
+    {
+      "variant": "pane-contract",
+      "exitCode": 1,
+      "output": "pane-contract.tap",
+      "outputSha256": "d8e4944f30c004ac2ace168ad9888690ef6279c33cd0a7e9d29ff4ac72fb1dc2",
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0
+    },
+    {
+      "variant": "replay-ack",
+      "exitCode": 1,
+      "output": "replay-ack.tap",
+      "outputSha256": "5529d753ab6f7a8f969e33238ca306d4ab3122275b319cf292ab150b18d2a263",
+      "tests": 2,
+      "pass": 0,
+      "fail": 2,
+      "skipped": 0
+    }
+  ]
+}

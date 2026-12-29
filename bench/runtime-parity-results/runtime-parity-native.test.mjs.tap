@@ -1,0 +1,138 @@
+TAP version 13
+# Subtest: RT19 rows 33 and 35, real Swift core with fake AX and event providers
+    # Subtest: row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 1 - row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 171.525459
+      type: 'test'
+      ...
+    # Subtest: row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 2 - row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 59.623917
+      type: 'test'
+      ...
+    # Subtest: row 33: unavailable activation reports its recovery limitation without writes
+    ok 3 - row 33: unavailable activation reports its recovery limitation without writes
+      ---
+      duration_ms: 11.272083
+      type: 'test'
+      ...
+    # Subtest: row 33: a tree that stays at 11 nodes explicitly reports it
+    ok 4 - row 33: a tree that stays at 11 nodes explicitly reports it
+      ---
+      duration_ms: 13.376042
+      type: 'test'
+      ...
+    # Subtest: row 33: production getApp dispatch reaches the cold-tree retry
+    ok 5 - row 33: production getApp dispatch reaches the cold-tree retry # SKIP RTW2 gap: production getApp still calls readTree once instead of the leased renderer retry
+      ---
+      duration_ms: 10.175833
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space clicks refuse before posting
+    ok 6 - row 35: off-Space clicks refuse before posting
+      ---
+      duration_ms: 9.80425
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space typing refuses before focus belief or keys
+    ok 7 - row 35: off-Space typing refuses before focus belief or keys
+      ---
+      duration_ms: 9.427042
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space drag refuses noWindowsAvailable before posting
+    ok 8 - row 35: off-Space drag refuses noWindowsAvailable before posting
+      ---
+      duration_ms: 9.756875
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 7, including identical titles
+    ok 9 - row 35: Split View click refuses window 7, including identical titles
+      ---
+      duration_ms: 9.461208
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 7
+    ok 10 - row 35: Split View typing refuses window 7
+      ---
+      duration_ms: 9.578125
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 7
+    ok 11 - row 35: current-Space Split View drag refuses window 7
+      ---
+      duration_ms: 9.791458
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 7 with identical titles
+    ok 12 - row 35: ordinary current-Space click binds window 7 with identical titles
+      ---
+      duration_ms: 26.022291
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 7 with identical titles
+    ok 13 - row 35: ordinary current-Space typeText binds window 7 with identical titles
+      ---
+      duration_ms: 10.595834
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 7 with identical titles
+    ok 14 - row 35: ordinary current-Space drag binds window 7 with identical titles
+      ---
+      duration_ms: 1293.753625
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 8, including identical titles
+    ok 15 - row 35: Split View click refuses window 8, including identical titles
+      ---
+      duration_ms: 9.857333
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 8
+    ok 16 - row 35: Split View typing refuses window 8
+      ---
+      duration_ms: 9.436917
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 8
+    ok 17 - row 35: current-Space Split View drag refuses window 8
+      ---
+      duration_ms: 9.320209
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 8 with identical titles
+    ok 18 - row 35: ordinary current-Space click binds window 8 with identical titles
+      ---
+      duration_ms: 23.165667
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 8 with identical titles
+    ok 19 - row 35: ordinary current-Space typeText binds window 8 with identical titles
+      ---
+      duration_ms: 9.626541
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 8 with identical titles
+    ok 20 - row 35: ordinary current-Space drag binds window 8 with identical titles
+      ---
+      duration_ms: 1312.119292
+      type: 'test'
+      ...
+    1..20
+ok 1 - RT19 rows 33 and 35, real Swift core with fake AX and event providers
+  ---
+  duration_ms: 41157.500667
+  type: 'test'
+  ...
+# fake-only helper: 4206744 bytes
+1..1
+# tests 21
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 41238.695125

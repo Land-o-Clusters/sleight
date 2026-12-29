@@ -1,9 +1,11 @@
+import { stallHost } from './helpers/replay-stall.mjs';
 import { MOD_META } from './fixtures/mod-attribution.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createV3Bridge, createV3Frontend, serveV3Worker, applicationName, serverAppSecret } from '../plugins/sleight/lib/direct-browser/worker.mjs';
-import { prepareInstalledStartup, directBrowserRules, skillRules } from '../plugins/sleight/lib/launch.mjs';
+import { prepareInstalledStartup, skillRules } from '../plugins/sleight/lib/launch.mjs';
+import { directBrowserRules } from '../plugins/sleight/lib/legacy-engine/start.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { PassThrough } from 'node:stream';
 import { readFileSync } from 'node:fs';
@@ -13,6 +15,7 @@ import { PAUSED_NOTE } from '../plugins/sleight/lib/session-pause.mjs';
 import { createSessionPause } from '../plugins/sleight/lib/session-pause.mjs';
 import { createHandoffWaiter } from '../plugins/sleight/lib/direct-browser/handoff.mjs';
 import { createToolDispatcher } from '../plugins/sleight/lib/direct-browser/tools.mjs';
+import { localToolDefinitions } from './fixtures/local-tools.mjs';
 
 const browserAppCalls = [
   ['drag', { app: 'com.google.Chrome', from: [1, 2], to: [3, 4] }],
@@ -47,6 +50,16 @@ async function fixture(config = {}, tracePhase, bridgeOptions = {}, call, end) {
     forkWorker(path, args, options) { assert.match(path, /worker\.mjs$/); assert.deepEqual(args, []); forkOptions = options; queueMicrotask(() => session.ready()); return child; } });
   return { child, endpoint, events, bridge, forkOptions };
 }
+
+test('a deferred turbo worker inherits the engine fallback without changing the server environment', async () => {
+  const original = process.env.SLEIGHT_RUNTIME;
+  const f = await fixture({}, undefined, { runtime: 'engine' });
+  try {
+    assert.equal(f.forkOptions.env.SLEIGHT_RUNTIME, 'engine');
+    assert.equal(process.env.SLEIGHT_RUNTIME, original);
+  } finally { await f.bridge.detach(); }
+});
+
 test('private narration crosses worker IPC as call context, outside the runtime tool arguments', async () => {
   const received = [];
   const f = await fixture({}, undefined, {}, async (request, options) => { received.push({ request, say: options.say }); return { text: 'fixture', isError: false }; });
@@ -116,6 +129,7 @@ test('browser handoff fences concurrent reads while its presence signal is pendi
 
 for (const mode of ['continue', 'cancel', 'expiry', 'turn-end', 'worker-loss', 'cleanup-failure'])
 test(`away browser handoff fences engine js across worker IPC until ${mode}`, async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
   const cards = [], dismissed = [], trusted = new WeakSet();
   const waiter = createHandoffWaiter({ current: () => true, session: 's', turn: 't', timeoutMs: mode === 'expiry' ? 50 : 1000,
     ui: { authenticate: event => trusted.delete(event), dismiss: id => dismissed.push(id),
@@ -170,16 +184,37 @@ test(`away browser handoff fences engine js across worker IPC until ${mode}`, as
     await tick(); assert.equal(replies.length, before, 'id-less app calls are dropped');
   }
   const answer = (choice = 'continue') => { const card = cards.at(-1), event = { id: card.id, choice }; trusted.add(event); card.deliver(event); };
+  if (mode === 'continue') await stallHost(60);
   if (mode === 'continue') answer();
   else if (mode === 'cancel') answer('cancel');
   else if (mode === 'turn-end') await f.bridge.end();
   else if (mode === 'worker-loss') f.child.disconnect();
   else if (mode === 'cleanup-failure') answer('cancel');
-  else await new Promise(resolve => setTimeout(resolve, 80));
+  else {
+    await stallHost(150);
+    t.mock.timers.tick(49);
+    assert.deepEqual(dismissed, []);
+    t.mock.timers.tick(1);
+  }
   await tick(); await tick();
-  assert.deepEqual(dismissed, [cards[0].id]);
-  assert.equal(resumed, mode === 'continue' ? 1 : 0);
-  if (mode !== 'continue') { assert.ok(kept > 0); answer(); await tick(); assert.equal(resumed, 0); }
+  const settled = () => {
+    assert.equal(replies.filter(row => row.id === 'handoff').length, 1);
+    assert.equal(cards.length, 1);
+    assert.deepEqual(dismissed, [cards[0].id]);
+    assert.equal(resumed, mode === 'continue' ? 1 : 0);
+    assert.equal(outbound.some(row => row.params?.name === 'js'), false, 'no late engine acquisition');
+    assert.deepEqual(f.events.filter(([event]) => event === 'call').map(([, request]) => request.name), ['browser_tabs']);
+  };
+  settled();
+  if (mode !== 'continue') assert.ok(kept > 0);
+  answer(); await tick();
+  settled();
+  // Keep observing deferred callbacks through 80 ms total on expiry.
+  for (let ms = 0; ms < (mode === 'expiry' ? 30 : 10); ms++) {
+    t.mock.timers.tick(1);
+    await tick();
+  }
+  settled();
   if (mode === 'cleanup-failure') {
     assert.equal(f.bridge.handoffPending(), true, 'failed cleanup remains fenced in this turn');
     await f.bridge.end();
@@ -672,6 +707,31 @@ test('the selected application is named from trusted config, from a fixed list o
   assert.equal(applicationName('/x/Helium.app/Contents/MacOS/../../../Evil.app/Contents/MacOS/Evil'), undefined);
   assert.equal(applicationName(42), undefined);
 });
+for (const [name, args, reason] of [
+  ['select_window', { app: 'Fixture', title: 'Private', windowNumber: '1234' }, /windowNumber.*integer/],
+  ['open_file', { path: 'Private' }, /needs app/],
+  ['browser_act', { tab: 't1', steps: [{ do: 'click', text: 'Private' }] }, /click needs ref/],
+  ['browser_fill', { tab: 't1', fields: [{ value: 'Private' }] }, /fields needs ref/],
+  ['browser_read', { tab: 't1', links: 'Private' }, /links.*boolean/],
+  ['browser_tabs', { do: 'close' }, /close needs tab/],
+]) test(name + ' reports the field requirement without dispatch or values', async t => {
+  const f = await fixture(), clientIn = new PassThrough(), clientOut = new PassThrough();
+  let effects = 0;
+  const relay = createRelay({ clientIn, clientOut, serverIn: new PassThrough(), serverOut: new PassThrough(),
+    ...await prepareInstalledStartup(() => f.bridge), changeReview: false,
+    localTools: { tools: localToolDefinitions({}), target() { effects++; }, call() { effects++; } } });
+  t.after(async () => { relay.dispose(); await f.bridge.detach(); });
+  await f.bridge.bind({ ...f.bridge.bootstrapEnvelope(), event: 'begin', turn: 'turn1', text: 'read' });
+  const reply = new Promise(resolve => clientOut.once('data', data => resolve(JSON.parse(data).result)));
+  clientIn.write(JSON.stringify({ id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\n');
+  const result = await reply;
+  assert.equal(result.isError, true);
+  assert.equal(effects, 0);
+  assert.ok(!f.events.some(([event]) => event === 'call'));
+  assert.doesNotMatch(result.content[0].text, /Private|1234|Fixture|t1/);
+  assert.match(result.content[0].text, reason);
+});
+
 test('the installed launcher and relay advertise all five tools and plain results beside engine js', async () => {
   const f = await fixture();
   const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();
@@ -703,7 +763,7 @@ test('direct browser rules follow a native acquisition once without losing brows
   try {
     const prepared = await prepareInstalledStartup(() => f.bridge);
     relay = createRelay({ clientIn, clientOut, serverIn, serverOut, ...prepared, changeReview: false,
-      firstCallRules: directBrowserRules(skillRules(undefined, {}), prepared.directBrowser) });
+      firstCallRules: directBrowserRules(skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' }), prepared.directBrowser) });
     clientIn.write(JSON.stringify({ id: 1, method: 'tools/call', params: { name: 'js', arguments: { code: 'let app = await cua.getApp("Editor")' } } }) + '\n');
     serverOut.write(JSON.stringify({ id: 1, result: { content: [{ type: 'text', text: '## Computer Use\nNative reference.' }] } }) + '\n');
     assert.doesNotMatch(JSON.stringify(replies.find(row => row.id === 1)), /Turbo selects/);
@@ -732,7 +792,7 @@ for (const oldSubmit of [false, true]) test(`PF3 turbo first defers native how-t
   let relay;
   try {
     const prepared = await prepareInstalledStartup(() => f.bridge);
-    const rules = directBrowserRules(skillRules(undefined, {}), prepared.directBrowser);
+    const rules = directBrowserRules(skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' }), prepared.directBrowser);
     const firstCallRules = oldSubmit ? rules.replace("Submit in that call only when the user asked for that submit and the engine's confirmation policy\ndoesn't require confirming it. Otherwise stop before the final click.",
       "Submit in that call when requested and the engine's confirmation policy permits it. Otherwise stop before the final click.") : rules;
     relay = createRelay({ clientIn, clientOut, serverIn, serverOut, ...prepared, changeReview: false, firstCallRules });
@@ -862,7 +922,7 @@ test('the relay\'s begin frame lists the bundle ids the engine approved this ses
   const toServer = []; serverIn.on('data', bytes => toServer.push(...bytes.toString().trim().split('\n').map(JSON.parse)));
   let relay;
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
-  const approval = (id, app) => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: `Allow ${app}?`, mode: 'form',
+  const approval = (id, app) => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: `Allow Computer Use to use "${app}"?`, mode: 'form',
     requestedSchema: { type: 'object', properties: {} }, _meta: { connector_id: 'computer-use', persist: ['session'], riskLevel: 'low', tool_params: { app } } } });
   try {
     const prepared = await prepareInstalledStartup(() => f.bridge);
@@ -926,7 +986,7 @@ test('the relay\'s begin frame lists pre-approved bundle ids before the engine a
   const toServer = []; serverIn.on('data', bytes => toServer.push(...bytes.toString().trim().split('\n').map(JSON.parse)));
   let relay;
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
-  const approval = (id, app) => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: `Allow ${app}?`, mode: 'form',
+  const approval = (id, app) => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { message: `Allow Computer Use to use "${app}"?`, mode: 'form',
     requestedSchema: { type: 'object', properties: {} }, _meta: { connector_id: 'computer-use', persist: ['session'], riskLevel: 'low', tool_params: { app } } } });
   try {
     const prepared = await prepareInstalledStartup(() => f.bridge);

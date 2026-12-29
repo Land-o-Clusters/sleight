@@ -71,6 +71,8 @@ export function session(t, [, clientInfo, env], { panel = 'accept', away = false
     yes: (form, content = {}) => call({ id: form.id, result: { action: 'accept', content } }),
     press: async answer => { waiting.shift()(answer); await settle(); },
     said: id => client.find(row => row.id === id && row.result)?.result.content?.map(c => c.text).join('\n'),
+    // A host that may answer a form by itself gets a second to do it before Claude is told to fetch the person.
+    told: async id => { for (let n = 0; h.said(id) === undefined && n < 150; n++) await new Promise(resolve => setTimeout(resolve, 10)); return h.said(id); },
     engineGot: id => server.find(row => row.id === id && row.result)?.result };
   return h;
 }

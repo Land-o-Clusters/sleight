@@ -1,6 +1,7 @@
 // Recovery only: no launch, worker, host authentication, or ownership-record mutation.
+import { clearLiveLock, verifyRetainedLiveLock } from './live-lock.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, constants, ftruncateSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync, rmdirSync, writeSync } from 'node:fs';
+import { closeSync, constants, ftruncateSync, lstatSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
@@ -255,8 +256,10 @@ export async function recoverElectronRun({ planPath, continuationPath, sourceRoo
     pinnedLock = owned(lockPath, true);
     const verifyLock = () => {
       const current = owned(lockPath, true);
-      if (current.dev !== plan.lock?.dev || current.ino !== plan.lock?.ino || (current.mode & 0o7777) !== (pinnedLock.mode & 0o7777)
-        || readdirSync(lockPath).length) fail('RECOVERY_LOCK_CHANGED');
+      if (current.dev !== plan.lock?.dev || current.ino !== plan.lock?.ino ||
+        (current.mode & 0o7777) !== (pinnedLock.mode & 0o7777)) fail('RECOVERY_LOCK_CHANGED');
+      try { verifyRetainedLiveLock(lockPath, pinnedLock); }
+      catch { fail('RECOVERY_LOCK_CHANGED'); }
     };
     verifyLock();
     if (prior && prior.hostBirthProof.lowerBoundMs !== Math.max(rootStat.birthtimeMs, pinnedLock.birthtimeMs)) fail('RECOVERY_PRIOR_RECEIPT_INVALID');
@@ -335,7 +338,7 @@ export async function recoverElectronRun({ planPath, continuationPath, sourceRoo
       if (!run) return receipt;
       await verifyReleaseOnlyAbsence(); save();
       await verifyReleaseOnlyAbsence();
-      verifyOwnership(); rmdirSync(lockPath);
+      verifyOwnership(); clearLiveLock(lockPath, { identity: pinnedLock });
       receipt.confirmed = true; receipt.lockReleased = true; receipt.keepLock = false;
       return receipt;
     }
@@ -462,7 +465,7 @@ export async function recoverElectronRun({ planPath, continuationPath, sourceRoo
       || [...finalBirths.values()].some(value => value !== null)) fail('RECOVERY_PROCESS_EXIT_UNCONFIRMED');
     receipt.infrastructureExited = true; receipt.confirmed = true; save();
     await verifyPostCollectionAbsence();
-    verifyOwnership(); rmdirSync(lockPath); receipt.lockReleased = true; receipt.keepLock = false;
+    verifyOwnership(); clearLiveLock(lockPath, { identity: pinnedLock }); receipt.lockReleased = true; receipt.keepLock = false;
   } catch (error) {
     receipt.confirmed = false;
     receipt.error = /^RECOVERY_[A-Z_]+$/.test(error?.message ?? '') ? error.message : 'RECOVERY_FAILED';

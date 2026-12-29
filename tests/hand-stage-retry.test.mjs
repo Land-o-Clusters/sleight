@@ -1,4 +1,5 @@
 import { passingPhase, passingPacing, withPairedControls } from './fixtures/stage-cost-evidence.mjs';
+import { stageProbeFixture } from './fixtures/stage-surface.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -189,7 +190,7 @@ async function liveHarness(t, { closeCode = 0, onSurface, collect, runner = runL
   const { EventEmitter } = await import('node:events');
   const out = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-retry-live-')));
   const work = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-retry-work-')));
-  const events = [], controller = new AbortController(); let opened = 0, held = false, realDeps;
+  const events = [], controller = new AbortController(), probe = stageProbeFixture(); let opened = 0, held = false, realDeps;
   const runtime = {
     platform: 'darwin', createWork: () => work, signalTarget: new EventEmitter(), moduleCache: () => out,
     pause: async () => {}, isHeld: () => held, readLoad: () => 2, checkEnvironment: () => events.push('environment'),
@@ -200,12 +201,12 @@ async function liveHarness(t, { closeCode = 0, onSurface, collect, runner = runL
     holdAwake: () => ({ ready: Promise.resolve(), ended: false, close: async () => events.push('awake-close') }),
     prepareCharacter: () => ({ identity: identity.character }), machineIdentity: async () => machine.machineId,
     buildBench: async () => 'offline-binary',
-    makeHelper: () => async () => { if (helperError) throw helperError; return { screenRecording: true }; },
+    makeHelper: () => async args => { if (helperError) throw helperError; return probe.helper(args); },
     openFixture: async () => {
       const n = ++opened; events.push(`open:${n}`);
       if (n > 1 && openSession) return openSession({ n, events, controller, hold: () => { held = true; } });
       return { ready: { machine }, rows: [], pid: n,
-        request: async () => { events.push(`surface:${n}`); return onSurface?.({ n, controller, hold: () => { held = true; } }); },
+        request: async () => { if (n === 1) return probe.snapshot; events.push(`surface:${n}`); return onSurface?.({ n, controller, hold: () => { held = true; } }); },
         sampler: { samples: [], stop: async () => events.push(`sample-stop:${n}`) },
         close: async () => { events.push(`close:${n}`); return { code: n === 2 ? closeCode : 0, signal: null }; } };
     },

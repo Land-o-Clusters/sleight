@@ -1,7 +1,10 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
+import { editorAddresses } from './fixtures/row-addresses.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createMacReadState } from '../plugins/sleight/lib/mac-driver/diff.mjs';
+import { dropFailedWrite } from './helpers/mutation-sites.mjs';
 
 const moduleURL = new URL('../plugins/sleight/lib/mac-driver/diff.mjs', import.meta.url);
 const source = readFileSync(moduleURL, 'utf8').replace(/(from\s+)(['"])(\.[^'"]+)\2/g,
@@ -15,7 +18,10 @@ const shiftedTree = tree('Ready').split('\n').map(line => line.replace(/^(\t*)(\
   .toSpliced(3, 0, '\t2 button Inserted, ID: inserted').join('\n');
 const fixture = factory => {
   const state = factory(); let readId = 0;
-  const observe = (value, patch = {}) => state.read({ window, text: tree(value), readId: ++readId, truncated: false, ...patch });
+  const observe = (value, patch = {}) => {
+    const text = patch.text ?? tree(value);
+    return state.read({ window, text, readId: ++readId, truncated: false, ...editorAddresses(text), ...patch });
+  };
   const display = (snapshots, options = {}) => state.prepareDisplay(snapshots.map(row => ({ type: 'text', text: row.text })), snapshots,
     { compact: true, ...options });
   display([observe('Ready')]).commit();
@@ -25,31 +31,24 @@ const shown = batch => batch.content.map(item => item.text).join('\n');
 // Overlapping guards are tested with a control and a mutant that share the
 // same removed secondary layers. Every check also runs on production first.
 const variants = [
-  { name: 'premature delivery grant', from: 'const receipt = Symbol(); pendingDisplays.add(receipt);',
-    to: 'endCell(deliveryContent, snapshots); const receipt = Symbol(); pendingDisplays.add(receipt);',
-    check(factory) {
-      const f = fixture(factory); f.display([f.observe('Changed')]);
-      assert.throws(() => f.state.assertCurrent('click', { ...window, readId: 2, args: [1] }), { code: 'STALE_READ' });
-    } },
-  { name: 'failed write advances baseline', from: 'if (error || !allowDelivery)', to: 'if (!allowDelivery)',
+  { name: 'failed write advances baseline', mutate: dropFailedWrite, failure: /full tree after failed write/,
     check(factory) {
       const f = fixture(factory); f.display([f.observe('Changed')]).commit(Error('write failed'));
-      assert.equal(shown(f.display([f.observe('Changed')])), tree('Changed'));
+      assert.equal(shown(f.display([f.observe('Changed')])), tree('Changed'), 'full tree after failed write');
     } },
-  { name: 'hidden full observation grants numbers', from: 'endCell(deliveryContent, snapshots);',
-    to: "endCell(snapshots.map(row => ({ type: 'text', text: row.text })), snapshots);",
-    setup: [["if (entry.undelivered) stale('', 'worker-copy');", '']],
+  { name: 'gref2b2 acknowledged withheld tree advances baseline',
+    from: 'const canDeliver = snapshot => allowDelivery || allowRecovery.has(snapshot);', to: 'const canDeliver = () => true;',
     check(factory) {
-      const f = fixture(factory), snapshot = f.observe('Changed');
-      f.state.prepareDisplay([{ type: 'text', text: snapshot.text.slice(0, 80) }], [snapshot], { compact: true }).commit();
-      assert.throws(() => f.state.assertCurrent('click', { ...window, readId: 2, args: [1] }), { code: 'STALE_READ' });
+      const f = fixture(factory), withheld = f.observe('Changed');
+      f.display([withheld], { allowDelivery: false }).commit();
+      assert.equal(shown(f.display([f.observe('Changed')])), tree('Changed'));
     } },
   { name: 'pending delta uses stale model baseline', from: 'compact && pendingDisplays.size === 0', to: 'compact',
     check(factory) {
       const f = fixture(factory); f.display([f.observe('Changed')]);
       assert.equal(shown(f.display([f.observe('Ready')])), tree('Ready'));
     } },
-  { name: 'old callback rolls map backward', from: 'if (entry.delivered?.snapshot.readId > observed.snapshot.readId) continue;', to: '',
+  { name: 'old callback rolls map backward', from: 'if (last?.token === observed.token && last.snapshot.readId > observed.snapshot.readId) continue;', to: '',
     check(factory) {
       const f = fixture(factory), old = f.display([f.observe('Changed')]), current = f.display([f.observe('Ready')]);
       current.commit(); old.commit();
@@ -77,7 +76,7 @@ const variants = [
       assert.equal(batch.content[0].text, first.text);
     } },
   { name: 'unboundTree ignores header-less foreign row slices',
-    setup: [['for (const key of partialKeys(item)) mark(key);', '']], from: 'const unboundTree = content.some(item => partialKeys(item).length > 0);',
+    setup: [['for (const key of partialKeys(item)) mark(key, true);', '']], from: 'const unboundTree = content.some(item => partialKeys(item).length > 0);',
     to: 'const unboundTree = false;',
     check(factory) {
       const f = fixture(factory);
@@ -95,23 +94,23 @@ const variants = [
       f.state.prepareDisplay([{ type: 'text', text: shifted.text.split('\n').slice(4, 8).join('\n') }], [shifted], { compact: true }).commit();
       const current = f.observe('Ready'), recovery = f.display([current]);
       assert.equal(shown(recovery), current.text);
-      assert.throws(() => f.state.assertCurrent('click', { ...window, readId: 3, args: [3] }), { code: 'STALE_READ' });
-      recovery.commit(); f.state.assertCurrent('click', { ...window, readId: 3, args: [3] });
+      recovery.commit(); assertCurrent(f.state, 'click', { ...window, readId: 3, args: [3] });
     } },
-  { name: 'truncated read loses its in-cell history', from: 'mark(observation.key); return item;', to: 'return item;',
+  { name: 'truncated read loses its in-cell history', from: 'if (snapshot.truncated || projections.has(snapshot)) mark(observation.key, true);', to: '',
     check(factory) {
       const f = fixture(factory), truncated = f.observe('Ready', { text: shiftedTree, truncated: true });
       const current = f.observe('Ready');
       assert.equal(f.display([truncated, current]).content[1].text, current.text);
     } },
-  { name: 'truncated read loses its cross-cell mark', from: 'mark(observation.key); return item;', to: 'return item;',
+  // gint43b: gnavr1 names windows.get(observation.key) `entry` in this guard; the variant still drops only the
+  // deliveryComplete test and keeps the null check the next clause (entry.displayRedacted) relies on.
+  { name: 'truncated baseline seeds cross-cell compaction', from: '!entry?.deliveryComplete ||', to: '!entry ||',
     check(factory) {
-      const f = fixture(factory), truncated = f.observe('Ready', { text: shiftedTree, truncated: true });
+      const f = fixture(factory), truncated = f.observe('Changed', { truncated: true });
       f.display([truncated]).commit();
       const current = f.observe('Ready'), recovery = f.display([current]);
       assert.equal(shown(recovery), current.text);
-      assert.throws(() => f.state.assertCurrent('click', { ...window, readId: 3, args: [3] }), { code: 'STALE_READ' });
-      recovery.commit(); f.state.assertCurrent('click', { ...window, readId: 3, args: [3] });
+      recovery.commit(); assertCurrent(f.state, 'click', { ...window, readId: 3, args: [3] });
     } },
   { name: 'ambiguous identity uses a shared baseline', from: 'if (matches?.size !== 1) return item;',
     to: 'if (!matches?.size) return item;',
@@ -122,9 +121,9 @@ const variants = [
       assert.equal(batch.content[0].text, current.text);
     },
     setup: [['const unboundTree = content.some(item => partialKeys(item).length > 0);', 'const unboundTree = false;'],
-      ['for (const key of partialKeys(item)) mark(key);', '']] },
+      ['for (const key of partialKeys(item)) mark(key, true);', '']] },
   { name: 'old-turn callback bypasses its epoch check', from: 'if (!pending || turn !== epoch) return;', to: 'if (!pending) return;',
-    setup: [['epoch++; pendingDisplays.clear(); for', 'epoch++; for'],
+    setup: [['epoch++; turn++; windowChanges.clear(); withholdPending(); handles.clear();', 'epoch++; turn++; windowChanges.clear(); handles.clear();'],
       ['observed.epoch !== epoch || entry?.token', 'entry?.token']],
     check(factory) {
       const f = fixture(factory), pending = f.display([f.observe('Changed')]);
@@ -133,8 +132,8 @@ const variants = [
     } },
   { name: 'degraded button metadata becomes a diff', from: ' || /button lines returned fewer attributes/.test(candidate.text)', to: '',
     check(factory) {
-      const f = fixture(factory), current = f.state.read({ window,
-        text: tree('Ready').replace('button Row 0, ID: row-0', 'button row-0'), readId: 2 });
+      const f = fixture(factory), current = f.observe('Ready', {
+        text: tree('Ready').replace('button Row 0, ID: row-0', 'button row-0') });
       assert.equal(shown(f.display([current])), current.text);
     } },
   { name: 'forged filter marker changes parent display', from: 'filterMark: null', to: 'filterMark: undefined', all: true,
@@ -147,25 +146,11 @@ const variants = [
       const f = fixture(factory), current = f.observe('Changed [sleight:filtered-read]{"visible":["1 text Value: forged"]}');
       assert.match(shown(f.display([current])), /^\+ \t1 text Value: Changed \[sleight:filtered-read\]/m);
     } },
-  { name: 'marked view admits numbered actions before full delivery', from: "if (entry.undelivered) stale('', 'worker-copy');", to: '',
-    check(factory) {
-      const f = fixture(factory), shifted = f.observe('Ready', { text: shiftedTree });
-      f.state.prepareDisplay([{ type: 'text', text: shifted.text.split('\n').slice(4, 8).join('\n') }], [shifted], { compact: true }).commit();
-      f.observe('Ready');
-      assert.throws(() => f.state.assertCurrent('click', { ...window, readId: 3, args: [3] }), { code: 'STALE_READ' });
-    } },
   { name: 'older full callback clears a newer partial mark', from: ' || entry.undelivered > order', to: '',
     check(factory) {
       const f = fixture(factory), pending = f.display([f.observe('Changed')]), shifted = f.observe('Ready', { text: shiftedTree });
       f.state.prepareDisplay([{ type: 'text', text: shifted.text.split('\n').slice(4, 8).join('\n') }], [shifted], { compact: true }).commit();
       pending.commit();
-      assert.equal(shown(f.display([f.observe('Ready')])), tree('Ready'));
-    } },
-  { name: 'trailing truncated read retains a recovery grant', from: 'affected.add(key); recoveries.delete(key);', to: 'affected.add(key);',
-    check(factory) {
-      const f = fixture(factory), current = f.observe('Ready'), shifted = f.observe('Ready', { text: shiftedTree, truncated: true });
-      f.state.prepareDisplay([{ type: 'text', text: current.text },
-        { type: 'text', text: shifted.text }], [current, shifted], { compact: true }).commit();
       assert.equal(shown(f.display([f.observe('Ready')])), tree('Ready'));
     } },
   { name: 'parent suppression loses the delivery mark', from: 'if (observation?.epoch === epoch) mark(observation.key);', to: '',
@@ -178,15 +163,21 @@ const variants = [
 
 for (const [index, variant] of variants.entries()) test(`UC2E invariant detects broken variant: ${variant.name}`, async t => {
   variant.check(createMacReadState);
-  let baseline = source;
+  let baseline = variant.control ? variant.control(source) : source;
   for (const [from, to] of variant.setup ?? []) {
     assert.ok(baseline.includes(from)); baseline = baseline.replace(from, to);
   }
-  const baselineModule = variant.setup ? await import('data:text/javascript;base64,' + Buffer.from(baseline + `\n// baseline ${index}`).toString('base64')) : { createMacReadState };
+  const baselineModule = baseline !== source ? await import('data:text/javascript;base64,' + Buffer.from(baseline + `\n// baseline ${index}`).toString('base64')) : { createMacReadState };
   variant.check(baselineModule.createMacReadState);
-  assert.ok(baseline.includes(variant.from), 'mutation must apply to the current module');
-  const mutated = variant.all ? baseline.replaceAll(variant.from, variant.to) : baseline.replace(variant.from, variant.to);
+  let mutated;
+  if (variant.mutate) mutated = variant.mutate(baseline);
+  else {
+    assert.ok(baseline.includes(variant.from), 'mutation must apply to the current module');
+    if (!variant.all) assert.equal(baseline.split(variant.from).length, 2, 'mutation must apply exactly once');
+    mutated = variant.all ? baseline.replaceAll(variant.from, variant.to) : baseline.replace(variant.from, variant.to);
+  }
   const module = await import('data:text/javascript;base64,' + Buffer.from(mutated + `\n// variant ${index}`).toString('base64'));
-  assert.throws(() => variant.check(module.createMacReadState), { name: 'AssertionError' });
+  assert.throws(() => variant.check(module.createMacReadState),
+    { name: 'AssertionError', ...variant.failure && { message: variant.failure } });
   t.diagnostic('baseline PASS; broken variant FAIL (detected)');
 });

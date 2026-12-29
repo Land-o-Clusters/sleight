@@ -15,7 +15,7 @@ export function privateDriverEnvironment(inherited) {
   return { ...Object.fromEntries(Object.entries(inherited).filter(([key]) => PRIVATE_RUNTIME_KEYS.has(key))), ...PRIVATE_LOGGING_OVERRIDES };
 }
 
-export async function runDriver(command, args, { format = 'json', evidenceDir, privateMail = false, privatePolicyCheck, onPermissionRefusal, onStdout, auditDrag = false, ...options } = {}) {
+export async function runDriver(command, args, { format = 'json', redactOutput, evidenceDir, privateMail = false, privatePolicyCheck, onPermissionRefusal, onStdout, auditDrag = false, ...options } = {}) {
   if (privateMail) options.env = privateDriverEnvironment(options.env ?? process.env);
   let buffer = '', refused = false;
   const response = await runOwned(command, args, { ...options, onStdout: data => {
@@ -35,6 +35,10 @@ export async function runDriver(command, args, { format = 'json', evidenceDir, p
       }
     }
   } });
+  if (redactOutput) {
+    response.stdout = redactOutput(response.stdout);
+    response.stderr = '';
+  }
   let out;
   try {
     out = format === 'stream-json'

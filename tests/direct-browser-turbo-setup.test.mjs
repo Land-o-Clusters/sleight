@@ -370,7 +370,7 @@ test('two live copies starting in turns never flip the receipt; the second names
   assert.equal(acceptedInstalledPackage(readInstalledConfig(w.configPath), { pluginRoot: a }).current(), true);
   const d = turboDiagnosis({ ...B, helperCache: join(w.root, 'cache') });
   assert.equal(d.reason, 'RECEIPT_FOR_OTHER_PACKAGE');
-  assert.match(doctorLines(d).join('\n'), new RegExp(`PROBLEM +config: the receipt belongs to sleight ${version.replaceAll('.', '\\.')} at .*install, which is still installed\\n +fix: '.*dev build/bin/sleight-mcp' turbo on --browser chrome moves turbo to this copy`));
+  assert.match(doctorLines(d).join('\n'), new RegExp(`note +config: turbo is linked to another copy, sleight ${version.replaceAll('.', '\\.')} at .*install.*\\nnote + '.*dev build/bin/sleight-mcp' turbo on --browser chrome moves turbo to this copy`));
   assert.doesNotMatch(doctorLines(d).join('\n'), /start a new Claude Code session/);
   assert.match(statusLines(d).join('\n'), /turbo +off \(the receipt belongs to sleight .* at .*install; '.*dev build\/bin\/sleight-mcp' turbo on --browser chrome moves it here\)/);
   assert.equal(turboDiagnosis({ ...A, helperCache: join(w.root, 'cache') }).owner, undefined);
@@ -527,15 +527,15 @@ test('a node change for the same copy still rewrites, and the sidecar follows th
 
 test('status and doctor report each state with the one fix', { skip: checkoutSkip }, t => {
   const none = world(t);
-  assert.match(doctorLines(turboDiagnosis(none.base)).join('\n'), /not set up yet[\s\S]*fix: No supported browser found/);
+  assert.match(doctorLines(turboDiagnosis(none.base)).join('\n'), /not set up yet[\s\S]*note +No supported browser found/);
   const w = world(t, { helium: true }), cache = join(w.root, 'cache');
-  assert.match(doctorLines(turboDiagnosis({ ...w.base, helperCache: cache })).join('\n'), /fix: start a new Claude Code session, or run sleight-mcp turbo on/);
+  assert.match(doctorLines(turboDiagnosis({ ...w.base, helperCache: cache })).join('\n'), /note +Start a new session, or run sleight-mcp turbo on/);
   ensureTurboConfig(w.base);
   let d = turboDiagnosis({ ...w.base, helperCache: cache }), text = doctorLines(d).join('\n');
   assert.equal(d.enabled, true); assert.equal(d.port, false); assert.equal(d.helpers, false);
   assert.match(text, /ok +config: on/); assert.match(text, /ok +browser: Helium/);
-  assert.match(text, /PROBLEM +native helpers: not compiled yet\n +fix: .*xcode-select --install/);
-  assert.match(text, /PROBLEM +remote debugging: off[\s\S]*fix: turn on remote debugging in Helium: chrome:\/\/inspect\/#remote-debugging/);
+  assert.match(text, /note +native helpers: not compiled yet. .*xcode-select --install/);
+  assert.match(text, /note +remote debugging: off[\s\S]*note +To use turbo, turn on remote debugging in Helium: chrome:\/\/inspect\/#remote-debugging/);
   assert.match(statusLines(d).join('\n'), /turbo +on\nbrowser +Helium\nprofile +.*net\.imput\.helium\nremote debugging +off/);
   mkdirSync(d.browser.profileRoot, { recursive: true }); writeFileSync(join(d.browser.profileRoot, 'DevToolsActivePort'), '9222\n/devtools/browser/x\n');
   d = turboDiagnosis({ ...w.base, helperCache: cache }); text = doctorLines(d).join('\n');
@@ -544,9 +544,9 @@ test('status and doctor report each state with the one fix', { skip: checkoutSki
   const copy = pluginCopy(t, w.root), stale = { ...w.base, pluginRoot: copy };
   // The copy takes the receipt first: a receipt the unchanged real package issued would name a live other copy.
   turboCommand(['on', '--browser', 'helium'], { ...stale, out() {} }); writeFileSync(join(copy, 'lib/relay.mjs'), 'changed\n');
-  assert.match(doctorLines(turboDiagnosis(stale)).join('\n'), /PROBLEM +config: receipt stale \(plugin files changed\)\n +fix: start a new Claude Code session/);
+  assert.match(doctorLines(turboDiagnosis(stale)).join('\n'), /PROBLEM +config: receipt stale \(plugin files changed\)\n +fix: start a new session/);
   turboCommand(['off'], { ...w.base, out() {} });
-  assert.match(doctorLines(turboDiagnosis(w.base)).join('\n'), /you turned turbo off\n +fix: sleight-mcp turbo on/);
+  assert.match(doctorLines(turboDiagnosis(w.base)).join('\n'), /you turned turbo off\. Run sleight-mcp turbo on/);
   assert.match(statusLines(turboDiagnosis(w.base)).join('\n'), /turbo +off \(you turned it off\)/);
 });
 
@@ -621,7 +621,7 @@ test('launcher startup logs one line and keeps the engine when setup cannot writ
 
 test('doctor prints the turbo section after its version, read-only', async t => {
   const w = world(t, { helium: true }), lines = [];
-  const code = await doctor({ ...offlineDoctor, env: { CODEX_HOME: '/no-such-sleight-home', SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' }, log: x => lines.push(x),
+  const code = await doctor({ ...offlineDoctor, env: { SLEIGHT_RUNTIME: 'engine', CODEX_HOME: '/no-such-sleight-home', SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' }, log: x => lines.push(x),
     runtime: () => ({ selected: 'engine', ok: true, lines: [] }), documentation: () => {},
     hand: () => [], permissions: () => [], settings: () => [], codex: () => [], cursor: () => [], grok: () => [], grokbot: () => [],
     turbo: async () => doctorLines(turboDiagnosis(w.base)) });

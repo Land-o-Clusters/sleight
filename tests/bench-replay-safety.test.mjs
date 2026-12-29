@@ -137,6 +137,6 @@ test('a second Save in a compact diff cannot inherit the first Save identity', (
 test('only documented replay switches reach either server', () => {
   for (const name of ['PARENT_LEASE', 'STUCK_ESCAPE', 'SELECT_WINDOW', 'EXAMPLE', 'FUTURE_FEATURE'])
     assert.throws(() => parseEnv(`SLEIGHT_${name}=0`), /switch/);
-  assert.deepEqual(parseEnv('SLEIGHT_DP7=1,SLEIGHT_LB12=0'), { SLEIGHT_DP7: '1', SLEIGHT_LB12: '0' });
+  assert.deepEqual(parseEnv('SLEIGHT_DP2=1,SLEIGHT_CK2=0'), { SLEIGHT_DP2: '1', SLEIGHT_CK2: '0' });
 });
 });

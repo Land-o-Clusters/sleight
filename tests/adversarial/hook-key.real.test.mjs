@@ -1,4 +1,3 @@
-import ts from 'typescript';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bank, plain, readOnly, skip } from './fixtures/bank.mjs';
@@ -14,17 +13,20 @@ import { hookState } from './fixtures/hook.mjs';
 const opts = { skip, timeout: 120000 };
 // Read the API object in the product's exported hook, so adding a method also
 // adds it to the refusal and forged-proof checks below.
-const hookAst = ts.createSourceFile('popup-hook.js', popupHook.toString(), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 let methodTable;
-function findMethodTable(node) {
-  if (ts.isVariableDeclaration(node) && node.name.getText(hookAst) === 'api' && ts.isObjectLiteralExpression(node.initializer)) {
-    assert.equal(methodTable, undefined, 'one product API table');
-    methodTable = node.initializer.properties.map(property => property.name.getText(hookAst)).sort();
+if (!skip) {
+  const { default: ts } = await import('typescript');
+  const hookAst = ts.createSourceFile('popup-hook.js', popupHook.toString(), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  function findMethodTable(node) {
+    if (ts.isVariableDeclaration(node) && node.name.getText(hookAst) === 'api' && ts.isObjectLiteralExpression(node.initializer)) {
+      assert.equal(methodTable, undefined, 'one product API table');
+      methodTable = node.initializer.properties.map(property => property.name.getText(hookAst)).sort();
+    }
+    ts.forEachChild(node, findMethodTable);
   }
-  ts.forEachChild(node, findMethodTable);
+  findMethodTable(hookAst);
+  assert.ok(methodTable?.length > 0, 'product hook exports its API table');
 }
-findMethodTable(hookAst);
-assert.ok(methodTable?.length > 0, 'product hook exports its API table');
 
 // What a hostile page does to find the hook: the one own property of window whose name looks like the key.
 const FIND = `const K=Object.getOwnPropertyNames(window).find(n=>/^k[0-9a-f]{32}$/.test(n));`;

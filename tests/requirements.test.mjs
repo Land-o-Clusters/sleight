@@ -13,7 +13,7 @@ test('benchmark imports and non-parser guards work when TypeScript cannot resolv
   const modules = ['../bench/remote-approval-guard.mjs', '../bench/world/method-check.mjs',
     '../bench/code-ast/oracle.mjs', '../bench/code-ast/statement-oracle.mjs', './requirements.mjs',
     '../bench/replay/launcher-contract.mjs', '../bench/replay/mapping.mjs', '../bench/replay/allowlist.mjs',
-    '../bench/hand/check4-fixtures.mjs', '../bench/prompt-budget.mjs', '../bench/sf5-acquisition-count.mjs', '../scripts/compound-replay.mjs']
+    '../bench/hand/check4-fixtures.mjs', '../bench/prompt-budget.mjs', '../bench/sf5-acquisition-count.mjs']
     .map(path => new URL(path, import.meta.url).href);
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { registerHooks } from 'node:module';
@@ -22,7 +22,10 @@ test('benchmark imports and non-parser guards work when TypeScript cannot resolv
       if (name === 'typescript') throw Object.assign(Error('missing test parser'), { code: 'MODULE_NOT_FOUND' });
       return next(name, context);
     } });
-    const [guard, world, oracle, statements, requirements, launcher, mapping, allowlist, fixtures, budget, acquisitions, compound] = await Promise.all(${JSON.stringify(modules)}.map(url => import(url)));
+    // One at a time: Node 26.15 refuses to require() a module that another import is still loading.
+    const loaded = [];
+    for (const url of ${JSON.stringify(modules)}) loaded.push(await import(url));
+    const [guard, world, oracle, statements, requirements, launcher, mapping, allowlist, fixtures, budget, acquisitions] = loaded;
     assert.equal(requirements.packageSkip('typescript'), 'needs the typescript dependency');
     assert.equal(guard.remoteGuardDecision({ tool_name: 'other' }), false);
     assert.equal(guard.remoteGuardDecision({ tool_name: 'mcp__plugin_sleight_computer__turn_ended',
@@ -31,10 +34,9 @@ test('benchmark imports and non-parser guards work when TypeScript cannot resolv
     assert.deepEqual(mapping.elements('1 button Save').map(row => row.id), [1]);
     assert.doesNotThrow(() => allowlist.assertReplayArguments({ app: 'TextEdit' }));
     assert.equal(fixtures.recordedCoverage({ calls: [] }).crossWindowDrag, false);
-    assert.deepEqual(compound.recordedCompoundCalls(''), []);
     for (const call of [() => launcher.requireReplayLauncher('/fixture'), () => new mapping.TargetMapper().code(''),
       () => mapping.refreshCode({ code: '' }), () => allowlist.assertReplayArguments({ code: '' }),
-      () => budget.noticeInventory(), () => compound.compoundRecordedClicks(''),
+      () => budget.noticeInventory(),
       () => acquisitions.countTranscript([{ type: 'assistant', message: { content: [
         { type: 'tool_use', id: '1', name: 'mcp__plugin_sleight_computer__js', input: { code: 'await cua.getApp("TextEdit")' } }
       ] } }])]) assert.throws(call, { code: 'MODULE_NOT_FOUND' });
@@ -54,7 +56,7 @@ test('every parser-dependent test skips when TypeScript resolution is blocked', 
     } });
   `);
   const files = ['code-ast-oracle', 'statement-oracle', 'code-ast-batch', 'remote-approval-live', 'shell-guard', 'turn-stats-mod',
-    'bench-replay-ch4', 'bench-replay-fixture-receipts', 'compat-contract', 'compound-labels', 'compound-replay',
+    'bench-replay-ch4', 'bench-replay-fixture-receipts', 'compat-contract', 'compound-labels',
     'hand-check4-fixtures', 'sf5-acquisition-count', 'prompt-budget']
     .map(name => new URL(`./${name}.test.mjs`, import.meta.url));
   const env = { ...process.env };

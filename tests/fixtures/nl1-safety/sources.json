@@ -1,0 +1,30 @@
+[
+  {
+    "file": "2fefda81-payment-gate.mjs.txt",
+    "revision": "2fefda814b0e04aa845122581ec89f1b4a28cb19",
+    "path": "plugins/sleight/lib/payment-gate.mjs",
+    "bytes": 29549,
+    "sha256": "303943046b7db27006f5d51da32cfd36a00637ce19cd9ecf5e2c1179b0f843db"
+  },
+  {
+    "file": "2fefda81-consent-wall.mjs.txt",
+    "revision": "2fefda814b0e04aa845122581ec89f1b4a28cb19",
+    "path": "plugins/sleight/lib/consent-wall.mjs",
+    "bytes": 22305,
+    "sha256": "d7fb12df433dedd883d398684bde986458d9a6c2a99df1dc072022e528739292"
+  },
+  {
+    "file": "e1a4e0c3-payment-gate.mjs.txt",
+    "revision": "e1a4e0c35dfc0173bf0779202a5aaf8eccc996ae",
+    "path": "plugins/sleight/lib/payment-gate.mjs",
+    "bytes": 29731,
+    "sha256": "068dd19910cb8faf50add0040339f777470a29fc34fcc2665fbc77d3ec68177d"
+  },
+  {
+    "file": "e1a4e0c3-consent-wall.mjs.txt",
+    "revision": "e1a4e0c35dfc0173bf0779202a5aaf8eccc996ae",
+    "path": "plugins/sleight/lib/consent-wall.mjs",
+    "bytes": 22587,
+    "sha256": "f3d6c9df5590e898b07afee5c5a651301eeadb6e2914a4e7dfad0b9f9acb3c4a"
+  }
+]

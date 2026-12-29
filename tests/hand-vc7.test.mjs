@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 // VC7, the agent cursor's live-check harness: every pure part, the dry runs, and the scripted frames through the real host's
 // --ring-plan-dump (no window). Nothing here opens an app, shows a panel or captures the screen.
@@ -23,6 +24,7 @@ import { perTask, speedVerdict, speedRule, t975, perTaskMarkdown, runSide, runCo
 import { hostStyle } from '../bench/hand/cost-sampler.mjs';
 import { prepareCaptureStep, nightSteps, estimate, overheadMin, timeoutMs, outcome, childEnv, strays, descendants, orphanedLock, launchedApps, resultLine, HOLD_WAIT_MS, LOCK_WAIT_MS, summaryMarkdown, parseArgs as nightArgs, TARGET_MIN } from '../bench/hand/vc7-night.mjs';
 import { hostArgs, commonArgs, liveRefusal, compileArgs, playRect, quitFixture, HOST_SOURCE } from '../bench/hand/vc7-live.mjs';
+import { consentHostInputs, cursorTestFlags } from '../bench/consent-host-source.mjs';
 import { handWire, runCaptureTest, underLiveLock } from '../bench/hand/h5-capture.mjs';
 import { EventEmitter } from 'node:events';
 
@@ -547,7 +549,7 @@ test('shared live pieces: host flags as the relay passes them, the product\'s co
   assert.deepEqual(compileArgs('/s.swift', '/b', '/c'), ['swiftc', '-module-cache-path', '/c', '/s.swift', '-o', '/b']);
   assert.deepEqual(compileArgs(HOST_SOURCE, '/b', '/c'), ['swiftc', '-O', '-module-cache-path', '/c', HOST_SOURCE, '-o', '/b']);
   const hostSource = readFileSync(join(root, 'plugins/sleight/lib/direct-browser/host.mjs'), 'utf8');
-  assert.match(hostSource, /helperCompileArgs\(name, \{ sources: \[source\], binary, moduleCache, settingsFlags, recipe \}\)/, 'the product uses the shared compiler recipe');
+  assert.match(hostSource, /helperCompileArgs\(name, \{ sources: stageSource \? \[source, stageSource\] : \[source\], binary, moduleCache, settingsFlags, recipe \}\)/, 'the product uses the shared compiler recipe');
   assert.match(hostSource, /const sealed = name === 'consent-host' && existsSync\(join\(bank, 'SealedSettings\.swift'\)\)/, 'only consent-host gets settings flags');
   assert.throws(() => commonArgs(['--out']), /--out needs a path/);
   assert.equal(commonArgs(['--owner-away', '--host', '/h']).host, '/h');
@@ -581,7 +583,7 @@ test('every VC7 script\'s --dry-run exits 0, prints its plan and opens nothing',
 // The scripted frames through the real host's planner on a simulated clock: no application, panel or layer is made.
 test('capture helper display refusal selftest draws nothing and needs no display query', { skip: macCommandSkip('xcrun') }, () => {
   const dir = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'vc7-preflight-test-')))), helper = join(dir, 'capture-helper');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), join(root, 'bench/hand/capture.swift'), '-o', helper], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), join(root, 'bench/hand/capture.swift'), '-o', helper], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   for (const [state, expected] of [[{ asleep: false, locked: false }, null], [{ asleep: true, locked: false }, 'display-asleep'],
     [{ asleep: false, locked: true }, 'screen-locked'], [{ asleep: false }, 'screen-lock-state-unknown']]) {
@@ -595,7 +597,8 @@ function buildHost(t) {
   if (binary) return binary;
   const dir = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-vc7-host-'))));
   const output = join(dir, 'consent-host');
-  const built = spawnSync('/usr/bin/xcrun', compileArgs(HOST_SOURCE, output, swiftModuleCache()), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/xcrun', compileArgs(HOST_SOURCE, output, swiftModuleCache(),
+    { sources: consentHostInputs(dir), settingsFlags: cursorTestFlags }), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   binary = output;
   return binary;

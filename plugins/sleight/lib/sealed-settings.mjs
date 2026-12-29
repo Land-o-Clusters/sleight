@@ -5,8 +5,9 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { darwinPaths, darwinEnvironment } from './platform/paths.mjs';
-import { handInventory, helperSourceHashes, helperBuildKey, helperBuildRecipes, ordinary } from './direct-browser/host-cache.mjs';
+import { handInventory, helperSourceHashes, helperBuildKey, helperDirectory, helperBuildRecipes, ordinary } from './direct-browser/host-cache.mjs';
 import { SETTINGS_BUILD_POLICY } from './settings-build-policy.mjs';
+import { withLauncher } from './launcher-command.mjs';
 export { SETTINGS_BUILD_POLICY };
 import { codeRequirement, REQUIRED_STATUS_FLAGS, REFUSED_STATUS_FLAGS, REQUIRED_CODE_FLAGS } from './direct-browser/executable-trust.mjs';
 
@@ -109,7 +110,7 @@ export function cachedSettingsHelper({ sourceRoot = fileURLToPath(new URL('./dir
   let directory, recordBytes, record;
   for (const recipe of ['optimized', 'default']) {
     try {
-      const candidate = join(cacheRoot, helperBuildKey(hashes, recipe));
+      const candidate = helperDirectory(cacheRoot, helperBuildKey(hashes, recipe));
       const bytes = ordinary(join(candidate, 'build.json'), 0o600), data = JSON.parse(bytes);
       if (JSON.stringify(data.recipes) !== JSON.stringify(helperBuildRecipes(hashes, recipe))) continue;
       directory = candidate; recordBytes = bytes; record = data; break;
@@ -278,9 +279,9 @@ export function settingsSealDoctorLine({ verify = verifySettings } = {}) {
     const view = verify(), rows = view.entries(), problems = rows.filter(row => !['trusted', 'absent'].includes(row.state));
     return `seals     ${view.enforcing ? 'enforced' : 'preview, trust unchanged'}: ${problems.length ? problems.map(row => `${row.file} ${row.state}`).join(', ') +
       (view.enforcing ? "; settings untrusted, review these files in sleight's settings." : '; adoption comes with the signed release.') : rows.filter(row => row.state === 'trusted').length + ' trusted'}`;
-  } catch { return SETTINGS_BUILD_POLICY.enforce
+  } catch { return withLauncher(SETTINGS_BUILD_POLICY.enforce
     ? 'seals     enforced: helper unavailable, settings untrusted; run sleight-mcp --doctor after reinstalling the signed helper.'
-    : 'seals     preview, trust unchanged: helper unavailable; run sleight-mcp --doctor after the helper is built.'; }
+    : 'seals     preview, trust unchanged: helper unavailable; run sleight-mcp --doctor after the helper is built.'); }
 }
 
 // Internal verifier process. Arguments contain only paths and public build hashes, never key-store material or settings bytes.

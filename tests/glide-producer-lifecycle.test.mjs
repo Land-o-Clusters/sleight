@@ -1,3 +1,4 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -104,7 +105,18 @@ function relayFixture(t, { attributedHost = true, engineResult = () => ({ conten
   let id = 0;
   const end = (meta, args = { hook_event_name: 'Stop' }) => clientIn.write(JSON.stringify({ jsonrpc: '2.0', id: ++id,
     method: 'tools/call', params: { name: 'turn_ended', arguments: args, ...meta ? { _meta: meta } : {} } }) + '\n');
-  return { relay, end, input: clientIn };
+  const replies = [];
+  clientOut.on('data', bytes => replies.push(...String(bytes).trim().split('\n').map(JSON.parse)));
+  async function retryStop(boundaries) {
+    end(MOD_META, { sleight_person_prompt: 'composer' }); await flush();
+    assert.equal(boundaries(), 0, 'no release before a fresh ticketed prompt');
+    const first = replies.findLast(row => row.id === id).result;
+    assert.equal(first.isError, true);
+    const ticket = JSON.parse(first.content.find(item => item.text.startsWith('{"sleightStopRetry":')).text);
+    end(MOD_META, { sleight_person_prompt: { origin: 'composer', retries: [ticket.sleightStopRetry] } });
+    await flush();
+  }
+  return { relay, end, input: clientIn, retryStop };
 }
 
 test('only a mod-attributed end or person prompt closes the producer turn', async t => {
@@ -247,7 +259,7 @@ test('an explicit private producer option attaches collection and no other value
   }
 });
 
-test('default Glide turn sends exactly the recorded pre-producer base frames', async t => {
+test('default Glide turn sends the recorded failure cues without a geometry producer', async t => {
   const h = await fakeClient(t), { owner, input } = await inertRuntime(t, h.client);
   const events = owner.runtime.actionEvents, stream = new PassThrough();
   if (events.geometryEnabled) events.geometryWire({ nonce: 'f'.repeat(64), stream: new PassThrough() }).begin(1);
@@ -264,8 +276,8 @@ test('default Glide turn sends exactly the recorded pre-producer base frames', a
   await flush();
   const frames = h.child.lines.slice(start).map(({ nonce, ...frame }) => frame);
   if (process.env.GP2_RECORD_FRAMES) writeFileSync(process.env.GP2_RECORD_FRAMES, JSON.stringify(frames, null, 2) + '\n');
-  else assert.deepEqual(frames, JSON.parse(readFileSync(new URL('./fixtures/glide-default-frames.json', import.meta.url))), 'ordinary host frames match base');
-  assert.ok(frames.length > 0, 'recorded turn includes real hand traffic');
+  else assert.deepEqual(frames, JSON.parse(readFileSync(new URL('./fixtures/glide-default-frames.json', import.meta.url))), 'ordinary host frames match the recorded turn');
+  assert.deepEqual(frames.map(frame => frame.state ?? frame.hand), ['aim', 'act', 'error', 'handback']);
   assert.equal(events.geometryEnabled ?? false, false, 'only explicit parent option may attach the producer');
 });
 
@@ -301,6 +313,8 @@ test('failed sends leave zero entries in both wires and metadata does not open a
 
 test('the real driver client restarts mid-turn and the runtime boundary closes its stranded hand', async t => {
   const h = await fakeClient(t), feed = createRuntimeActionEvents(), children = [];
+  const { window: windowId, processStart, pid } = base();
+  const binding = { windowId, processStart };
   const hand = createRuntimeHand({ client: h.client, producer: true });
   feed.connect(hand); feed.connectGeometry(hand.geometry);
   let read = 0;
@@ -313,7 +327,8 @@ test('the real driver client restarts mid-turn and the runtime boundary closes i
         if (q.method === 'getAXState') child.stdio[4].write(JSON.stringify({ ...base(), read: ++read,
           protocol: 'sleight.glide-geometry/1', nonce: q.nonce, turn: q.geometryTurn, request: q.id }) + '\n');
         child.stdout.write(JSON.stringify({ protocol: 'sleight.driver/1', platform: 'darwin', nonce: q.nonce, id: q.id, ok: true,
-          result: q.method === 'ping' ? { protocol: 'sleight.driver/1', apiVersion: 2, build: 'b'.repeat(64), methods: DRIVER_CORE_METHODS } : {} }) + '\n');
+          result: q.method === 'ping' ? { protocol: 'sleight.driver/1', apiVersion: 2, build: 'b'.repeat(64), methods: DRIVER_CORE_METHODS }
+            : { window: { ...binding, pid }, text: '0 standard window Fixture', readId: read } }) + '\n');
       });
     } });
     child.stdio = [child.stdin, child.stdout, child.stderr, new PassThrough(), new PassThrough()];
@@ -325,19 +340,19 @@ test('the real driver client restarts mid-turn and the runtime boundary closes i
   t.after(async () => { await driver.close(); feed.close(); });
   // Begin is synchronous before the child sees the request. A real host would
   // ack it independently; the fake child deliberately loses that first map.
-  await driver.request('getAXState', {}); ack();
-  await driver.request('getAXState', {}); ack();
+  await driver.request('getAXState', binding); ack();
+  await driver.request('getAXState', binding); ack();
   assert.equal(frames().filter(f => f.op === 'certificate').length, 1);
   hand({ type: 'action', phase: 'act', geometryTurn: frames()[0].turn, call, index: 0, kind: 'click',
     point: [25, 40], rect: [10, 20, 30, 40], window: { pid: 42, id: 7, rect: bounds } }); ack();
   assert.equal(privateHandGeometry(h.client).state.admitted.length, 1);
   await driver.restart(); ack();
-  await driver.request('getAXState', {});
+  await driver.request('getAXState', binding);
   assert.equal(children.length, 2); assert.equal(frames().filter(f => f.op === 'begin').length, 1);
   const r = relayFixture(t, { stageProducerEnabled: true, onStageTurnEnd() { driver.endGeometryTurn(); hand.endTurn(); } });
   r.end(MOD_META); await flush(); ack();
-  await driver.request('getAXState', {}); ack();
-  await driver.request('getAXState', {}); ack();
+  await driver.request('getAXState', binding); ack();
+  await driver.request('getAXState', binding); ack();
   assert.equal(frames().filter(f => f.op === 'begin').length, 2);
   assert.equal(frames().filter(f => f.op === 'certificate').length, 2);
   assert.equal(frames().filter(f => f.op === 'certificate').at(-1).geometry.mode, 'baseline');
@@ -375,7 +390,7 @@ async function reader(t) {
   const root = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-glide-reader-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const input = join(root, 'host.swift');
-  let source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  let source = readConsentHostSource(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url));
   if (variant === 'end-window-wedges') {
     const site = 'if producer.endedIdentities.contains(';
     assert.equal(source.split(site).length, 2, 'one ended-session adoption mutation site');
@@ -464,7 +479,7 @@ test('person Stop invalidates the producer turn synchronously and retains it unt
   assert.equal(channel.certify(ticket, { pid: 42, windowId: 7, incarnation: 'd'.repeat(32),
     contentGeneration: 0, mode: 'layout', bounds, references: protectedBefore.map(r => ({ seq: r.seq, departed: false, rects: [[10, 20, 30, 40]] })) }), false);
   assert.deepEqual(channel.state.admitted, protectedBefore);
-  r.end(MOD_META, { sleight_person_prompt: 'composer' }); await flush();
+  await r.retryStop(() => boundaries);
   assert.equal(boundaries, 1, 'the next attributed boundary closes the retained producer');
   h.ack();
   assert.equal(channel.state.active, false);
@@ -526,7 +541,11 @@ async function assertRetainedStop(entry, second, label) {
   assert.equal(invalidates(), 1, 'a second Stop is idempotent');
   assert.equal(h.frames().filter(frame => frame.op === 'end').length, 0);
   assert.equal(entry.boundaries(), 0);
-  r.end(MOD_META, { sleight_person_prompt: 'composer' }); await flush();
+  if (second.sleight_stop) await r.retryStop(entry.boundaries);
+  else {
+    // Interrupt alone revokes observations without latching a person Stop.
+    r.end(MOD_META, { sleight_person_prompt: 'composer' }); await flush();
+  }
   assert.equal(entry.boundaries(), 1, 'the next attributed prompt releases the retained producer');
 }
 

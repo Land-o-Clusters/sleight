@@ -54,7 +54,7 @@ test('a polling page changes condition without model, input, navigation or unrel
   const notices = [], commands = [];
   const read = watchReader(f, commands);
   let time = Date.now();
-  const store = new WatchStore({ home, read, now: () => time, confirm: async () => true, launchctl: async () => {}, notify: async value => notices.push(value) });
+  const store = new WatchStore({ home, launcher: () => '/fixture/bin/sleight-mcp', read, now: () => time, confirm: async () => true, launchctl: async () => {}, notify: async value => notices.push(value) });
   const plan = await store.add(query, '1m');
   const state = () => JSON.parse(readFileSync(join(plan.directory, 'state.json')));
   assert.equal(state().matched, false, 'child-frame text must not satisfy the predicate');
@@ -147,7 +147,7 @@ test('a watch rebinds an existing replacement page, with ambiguity and protectio
   const f = await fixture(t, '<h1>Waiting</h1>');
   const query = { sleightWatch: 1, url: f.entry.page.url(), find: 'shipped' };
   const home = registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'sleight-watch-rebind-'))));
-  const store = new WatchStore({ home, read: watchReader(f), boot: () => 'boot1', confirm: async () => true,
+  const store = new WatchStore({ home, launcher: () => '/fixture/bin/sleight-mcp', read: watchReader(f), boot: () => 'boot1', confirm: async () => true,
     launchctl: async () => {}, notify: async () => {} });
   const plan = await store.add(query, '1m');
   const binding = () => JSON.parse(readFileSync(join(plan.directory, 'state.json'))).binding;
@@ -175,7 +175,7 @@ test('real-page flaps return to the announced condition without another hourly n
   const query = { sleightWatch: 1, url: f.entry.page.url(), find: 'shipped' };
   const home = registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'sleight-watch-flap-'))));
   const notices = []; let at = Date.now();
-  const store = new WatchStore({ home, read: watchReader(f), now: () => at, boot: () => 'boot1', confirm: async () => true,
+  const store = new WatchStore({ home, launcher: () => '/fixture/bin/sleight-mcp', read: watchReader(f), now: () => at, boot: () => 'boot1', confirm: async () => true,
     launchctl: async () => {}, notify: async value => notices.push(value) });
   const plan = await store.add(query, '1m');
   for (const text of ['Shipped', 'Waiting', 'Shipped']) {
@@ -197,7 +197,7 @@ test('a real page that reloads during both read attempts pauses and can resume e
     if (racing) { reloads++; await f.entry.page.goto(query.url); }
   });
   const calls = [];
-  const store = new WatchStore({ home, read, boot: () => 'boot1', confirm: async () => true,
+  const store = new WatchStore({ home, launcher: () => '/fixture/bin/sleight-mcp', read, boot: () => 'boot1', confirm: async () => true,
     launchctl: async args => calls.push(args), notify: async () => {} });
   const plan = await store.add(query, '1m');
   const before = readFileSync(join(plan.directory, 'state.json'), 'utf8');

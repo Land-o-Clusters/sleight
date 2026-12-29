@@ -292,7 +292,7 @@ export class TurnJournal {
       }
       if (Array.isArray(value)) return value.map(item => scrub(item, field));
       if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
-        key === 'window' && this.redactTitles && typeof item === 'string' ? redacted(item) : scrub(item, key)]));
+        (key === 'window' || key === 'document') && this.redactTitles && typeof item === 'string' ? redacted(item) : scrub(item, key)]));
       return value;
     };
     // Render the review after title redaction too; the prose never contains a hidden title.

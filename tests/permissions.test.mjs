@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import { offlineDoctor } from './fixtures/preapproved-storage.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 // Constructed macOS paths are synthetic validation and redaction data, never allocation roots.
@@ -79,6 +80,7 @@ test('block, unblock and sites from the command write a private file that the ch
   assert.equal(lstatSync(w.path).mode & 0o777, 0o600);
   assert.match(check.app({ bundleId: 'com.example.app' }), /^You blocked sleight in com\.example\.app/);
   assert.equal(w.command(['block', 'https://Example.COM/some/page']), 0);
+  assert.equal(w.output(), "sleight won't act on https://example.com from its next call or read, in every session.\n");
   assert.deepEqual(readPermissions(w.path).sites, ['https://example.com']);
   assert.match(check.site('https://example.com/other'), /^You blocked sleight on https:\/\/example\.com/);
   assert.equal(w.command(['block', 'com.example.app']), 0); assert.match(w.output(), /already blocked/);
@@ -300,9 +302,9 @@ test('the listing: always-allowed apps with when sleight last used them, debugge
 test('site limits are worded for every path they hold on, and ChatGPT\'s list is read only for a person at a terminal', t => {
   const w = world(t);
   assert.equal(w.command(['sites', 'only', 'https://a.example']), 0);
-  assert.equal(w.output(), 'sleight acts only on https://a.example from its next action, in turbo and in browser windows on the engine path. sleight-mcp permissions sites all lifts the limit.\n');
+  assert.equal(w.output(), 'sleight acts only on https://a.example from its next call or read, in turbo and in browser windows. sleight-mcp permissions sites all lifts the limit.\n');
   assert.equal(w.command([]), 0);
-  assert.match(w.output(), /\nSites: only https:\/\/a\.example \(turbo and browser windows on the engine path\)\n/);
+  assert.match(w.output(), /\nSites: only https:\/\/a\.example \(turbo and browser windows\)\n/);
   assert.equal(w.command(['sites', 'all']), 0);
   assert.equal(w.output(), 'sleight may act on any site you haven\'t blocked.\n');
   writeFileSync(w.engineFile, JSON.stringify({ approvedBundleIdentifiers: ['com.example.secret'] }));
@@ -319,10 +321,10 @@ test('revoke takes an app off the list and its debugger grants, turbo writes the
   w.write('turbo.json', { version: 1, enabled: true, executable: '/Applications/Helium.app/Contents/MacOS/Helium', profileRoot: '/x' });
   w.write('permissions.json', { version: 1, apps: [{ id: 'com.example.blocked' }], sites: [] });
   assert.equal(w.command(['revoke', 'com.example.chat']), 0);
-  assert.match(w.output(), /Revoked com\.example\.chat \(2\)\. It asks again from its next action\./);
+  assert.match(w.output(), /Revoked com\.example\.chat \(the Always list, 1 debugger grant\)\. It asks again from its next action\./);
   assert.deepEqual(JSON.parse(readFileSync(join(w.support, 'preapproved.json'), 'utf8')).apps.map(a => a.app), ['Calculator']);
   assert.deepEqual(w.records.map(r => r.key), ['k2']);
-  assert.equal(w.command(['revoke', 'Nothing Here']), 0); assert.match(w.output(), /Nothing to revoke for Nothing Here/);
+  assert.equal(w.command(['revoke', 'Nothing Here']), 1); assert.match(w.output(), /Nothing to revoke for Nothing Here/);
   assert.equal(w.command(['revoke', 'turbo']), 0);
   assert.deepEqual(JSON.parse(readFileSync(join(w.support, 'turbo.json'), 'utf8')), { version: 1, enabled: false });
   assert.equal(w.command(['revoke', 'all']), 0);
@@ -431,7 +433,7 @@ test('the doctor: an unsafe file is the one problem, with its fix; otherwise cou
 test('the doctor prints the permissions section after the ghost hand\'s, read-only', async t => {
   const w = world(t), lines = [];
   const { doctor } = await import('../plugins/sleight/lib/launch.mjs');
-  const code = await doctor({ ...offlineDoctor, settings: () => [], env: { CODEX_HOME: '/no-such-sleight-home', SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' }, log: x => lines.push(x),
+  const code = await doctor({ ...offlineDoctor, settings: () => [], env: { SLEIGHT_RUNTIME: 'engine', CODEX_HOME: '/no-such-sleight-home', SLEIGHT_CHATGPT_APP: '/no-such-ChatGPT.app' }, log: x => lines.push(x),
     runtime: () => ({ selected: 'engine', ok: true, lines: [] }), documentation: () => {},
     codex: () => [], cursor: () => [], grok: () => [], grokbot: () => [],
     turbo: async () => ['turbo (direct browser path)'], hand: async () => ['ghost hand'], permissions: async () => permissionsDoctorLines({ home: w.home }) });
@@ -514,12 +516,14 @@ const firefox = 'Window: "Mozilla Firefox", App: Firefox.\n0 standard window Moz
   '\t\t17 combo box (settable) Description: Search with Google or enter address, Value: https://example.test/\n\t\t\t18 text https://example.test/';
 
 // G9/h37: every raw area counts, regardless of its depth or position.
+tableTest("permissions table 517", test => {
 for (const { name, text, expected, window } of pageSiteCases) {
   test(`G9 site proof and refusal: ${name}`, () => {
     assert.deepEqual(pageSiteRefusal(text, window, page => page), expected);
     assert.deepEqual(pageSite(text, window), expected?.host && !window?.url ? { unproven: true } : expected);
   });
 }
+}, 122);
 
 test('the site an engine read shows: a web area\'s URL with or without scheme, nothing from an address bar, and no guess between two', () => {
   assert.deepEqual(pageSite(safari('bestbuy.com/product/hp-24yh/JJ86HQ9R94')), { unproven: true });
@@ -584,6 +588,10 @@ test('which apps are web browsers: LaunchServices\' answer joined with known bro
   assert.equal(check('com.example.editor'), false);
   assert.equal(check(undefined), null, 'no bundle id: judged by what the read shows');
   assert.deepEqual(asked, [['web-browsers.js', {}]]);
+  const knownFirst = webBrowserCheck(async () => ({ ok: true, ids: ['com.example.Browser'] }));
+  assert.equal(knownFirst('com.apple.Safari'), true);
+  await flush();
+  assert.equal(knownFirst('com.example.browser'), true, 'known browsers also start the engine lookup');
   // An empty answer is a failed one: known browsers stay browsers, every other app is judged by its read.
   for (const answer of [{ ok: true, ids: [] }, { ok: false, error: 'no' }]) {
     let at = 0, tries = 0;

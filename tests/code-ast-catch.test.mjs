@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -35,6 +36,7 @@ const unsafe = ['() => undefined', '() => { return undefined; }', '() => cua.get
   '() => ({ get value() { return null; } })', '() => ({ [key]: null })',
   '() => this', 'function() { return this; }', '() => arguments', 'function() { return arguments; }',
   '() => { if (ok) return null; return other; }', '() => { try { return null; } finally { return other; } }'];
+tableTest("code-ast-catch table 38", test => {
 for (const handler of unsafe) test(`catch keeps an unproven destination unknown: ${handler}`, () => {
   const code = `const editor = await cua.getApp("Notes").catch(${handler}); await editor.typeText("SECRET");`;
   const handles = new Map([['editor', { app: 'Old' }]]);
@@ -43,6 +45,7 @@ for (const handler of unsafe) test(`catch keeps an unproven destination unknown:
   assert.equal(handles.has('editor'), false);
   assert.equal(parsed.inputs.at(-1).target.app, undefined);
 });
+}, 34);
 
 for (const prefix of ['const undefined = other;', 'var undefined;', 'let undefined;',
   'const { value: undefined } = source;', 'import { value as undefined } from "fixture";',

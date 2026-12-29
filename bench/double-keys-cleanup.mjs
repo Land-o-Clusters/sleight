@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { windowFromText } from '../plugins/sleight/lib/document-scope.mjs';
 import { probeClient, probeReadCode, probeCleanupPath } from './double-keys-client.mjs';
 

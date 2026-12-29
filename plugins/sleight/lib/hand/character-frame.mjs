@@ -70,7 +70,7 @@ export function characterFrame(character, { nonce, seq, resolve, perch = true, s
       fallback: s.fallback.state, art: fallbackWire(s.fallback),
       ...s.file ? { file: join(character.stageFolder ?? folder, s.file), ...character.stagePins ? { sha256: character.stagePins[s.file] } : {}, cell: [s.cell.w, s.cell.h], anchor: [s.anchor.x, s.anchor.y],
         hotspot: [s.hotspot.x, s.hotspot.y], frames: s.frames, ms: s.ms, loop: s.loop, flip: s.flip,
-        filter: s.filter, next: s.next } : {},
+        ...s.crop ? { crop: s.crop } : {}, filter: s.filter, next: s.next } : {},
     }])) };
   }
   if (Buffer.byteLength(JSON.stringify(frame)) > 32768) throw Error('Character frame exceeds 32 KiB');

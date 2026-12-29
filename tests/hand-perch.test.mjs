@@ -1,3 +1,5 @@
+import { consentHostInputs } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -177,7 +179,7 @@ let built;
 function host() {
   if (built) return built;
   const binary = join(temp(), 'consent-host');
-  const r = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const r = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...consentHostInputs(temp()), '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(r, 0, r.stderr);
   return (built = binary);
 }
@@ -604,6 +606,6 @@ test('budget: the dump\'s key paths are what install animates; a leap animates 3
   assert.deepEqual(arrive.keyPaths, ['position', 'contentsRect', 'opacity']);
   assert.deepEqual(leap.keyPaths, ['position', 'contents', 'contentsRect']);
   assert.deepEqual(sleep.keyPaths, ['contentsRect', 'zs']);
-  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   assert.match(source, /let animated = Set\(plan\.keyPaths\(cell\)\)[\s\S]*?guard values\.count > 1, animated\.contains\(path \?\? key\)/);
 });

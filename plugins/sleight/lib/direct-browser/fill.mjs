@@ -173,17 +173,17 @@ export function createFillFields({ check, runSteps, backgroundClick = guardedCli
           if (state.readonly && state.kind !== 'combo') throw new FieldError('readonly picker; use browser_act on its choices');
           const prior = await trustedLocatorRead(loc, inspectElement);
           if (stopReason()) throw new FieldError(stopped);
-          const send = async (action, kind = 'type', locator = loc, modifier) => {
+          const send = async (action, kind = 'type', locator = loc, modifier, values) => {
             checkPause();
             assertPageResponsive(tab);
             if (stopReason()) throw new FieldError(stopped);
             if (tab.state.actionPending) throw new FieldError('an earlier input is still pending; wait before filling');
             const element = await trustedLocatorRead(locator, inspectElement);
             if (stopReason()) throw new FieldError(stopped);
-            const target = { ...element, element, prior, tab, page, ref, locator, state: tab.state, do: kind };
+            const target = { ...element, element, prior, tab, page, ref, locator, state: tab.state, do: kind, values };
             if (tab.state.actionPending) throw new FieldError('an earlier input is still pending; wait before filling');
             const trusted = isV3Context(ctx);
-            if (trusted) await ctx.prepareTarget(target);
+            if (trusted) await ctx.prepareTarget(target, true);
             if (stopReason()) { if (trusted) await ctx.releaseTarget(target); throw new FieldError(stopped); }
             if (tab.state.actionPending) { if (trusted) await ctx.releaseTarget(target); throw new FieldError('an earlier input is still pending; wait before filling'); }
             if (kind === 'click' && (target.element.submit || prior.submit)) {
@@ -263,7 +263,7 @@ export function createFillFields({ check, runSteps, backgroundClick = guardedCli
               if (matches.length !== 1 || matches[0].disabled) throw new FieldError('option missing, disabled or ambiguous; read the select');
               return matches[0].value;
             });
-            await send(checked => checked.selectOption(selected.map(value => ({ value })), options), 'select');
+            await send(checked => checked.selectOption(selected.map(value => ({ value })), options), 'select', loc, undefined, selected);
             if (!stopReason()) {
               const after = await trustedLocatorRead(loc, inspect, value), actual = after.options.filter(o => o.selected).map(o => o.value);
               if (actual.length !== selected.length || selected.some(v => !actual.includes(v))) throw new FieldError('selection did not match; read the select');

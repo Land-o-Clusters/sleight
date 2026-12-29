@@ -35,6 +35,13 @@ test('Glide phases reach benchmark result timing without summing startup compila
   const action = { method: 'click', admissionMs: 1, admissionReadMs: 2, personMs: 3, policyMs: 4,
     sendMs: 5, settleMs: 6, postReadMs: 7, driverMs: 19, observeMs: 8, totalMs: 37,
     nativeTimingAvailable: true, failed: false, title: 'PRIVATE' };
+  const observed = { ...action, nativeSettle: { reason: 'quiet', quietBasis: 'digest' },
+    postReads: [
+      { elapsedMs: 500, nativeSettleMs: 420, loadingPollMs: 0, typingPollMs: 0, fullReadMs: 70, finalReadMs: 50,
+        overheadMs: 10, nativeSettle: { reason: 'quiet', quietBasis: 'stable-digest' } },
+      { elapsedMs: 1500, nativeSettleMs: 1490, loadingPollMs: 0, typingPollMs: 0, fullReadMs: 9, finalReadMs: 9,
+        overheadMs: 1, nativeSettle: { reason: 'cap', quietBasis: 'PRIVATE' } },
+    ] };
   const preparation = { status: 'ready', elapsedMs: 47000, compileMs: 46000, waitMs: 1 };
   writeFileSync(join(dir, 'trace-1.jsonl'), [
     line(0, 'call-received', call(1, 'js')),
@@ -43,7 +50,7 @@ test('Glide phases reach benchmark result timing without summing startup compila
     line(11, 'from-server', { id: 2, result: { timing: { actions: [action] } } }),
     line(12, 'to-client', { id: 2, result: { timing: { actions: [action, { ...action, sendMs: -1 }], preparation, cellMs: 50 } } }),
     // A duplicate trace response replaces its receipt rather than counting it twice.
-    line(12, 'to-client', { id: 2, result: { timing: { actions: [action], preparation, cellMs: 50 } } }),
+    line(12, 'to-client', { id: 2, result: { timing: { actions: [observed], preparation, cellMs: 50 } } }),
     line(20, 'call-received', call(3, 'js')),
     line(21, 'to-client', { id: 3, result: { timing: { actions: [{ ...action, nativeTimingAvailable: false, failed: true,
       sendMs: 0, settleMs: 0, postReadMs: 0 }], preparation, cellMs: 30 } } }),
@@ -63,6 +70,10 @@ test('Glide phases reach benchmark result timing without summing startup compila
     sendMs: 5, settleMs: 6, postReadMs: 7, driverMs: 38, observeMs: 16, totalMs: 74 }))
     assert.equal(timing.glideActionPhases[key], expected, key);
   assert.equal(timing.glideCellMs, 80);
+  assert.deepEqual(timing.glideNativeSettle, { count: 3, reasons: { quiet: 2, cap: 1 },
+    quietBases: { digest: 1, 'stable-digest': 1 } });
+  assert.deepEqual(timing.glidePostRead, { count: 2, elapsedMs: 2000, nativeSettleMs: 1910, loadingPollMs: 0,
+    typingPollMs: 0, fullReadMs: 79, finalReadMs: 59, overheadMs: 11 });
   assert.deepEqual(timing.glidePreparation, { compileMs: 46200, elapsedMs: 47300, waitMs: 44, preparingCalls: 1 });
   assert.doesNotMatch(JSON.stringify(timing), /PRIVATE/);
 });

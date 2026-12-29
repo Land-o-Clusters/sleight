@@ -1,7 +1,9 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import test, { after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
@@ -17,7 +19,7 @@ const source = process.env.CA1_BASELINE_SOURCE ?? new URL('../plugins/sleight/li
 let binary;
 function host() {
   if (binary) return binary;
-  let text = readFileSync(source, 'utf8');
+  let text = readConsentHostSource(source);
   const variants = {
     'missing-wide-frame': s => s.replace('out += wideFrames(world)', '// missing wide frames'),
     'wide-forgets-old-boxes': s => s.replace('world.base.above + world.cards + activeTargets', 'world.base.above + world.cards + (wideWindows.isEmpty ? activeTargets : [])'),
@@ -32,9 +34,34 @@ function host() {
     const changed = variants[process.env.CA1_BROKEN_VARIANT]?.(text);
     assert.ok(changed && changed !== text, 'production area mutation site'); text = changed;
   }
+  // In the batch fixture a blank line is EOF for exactly one invocation. Re-enter
+  // stageDump with all its locals fresh, including the clock and nonce binding.
+  const start = text.indexOf('func stageDump('), end = text.indexOf('// END STAGE DUMP', start);
+  assert.ok(start >= 0 && end > start);
+  const dump = text.slice(start, end);
+  const input = 'FileHandle.standardInput.availableData';
+  assert.equal(dump.split(input).length, 2);
+  const entry = 'if arguments.first == "--stage-dump" {';
+  assert.equal(text.split(entry).length, 2);
+  text = text.slice(0, start) + dump.replace(input, 'nextStageInput()') + text.slice(end);
+  text = text.replace(entry, `
+func nextStageInput() -> Data {
+    guard arguments.first == "--stage-batch" else { return FileHandle.standardInput.availableData }
+    guard let line = readLine(), !line.isEmpty else { return Data() }
+    return Data((line + "\\n").utf8)
+}
+if arguments.first == "--stage-batch" {
+    guard arguments.count == 2, let count = Int(arguments[1]), (1...50).contains(count) else { exit(64) }
+    for _ in 0..<count {
+        autoreleasepool { stageDump(reduced: false) }
+    }
+    guard readLine() == nil else { exit(65) }
+    exit(0)
+}
+` + entry);
   const file = join(root, 'host.swift'); writeFileSync(file, text);
   binary = join(root, 'host');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), file, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr); return binary;
 }
@@ -56,6 +83,7 @@ function dump(lines) {
   assertChildStatus(result, 0, result.stderr || result.stdout.slice(-2000));
   return result.stdout.trim().split('\n').map(JSON.parse).filter(r => r.effect === 'stage-stats');
 }
+const uncertain = (seq, w = a) => ({ hand: 'status', nonce, seq, state: 'thinking', area: 'window', pid: w.pid, windowId: w.id });
 const expand = r => [r[0] - 48, r[1] - 48, r[2] + 96, r[3] + 96];
 const overlap = (a, b) => a[0] < b[0] + b[2] - 1e-7 && b[0] < a[0] + a[2] - 1e-7 && a[1] < b[1] + b[3] - 1e-7 && b[1] < a[1] + a[3] - 1e-7;
 const contains = (r, s) => r[0] <= s[0] + 1e-6 && r[1] <= s[1] + 1e-6 && r[0] + r[2] >= s[0] + s[2] - 1e-6 && r[1] + r[3] >= s[1] + s[3] - 1e-6;
@@ -106,7 +134,7 @@ describe('CA1 area protection', { skip: macCommandSkip('xcrun'), timeout: 900000
       displays: [{ frame: [0, 0, 1512, 982], visible: [0, 33, 1512, 949] }],
       person: [700, 450, 126, 126], pointer: [1500, 970], inputAge: 20, pointerAway: 10, cards: [] } };
     const area = { hand: 'status', nonce, seq: 2, pid: 42, windowId: 7, area: 'window', state: 'thinking' };
-    const rows = dump([scene, area, stats, { ...area, seq: 3, state: 'handback' }, stats, clock(0.21), stats]);
+    const rows = dump([scene, area, stats, { ...area, seq: 3, state: 'handback' }, stats, clock(0.21), clock(0.35), stats]);
     assert.ok(rows[0].presented);
     assert.equal(rows[1].wideWindows.length, 0, 'the terminal releases its obligations immediately');
     assert.deepEqual(rows[1].presented.panel, rows[0].presented.panel, 'keep the safe panel through one observation interval');
@@ -135,8 +163,11 @@ describe('CA1 area protection', { skip: macCommandSkip('xcrun'), timeout: 900000
     const rows = dump([aim(2), act(3, 'scroll'), stats, aim(4, b), stats]);
     for (const row of rows.filter(r => r.presented)) {
       assert.ok(row.presented.panel.every(Number.isInteger), 'the real panel must use whole-point geometry');
-      assert.ok(row.presented.panel[3] < row.presented.box[3] + 2, 'outward panel rounding adds less than two points');
-      assert.ok(row.forbidden.every(r => !overlap(row.presented.panel, r)),
+      const p = row.presented;
+      const tops = p.positions.map(k => k[2]), bottoms = tops.map((y, i) => y + p.metricSize[1] * (p.scales?.[i][1] ?? 1));
+      assert.ok(p.panel[3] < Math.max(...bottoms) - Math.min(...tops) + 2, 'outward panel rounding adds less than two points');
+      const obstacles = p.kind === 'leap' ? [expand([350,800,0,0]), expand([1150,800,0,0]), world().dumpWorld.person] : row.forbidden;
+      assert.ok(obstacles.every(r => !overlap(row.presented.panel, r)),
         'the panel, including transparent padding, cannot intersect protection');
     }
   });
@@ -148,6 +179,37 @@ describe('CA1 area protection', { skip: macCommandSkip('xcrun'), timeout: 900000
     const p = row.presented.panel;
     const touches = (a, b) => a[0] <= b[0] + b[2] && b[0] <= a[0] + a[2] && a[1] <= b[1] + b[3] && b[1] <= a[1] + a[3];
     assert.ok(row.forbidden.every(r => !touches(p, r)), 'the independent sampler counts touching boundaries');
+  });
+
+  test('Glide value writes reach PerchEvent as marked type while typing and keys stay unmarked', () => {
+    const area = { hand: 'status', nonce, state: 'thinking', area: 'window', pid: a.pid, windowId: a.id };
+    const rows = [frame, { dumpStageArt: true }, world(), { dumpTrace: true },
+      { ...area, seq: 2, kind: 'type', detail: 'setValue' }, { ...area, seq: 3, kind: 'type' },
+      { ...area, seq: 4, kind: 'key' }, { dumpTraceRead: true }];
+    const run = lines => spawnSync(host(), ['--stage-dump'], { input: lines.map(JSON.stringify).join('\n') + '\n',
+      encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' });
+    const result = run(rows);
+    assertChildStatus(result, 0, result.stderr);
+    const trace = collectStageTrace(result.stdout.trim().split('\n').map(JSON.parse));
+    assert.deepEqual(trace.records.filter(r => r.input.op === 'receive').map(({ input: { event } }) => [event.state, event.detail]),
+      [['type', 'setValue'], ['type', undefined], ['key', undefined]]);
+    for (const bad of [{ kind: 'key', detail: 'setValue' }, { kind: 'type', detail: 'PRIVATE' }])
+      assertChildStatus(run([frame, world(), { ...area, seq: 2, ...bad }]), 65);
+  });
+
+  test('Glide semantic cues keep the real window and outlying rect across an art upgrade until handback', () => {
+    const rect = [50, 520, 80, 30];
+    const area = { hand: 'status', nonce, state: 'thinking', area: 'window', pid: a.pid, windowId: a.id };
+    const rows = dump([aim(2, b), act(3, 'click', b), { ...area, seq: 4, kind: 'type', detail: 'setValue', rect }, stats,
+      { ...frame, seq: 5 }, { ...area, seq: 6, kind: 'key' }, stats,
+      { ...area, seq: 7, state: 'error' }, stats, { ...area, seq: 8, state: 'handback' }, stats]);
+    for (const row of rows.slice(0, 3)) {
+      covered(row, expand(a.frame), 'semantic window');
+      covered(row, expand(rect), 'semantic rect');
+      covered(row, expand([1150, 800, 0, 0]), 'prior click');
+    }
+    assert.equal(rows[3].wideWindows.length, 0);
+    assert.ok(!rows[3].forbidden.some(box => contains(box, expand(rect))));
   });
 
   test('CA7 an unlocated action widens its window and preserves a visible seat', () => {
@@ -167,11 +229,12 @@ describe('CA1 area protection', { skip: macCommandSkip('xcrun'), timeout: 900000
     assert.ok(rows[1].forbidden.some(r => contains(r, expand(later.frame, 48))));
     assert.equal(rows[1].shown, true);
   });
-  test('scroll widens only with prior obligations and leaves another window visible', () => {
+  test('D191 known scroll retains its target and leaves another window visible', () => {
     const first = dump([act(2, 'scroll'), stats])[0];
     assert.equal(first.wideWindows?.length ?? 0, 0, 'first scroll has no prior obligation');
     const rows = dump([aim(2), act(3, 'scroll'), stats, aim(4, b), stats]);
-    covered(rows[0], expand(a.frame), 'wide frame');
+    assert.equal(rows[0].wideWindows.length, 0);
+    covered(rows[0], expand([350, 800, 0, 0]), 'active scroll target');
     assert.equal(rows[1].shown, true, 'a different window remains visible after scroll');
     assert.equal(rows[0].hideReasonCounts['target-unmapped'] ?? 0, 0);
   });
@@ -181,7 +244,7 @@ describe('CA1 area protection', { skip: macCommandSkip('xcrun'), timeout: 900000
     const reused = { ...a, pid: 99 };
     const rows = dump([aim(2, a, { rect: old }), act(3, 'scroll'), world([moved, b]), clock(1), aim(4, b), stats,
       world([b]), stats, world([a, b]), stats, world([reused, b]), aim(5, reused), stats,
-      act(6, 'scroll', b), stats]);
+      uncertain(6, b), stats]);
     for (const row of rows) covered(row, expand(old), 'retained old box');
     covered(rows[0], expand(moved.frame), 'current moved wide frame');
     covered(rows[1], expand(moved.frame), 'wide frame survives a visibility gap');
@@ -191,7 +254,7 @@ describe('CA1 area protection', { skip: macCommandSkip('xcrun'), timeout: 900000
   });
 
   test('wide frame refresh follows every poll even while another window acts', () => {
-    const lines = [aim(2), act(3, 'scroll'), aim(4, b)];
+    const lines = [aim(2), uncertain(3), aim(4, b)];
     for (let i = 0; i < 5; i++) lines.push(world([{ ...a, frame: [100 + i * 17, 600 - i * 13, 500, 250] }, b]), stats);
     const rows = dump(lines);
     rows.forEach((r, i) => covered(r, expand([100 + i * 17, 600 - i * 13, 500, 250]), 'poll frame'));
@@ -268,14 +331,19 @@ describe('CA1 area protection', { skip: macCommandSkip('xcrun'), timeout: 900000
   });
 
   test('wide obligations release only at the terminal frame', () => {
-    const rows = dump([aim(2), act(3, 'scroll'), { hand: 'status', nonce, seq: 4, pid: a.pid, windowId: a.id, at: [350, 800], state: 'done', ok: true },
+    const rows = dump([aim(2), uncertain(3), { hand: 'status', nonce, seq: 4, pid: a.pid, windowId: a.id, at: [350, 800], state: 'done', ok: true },
       clock(200), stats, { hand: 'status', nonce, seq: 5, pid: a.pid, windowId: a.id, at: [350, 800], state: 'handback' }, stats]);
     assert.equal(rows[0].wideWindows.length, 1); assert.equal(rows[1].wideWindows.length, 0); assert.equal(rows[1].wideRecords.length, 0);
   });
 
   test('independent wide obligation fuzz has 1000 distinct sequences and visible post-scroll steps', t => {
-    const result = runStageObligationFuzz(host(), { frame, cases: 1000, wide: true, area: true });
+    const result = runStageObligationFuzz(host(), { frame, cases: 1000, wide: true, area: true, batchSize: 50,
+      compareFresh: process.env.CA1_COMPARE_FRESH === '1' });
     assert.deepEqual(result.violations, [], JSON.stringify(result));
+    assert.equal(result.stats.launches, 20);
+    assert.equal(result.stats.steps, 49637);
+    assert.equal(result.stats.pairs, 115187495);
+    assert.equal(result.stats.terminalReleases, 1000);
     assert.equal(result.distinctSequences, 1000); assert.equal(result.stats.intersections, 0);
     assert.ok(result.stats.visibleAfterScroll > 0); assert.ok(result.stats.visibleByMode[6] > 0 && result.stats.visibleByMode[7] > 0);
     t.diagnostic('CA1 obligations ' + JSON.stringify(result));

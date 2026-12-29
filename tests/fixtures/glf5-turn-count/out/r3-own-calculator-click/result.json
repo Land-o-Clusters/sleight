@@ -1,0 +1,255 @@
+{
+  "stamp": "2026-11-08T07-32-14-638Z",
+  "suite": "world",
+  "surfaces": "computer",
+  "ownerAway": true,
+  "ownerPresent": false,
+  "fixturePolicy": "retained app observers for every arm",
+  "arms": [
+    "sleight"
+  ],
+  "sleight": {
+    "commit": "bbe567e83717c039f5572f44407daaf5ae9436a3",
+    "dirty": false
+  },
+  "ghostHand": "off",
+  "engine": {
+    "version": "26.1027.51404",
+    "startedAt": "2026-11-08T07:32:14.640Z",
+    "endedAt": "2026-11-08T07:32:51.327Z",
+    "start": {
+      "version": "26.1027.51404",
+      "source": "codex-plugin-cache",
+      "at": "2026-11-08T07:32:14.640Z",
+      "chatgptApp": "26.1027.51404",
+      "chatgptBuild": "23880"
+    },
+    "end": {
+      "version": "26.1027.51404",
+      "source": "codex-plugin-cache",
+      "at": "2026-11-08T07:32:51.327Z",
+      "chatgptApp": "26.1027.51404",
+      "chatgptBuild": "23880"
+    },
+    "changed": false
+  },
+  "world": true,
+  "armMetadata": {
+    "sleight": {
+      "name": "sleight",
+      "claudeVersion": "2.1.289",
+      "configSource": "isolated world suite config"
+    }
+  },
+  "model": "claude-haiku-5-5",
+  "effort": "high",
+  "claude": "~/Library/Caches/sleight-bench/world-cli/node_modules/.bin/claude",
+  "auth": "login",
+  "armSetup": "clean",
+  "results": [
+    {
+      "arm": "sleight",
+      "task": "calculator-click",
+      "run": 1,
+      "inputReleased": 2,
+      "stamps": {
+        "spawnAt": 1794123139721,
+        "loadStart": [
+          5.96630859375,
+          4.720703125,
+          3.8896484375
+        ],
+        "loadCores": 10,
+        "stdoutAt": 1794123169538,
+        "exitAt": 1794123169624,
+        "loadEnd": [
+          4.900390625,
+          4.572265625,
+          3.86328125
+        ],
+        "closeAt": 1794123169624,
+        "groupGoneAt": 1794123169624
+      },
+      "agentSeconds": 29.199,
+      "agentTiming": {
+        "start": "system/init",
+        "end": "final-result-event",
+        "startupIncluded": false
+      },
+      "groupClean": true,
+      "timedOut": false,
+      "cancelled": false,
+      "loadStart": [
+        5.96630859375,
+        4.720703125,
+        3.8896484375
+      ],
+      "loadEnd": [
+        4.900390625,
+        4.572265625,
+        3.86328125
+      ],
+      "loadCores": 10,
+      "loadExceededHalfCores": true,
+      "loadExceededCores": false,
+      "footprint": {
+        "cpuSeconds": 16.53,
+        "group": {
+          "claude": 1.58,
+          "engine node": 1.05,
+          "glide-engine": 2.03,
+          "node": 0.1,
+          "(ps)": 0,
+          "consent-host": 0.19,
+          "(lsof)": 0.01
+        },
+        "outside": {
+          "engine helper": 7.41,
+          "Calculator": 4.16
+        },
+        "split": {
+          "sleight": 0.1,
+          "engine": 8.46,
+          "client": 1.58,
+          "other": 2.23
+        }
+      },
+      "appWindows": {
+        "samples": 6,
+        "onScreen": 6,
+        "offScreenOnly": 0,
+        "none": 0
+      },
+      "timing": {
+        "totalMs": 29217,
+        "modelMs": 16714,
+        "glideCells": 10,
+        "glideActions": 7,
+        "glideActionFailures": 0,
+        "glideNativeTimingMissingActions": 0,
+        "glideActionPhases": {
+          "admissionMs": 511.8627919999981,
+          "admissionReadMs": 4286.5218730000015,
+          "personMs": 160.49329200000102,
+          "policyMs": 107.59675099999549,
+          "sendMs": 2412.195041542873,
+          "settleMs": 0,
+          "postReadMs": 0,
+          "driverMs": 2747.1782079999975,
+          "observeMs": 232.6241660000087,
+          "totalMs": 8046.487333999996
+        },
+        "glideCellMs": 16410.609918000002,
+        "glidePreparation": {
+          "compileMs": 0,
+          "elapsedMs": 108.243042,
+          "waitMs": 1.3406680000005053,
+          "preparingCalls": 0
+        },
+        "calls": 10,
+        "refused": 0,
+        "toolMs": 16463,
+        "toolWallMs": 16463,
+        "engineMs": 16414,
+        "relayMs": 49,
+        "localMs": 0,
+        "outsideToolsMs": 12754,
+        "elapsedMs": 30142,
+        "harnessMs": 925,
+        "tailStamps": {
+          "stdoutMs": 29819,
+          "exitMs": 29905,
+          "closeMs": 29905,
+          "groupGoneMs": 29905
+        }
+      },
+      "passed": true,
+      "taskPassed": true,
+      "seconds": 30.1,
+      "secondsTiming": {
+        "start": "outer-drive",
+        "end": "task-check",
+        "startupIncluded": true
+      },
+      "fixtureDiagnostics": [
+        {
+          "app": "Calculator",
+          "bundle": "com.apple.calculator",
+          "retries": [
+            {
+              "code": -25204,
+              "waitMs": 104,
+              "totalWaitMs": 104,
+              "setupCase": "cold-launch"
+            }
+          ],
+          "totalWaitMs": 104,
+          "actionTaken": false,
+          "running": false,
+          "setupCase": "cold-launch",
+          "launched": true,
+          "pid": 65049,
+          "observedBundle": "com.apple.calculator",
+          "processStartedAtMs": 1794123139095.2131,
+          "pids": [
+            65049
+          ],
+          "readWait": {
+            "reason": "ready",
+            "setupCase": "cold-launch",
+            "elapsedMs": 360,
+            "code": -25204,
+            "attribute": "AXFocusedWindow"
+          },
+          "readiness": {
+            "finished": true,
+            "simulatorBooted": false,
+            "pid": 65049,
+            "inheritReady": "focused-window"
+          },
+          "fixtureWindow": null,
+          "fresh": true,
+          "inheritReady": "focused-window",
+          "windowCleanupConfirmed": true,
+          "helperCollectionConfirmed": true,
+          "quitWait": {
+            "reason": "exited",
+            "accepted": true,
+            "elapsedMs": 144,
+            "finishedLaunching": true
+          },
+          "appQuit": true
+        }
+      ],
+      "sleightCommit": "bbe567e83717c039f5572f44407daaf5ae9436a3",
+      "sleightDirty": false,
+      "engineVersion": "26.1027.51404",
+      "finishedAt": "2026-11-08T07:32:50.237Z",
+      "half": "native",
+      "timeoutMs": 300000,
+      "turns": 11,
+      "costUsd": 0.0083617,
+      "reportedCostUsd": 0.2995738,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input": 18,
+        "cacheRead": 174469,
+        "cacheWrite": 26881,
+        "output": 2478
+      },
+      "exitCode": 0,
+      "answer": "825"
+    }
+  ],
+  "heldAttempts": [],
+  "hygiene": {
+    "planned": [],
+    "leftWindows": [],
+    "errors": [],
+    "trackingErrors": [],
+    "trackingErrorCount": 0
+  },
+  "leftWindows": []
+}

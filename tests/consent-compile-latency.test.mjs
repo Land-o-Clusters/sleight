@@ -1,22 +1,18 @@
 // Short recipe-selection checks. Native timing lives in bench/consent-compile-latency.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, existsSync, mkdtempSync, realpathSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerTemp } from '../scripts/temp-leftovers.mjs';
+import { ciTestFiles } from './fixtures/ci-suite.mjs';
 import { prepareNativeHelpers } from '../plugins/sleight/lib/direct-browser/host.mjs';
 import { handInventory } from '../plugins/sleight/lib/direct-browser/host-cache.mjs';
 
 test('CP1A3 the ordinary npm test selection excludes the consent compile measurement', () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
-  const command = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts.test;
-  const files = command.split(/\s+/).filter(arg => arg.endsWith('.mjs')).flatMap(pattern => {
-    const slash = pattern.lastIndexOf('/'), folder = pattern.slice(0, slash);
-    assert.equal(pattern.slice(slash + 1), '*.test.mjs', 'ordinary tests use directory globs');
-    return readdirSync(join(root, folder)).filter(name => name.endsWith('.test.mjs')).map(name => `${folder}/${name}`);
-  });
+  const files = ciTestFiles(root);
   assert.ok(files.includes('tests/consent-compile-latency.test.mjs'));
   assert.ok(existsSync(new URL('../bench/consent-compile-latency.mjs', import.meta.url)));
   assert.equal(files.includes('bench/consent-compile-latency.mjs'), false, 'compile measurements require an explicit bench invocation');
@@ -27,7 +23,7 @@ test('CP1A3 ordinary consent checks select the default sealed recipe before an o
   const sourceRoot = join(root, 'lib/direct-browser/native'), cacheRoot = join(root, 'cache'), tasks = [], calls = [];
   mkdirSync(sourceRoot, { recursive: true, mode: 0o700 });
   mkdirSync(join(root, 'lib/mac-driver/native'), { recursive: true, mode: 0o700 });
-  for (const name of ['peer-host.c', 'consent-host.swift']) writeFileSync(join(sourceRoot, name), name, { mode: 0o600 });
+  for (const name of ['peer-host.c', 'consent-host.swift', 'character-stage.swift']) writeFileSync(join(sourceRoot, name), name, { mode: 0o600 });
   writeFileSync(join(root, 'lib/mac-driver/native/SealedSettings.swift'), 'sealed fixture', { mode: 0o600 });
   const options = { inventory: handInventory(sourceRoot), sourceRoot, cacheRoot, upgradeSignal: new AbortController().signal,
     scheduleUpgrade: task => tasks.push(task), compile: async ({ name, recipe, binary }) => {

@@ -3,6 +3,7 @@ import { localBackendSkip, localBackends, nativeLocal, localInputFixture, prepar
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { deviceClock } from './fixtures/device-idle.mjs';
 
 for (const backend of localBackends) describe(backend, { skip: localBackendSkip(backend) }, () => {
 before(() => { if (backend === 'driver') prepareNativeToolsFixture(); });
@@ -21,11 +22,11 @@ function fixture(idle) {
     } };
   }
   const calls = [], saved = { x: 400, y: 500 };
-  let time = 0;
+  let time = 0, sample;
   const native = {
     CGEventSourceSecondsSinceLastEventType: (state, type) => {
       calls.push(['idle', time, state, type]);
-      return idle(time);
+      return sample = idle(time);
     },
     CGPointMake: (x, y) => ({ x, y }),
     CGEventCreate: () => 'snapshot',
@@ -39,7 +40,8 @@ function fixture(idle) {
     position: () => { calls.push(['position']); return [100, 20]; },
     size: () => { calls.push(['size']); return [30, 10]; },
   };
-  const context = vm.createContext({ ObjC: { import() {} }, Application: () => ({}), $: native,
+  const context = vm.createContext({ ObjC: { import() {}, unwrap: x => x }, Application: () => ({}),
+    $: Object.assign(x => x, deviceClock(() => sample), native),
     delay: seconds => { calls.push(['wait', seconds]); time += seconds; } });
   vm.runInContext(source, context);
   return { calls, saved, click: () => context.realClick(item), elapsed: () => time };

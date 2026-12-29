@@ -94,6 +94,12 @@ test('missing Screen Recording permission refuses before any app or pointer work
   assert.equal(result.takeoverMs, 0);
   assert.deepEqual(events, []);
 });
+test('the permission preflight answers through the real macOS bridge', { skip: process.platform !== 'darwin' }, () => {
+  const source = readFileSync(new URL('../plugins/sleight/lib/hover.js', import.meta.url), 'utf8').replace(/^function run\(/m, 'function original(');
+  const result = spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e',
+    source + '\nfunction run() { return typeof nativeHover().screenCaptureAllowed(); }'], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
+  assert.equal(result.stdout.trim(), 'boolean', result.stderr);
+});
 test('native permission preflight calls CGPreflightScreenCaptureAccess without requesting access', () => {
   const c = controller(); let allowed = false, calls = 0;
   c.$ = { CGPreflightScreenCaptureAccess: () => { calls++; return allowed; } };

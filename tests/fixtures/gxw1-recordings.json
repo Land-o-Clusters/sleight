@@ -1,0 +1,496 @@
+[
+  {
+    "recording": "native-haiku-textedit-window-drag-G-r1",
+    "run": 1,
+    "trace": "gsw1b-live-textedit-window-drag-r1/native-haiku-textedit-window-drag-G-r1/observations/tasks/textedit-window-drag/trace-60972.jsonl",
+    "windows": {
+      "Source": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 16,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 60953,
+          "processStart": "1794662666.200479",
+          "secureInput": false,
+          "title": "Source-8d1a19e8.txt",
+          "windowId": "1136925",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "traceLine": 15
+      },
+      "Target": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 752,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 60953,
+          "processStart": "1794662666.200479",
+          "secureInput": false,
+          "title": "Target-8d1a19e8.txt",
+          "windowId": "1136926",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "traceLine": 22
+      }
+    },
+    "texts": {
+      "Source": {
+        "value": "alpha move-8d1a19e8 omega\n",
+        "transcriptLine": 8
+      },
+      "Target": {
+        "value": "destination\n",
+        "transcriptLine": 9
+      }
+    },
+    "calls": [
+      {
+        "line": 100,
+        "input": {
+          "app": "TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 1136925,
+          "toWindowId": 1136926
+        }
+      }
+    ]
+  },
+  {
+    "recording": "native-haiku-textedit-window-drag-G-r1",
+    "run": 2,
+    "trace": "gsw1b-live-textedit-window-drag-r2/native-haiku-textedit-window-drag-G-r1/observations/tasks/textedit-window-drag/trace-14185.jsonl",
+    "windows": {
+      "Source": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 16,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 14049,
+          "processStart": "1794663255.429494",
+          "secureInput": false,
+          "title": "Source-f269b63e.txt",
+          "windowId": "1137142",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "traceLine": 15
+      },
+      "Target": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 752,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 14049,
+          "processStart": "1794663255.429494",
+          "secureInput": false,
+          "title": "Target-f269b63e.txt",
+          "windowId": "1137148",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "traceLine": 22
+      }
+    },
+    "texts": {
+      "Source": {
+        "value": "alpha move-f269b63e omega\n",
+        "transcriptLine": 8
+      },
+      "Target": {
+        "value": "destination\n",
+        "transcriptLine": 10
+      }
+    },
+    "calls": [
+      {
+        "line": 90,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2"
+        }
+      },
+      {
+        "line": 110,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2"
+        }
+      },
+      {
+        "line": 125,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 1,
+          "toWindowId": 2
+        }
+      },
+      {
+        "line": 133,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 2,
+          "toWindowId": 1
+        }
+      }
+    ]
+  },
+  {
+    "recording": "native-haiku-textedit-window-drag-G-r1",
+    "run": 3,
+    "trace": "gsw1b-live-textedit-window-drag-r3/native-haiku-textedit-window-drag-G-r1/observations/tasks/textedit-window-drag/trace-66960.jsonl",
+    "windows": {
+      "Source": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 16,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 66867,
+          "processStart": "1794663816.581252",
+          "secureInput": false,
+          "title": "Source-bc6b3490.txt",
+          "windowId": "1137376",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "traceLine": 15
+      },
+      "Target": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 752,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 66867,
+          "processStart": "1794663816.581252",
+          "secureInput": false,
+          "title": "Target-bc6b3490.txt",
+          "windowId": "1137382",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "traceLine": 22
+      }
+    },
+    "texts": {
+      "Source": {
+        "value": "alpha move-bc6b3490 omega\n",
+        "transcriptLine": 8
+      },
+      "Target": {
+        "value": "destination\n",
+        "transcriptLine": 10
+      }
+    },
+    "calls": [
+      {
+        "line": 111,
+        "input": {
+          "app": "TextEdit",
+          "from": "the current text selection",
+          "to": [
+            12,
+            53
+          ],
+          "windowId": 1137376,
+          "toWindowId": 1137382
+        }
+      }
+    ]
+  },
+  {
+    "recording": "gxd2-live-textedit-window-drag-rb1",
+    "run": 1,
+    "trace": "gxd2-live-textedit-window-drag-rb1/native-haiku-textedit-window-drag-G-r1/observations/tasks/textedit-window-drag/trace-45901.jsonl",
+    "windows": {
+      "Source": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 16,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 45844,
+          "processStart": "1794680265.985962",
+          "secureInput": false,
+          "title": "Source-8c7ca282.txt",
+          "windowId": "1144657",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "transcriptLine": 138
+      },
+      "Target": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 752,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 45844,
+          "processStart": "1794680265.985962",
+          "secureInput": false,
+          "title": "Target-8c7ca282.txt",
+          "windowId": "1144663",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "transcriptLine": 177
+      }
+    },
+    "texts": {
+      "Source": {
+        "value": "alpha move-8c7ca282 omega\n",
+        "transcriptLine": 97
+      },
+      "Target": {
+        "value": "destination\n",
+        "transcriptLine": 177
+      }
+    },
+    "calls": [
+      {
+        "line": 170,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 1144657,
+          "toWindowId": 1144663
+        }
+      }
+    ]
+  },
+  {
+    "recording": "gxd3-live-textedit-window-drag-r3",
+    "run": 3,
+    "trace": "gxd3-live-textedit-window-drag-r3/native-haiku-textedit-window-drag-G-r1/observations/tasks/textedit-window-drag/trace-90528.jsonl",
+    "windows": {
+      "Source": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 16,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 90509,
+          "processStart": "1794688997.210143",
+          "secureInput": false,
+          "title": "Source-16ea1208.txt",
+          "windowId": "1145500",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "transcriptLine": 8
+      },
+      "Target": {
+        "window": {
+          "app": "TextEdit",
+          "bounds": {
+            "height": 560,
+            "width": 720,
+            "x": 752,
+            "y": 49
+          },
+          "bundleId": "com.apple.TextEdit",
+          "focusedSecureField": "unavailable",
+          "fullScreen": false,
+          "fullScreenTile": false,
+          "hidden": false,
+          "identityCorroboration": "pid-bounds-ax-title",
+          "identityVerified": true,
+          "layer": 0,
+          "minimized": false,
+          "onScreen": true,
+          "pid": 90509,
+          "processStart": "1794688997.210143",
+          "secureInput": false,
+          "title": "Target-16ea1208.txt",
+          "windowId": "1145506",
+          "windowIdentifier": "_NS:31",
+          "windowSubrole": "AXStandardWindow"
+        },
+        "transcriptLine": 9
+      }
+    },
+    "texts": {
+      "Source": {
+        "value": "alpha move-16ea1208 omega\n",
+        "transcriptLine": 8
+      },
+      "Target": {
+        "value": "destination\n",
+        "transcriptLine": 9
+      }
+    },
+    "calls": [
+      {
+        "line": 100,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 1145500,
+          "toWindowId": 1145506
+        }
+      },
+      {
+        "line": 113,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 1145506,
+          "toWindowId": 1145500
+        }
+      },
+      {
+        "line": 154,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 1145500,
+          "toWindowId": 1145506
+        }
+      },
+      {
+        "line": 190,
+        "input": {
+          "app": "com.apple.TextEdit",
+          "from": "the current text selection",
+          "to": "end of line 2",
+          "windowId": 1145500,
+          "toWindowId": 1145506
+        }
+      }
+    ]
+  }
+]

@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { resolveServer, doctor } from '../plugins/sleight/lib/launch.mjs';
+import { doctor } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { offlineDoctor } from './fixtures/preapproved-storage.mjs';
 import { REPL_REL, NODE_REL } from '../plugins/sleight/lib/setup.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
@@ -53,7 +54,7 @@ for (const variant of ['installed', 'missing-plist', 'binary-plist']) test(`doct
   if (variant === 'binary-plist') writeFileSync(f.plist, Buffer.from('bplist00\0\x01'));
   const none = () => [], lines = [];
   // Missing helper paths stop the doctor before its live probe.
-  assert.equal(await doctor({ ...offlineDoctor, env: { ...f.env, SLEIGHT_SURFACES: 'computer' },
+  assert.equal(await doctor({ ...offlineDoctor, env: { SLEIGHT_RUNTIME: 'engine', ...f.env, SLEIGHT_SURFACES: 'computer' },
     runtime: () => ({ selected: 'engine', ok: true, lines: [] }), documentation: () => {},
     turbo: none, codex: none, cursor: none, grok: none, grokbot: none, forbiddenTargets: () => '0',
     log: line => lines.push(line), app: undefined,

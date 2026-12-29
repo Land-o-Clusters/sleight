@@ -1,0 +1,11 @@
+{
+  "exitCode": 0,
+  "tests": 197,
+  "pass": 197,
+  "fail": 0,
+  "cancelled": 0,
+  "skipped": 0,
+  "todo": 0,
+  "rawTapSha256": "75f94335dfbfc8603f50f6c8f763f0263a765939b6ec008587ed81cd66378ed7",
+  "tapKeptLocally": "/private/tmp/gpb2-evidence-check.tap"
+}

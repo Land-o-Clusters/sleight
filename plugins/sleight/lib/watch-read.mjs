@@ -60,9 +60,19 @@ export async function readWatch(query, previous, { readConfig = readInstalledCon
   publicOrigin, timeoutMs = 10000 } = {}) {
   const spec = watchQuery(query);
   if (publicOrigin !== new URL(spec.url).origin) throw Error('WATCH_PUBLIC_HOST_REQUIRED');
-  const config = readConfig();
+  let config;
+  try { config = readConfig(); }
+  catch (error) {
+    if (error.message === 'INSTALLED_CONFIG_UNSAFE') throw Error('WATCH_TURBO_CONFIG_INVALID');
+    throw error;
+  }
   if (!config) throw Error('WATCH_TURBO_OFF');
-  const accepted = acceptPackage(config);
+  let accepted;
+  try { accepted = acceptPackage(config); }
+  catch (error) {
+    if (error.message === 'HOST_PACKAGE_MISMATCH') throw Error('WATCH_PACKAGE_MISMATCH');
+    throw error;
+  }
   // Scheduled reads may reuse prepared turbo helpers, but never start an unattended compiler/setup prompt.
   const built = await prepareHelpers({ inventory: config.receipt, compile: async () => { throw Error('WATCH_HELPERS_UNAVAILABLE'); } });
   if (built.status !== 'ready') throw Error('WATCH_HELPERS_UNAVAILABLE');

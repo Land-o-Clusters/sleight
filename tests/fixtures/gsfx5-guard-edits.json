@@ -1,0 +1,22 @@
+[
+  {
+    "before": "  if (key === 'space' || key === ' ') return 'space';\n};",
+    "after": "  if (key === 'space' || key === ' ') return 'space';\n};\n    const typedActivation = function typedActivation(text) {\n  if (typeof text !== 'string') return undefined;\n  if (/[\\r\\n\\x03]/.test(text)) return 'return';\n  if (text.includes(' ')) return 'space';\n};"
+  },
+  {
+    "before": "    (name === 'pressKey' || name === 'press') && paymentKey(args[0]) !== undefined ||\n    ['typeText', 'paste'].includes(name) && args.some(arg => typeof arg === 'string' && (/[\\r\\n]/.test(arg) || /^[ \\t]+$/.test(arg)));\n};",
+    "after": "    (name === 'pressKey' || name === 'press') && paymentKey(args[0]) !== undefined ||\n    name === 'typeText' && typedActivation(args[0]) !== undefined ||\n    name === 'paste' && args.some(arg => typeof arg === 'string' && (/[\\r\\n]/.test(arg) || /^[ \\t]+$/.test(arg)));\n};"
+  },
+  {
+    "before": "  if (keyed && !(name === 'pressKey' && paymentKey(args[0]) ||\n    name === 'typeText' && (args[0] === ' ' || /[\\r\\n]/.test(String(args[0]))))) return;\n  const targetId = keyed ? focus : args[0];",
+    "after": "  if (keyed && !(name === 'pressKey' && paymentKey(args[0]) ||\n    name === 'typeText' && typedActivation(args[0]))) return;\n  const targetId = keyed ? focus : args[0];"
+  },
+  {
+    "before": "  const key = name === 'pressKey' || name === 'press' ? paymentKey(args[0]) : undefined;\n  const typed = ['typeText', 'paste'].includes(name) ? args.find(arg => typeof arg === 'string') : undefined;\n  const enter = key === 'return' || /[\\r\\n]/.test(typed ?? '');\n  const space = key === 'space' || !enter && /^[ \\t]+$/.test(typed ?? '');\n  // PG3: a plain Enter or Return that picks the selected option of a field's open suggestion list, which the browser or the",
+    "after": "  const key = name === 'pressKey' || name === 'press' ? paymentKey(args[0]) : undefined;\n  const pasted = name === 'paste' ? args.find(arg => typeof arg === 'string') : undefined;\n  const typed = name === 'typeText' ? typedActivation(args[0]) : undefined;\n  const enter = key === 'return' || typed === 'return' || /[\\r\\n]/.test(pasted ?? '');\n  const space = key === 'space' || typed === 'space' || !enter && /^[ \\t]+$/.test(pasted ?? '');\n  // PG3: a plain Enter or Return that picks the selected option of a field's open suggestion list, which the browser or the"
+  },
+  {
+    "before": "            const keyedActivation = name === 'pressKey' && paymentKey(args[0]) ||\n              name === 'typeText' && (args[0] === ' ' || /[\\r\\n]/.test(String(args[0])));\n            const numbered = !/^(?:pressKey|typeText|paste)$/.test(name) && Number.isInteger(args[0]);",
+    "after": "            const keyedActivation = name === 'pressKey' && paymentKey(args[0]) ||\n              name === 'typeText' && typedActivation(args[0]);\n            const numbered = !/^(?:pressKey|typeText|paste)$/.test(name) && Number.isInteger(args[0]);"
+  }
+]

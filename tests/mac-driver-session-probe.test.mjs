@@ -112,7 +112,7 @@ test('each locked block persists the complete raw dictionary before preflight an
   }
 });
 
-test('raw session evidence stays in a private cache file and published health has only four keys', () => {
+test('raw session evidence stays in a private cache file and published health has only three keys', () => {
   const plan = lockedProbePlan();
   assert.equal(plan.sessionEvidence.local.path,
     '~/Library/Caches/sleight-bench/rt24/<sitting-id>/session-dictionaries.jsonl');
@@ -120,7 +120,7 @@ test('raw session evidence stays in a private cache file and published health ha
   assert.equal(plan.sessionEvidence.local.directoryMode, '0700');
   assert.equal(plan.sessionEvidence.local.publish, false);
   assert.match(plan.sessionEvidence.local.valueTypes, /CFBoolean.*CFNumber/);
-  assert.deepEqual(plan.sessionEvidence.published.keys, ['onConsole', 'loginDone', 'sessionLocked', 'hidIdleSeconds']);
+  assert.deepEqual(plan.sessionEvidence.published.keys, ['onConsole', 'loginDone', 'sessionLocked']);
   assert.equal(plan.sessionEvidence.published.additionalKeys, false);
   assert.match(plan.procedure.join(' '), /Never publish raw dictionaries, their key lists or value types/);
 });

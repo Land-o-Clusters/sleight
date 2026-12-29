@@ -149,6 +149,21 @@ test('window control reuses the shared source-hash binary and module cache acros
   assert.equal(helpers[0].startsWith(join(home, 'Library/Caches/sleight-bench/window-control/pass-hygiene-')), true);
 });
 
+test('the probe snapshot requests geometry only and exposes no window actions', async t => {
+  const home = registerTemp(t, mkdtempSync(join(tmpdir(), 'hygiene-probe-cache-'))), requests = [];
+  const run = async (command, args) => {
+    if (command === '/usr/bin/xcrun' && args[1] === '--version')
+      return { stdout: 'Swift test version', groupClean: true, exit: { code: 0 } };
+    if (command === '/usr/bin/xcrun') writeFileSync(args.at(-1), 'fake compiled helper');
+    else requests.push(JSON.parse(args[0]));
+    return { stdout: JSON.stringify({ ...baseline, frontmostPid: 71 }), groupClean: true, exit: { code: 0 } };
+  };
+  const control = await hygiene.beginWindowControl({ home, run, includeFloating: true, geometryOnly: true });
+  assert.equal((await control.snapshot()).frontmostPid, 71);
+  assert.deepEqual(requests, [{ action: 'snapshot', includeFloating: true, geometryOnly: true }]);
+  assert.equal(control.act, undefined);
+});
+
 test('window control rebuilds on a swiftc version change and reuses each toolchain cache', async t => {
   const home = registerTemp(t, mkdtempSync(join(tmpdir(), 'hygiene-toolchain-'))), binaries = [];
   let version = 'Apple Swift version 6.2\nTarget: arm64-apple-macosx26.0\n', compiles = 0;

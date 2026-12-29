@@ -755,7 +755,7 @@ test('acquisition wrappers and reused setup keep the rule and refresh turn autho
 });
 
 test('local key posting has fixed Shift or plain Escape only, never caller-selected chords', () => {
-  for (const file of ['settle-text-write.js', 'drag.js']) {
+  for (const file of ['legacy-engine/settle-text-write.js', 'drag.js']) {
     const source = readFileSync(new URL('../plugins/sleight/lib/' + file, import.meta.url), 'utf8');
     const calls = [...source.matchAll(/CGEventCreateKeyboardEvent\(null, ([^,]+), down\)/g)];
     assert.equal(calls.length, 1, file);

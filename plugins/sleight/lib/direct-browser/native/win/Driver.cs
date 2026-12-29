@@ -366,11 +366,9 @@ public static class Driver
                 return reader.Action(plan, request.Deadline);
             }
             if (request.Method == "getState" || request.Method == "listApps") return DriverInventory.State(DriverInventory.Windows());
-            var inventory = request.Method == "getApp" || request.Method == "getAXState" || request.Method == "getAXStateAndScreenshot"
-                ? DriverInventory.Windows() : null;
+            var inventory = request.Method == "getApp" ? DriverInventory.Windows() : null;
             WindowRecord window = request.Method == "getApp" ? DriverInventory.Resolve(p["selector"], inventory) : DriverIdentity.Resolve(p);
             window.RequireReadable();
-            window = DriverIdentity.Verify(window, DriverInventory.Observe(window.Handle));
             if (request.Method == "verifyWindowIdentity") {
                 return Json.Map("window", window.JsonValue());
             }
@@ -405,20 +403,36 @@ public static class Driver
         if (Encoding.UTF8.GetByteCount(line) > Json.OutputLimit) throw new DriverFault("OUTPUT_LIMIT");
         return line;
     }
-    internal static string ResponseLine(Dictionary<string, object> response)
+    internal static string ResponseLine(Dictionary<string, object> response, Job job = null)
     {
-        try { return Encode(response); }
+        string line = null;
+        try { line = Encode(response); }
         catch (InvalidOperationException) { }
         catch (ArgumentException) { }
         catch (DriverFault e) { if (e.Code != "OUTPUT_LIMIT") throw; }
         // Complete serialization before writing any bytes, preserving this request's correlation.
-        return Encode(Json.Map("protocol", response["protocol"], "nonce", response["nonce"], "id", response["id"],
-            "ok", false, "error", Json.Map("code", "OUTPUT_LIMIT", "message", "Driver output limit exceeded.", "unhealthy", false)));
+        if (line == null) response = Json.Map("protocol", response["protocol"], "nonce", response["nonce"], "id", response["id"],
+            "ok", false, "error", Json.Map("code", "OUTPUT_LIMIT", "message", "Driver output limit exceeded.", "unhealthy", false));
+        // The person probe can win on the worker before the hook publishes its
+        // Escape latch. Recheck errors after serialization without changing an
+        // input boundary. Success payloads and unhealthy retirement warnings
+        // remain intact; the next action already reports the latched stop.
+        if (job != null && job.Turn != null && job.Turn.Escaped &&
+            !(bool)response["ok"] && !(bool)Json.Object(response["error"])["unhealthy"] &&
+            (job.Request.Method == "stuckMenuEscape" || DriverActionPlan.Methods.Contains(job.Request.Method))) {
+            var stopped = DriverSession.WireFault(DriverSession.Refusal("USER_STOPPED", "escape", false, job.Progress));
+            response["ok"] = false;
+            response.Remove("result");
+            response["error"] = ErrorValue(stopped);
+            DriverOperationCounters.Attach(response["error"], job.Counters, job.Turn);
+            return Encode(response);
+        }
+        return line ?? Encode(response);
     }
     static void Write(object value) { string line = Encode(value); lock (writer) { Console.Out.WriteLine(line); } }
-    static void WriteResponse(Dictionary<string, object> response)
+    static void WriteResponse(Dictionary<string, object> response, Job job = null)
     {
-        string line = ResponseLine(response);
+        string line = ResponseLine(response, job);
         lock (writer) { Console.Out.WriteLine(line); }
     }
     internal static int SelfTest()
@@ -615,7 +629,7 @@ public static class Driver
                     response.Add("ok", false); response.Add("error", Json.Map("code", "DEADLINE_EXCEEDED", "message",
                         "Driver deadline exceeded." + DriverSession.DeadlineHint() + progress + " Input may have landed; read again before repeating. Cleanup completed: " + cleaned + ". Clipboard recovery after termination is unproved.", "unhealthy", true));
                     DriverOperationCounters.Attach(response["error"], job.Counters, job.Turn);
-                    WriteResponse(response); return 70;
+                    WriteResponse(response, job); return 70;
                 }
                 Job removed; pending.TryRemove(request.Id, out removed);
                 // Cancel reads Finished, never this disposable wait handle.
@@ -624,7 +638,7 @@ public static class Driver
                 if (job.Error == null) response.Add("result", job.Result);
                 else response.Add("error", ErrorValue(job.Error));
                 DriverOperationCounters.Attach(response[job.Error == null ? "result" : "error"], job.Counters, job.Turn);
-                WriteResponse(response);
+                WriteResponse(response, job);
             }
             if (invalid.WaitOne(0)) { Console.Error.WriteLine("DRIVER_PROTOCOL_INVALID"); return 65; }
             return 0;

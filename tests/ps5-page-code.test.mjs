@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateWrite } from '../plugins/sleight/lib/evaluate-write.mjs';
@@ -19,6 +20,7 @@ import { pageCases } from './fixtures/ps5-page-cases.mjs';
 import { parseCell } from '../plugins/sleight/lib/code-ast.mjs';
 import { pageCode } from '../plugins/sleight/lib/page-code.mjs';
 import { evaluateWrite as oldWrite } from './fixtures/ps5-evaluate-write-legacy.mjs';
+tableTest("ps5-page-code table 22", test => {
 for (const item of pageCases) test(`PS5 ${item.id}`, () => {
   assert.equal(parseCell(item.code).error, null, 'fixed corpus is valid JS');
   assert.equal(Boolean(evaluateWrite(item.code)), item.write, 'write decision');
@@ -29,6 +31,7 @@ for (const item of pageCases) test(`PS5 ${item.id}`, () => {
     [...item.code.matchAll(/[\n\r\u2028\u2029]/g)].map(m => m.index), 'line offsets preserved');
   if (Object.hasOwn(item, 'awaiting')) assert.equal(unawaitedAction(item.code), item.awaiting, 'await diagnostic');
 });
+}, 78);
 
 for (const target of ['value', 'checked', 'innerHTML', 'selected', 'selectedIndex', 'scrollTop', 'scrollLeft', 'draggable', 'cssText', 'onchange']) {
   test(`PS5 refusal bytes: ${target}`, () => {

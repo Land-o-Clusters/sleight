@@ -1,3 +1,5 @@
+import { consentHostInputs } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,8 +22,8 @@ function build() {
   if (built) return built;
   const dir = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-shared-host-'))));
   const binary = join(dir, 'consent-host');
-  const result = spawnSync('/usr/bin/xcrun', helperCompileArgs('consent-host', {
-    sources: [sourcePath], binary, moduleCache: swiftModuleCache(),
+  const result = cachedSwiftc('/usr/bin/xcrun', helperCompileArgs('consent-host', {
+    sources: consentHostInputs(dir, sourcePath), binary, moduleCache: swiftModuleCache(),
   }), { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr);
   return (built = binary);
@@ -122,7 +124,7 @@ _ = guarded.run(abort: { aborts += 1 }) { 1 }
 check(aborts == 1 && !guarded.active, "a card that ends by itself is not aborted")
 print("pass")
 `);
-  const compiled = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const compiled = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(compiled, 0, compiled.stderr);
   assert.equal(spawnSync(binary, [], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' }).stdout.trim(), 'pass');
 });
@@ -190,6 +192,8 @@ test('an exited worker can be replaced on the same host only after the parent re
   const early = await shared(build(), [[3, reset], ['wait', 300], [0, menu()], ['ready', { nonce: handNonce, token }], [3, status({ nonce: next })], ['end', 3], ['end', 0]]);
   assert.equal(early.code, 0, early.stderr);
   assert.equal(JSON.parse(early.stdout).token, token, 'reset waits for the initial hand menu');
-  const forged = await shared(build(), [[0, menu()], [3, status()], ['wait', 100], [3, { ...reset, nonce: consentNonce }], ['wait', 100], ['end', 3], ['end', 0]]);
+  // Keep both channels open until rejection. EOF can otherwise terminate the
+  // host cleanly while the reset waits for the initial hand nonce to bind.
+  const forged = await shared(build(), [[0, menu()], [3, status()], ['wait', 100], [3, { ...reset, nonce: consentNonce }]]);
   assert.equal(forged.code, 65); assert.equal(forged.stdout + forged.consent, '');
 });

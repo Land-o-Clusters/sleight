@@ -69,7 +69,8 @@ internal interface IUIAutomationElement
 {
     void Slot00();
     [return: MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_I4)] int[] GetRuntimeId();
-    void Slot02(); void Slot03(); void Slot04(); void Slot05(); void Slot06();
+    void Slot02(); void Slot03(); void Slot04(); void Slot05();
+    IUIAutomationElement BuildUpdatedCache(IUIAutomationCacheRequest request);
     [return: MarshalAs(UnmanagedType.Struct)] object GetCurrentPropertyValue(int property);
     [return: MarshalAs(UnmanagedType.Struct)] object GetCurrentPropertyValueEx(int property, [MarshalAs(UnmanagedType.Bool)] bool ignoreDefault);
     void Slot09();
@@ -109,10 +110,10 @@ internal sealed class DriverNode
 internal sealed partial class DriverUia : IDisposable
 {
     readonly IUIAutomation automation;
-    readonly IUIAutomationCacheRequest cache;
+    readonly IUIAutomationCacheRequest cache, labels;
     readonly IUIAutomationTreeWalker walker;
     readonly Dictionary<int, DriverNode> latest = new Dictionary<int, DriverNode>();
-    long readId;
+    long readId, menuReadUntil;
     WindowRecord latestWindow;
     internal const int LineBudget = 3000;
     internal const int TextBudget = 1024 * 1024, DepthBudget = 32, FetchCallBudget = 6000;
@@ -122,9 +123,12 @@ internal sealed partial class DriverUia : IDisposable
         AutomationId = 30011, HelpText = 30013, IsPassword = 30019, NativeWindowHandle = 30020,
         IsOffscreen = 30022, ValueValue = 30045, RangeValueValue = 30047, ExpandState = 30070,
         IsSelected = 30079, ToggleState = 30086, IsDialog = 30174;
-    static readonly int[] Properties = { RuntimeId, BoundingRectangle, ProcessId, ControlType, 30004, Name, AcceleratorKey, AccessKey,
-        HasKeyboardFocus, IsEnabled, AutomationId, HelpText, IsPassword, NativeWindowHandle, IsOffscreen,
-        ValueValue, RangeValueValue, ExpandState, IsSelected, ToggleState, IsDialog,
+    // Navigation and focus resolution may encounter a password field. Keep text
+    // out of those requests entirely, even when the provider returns it unmasked.
+    static readonly int[] TextProperties = { Name, HelpText, ValueValue, RangeValueValue };
+    static readonly int[] Properties = { RuntimeId, BoundingRectangle, ProcessId, ControlType, 30004, AcceleratorKey, AccessKey,
+        HasKeyboardFocus, IsEnabled, AutomationId, IsPassword, NativeWindowHandle, IsOffscreen,
+        ExpandState, IsSelected, ToggleState, IsDialog,
         30028, 30031, 30033, 30034, 30035, 30036, 30040, 30041, 30043, 30044, 30090 };
     internal DriverUia()
     {
@@ -141,8 +145,10 @@ internal sealed partial class DriverUia : IDisposable
             cache.PutElementMode(1); // Full references retained for the next action lane.
             var condition = automation.ControlViewCondition();
             try { cache.PutTreeFilter(condition); } finally { Release(condition); }
+            labels = cache.Clone();
+            foreach (int property in TextProperties) labels.AddProperty(property);
             foreach (int property in Properties) cache.AddProperty(property);
-        } catch { Release(walker); Release(cache); Release(instance); throw; }
+        } catch { Release(walker); Release(labels); Release(cache); Release(instance); throw; }
     }
     static void Release(object value) { if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
     internal static bool SensitiveType(int type)
@@ -181,20 +187,33 @@ internal sealed partial class DriverUia : IDisposable
         default: return "group";
         }
     }
-    internal static string Clean(string value)
+    internal static string Clean(string value, bool treeValue = false)
     {
         if (value == null) return "";
         var text = new StringBuilder(Math.Min(value.Length, 16384));
         for (int i = 0; i < value.Length && text.Length < 16384; i++) {
             char c = value[i];
-            text.Append(Char.IsControl(c) || c == '\u2028' || c == '\u2029' ? ' ' : c);
+            if (!treeValue) { text.Append(Char.IsControl(c) || c == '\u2028' || c == '\u2029' ? ' ' : c); continue; }
+            string escaped = c == '\n' ? "\\n" : c == '\r' ? "\\r" : c == '\t' ? "\\t" : c == '\\' ? "\\\\" : null;
+            if (escaped != null) {
+                if (text.Length + escaped.Length > 16384) break;
+                text.Append(escaped);
+            } else if (Char.IsHighSurrogate(c) && i + 1 < value.Length && Char.IsLowSurrogate(value[i + 1])) {
+                if (text.Length + 2 > 16384) break;
+                text.Append(c); text.Append(value[++i]);
+            } else text.Append(Char.IsControl(c) || c == '\u2028' || c == '\u2029' ? ' ' : c);
         }
         return text.ToString();
     }
     internal static DriverNode Node(Func<int, bool, object> read, int depth)
     {
         object type = read(ControlType, true);
-        if (!(type is int)) throw new DriverFault("UIA_UNAVAILABLE");
+        if (!(type is int)) {
+            // Explorer can expose a child without ControlType. It cannot be
+            // classified for password masking, so omit it before any text read.
+            if (depth > 0) return null;
+            throw new DriverFault("UIA_UNAVAILABLE");
+        }
         var node = new DriverNode { Type = (int)type, Role = Role((int)type), Depth = depth,
             Password = Password(read, (int)type), Offscreen = Flag(read(IsOffscreen, true)), Enabled = Enabled(read(IsEnabled, true)),
             Focused = Flag(read(HasKeyboardFocus, true)), RuntimeId = read(RuntimeId, true) as int[],
@@ -202,10 +221,11 @@ internal sealed partial class DriverUia : IDisposable
             Id = read(AutomationId, true) as string, Accelerator = read(AcceleratorKey, true) as string, Access = read(AccessKey, true) as string };
         // Decide masking before retrieving a label, help or value from the cache.
         if (!node.Password) {
+            node.RangeValue = StateProperty(read(RangeValueValue, true));
             node.Name = read(Name, true) as string; node.Help = read(HelpText, true) as string; node.Value = read(ValueValue, true) as string;
         }
         node.Toggle = StateProperty(read(ToggleState, true)); node.Selected = StateProperty(read(IsSelected, true));
-        node.Expanded = StateProperty(read(ExpandState, true)); node.RangeValue = StateProperty(read(RangeValueValue, true));
+        node.Expanded = StateProperty(read(ExpandState, true));
         foreach (var action in new[] { new KeyValuePair<int,string>(30028, "Expand/Collapse"),
             new KeyValuePair<int,string>(30031, "Invoke"), new KeyValuePair<int,string>(30035, "ScrollIntoView"),
             new KeyValuePair<int,string>(30036, "Select"), new KeyValuePair<int,string>(30041, "Toggle"),
@@ -242,21 +262,48 @@ internal sealed partial class DriverUia : IDisposable
     {
         if (!canFetch()) return true;
         int start = nodes.Count;
-        var excluded = new List<IUIAutomationElement>();
-        try { return FetchChecked(window, () => {
+        return FetchChecked(window, () => {
             DriverOperationCounters.Mark(DriverOperationCounters.Kind.UiaFetch);
             IUIAutomationElement root = automation.ElementFromHandleBuildCache(window.InputRoot, cache);
             if (root == null) throw new DriverFault("TARGET_UNAVAILABLE");
+            return WalkElements(window, nodes, root, labels,
+                e => { DriverOperationCounters.Mark(DriverOperationCounters.Kind.UiaFetch); return walker.GetFirstChildElementBuildCache(e, cache); },
+                e => { DriverOperationCounters.Mark(DriverOperationCounters.Kind.UiaFetch); return walker.GetNextSiblingElementBuildCache(e, cache); }, canFetch);
+        }, () => DriverInventory.Observe(window.Handle), () => {
+            // A vanished popup contributes no stale element references to the read map.
+            for (int i = start; i < nodes.Count; i++) Release(nodes[i].Element);
+            nodes.RemoveRange(start, nodes.Count - start);
+        });
+    }
+    internal static bool WalkElements(WindowRecord window, List<DriverNode> nodes, IUIAutomationElement root,
+        IUIAutomationCacheRequest labels,
+        Func<IUIAutomationElement, IUIAutomationElement> child, Func<IUIAutomationElement, IUIAutomationElement> sibling,
+        Func<bool> canFetch)
+    {
+        var excluded = new List<IUIAutomationElement>();
+        bool omitted = false;
+        try {
             var ancestry = new List<DriverNode>();
-            int rootOrder = start;
-            return Walk(root, e => { DriverOperationCounters.Mark(DriverOperationCounters.Kind.UiaFetch); return walker.GetFirstChildElementBuildCache(e, cache); },
-            e => { DriverOperationCounters.Mark(DriverOperationCounters.Kind.UiaFetch); return walker.GetNextSiblingElementBuildCache(e, cache); }, (element, depth) => {
+            int rootOrder = nodes.Count;
+            return Walk(root, child, sibling, (element, depth) => {
                 DriverNode node;
                 try {
                     if (!OwnedProcess(element.GetCachedPropertyValueEx(ProcessId, true), window.Pid)) {
                         excluded.Add(element); return false; // Drop the entire foreign or unknown provider subtree before reading text.
                     }
-                    node = Node((property, ignoreDefault) => element.GetCachedPropertyValueEx(property, ignoreDefault), depth);
+                    IUIAutomationElement text = null;
+                    try {
+                        node = Node((property, ignoreDefault) => {
+                            if (!TextProperties.Contains(property)) return element.GetCachedPropertyValueEx(property, ignoreDefault);
+                            if (text == null) text = element.BuildUpdatedCache(labels);
+                            return text.GetCachedPropertyValueEx(property, ignoreDefault);
+                        }, depth);
+                    } finally { Release(text); }
+                    if (node == null) {
+                        omitted = true;
+                        excluded.Add(element);
+                        return false;
+                    }
                 }
                 catch { Release(element); throw; }
                 node.Element = element; node.Host = window; node.RootOrder = rootOrder;
@@ -264,13 +311,9 @@ internal sealed partial class DriverUia : IDisposable
                 node.Parent = depth > 0 ? ancestry[depth - 1] : null;
                 ancestry.Add(node); nodes.Add(node);
                 if (depth == 0) node.Role = window.Popup ? (window.ClassName == "#32768" ? "menu" : "dialog") : "standard window";
-                return !(node.Type == 50007 && node.Offscreen);
-            }, canFetch);
-        }, () => DriverInventory.Observe(window.Handle), () => {
-            // A vanished popup contributes no stale element references to the read map.
-            for (int i = start; i < nodes.Count; i++) Release(nodes[i].Element);
-            nodes.RemoveRange(start, nodes.Count - start);
-        }); } finally { foreach (var element in excluded) Release(element); }
+                return !node.Password && !(node.Type == 50007 && node.Offscreen);
+            }, canFetch) || omitted;
+        } finally { foreach (var element in excluded) Release(element); }
     }
     internal static bool FetchChecked(WindowRecord window, Func<bool> fetch, Func<WindowRecord> observe, Action discard)
     {
@@ -313,7 +356,7 @@ internal sealed partial class DriverUia : IDisposable
             if (node.Expanded is int && (int)node.Expanded == 0) line += " (collapsed)";
             if (node.Expanded is int && (int)node.Expanded == 1) line += " (expanded)";
             if (!String.IsNullOrEmpty(node.Id)) line += ", ID: " + Clean(node.Id);
-            if (!node.Password && !String.IsNullOrEmpty(node.Value)) line += ", Value: " + Clean(node.Value);
+            if (!node.Password && !String.IsNullOrEmpty(node.Value)) line += ", Value: " + Clean(node.Value, true);
             else if (!node.Password && node.RangeValue != null) line += ", Value: " + Convert.ToString(node.RangeValue, CultureInfo.InvariantCulture);
             if (!node.Password && !String.IsNullOrEmpty(node.Help)) line += ", Help: " + Clean(node.Help);
             if (node.Actions.Count > 0) line += ", Secondary Actions: " + String.Join(", ", node.Actions);
@@ -323,9 +366,26 @@ internal sealed partial class DriverUia : IDisposable
         }
         return String.Join("\n", lines);
     }
+    internal static Dictionary<string, object> ReadResult(WindowRecord window, string text, int[] focused, long id,
+        bool truncated, bool partial, double elapsedMs)
+    {
+        return Json.Map("window", window.JsonValue(), "text", text, "focusedElement", focused.Length == 1 ? (object)focused[0] : null,
+            "readId", id, "truncated", truncated || partial, "partialTree", partial, "elapsedMs", elapsedMs);
+    }
+    // UIA Expand may return before the native menu exists. Only the next
+    // explicit read can use this interval. Return the usual tree on expiry.
+    internal static void ObserveOpeningMenu(long until, Func<long> now, Func<bool> visible, Action<int> pause)
+    {
+        while (now() < until && !visible()) pause(20);
+    }
     internal object Read(WindowRecord window, IList<WindowRecord> inventory, long deadline)
     {
         var session = new DriverSession.ReadProbe();
+        long until = menuReadUntil;
+        menuReadUntil = 0;
+        if (until != 0 && latestWindow != null && latestWindow.Handle == window.Handle)
+            ObserveOpeningMenu(Math.Min(until, deadline - 2250), Driver.Now, () => DriverInventory.MenuVisible(window.Pid),
+                ms => { DriverInput.Pause(ms); session.Require(); });
         var clock = Stopwatch.StartNew();
         foreach (var old in latest.Values) Release(old.Element);
         latest.Clear();
@@ -336,7 +396,10 @@ internal sealed partial class DriverUia : IDisposable
             // Reserve one provider transaction plus response/identity work before the hard deadline.
             Func<bool> canFetch = () => { session.Require(); return nodes.Count < LineBudget && calls++ < FetchCallBudget && Driver.Now() < deadline - 2250; };
             bool partial = Fetch(window, nodes, canFetch);
-            foreach (var popup in inventory.Where(w => DriverInventory.PopupFor(w, window))) {
+            // A provider can finish opening a menu while UIA fetches the root.
+            // Take the one scoped popup snapshot at the point it is consumed.
+            var candidates = inventory ?? DriverInventory.AppWindows(window.Pid);
+            foreach (var popup in candidates.Where(w => DriverInventory.PopupFor(w, window))) {
                 if (popup.Refused != null || popup.Minimized && popup.Aumid != null) { partial = true; continue; }
                 partial |= Fetch(popup, nodes, canFetch);
             }
@@ -350,7 +413,7 @@ internal sealed partial class DriverUia : IDisposable
             latestWindow = after;
             var focused = latest.Where(pair => pair.Value.Focused).Select(pair => pair.Key).ToArray();
             session.Finish();
-            return Json.Map("window", after.JsonValue(), "text", text, "focusedElement", focused.Length == 1 ? (object)focused[0] : null, "readId", ++readId, "truncated", truncated || partial, "partialTree", partial, "elapsedMs", clock.Elapsed.TotalMilliseconds);
+            return ReadResult(after, text, focused, ++readId, truncated, partial, clock.Elapsed.TotalMilliseconds);
         } catch (COMException e) {
             latest.Clear(); latestWindow = null;
             throw new DriverFault(ProviderCode(e.ErrorCode));
@@ -363,11 +426,11 @@ internal sealed partial class DriverUia : IDisposable
     internal void InvalidateRead()
     {
         foreach (var node in latest.Values) Release(node.Element);
-        latest.Clear(); latestWindow = null; ++readId;
+        latest.Clear(); latestWindow = null; menuReadUntil = 0; ++readId;
     }
     public void Dispose()
     {
-        InvalidateRead(); Release(walker); Release(cache); Release(automation);
+        InvalidateRead(); Release(walker); Release(labels); Release(cache); Release(automation);
     }
 }
 }

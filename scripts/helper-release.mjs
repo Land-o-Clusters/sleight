@@ -5,7 +5,7 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 
 import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { macDriverSource, macDriverBuildInfo } from '../plugins/sleight/lib/mac-driver/build.mjs';
+import { macDriverSource, macDriverBuildInfo, validateMacDriverCompilerArguments } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { verifyMacDriverSignature } from '../plugins/sleight/lib/mac-driver/host.mjs';
 import { darwinEnvironment } from '../plugins/sleight/lib/platform/paths.mjs';
 import { appleToolsPresent } from '../plugins/sleight/lib/direct-browser/host.mjs';
@@ -94,11 +94,13 @@ export async function releaseHelper({ output, identity, teamId, keychain, submit
     await chmod(stage, 0o700);
     const compilerInput = join(stage, 'main.swift'), binary = join(output, 'glide-engine');
     await writeFile(compilerInput, source, { flag: 'wx', mode: 0o600 });
-    await run('/usr/bin/xcrun', ['swiftc', '-O', '-whole-module-optimization', '-module-name', 'GlideEngine',
+    const compilerArgs = ['-O', '-whole-module-optimization', '-module-name', 'GlideEngine',
       '-target', 'arm64-apple-macos14.0', '-sdk', sdk, '-debug-prefix-map', `${stage}=.`,
       '-file-compilation-dir', '.', '-Xlinker', '-no_uuid', '-Xlinker', '-no_adhoc_codesign',
       '-module-cache-path', join(stage, 'modules'), compilerInput,
-      '-o', binary], { env: toolEnv });
+      '-o', binary];
+    validateMacDriverCompilerArguments(compilerArgs);
+    await run('/usr/bin/xcrun', ['swiftc', ...compilerArgs], { env: toolEnv });
     await chmod(binary, 0o700);
     const unsignedSha256 = digest(await readFile(binary));
     const signArgs = ['--force', '--sign', identity, '--identifier', 'com.sleight.glide-engine',

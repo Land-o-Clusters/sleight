@@ -1,0 +1,58 @@
+Window: "Memo-10dcab3b  -  Compatibility Mode", App: Microsoft Word.
+0 standard window Memo-10dcab3b  -  Compatibility Mode, ID: _NS:13, URL: file:///fixture/word.docx, Secondary Actions: raise
+	1 split group
+		2 container
+			3 split group
+				4 tab group (focused) Description: Sidebar, ID: _NS:34
+					5 button Description: close, Help: Close the Sidebar, ID: _NS:8
+					6 radio button (checked) Description: Thumbnails Pane, Help: Thumbnails Pane, Value: 1, ID: sidebar_tab_thumbnailsPane, Secondary Actions: show menu
+					7 radio button Description: Document Map, Help: Document Map, Value: 0, ID: sidebar_tab_documentMap, Secondary Actions: show menu
+					8 radio button Description: Reviewing Pane, Help: Reviewing Pane, Value: 0, ID: sidebar_tab_reviewingPane, Secondary Actions: show menu
+					9 radio button Description: Find and Replace, Help: Find and Replace, Value: 0, ID: sidebar_tab_findAndReplace, Secondary Actions: show menu
+					10 container
+						11 scroll area (collapsed) Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+							12 layout area (disabled, collapsed) Description: Document Thumbnails
+								13 button (disabled, focused, collapsed) Description: Page 1, Secondary Actions: show menu
+							14 scroll bar (disabled, collapsed, settable, float) Value: 0
+								15 value indicator (disabled, collapsed, settable, float) Value: 0
+								16 button (disabled, collapsed)
+								17 button (disabled, collapsed)
+								18 button (disabled, collapsed)
+								19 button (disabled, collapsed)
+							20 scroll bar (disabled, collapsed, settable, float) Value: 0
+								21 value indicator (disabled, collapsed, settable, float) Value: 0
+								22 button (disabled, collapsed)
+								23 button (disabled, collapsed)
+								24 button (disabled, collapsed)
+								25 button (disabled, collapsed)
+				26 splitter (settable) Value: 230
+				27 split group (focused) ID: Document Pane
+					28 container
+						29 scroll area (collapsed) Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+							30 layout area (disabled, collapsed) Description: Memo-10dcab3b  -  Compatibility Mode
+								31 container (disabled, collapsed) Secondary Actions: show menu
+								32 container (disabled, collapsed) Secondary Actions: show menu
+									33 container (collapsed) Secondary Actions: show menu
+										34 text entry area (disabled, collapsed, settable) Description: Page 1 content, Value: Memo 10dcab3b\nSummary\nThe copper order shipped on time.\nKeep this line 10dcab3b., Secondary Actions: show menu
+							35 scroll bar (disabled, collapsed, settable, float) Value: 0
+								36 value indicator (disabled, collapsed, settable, float) Value: 0
+								37 button (disabled, collapsed)
+								38 button (disabled, collapsed)
+								39 button (disabled, collapsed)
+								40 button (disabled, collapsed)
+							41 scroll bar (disabled, collapsed, settable, float) Value: 0
+								42 value indicator (disabled, collapsed, settable, float) Value: 0
+								43 button (disabled, collapsed)
+								44 button (disabled, collapsed)
+								45 button (disabled, collapsed)
+								46 button (disabled, collapsed)
+		47 splitter (disabled, collapsed, settable, float) Value: 1120
+	48 tab group (expanded) Description: ribbon
+		49 scroll area Description: Home Tab Commands, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+			50 container
+				51 menu button (disabled) Paste, Help: For more options, press Control-Option-Shift-M., Secondary Actions: show menu
+				52 button (disabled) Cut, Help: Cut
+				53 button (disabled) Copy, Help: Copy
+				54 checkbox Format, Help: Copy formatting from one location and apply it to another, Value: 0
+			55 container
+				56 combo box (collapsed, settable) Descri

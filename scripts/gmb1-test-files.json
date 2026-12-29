@@ -1,0 +1,13 @@
+[
+  "tests/action-outcomes.test.mjs",
+  "tests/child-bounds.test.mjs",
+  "tests/glc1-menu-native.test.mjs",
+  "tests/gls4-menu-cache.test.mjs",
+  "tests/gmb1-menu-binding.test.mjs",
+  "tests/gmb1b-menu-fences.test.mjs",
+  "tests/gmn1-menu-native.test.mjs",
+  "tests/prompt-budget.test.mjs",
+  "tests/sa2m-fixture-differential.test.mjs",
+  "tests/sa2q-consent-differential.test.mjs",
+  "tests/sa2q-consent-parser.test.mjs"
+]

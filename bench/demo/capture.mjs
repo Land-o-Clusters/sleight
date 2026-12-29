@@ -14,6 +14,7 @@ import { characterFrame } from '../../plugins/sleight/lib/hand/character-frame.m
 import { readHandConfig } from '../../plugins/sleight/lib/hand/settings.mjs';
 import { writeHandSetting } from '../../plugins/sleight/lib/hand/command.mjs';
 import { importSpriteProbe, verifyDrawing } from './probes.mjs';
+import { consentHostInputs, cursorTestFlags } from '../consent-host-source.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
 const LOGS = join(homedir(), 'Library/Logs/sleight');
@@ -140,7 +141,9 @@ export function dryRunPlan(opts) {
     commandLine('/usr/bin/caffeinate', ['-dims', '-w', '<node-pid>']),
     commandLine('/usr/bin/caffeinate', ['-u', '-t', '5']),
     commandLine('ffmpeg', ['-version']),
-    ...compileSources.map(([source, name]) => commandLine('/usr/bin/xcrun', ['swiftc', '-module-cache-path', '<work>/modules', join(ROOT, source), '-o', `<work>/bin/${name}`]) + ' (600 s deadline)'),
+    ...compileSources.map(([source, name]) => commandLine('/usr/bin/xcrun', ['swiftc', '-module-cache-path', '<work>/modules',
+      ...name === 'consent-host' ? [...cursorTestFlags, '<work>/main.swift', join(ROOT, 'plugins/sleight/lib/direct-browser/native/character-stage.swift')] : [join(ROOT, source)],
+      '-o', `<work>/bin/${name}`]) + ' (600 s deadline)'),
     commandLine('<work>/bin/helper', ['preflight']),
     commandLine('<work>/bin/fixture', ['--preflight']),
     commandLine('<work>/bin/helper', ['watch-input', '1000', '16']),
@@ -574,7 +577,8 @@ export async function main(argv) {
     for (const [source, name] of compileSources) {
       await withHoldRetry(async phaseSignal => {
         const compiling = new Children(env, phaseSignal);
-        try { await compiling.run('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(work, 'modules'), join(ROOT, source), '-o', join(bin, name)], { timeoutMs: 600000 }); }
+        const inputs = name === 'consent-host' ? [...cursorTestFlags, ...consentHostInputs(work, join(ROOT, source))] : [join(ROOT, source)];
+        try { await compiling.run('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(work, 'modules'), ...inputs, '-o', join(bin, name)], { timeoutMs: 600000 }); }
         finally { await compiling.close(); }
       }, { signal, capMs });
     }

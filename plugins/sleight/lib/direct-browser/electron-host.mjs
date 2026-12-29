@@ -54,7 +54,7 @@ export function errorFrame(error) {
 
 /** Launches launch.py --adapter. Descriptors 3 and 4 are the app's pipe: the host keeps these
  * ends and the adapter passes the other ends to the app, then closes its own copies. */
-export function createPythonAdapter({ python = 'python3', script, registryPath, tempRoot, spawn = spawnProcess, timeoutMs = 15000, maxReplyBytes = DEFAULT_MAX_FRAME_BYTES } = {}) {
+export function createPythonAdapter({ python = '/usr/bin/python3', script, registryPath, tempRoot, spawn = spawnProcess, timeoutMs = 15000, maxReplyBytes = DEFAULT_MAX_FRAME_BYTES } = {}) {
   if (typeof script !== 'string' || typeof registryPath !== 'string' || typeof tempRoot !== 'string') refuse('ADAPTER_CONFIG_REQUIRED');
   const events = new EventEmitter(), pending = new Map();
   const child = spawn(python, ['-I', '-B', script, '--adapter', '--registry', registryPath, '--temp-root', tempRoot], {

@@ -7,6 +7,7 @@ import { localToolDefinitions } from '../plugins/sleight/lib/launch.mjs';
 import { browserTools } from '../plugins/sleight/lib/direct-browser/tools.mjs';
 import { NATIVE_HANDOFF_TOOL } from '../plugins/sleight/lib/native-handoff.mjs';
 import { withMT } from './fixtures/mt-env.mjs';
+import { OWN_RUNTIME_TOOLS } from '../plugins/sleight/lib/runtime-select.mjs';
 
 for (const mode of [undefined, '0']) test(`Touch, cookie and handoff guidance fit description budgets, switch=${mode}`, async t => withMT(mode, async () => {
   const tools = browserTools('bfixture'), act = tools.find(tool => tool.name === 'browser_act');
@@ -50,7 +51,7 @@ test('SW2 native handoff keeps presence, secret and cancel rules within the orig
 
 // Engine entry-point fixture reproducing the 2026-10-16 trace length (3,511 after batching).
 const engine = readFileSync(new URL('fixtures/engine-js-description.txt', import.meta.url), 'utf8').trimEnd();
-function listed(t, options = {}, description = engine) {
+function listed(t, options = {}, description = engine, runtimeTools) {
   const clientIn = new PassThrough(), clientOut = new PassThrough(), serverIn = new PassThrough(), serverOut = new PassThrough();
   let result;
   clientOut.on('data', bytes => { result = JSON.parse(bytes.toString()).result.tools; });
@@ -61,9 +62,31 @@ function listed(t, options = {}, description = engine) {
     { name: 'js_reset', description: 'Reset the persistent session.' }, { name: 'turn_ended', description: 'Engine turn end.' },
     { name: 'js_add_node_module_dir', description: 'Hidden.' }];
   clientIn.write(JSON.stringify({ id: 1, method: 'tools/list' }) + '\n');
-  serverOut.write(JSON.stringify({ id: 1, result: { tools } }) + '\n');
+  serverOut.write(JSON.stringify({ id: 1, result: { tools: runtimeTools ?? tools } }) + '\n');
   return result;
 }
+
+test('Glide tools/list loads only starter definitions up front', t => withMT(undefined, () => {
+  const tools = listed(t, { changeReview: false, flowRules: null, localTools: {
+    tools: [...localToolDefinitions({ SLEIGHT_HOVER: '0' }), ...browserTools('test-browser')],
+  } }, undefined, OWN_RUNTIME_TOOLS);
+  const loaded = tools.filter(tool => tool._meta?.['anthropic/alwaysLoad']);
+  const bytes = loaded.reduce((sum, tool) => sum + Buffer.byteLength(JSON.stringify(tool)), 0);
+  t.diagnostic(JSON.stringify({ bytes, definitions: tools.map(tool => [tool.name, Buffer.byteLength(tool.description), Buffer.byteLength(JSON.stringify(tool))]) }));
+  assert.deepEqual(tools.map(tool => tool.name), ['js', 'js_reset', 'turn_ended', 'select_window', 'menu_bar',
+    'notifications', 'drag', 'open_file', 'browser_open', 'browser_read', 'browser_act', 'browser_fill', 'browser_tabs', 'app_handoff']);
+  assert.deepEqual(loaded.map(tool => tool.name), ['js', 'open_file', 'browser_open']);
+  // 2,199 after toka; 2,203 after sitfix-pay sent local files to open_file in js's verb line (the owner's sitting, F1).
+  // 2,183 after fast21a led js's example with the window's exact title and shortened the line for an unknown one.
+  assert.equal(bytes, 2183);
+}));
+
+test('default local tools retain the same protection passages as lean', () => {
+  const { toolSafety } = JSON.parse(readFileSync(new URL('fixtures/prompt-default.json', import.meta.url)));
+  for (const tool of localToolDefinitions({})) {
+    for (const passage of toolSafety[tool.name]) assert.ok(tool.description.includes(passage), passage);
+  }
+});
 function descriptions(value, path) {
   if (!value || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([key, item]) => key === 'description' ? [[path, item]] : descriptions(item, `${path}.${key}`));
@@ -94,10 +117,10 @@ test('PDF and whole-thread discovery preserve the read cap and permission bounda
   assert.deepEqual(tool.inputSchema.properties.max_chars, { type: 'integer', minimum: 1000, maximum: 40000 });
 });
 
-for (const prompt of [undefined, 'lean']) for (const leanCalls of [false, true]) {
-  for (const firstCallBatch of [false, true, 'merge', 'nosavestop']) for (const approvalScope of ['session', 'document']) {
-    test(`every delivered description fits Claude Code: ${JSON.stringify({ prompt, leanCalls, firstCallBatch, approvalScope })}`, t => {
-      const tools = listed(t, { prompt, leanCalls, firstCallBatch, approvalScope });
+for (const prompt of [undefined, 'lean']) {
+  for (const firstCallBatch of [false, true, 'merge']) for (const approvalScope of ['session', 'document']) {
+    test(`every delivered description fits Claude Code: ${JSON.stringify({ prompt, firstCallBatch, approvalScope })}`, t => {
+      const tools = listed(t, { prompt, firstCallBatch, approvalScope });
       assert.ok(!tools.some(tool => tool.name === 'js_add_node_module_dir'));
       for (const tool of tools) for (const [path, text] of descriptions(tool, tool.name)) {
         assert.ok(text.length <= 2048, `${path}: ${text.length} > 2048`);
@@ -144,13 +167,6 @@ test('short descriptions retain disabled, batching, merge and lean call semantic
   assert.match(merge, /save then close/);
   assert.match(merge, /any other window stops it/);
   assert.doesNotMatch(merge, /end after Cmd/);
-  const nosave = js({ firstCallBatch: 'nosavestop' });
-  assert.match(nosave, /waits for the sheet a shortcut opens/);
-  assert.doesNotMatch(nosave, /end after Cmd/);
-  const lean = js({ leanCalls: true });
-  assert.match(lean, /keep the app handle across calls/);
-  assert.match(lean, /End on the action/);
-  assert.ok(lean.startsWith(normal));
 });
 
 
@@ -162,7 +178,10 @@ test('drag endpoint schemas survive clients that drop schema alternatives', t =>
       assert.equal(schema.oneOf, undefined); assert.equal(schema.anyOf, undefined);
       assert.match(schema.description, /element|selection|line/);
     }
-    assert.match(drag.description, /focused text area/);
+    assert.match(drag.description, /the current text selection/);
+    assert.match(drag.description, /end of line N/);
+    assert.match(drag.description, /destination visual line/);
+    assert.match(drag.description, /different.*toWindowId/);
   }
 });
 

@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// The host supplies stdin and one inherited IPC channel. No socket discovery,
+// environment configuration, subprocesses or fallback to the MCP launcher.
+async function main() {
+  if (process.argv.length !== 2 || !process.connected || typeof process.send !== 'function')
+    throw Error('sleight-browser requires a private channel. Bash agents should use the full path to sleight-mcp js.');
+  let plan = '';
+  process.stdin.setEncoding('utf8');
+  for await (const chunk of process.stdin) {
+    plan += chunk;
+    if (Buffer.byteLength(plan) > 65536) throw Error('Plan too large.');
+  }
+  const reply = await new Promise((resolve, reject) => {
+    process.once('disconnect', () => reject(Error('Worker disconnected.')));
+    process.once('message', resolve);
+    process.send(plan);
+  });
+  if (typeof reply !== 'string') throw Error('Plan refused.');
+  process.stdout.write(reply + '\n');
+  process.disconnect();
+}
+main().catch(error => {
+  if (process.connected) process.disconnect();
+  process.stderr.write((!process.send ? error.message : 'Browser request failed.') + '\n');
+  process.exitCode = 1;
+});

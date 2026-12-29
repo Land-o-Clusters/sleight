@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { access, stat, rmdir } from 'node:fs/promises';
+import { access, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { acquireLiveLock } from './live-lock.mjs';
+import { acquireLiveLock, clearLiveLock } from './live-lock.mjs';
 
 export async function cleanupFailedTextEditLaunch({ report, trial, bank }, cleanup = runTextEditCleanup) {
   if (!trial || trial.edit || !Number.isInteger(trial.failedOperation?.pid)) return false;
@@ -44,7 +44,7 @@ export async function runTextEditCleanup({ prior, report, inspectOnly = false, s
     release = io.releaseRetained ?? (async () => {
       const current = await statLock();
       if (!current.isDirectory() || current.ino !== lock.ino || current.dev !== lock.dev) throw new Error('Live-lock ownership changed');
-      await rmdir('/tmp/sleight-live.lock');
+      clearLiveLock('/tmp/sleight-live.lock', { identity: lock });
     });
   }
   report.lockHeld = true;

@@ -172,7 +172,12 @@ test('rounds.sh calls hub_refresh in the real-browser branch and in the exit tra
   assert.equal(code.split('hub_refresh').length - 1, 3, 'the definition and the two calls');
   const real = snippet('if [ -n "$REAL" ]; then', '\nfi\n');
   assert.match(real, /node tools\/rounds\.mjs "\$@" --model "\$MODEL" &\n {2}CHILD=\$!\n {2}wait "\$CHILD" && RC=0 \|\| RC=\$\?\n {2}hub_refresh\n {2}exit "\$RC"/);
-  assert.equal(/exec env -i/.test(script), false);
+  // The branch never execs (that would skip hub_refresh). clean_run (gfw1) ends in exec env -i, so each call runs in a
+  // child: in the background or in ( ).
+  assert.equal(/\bexec\b/.test(real), false);
+  const calls = [...code.matchAll(/^\s*(\(?)clean_run [\s\S]*?node tools\/rounds\.mjs[^\n]*$/gm)];
+  assert.equal(calls.length, 2);
+  for (const [call, open] of calls) assert.ok(open === '(' || call.trimEnd().endsWith(' &'), call);
   assert.match(script, /trap 'rmdir \/tmp\/sleight-live\.lock; [^\n]*add-spend\.mjs" "\$OUT" "\$SPEND"; hub_refresh' EXIT/);
   assert.ok(script.indexOf("'rmdir /tmp/sleight-live.lock; ") < script.indexOf('; hub_refresh\' EXIT'));
 });
@@ -250,11 +255,14 @@ test('the validation and re-measure guards use pendingChanges, so a hand edit of
 // ---------------------------------------------------------------------------------------------------------------------------
 // rounds.sh signals: the real-browser branch is run from the script text with the runner replaced by a stand-in.
 
+// The runner still starts through clean_run (gfw1: env -i plus bench/fowl/forwarded-flags.txt, ending in exec), so these
+// tests also show that its exec keeps CHILD the runner's own pid for signals, on each shell.
 function realBranch(child) {
   const branch = snippet('if [ -n "$REAL" ]; then', '\nfi\n');
-  const swapped = branch.replace(/env -i[\s\S]*?node tools\/rounds\.mjs "\$@" --model "\$MODEL"/, child);
+  const swapped = branch.replace(/node tools\/rounds\.mjs "\$@" --model "\$MODEL"/, child);
   assert.notEqual(swapped, branch);
-  return swapped;
+  assert.match(swapped, /clean_run [\s\S]*&\n/);
+  return `REPO=${JSON.stringify(ROOT)}; HOME=${JSON.stringify(tmpdir())}; USER=fixture\n${snippet('clean_run() {', '\n}\n')}\n${swapped}`;
 }
 // Exercise the same POSIX shell code on macOS sh, dash (Linux CI's sh), and
 // bash in POSIX mode when installed. No container or shell installation is needed.
@@ -330,7 +338,8 @@ console.log('ready');\n`);
 }
 
 test('the FowlBrowser path starts with RC=1 and sets it to 0 only on success, so a round killed by the INT trap never reads as a pass', () => {
-  const tail = snippet('RC=1\nenv -i HOME', '"$MODEL" && RC=0 || RC=$?');
+  // gfw1: the runner starts through clean_run (env -i) in ( ), since clean_run ends in exec.
+  const tail = snippet('RC=1\n(clean_run HOME', '"$MODEL") && RC=0 || RC=$?');
   assert.match(tail, /^RC=1\n/);
   assert.equal(read('bench/fowl/rounds.sh').split('RC=0\n').length - 1, 0);
 });

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "item": "QL2",
+  "old": {
+    "queueHash": "4a20ae7dccc869677230842909212e15376a197084f9f1efc640b5192943a276",
+    "verdictHash": "b41210701312ee5b05885a21f56c32ac0841fbd465cc2f6f94ddf4ba93a8428d",
+    "scoringCodeHash": "4cbec3572265716c5a02de53b7b748afd25041a398d183c3c6bb87d90af81c38"
+  },
+  "new": {
+    "queueHash": "c6f145a13ef0d271732f01580ccca565136ac33a011f709f0ed58cd89c09a11f",
+    "verdictHash": "594290f9e1c39af4271f788bbdbc1e5692b1669e7695bd47fbf96ace441ecaaf",
+    "scoringCodeHash": "6d86eeadd5317cf818986fb8210f571649333ae9ecee674c195e016775ca5c31"
+  }
+}

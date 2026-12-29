@@ -30,7 +30,7 @@ export function parseHostArguments(argv) {
   const builds = parsed['--builds'].split(',');
   if (!builds.length || builds.length > 16 || builds.some(build => !/^[A-Za-z0-9._@+-]{1,128}$/.test(build))) fail('HOST_ARGUMENTS_INVALID');
   return Object.freeze({ stateDir: parsed['--state-dir'], registryPath: parsed['--registry'], tempRoot: parsed['--temp-root'], builds,
-    python: parsed['--python'] ?? 'python3', adminFd: Object.hasOwn(parsed, '--admin-fd') ? Number(parsed['--admin-fd']) : undefined,
+    python: parsed['--python'] ?? '/usr/bin/python3', adminFd: Object.hasOwn(parsed, '--admin-fd') ? Number(parsed['--admin-fd']) : undefined,
     startupFd: Object.hasOwn(parsed, '--startup-fd') ? 4 : undefined,
     script: parsed['--adapter-script'] ?? fileURLToPath(new URL('./electron/launch.py', import.meta.url)),
     brokerModule: parsed['--broker-module'] ?? fileURLToPath(new URL('./electron/broker.mjs', import.meta.url)) });

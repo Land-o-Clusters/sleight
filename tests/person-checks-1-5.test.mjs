@@ -1,3 +1,4 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import { macCommandSkip } from './requirements.mjs';
 import { checks, parseArgs, plan, instrumentHost, compileOnly, openHost, runCheck, waitForHold, runLive, writeResult } from '../bench/person-checks-1-5.mjs';
 
 const runner = fileURLToPath(new URL('../bench/person-checks-1-5.mjs', import.meta.url));
-const source = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+const source = readConsentHostSource();
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const quiet = () => {};
 

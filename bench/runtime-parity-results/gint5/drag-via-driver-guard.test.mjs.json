@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+  "dirty": false,
+  "testFile": "tests/drag-via-driver-guard.test.mjs",
+  "testSha256": "a05e70abd544f37b1e278821b20a6fdbb0ec4c57d0deb3fda76dedfc49b83e8f",
+  "exitCode": 0,
+  "output": "drag-via-driver-guard.test.mjs.tap",
+  "outputSha256": "3111ec65d846f0ffba425fcc6cb7265c1a4498a559b50a0900d583f40082c4df",
+  "rawOutputSha256": "3111ec65d846f0ffba425fcc6cb7265c1a4498a559b50a0900d583f40082c4df",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

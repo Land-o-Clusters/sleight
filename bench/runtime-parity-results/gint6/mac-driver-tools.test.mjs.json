@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+  "dirty": false,
+  "testFile": "tests/mac-driver-tools.test.mjs",
+  "testSha256": "3d674b3c0b36828c9dfae516ab67dbeb5ae2fc3623b67e5e4123e99cd6f3ad39",
+  "exitCode": 0,
+  "output": "mac-driver-tools.test.mjs.tap",
+  "outputSha256": "366bb70e733eb6c98e3e22d45d9c3daddff732072e9d0bbb338af58893267d04",
+  "rawOutputSha256": "366bb70e733eb6c98e3e22d45d9c3daddff732072e9d0bbb338af58893267d04",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

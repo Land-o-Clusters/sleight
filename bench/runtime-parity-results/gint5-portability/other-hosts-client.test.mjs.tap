@@ -1,0 +1,184 @@
+TAP version 13
+# Subtest: stdio client uses only base MCP and the real relay supplies approvals and idle cleanup
+ok 1 - stdio client uses only base MCP and the real relay supplies approvals and idle cleanup
+  ---
+  duration_ms: 236.406375
+  type: 'test'
+  ...
+# Subtest: base client refuses optional server requests and preserves JSON-RPC errors
+ok 2 - base client refuses optional server requests and preserves JSON-RPC errors
+  ---
+  duration_ms: 98.383583
+  type: 'test'
+  ...
+# Subtest: a hung stdio request times out and close collects the owned child
+ok 3 - a hung stdio request times out and close collects the owned child
+  ---
+  duration_ms: 73.64275
+  type: 'test'
+  ...
+# Subtest: failure to spawn is reported without an unhandled stream error
+ok 4 - failure to spawn is reported without an unhandled stream error
+  ---
+  duration_ms: 0.922583
+  type: 'test'
+  ...
+# Subtest: interrupting a pending client collects its child before returning
+ok 5 - interrupting a pending client collects its child before returning
+  ---
+  duration_ms: 75.444166
+  type: 'test'
+  ...
+# Subtest: Grok retries first-call guidance after oversized image delivery: native=false, dedupe=false
+ok 6 - Grok retries first-call guidance after oversized image delivery: native=false, dedupe=false
+  ---
+  duration_ms: 115.21625
+  type: 'test'
+  ...
+# Subtest: Grok retries first-call guidance after oversized image delivery: native=false, dedupe=true
+ok 7 - Grok retries first-call guidance after oversized image delivery: native=false, dedupe=true
+  ---
+  duration_ms: 59.682666
+  type: 'test'
+  ...
+# Subtest: Grok retries first-call guidance after oversized image delivery: native=true, dedupe=false
+ok 8 - Grok retries first-call guidance after oversized image delivery: native=true, dedupe=false
+  ---
+  duration_ms: 81.042375
+  type: 'test'
+  ...
+# Subtest: Grok retries first-call guidance after oversized image delivery: native=true, dedupe=true
+ok 9 - Grok retries first-call guidance after oversized image delivery: native=true, dedupe=true
+  ---
+  duration_ms: 71.124042
+  type: 'test'
+  ...
+# Subtest: unusual Grok server keys keep restricted delivery and approvals: server.key
+ok 10 - unusual Grok server keys keep restricted delivery and approvals: server.key
+  ---
+  duration_ms: 14.971916
+  type: 'test'
+  ...
+# Subtest: unusual Grok server keys keep restricted delivery and approvals: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ok 11 - unusual Grok server keys keep restricted delivery and approvals: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  ---
+  duration_ms: 14.549792
+  type: 'test'
+  ...
+# Subtest: Grok persistence clamping is limited to accepted replies to forwarded elicitations
+ok 12 - Grok persistence clamping is limited to accepted replies to forwarded elicitations
+  ---
+  duration_ms: 0.439917
+  type: 'test'
+  ...
+# Subtest: all forwarded Grok approvals clamp persistence: scope=session, keyed=false
+ok 13 - all forwarded Grok approvals clamp persistence: scope=session, keyed=false
+  ---
+  duration_ms: 0.319667
+  type: 'test'
+  ...
+# Subtest: all forwarded Grok approvals clamp persistence: scope=session, keyed=true
+ok 14 - all forwarded Grok approvals clamp persistence: scope=session, keyed=true
+  ---
+  duration_ms: 0.239083
+  type: 'test'
+  ...
+# Subtest: all forwarded Grok approvals clamp persistence: scope=once, keyed=false
+ok 15 - all forwarded Grok approvals clamp persistence: scope=once, keyed=false
+  ---
+  duration_ms: 0.25075
+  type: 'test'
+  ...
+# Subtest: all forwarded Grok approvals clamp persistence: scope=once, keyed=true
+ok 16 - all forwarded Grok approvals clamp persistence: scope=once, keyed=true
+  ---
+  duration_ms: 0.204625
+  type: 'test'
+  ...
+# Subtest: all forwarded Grok approvals clamp persistence: scope=document, keyed=false
+ok 17 - all forwarded Grok approvals clamp persistence: scope=document, keyed=false
+  ---
+  duration_ms: 0.181125
+  type: 'test'
+  ...
+# Subtest: all forwarded Grok approvals clamp persistence: scope=document, keyed=true
+ok 18 - all forwarded Grok approvals clamp persistence: scope=document, keyed=true
+  ---
+  duration_ms: 0.165584
+  type: 'test'
+  ...
+# Subtest: Grok browser and unknown connector elicitation replies also clamp persistence
+ok 19 - Grok browser and unknown connector elicitation replies also clamp persistence
+  ---
+  duration_ms: 0.199792
+  type: 'test'
+  ...
+# Subtest: Grok form Always answers grant only this session, including forged persistence metadata: grok-shell-computer
+ok 20 - Grok form Always answers grant only this session, including forged persistence metadata: grok-shell-computer
+  ---
+  duration_ms: 0.247458
+  type: 'test'
+  ...
+# Subtest: Grok form Always answers grant only this session, including forged persistence metadata: grok-shell-sleight
+ok 21 - Grok form Always answers grant only this session, including forged persistence metadata: grok-shell-sleight
+  ---
+  duration_ms: 0.180542
+  type: 'test'
+  ...
+# Subtest: only sleight panel Always writes a Grok pre-approval
+ok 22 - only sleight panel Always writes a Grok pre-approval
+  ---
+  duration_ms: 2.23975
+  type: 'test'
+  ...
+# Subtest: every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: always, grok-shell-computer
+ok 23 - every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: always, grok-shell-computer
+  ---
+  duration_ms: 104.133042
+  type: 'test'
+  ...
+# Subtest: every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: requested, grok-shell-computer
+ok 24 - every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: requested, grok-shell-computer
+  ---
+  duration_ms: 105.925833
+  type: 'test'
+  ...
+# Subtest: every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: never, grok-shell-computer
+ok 25 - every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: never, grok-shell-computer
+  ---
+  duration_ms: 96.839792
+  type: 'test'
+  ...
+# Subtest: every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: always, grok-shell-sleight
+ok 26 - every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: always, grok-shell-sleight
+  ---
+  duration_ms: 96.436083
+  type: 'test'
+  ...
+# Subtest: every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: requested, grok-shell-sleight
+ok 27 - every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: requested, grok-shell-sleight
+  ---
+  duration_ms: 101.151333
+  type: 'test'
+  ...
+# Subtest: every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: never, grok-shell-sleight
+ok 28 - every Grok result fits 20000 serialized bytes and first docs keep policy and host tool names: never, grok-shell-sleight
+  ---
+  duration_ms: 97.875
+  type: 'test'
+  ...
+# Subtest: Grok refuses an indivisible repeated-number label and retries its undelivered policy
+ok 29 - Grok refuses an indivisible repeated-number label and retries its undelivered policy
+  ---
+  duration_ms: 43.050042
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1603.524209

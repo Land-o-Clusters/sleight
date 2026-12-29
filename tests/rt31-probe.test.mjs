@@ -1,3 +1,5 @@
+import { offlineHoldArg } from './helpers/offline-hold.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -125,7 +127,7 @@ test('pointer mapping and title allowance require explicit validated parameters'
 });
 
 test('usage explains uncatchable stops and a no-post first-row inspection', () => {
-  const r = spawnSync(process.execPath, [moduleURL.pathname, '--help'], { killSignal: 'SIGKILL', timeout: 10000, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [offlineHoldArg, moduleURL.pathname, '--help'], { killSignal: 'SIGKILL', timeout: 10000, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /SIGSTOP/);
   assert.match(r.stdout, /never pause/i);
@@ -225,7 +227,7 @@ test('the base sitting has nine separately requested rows and 33 planned posts',
 });
 
 test('dry-run CLI never starts a helper and emits the fixed row plan', async () => {
-  const r = spawnSync(process.execPath, [moduleURL.pathname, '--dry-run', '--pid', '321', '--window', '654', '--row', 'click', '--x', '14', '--y', '25', '--toolbar-height', '48', '--title-bar-height', '32', '--coordinate-mapping', 'window-bottom-left-to-cg-top-left'], { killSignal: 'SIGKILL', timeout: 10000, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [offlineHoldArg, moduleURL.pathname, '--dry-run', '--pid', '321', '--window', '654', '--row', 'click', '--x', '14', '--y', '25', '--toolbar-height', '48', '--title-bar-height', '32', '--coordinate-mapping', 'window-bottom-left-to-cg-top-left'], { killSignal: 'SIGKILL', timeout: 10000, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const plan = JSON.parse(r.stdout);
   assert.equal(plan.events.length, 3); assert.equal(plan.events[2].delayBeforeMs, 50);
@@ -301,7 +303,7 @@ test('native public construction, strict validation and fake cleanup', { skip: p
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = new URL('../bench/rt31-probe.swift', import.meta.url).pathname;
   const binary = join(root, 'probe');
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-module-cache-path', join(root, 'modules'), source, '-o', binary], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 180000 });
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-module-cache-path', join(root, 'modules'), source, '-o', binary], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 180000 });
   assert.equal(compile.status, 0, compile.stderr);
   const run = async (r, args = ['--dump']) => {
     return spawnSync(binary, args, { input: JSON.stringify(r) + '\n', killSignal: 'SIGKILL', encoding: 'utf8', timeout: 3000 });
@@ -326,7 +328,7 @@ test('native public construction, strict validation and fake cleanup', { skip: p
   assert.equal(clock.record, 'clock'); assert.ok(clock.eventTimestampNs > 0);
   assert.ok(clock.differenceNs < 1e9, `CGEvent timestamp and uptime differ by ${clock.differenceNs} ns`);
   const fake = join(root, 'fake');
-  const buildFake = spawnSync('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-D', 'RT31_TEST', '-module-cache-path', join(root, 'modules'), source, new URL('./fixtures/rt31-probe-fake.swift', import.meta.url).pathname, '-o', fake], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 180000 });
+  const buildFake = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-D', 'RT31_TEST', '-module-cache-path', join(root, 'modules'), source, new URL('./fixtures/rt31-probe-fake.swift', import.meta.url).pathname, '-o', fake], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 180000 });
   assert.equal(buildFake.status, 0, buildFake.stderr);
   const r = spawnSync(fake, [], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 10000 });
   assert.equal(r.status, 0, r.stderr); const result = JSON.parse(r.stdout);
@@ -342,7 +344,7 @@ test('standalone build command publishes a dump-only tested tool and refuses rep
   const root = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-rt31-build-test-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const tool = join(root, 'tool');
-  const built = spawnSync(process.execPath, [moduleURL.pathname, '--build-only', '--tool', tool], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 180000 });
+  const built = spawnSync(process.execPath, [offlineHoldArg, moduleURL.pathname, '--build-only', '--tool', tool], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 180000 });
   assert.equal(built.status, 0, built.stderr);
   assert.deepEqual(JSON.parse(built.stdout), { record: 'build', ok: true });
   assert.equal((await stat(tool)).mode & 0o777, 0o700);
@@ -350,7 +352,7 @@ test('standalone build command publishes a dump-only tested tool and refuses rep
   assert.equal(dump.status, 0, dump.stderr);
   assert.equal(JSON.parse(dump.stdout).events.length, 6);
   const before = await readFile(tool);
-  const replacement = spawnSync(process.execPath, [moduleURL.pathname, '--build-only', '--tool', tool], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 3000 });
+  const replacement = spawnSync(process.execPath, [offlineHoldArg, moduleURL.pathname, '--build-only', '--tool', tool], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 3000 });
   assert.equal(replacement.status, 65);
   assert.deepEqual(await readFile(tool), before);
 });

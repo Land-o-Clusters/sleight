@@ -119,8 +119,8 @@ for (const platform of ['win32', 'darwin'])
 
 test('Windows parent refusal survives real worker IPC without approval, content reads, input or retirement', { skip: windowsWorkerSkip, timeout: 10000 }, async t => {
   const windows = structuredClone(fakeWindows);
-  windows[0].image = 'C:\\Apps\\WindowsTerminal.exe';
-  windows[0].app = 'Windows Terminal';
+  windows[0].image = 'C:\\Apps\\SystemSettings.exe';
+  windows[0].app = 'Settings';
   windows[0].title = 'Settings';
   const calls = [], workers = [];
   let restarts = 0;

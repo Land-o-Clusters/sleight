@@ -1,3 +1,5 @@
+import { readConsentHostSource } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -100,7 +102,48 @@ let binary;
 function host() {
   if (binary) return binary;
   const url = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
-  let source = readFileSync(url, 'utf8');
+  let source = readConsentHostSource(url);
+  // Keep the real reader, main queue, loader generation and completion. Hold
+  // only the decode and give it a windowless strip fixture on release.
+  source = change(source, 'func configureStageMouse() {', 'func configureStageMouse() { if host?.admissionWorld != nil { return }');
+  source = change(source, 'final class SpriteLoader {', 'final class SpriteLoader { var finishFixture: ((Bool) -> Void)?');
+  source = change(source, '        Self.queue.async {\n            guard self.isCurrent(mine)', `        if CommandLine.arguments.contains("--stage-producer-reader-dump") {
+            finishFixture = { ok in
+                var strips = frame
+                let art = frame.perch!.table["perch"]!
+                strips.stage = ["stage-lie": SpriteStageEntry(file: nil, cell: frame.cell, anchor: frame.perch!.anchor,
+                    filter: "nearest", next: [], art: art, fallback: "perch", fallbackArt: art)]
+                let character = SpriteCharacter(frame: strips, images: [:], stage: SpriteStageCache(frame: strips))
+                done(mine, SpriteCharacter.Result(character: ok ? character : nil, reason: ok ? nil : "decode", warnings: []))
+            }
+            return mine
+        }
+        Self.queue.async {
+            guard self.isCurrent(mine)`);
+  source = change(source, 'let spriteLoader = SpriteLoader()', 'let spriteLoader = SpriteLoader(); var fixtureAction: ((String) -> Void)?');
+  const yielding = '                if line.count <= 8192, let data = try? JSONSerialization.jsonObject(with: line) as? [String: Any], data["hand"] as? String == "yielding" {';
+  source = change(source, yielding, `
+                if let data = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let action = data["fixture"] as? String {
+                    DispatchQueue.main.sync { self.fixtureAction!(action) }
+                    continue lines
+                }
+${yielding}`);
+  source = change(source, '    if reader { DispatchQueue.global(qos: .utility)', `    host.fixtureAction = { action in
+        switch action {
+        case "noProbe": probeEnabled = false
+        case "history":
+            host.perch.stage.windowBook.observe([key: bounds])
+            host.perch.stage.windowBook.contentChanged(key)
+            host.perch.stage.pendingDrops = [CGPoint(x: 95, y: 105)]
+            host.perch.stage.wideRecords[key] = bounds
+        case "stats":
+            emit(["effect": "art", "seq": host.perch.loaded?.frame.seq ?? -1,
+                "strips": host.perch.stage.base.frame?.stage != nil, "history": host.perch.stage.windowBook.current[key]?.content ?? -1,
+                "wide": host.perch.stage.wideRecords[key] == bounds, "drops": host.perch.stage.pendingDrops.count])
+        default: host.spriteLoader.finishFixture?(action == "success"); host.spriteLoader.finishFixture = nil
+        }
+    }
+    if reader { DispatchQueue.global(qos: .utility)`);
   if (variant === 'accepts-partial-inventory') source = change(source,
     'Set(proof.references.map { $0.seq }) == expected, expected == retained,',
     'Set(proof.references.map { $0.seq }).isSubset(of: expected), expected == retained,');
@@ -143,7 +186,7 @@ function host() {
   if (variant === 'shifts-status-target-box') source = change(source,
     'var targets = [stagePointRect(ev.at, 48)]', 'var targets = [stagePointRect(CGPoint(x: ev.at.x + 12, y: ev.at.y), 48)]');
   const input = join(root, 'host.swift'); writeFileSync(input, source); binary = join(root, 'host');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), input, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr); return binary;
 }
@@ -163,6 +206,49 @@ async function based(t, native = false) {
   return h;
 }
 const options = { skip: macCommandSkip('xcrun') };
+
+const artFrame = { ...JSON.parse(readFileSync(fixture, 'utf8')), seq: 4 };
+const producer = { hand: 'stage-producer', nonce: artFrame.nonce, session: call, turn };
+const beginArt = { ...producer, seq: 2, op: 'begin', barrier: 1 }, endArt = { ...producer, seq: 3, op: 'end' };
+const aimArt = { ...target, hand: 'aim', seq: 5, nonce: artFrame.nonce };
+const statsArt = { fixture: 'stats' }, decoded = { fixture: 'success' };
+function readArt(frames) {
+  const rows = dump([{ fixture: 'noProbe' }, ...frames], 0, { reader: true, loaded: true });
+  for (const row of rows.filter(r => r.hand === 'stage-producer-ack')) assert.equal(row.accepted, true);
+  return rows.filter(r => r.effect === 'art').map(row => {
+    assert.equal(row.windows + row.layers, 0);
+    return row;
+  });
+}
+
+test('art refresh keeps the next turn protected while decode is held and after the swap', options, () => {
+  const rows = readArt([beginArt, endArt, artFrame, aimArt, statsArt, decoded, statsArt,
+    { ...aimArt, seq: 6, at: [900, 750] }, statsArt,
+    { hand: 'status', nonce: artFrame.nonce, seq: 7, state: 'handback', pid: 42, windowId: 7 }, statsArt]);
+  const a = [602, 652, 96, 96], b = [852, 702, 96, 96];
+  assert.deepEqual(rows.map(r => r.targetBoxes), [[a], [a], [a, b], []]);
+  assert.deepEqual(rows.map(r => [r.seq, r.strips]), [[1, false], [4, true], [4, true], [4, true]]);
+});
+
+test('art refresh during a producer keeps it healthy and installs strips before end', options, () => {
+  const rows = readArt([beginArt, artFrame, statsArt, decoded, statsArt, { ...endArt, seq: 5 }]);
+  assert.deepEqual(rows.map(r => [r.active, r.failed, r.strips]), [[true, false, false], [true, false, true]]);
+  // Also finish the decode after the closing frames from the relay matrix.
+  // Neither sequence needs an additional terminal for the swap.
+  for (const state of ['thinking', 'handback']) {
+    const [last] = readArt([beginArt, artFrame, { ...endArt, seq: 5 },
+      ...state === 'handback' ? [{ ...aimArt, seq: 6 }] : [],
+      { hand: 'status', nonce: artFrame.nonce, seq: 7, state, pid: 42, windowId: 7 }, decoded, statsArt]);
+    assert.deepEqual([last.active, last.seq, last.strips], [false, 4, true]);
+  }
+});
+
+test('wide protection, pending drops and history survive failed and successful refresh and an ID change', options, () => {
+  const rows = readArt([{ fixture: 'history' }, artFrame, statsArt, { fixture: 'failure' }, statsArt,
+    { ...artFrame, seq: 5 }, decoded, statsArt, { ...artFrame, id: 'other', seq: 6 }, decoded, statsArt]);
+  assert.deepEqual(rows.map(r => [r.seq, r.wide, r.drops, r.history]),
+    [[1, true, 1, 1], [1, true, 1, 1], [5, true, 1, 1], [6, true, 1, 1]]);
+});
 
 test('a successful socket write is not host admission; only an exact ordered acknowledgement enters the ledger', async t => {
   const h = await based(t); const seq = h.channel.admit(target, action(1));

@@ -5,7 +5,7 @@ description: Use sleight through the local Mac shell for app and browser UI task
 
 # Mac UI through sleight
 
-sleight is a Claude Code plugin that drives Mac apps through the computer-use engine bundled with ChatGPT.
+sleight drives Mac apps through Glide or the ChatGPT engine.
 Grok Bot reaches it through the local shell on the Mac. Its hosted MCP box cannot reach the Mac's apps.
 
 Before installing this skill, replace `/absolute/path/to/sleight` below with the clone's full path on the Mac.
@@ -34,3 +34,17 @@ Do not set `SLEIGHT_*` environment variables, write or load the LaunchAgent plis
 If access fails, run the same full executable path with `--doctor` through the local shell. Its Grok Bot section checks
 whether sleight's native metadata helper has Accessibility in the live shell session, without requesting permission.
 Report the missing grant to the owner. Never open System Settings, trigger a permission prompt or change approvals.
+
+## Browser plans
+
+Keep using the full path to `sleight-mcp js` above. With Glide, get the browser app and call `app.run` with
+Glide's plan steps from `/absolute/path/to/sleight/docs/how-it-works.md`. With Firefox already open, these commands read the page.
+
+```bash
+/absolute/path/to/sleight/plugins/sleight/bin/sleight-mcp js 'var firefox = await cua.getApp("org.mozilla.firefox", {launch:false})'
+/absolute/path/to/sleight/plugins/sleight/bin/sleight-mcp js 'await firefox.run([{read:"HTML"}])'
+```
+
+The private `sleight-browser` client needs a trusted parent. Never start it or the agent launcher from Bash.
+If the client reports a missing private channel, use the `sleight-mcp js` route above.
+If the person stops a run, stop and tell them. Do not retry.

@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "1c138a966188819f9c1f28c4512ae26c04303bb7",
+  "dirty": false,
+  "testFile": "tests/gpr2-open-approval.test.mjs",
+  "testSha256": "ef2cb873291f2fcb0e6619f4ad8d1a53b55cd40d0eae55afb879a864aa888687",
+  "exitCode": 0,
+  "output": "gpr2-open-approval.test.mjs.tap",
+  "outputSha256": "d8ddf82e55299ddac54dba694f862f78ebad22c5a3d5094dcb29cdc5def9a252",
+  "rawOutputSha256": "d8ddf82e55299ddac54dba694f862f78ebad22c5a3d5094dcb29cdc5def9a252",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

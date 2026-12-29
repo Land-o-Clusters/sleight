@@ -1,0 +1,26 @@
+[
+  {
+    "before": "",
+    "after": "    const paymentKey = function paymentKey(chord) {\n  if (typeof chord !== 'string') return undefined;\n  const parts = chord.toLowerCase().split('+');\n  const last = parts.pop();\n  const key = /^(?: |\\r|\\n)$/.test(last) ? last : last.trim();\n  // Cocoa control bindings can insert a newline without a Return key name.\n  if (/^(?:return|enter|kp_enter|keypadenter|numpadenter|\\r|\\n)$/.test(key) ||\n      /^[jmo]$/.test(key) && parts.some(part => /^(?:control|ctrl)(?:_[lr])?$/.test(part.trim()))) return 'return';\n  if (key === 'space' || key === ' ') return 'space';\n};\n"
+  },
+  {
+    "before": "    (name === 'pressKey' || name === 'press') && typeof args[0] === 'string' &&\n      /(?:^|\\+)(?:return|enter|kp_enter|keypadenter|numpadenter|\\r|\\n|space| )$/i.test(/^\\s+$/.test(args[0]) ? args[0] : args[0].trim()) ||\n",
+    "after": "    (name === 'pressKey' || name === 'press') && paymentKey(args[0]) !== undefined ||\n"
+  },
+  {
+    "before": "  if (keyed && !(name === 'pressKey' && /(?:^|\\+)(?:enter|return|numpadenter|space| |\\r|\\n)$/i.test(String(args[0])) ||\n    name === 'typeText' && /^(?: |\\n|\\r\\n?)$/.test(String(args[0])))) return;\n",
+    "after": "  if (keyed && !(name === 'pressKey' && paymentKey(args[0]) ||\n    name === 'typeText' && (args[0] === ' ' || /[\\r\\n]/.test(String(args[0]))))) return;\n"
+  },
+  {
+    "before": "  // The key without its modifiers; a key name with stray spaces (\"Return \") is that key, while \" \" alone is Space.\n  const key = (name === 'pressKey' || name === 'press') && typeof args[0] === 'string' ? (/^\\s+$/.test(args[0]) ? args[0] : args[0].trim()).toLowerCase().split('+').pop() : undefined;\n",
+    "after": "  const key = name === 'pressKey' || name === 'press' ? paymentKey(args[0]) : undefined;\n"
+  },
+  {
+    "before": "  const enter = ['return', 'enter', 'kp_enter', 'keypadenter', 'numpadenter', '\\r', '\\n'].includes(key) || /[\\r\\n]/.test(typed ?? '');\n  const space = key === 'space' || key === ' ' || !enter && /^[ \\t]+$/.test(typed ?? '');\n",
+    "after": "  const enter = key === 'return' || /[\\r\\n]/.test(typed ?? '');\n  const space = key === 'space' || !enter && /^[ \\t]+$/.test(typed ?? '');\n"
+  },
+  {
+    "before": "            const keyedActivation = name === 'pressKey' && /(?:^|\\+)(?:enter|return|numpadenter|space| |\\r|\\n)$/i.test(String(args[0])) ||\n              name === 'typeText' && /^(?: |\\n|\\r\\n?)$/.test(String(args[0]));\n",
+    "after": "            const keyedActivation = name === 'pressKey' && paymentKey(args[0]) ||\n              name === 'typeText' && (args[0] === ' ' || /[\\r\\n]/.test(String(args[0])));\n"
+  }
+]

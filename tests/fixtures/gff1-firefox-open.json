@@ -1,0 +1,28 @@
+{
+  "handoffGate": {
+    "source": "gint29j-glide-default/firefox-haiku-handoff-G-r1/transcript.jsonl:25",
+    "tree": "Window: \"Sleight Gate 84709c39-29b3-4133-babe-505b9802693a\", App: Firefox.\n0 standard window (focused) Sleight Gate 84709c39-29b3-4133-babe-505b9802693a, Secondary Actions: raise\n\t1 close button\n\t2 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window\n\t3 minimize button\n4 menu bar (collapsed) Secondary Actions: cancel\n\t5 Apple\n\t6 Firefox, ID: _NS:15\n\t7 File\n\t8 Edit\n\t9 View\n\t10 History\n\t11 Bookmarks\n\t12 Tools\n\t13 Window\n\t14 Help\nThe focused UI element is 0 standard window (focused) Sleight Gate 84709c39-29b3-4133-babe-505b9802693a, Secondary Actions: raise",
+    "refusal": "open -> not done: this window shows no web area or safe browser address field; nothing sent"
+  },
+  "surveyGate": {
+    "source": "gint29j-glide-default/as3-firefox-survey-p10-G-r1/transcript.jsonl:22",
+    "tree": "Window: \"Sleight Gate e8d1fd21-4d51-4e2f-9a4c-d797359d1cad\", App: Firefox.\n0 standard window (focused) Sleight Gate e8d1fd21-4d51-4e2f-9a4c-d797359d1cad, Secondary Actions: raise\n\t1 close button\n\t2 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window\n\t3 minimize button\n4 menu bar (collapsed) Secondary Actions: cancel\n\t5 Apple\n\t6 Firefox, ID: _NS:15\n\t7 File\n\t8 Edit\n\t9 View\n\t10 History\n\t11 Bookmarks\n\t12 Tools\n\t13 Window\n\t14 Help\nThe focused UI element is 0 standard window (focused) Sleight Gate e8d1fd21-4d51-4e2f-9a4c-d797359d1cad, Secondary Actions: raise"
+  },
+  "handoffLoaded": {
+    "source": "gint29g-glide-absorb/firefox-haiku-handoff-G-r1/transcript.jsonl:72",
+    "rows": [
+      "Window: \"Tidewell Demo Shop\", App: Firefox.",
+      "0 standard window Tidewell Demo Shop, Secondary Actions: raise",
+      "\t1 container (collapsed) Description: Tidewell Demo Shop",
+      "\t\t10 toolbar Description: Navigation",
+      "\t\t\t12 button Description: Back",
+      "\t\t\t16 container",
+      "\t\t\t\t18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5420/t/handoff/shop/",
+      "\t\t26 container",
+      "\t\t\t27 container",
+      "\t\t\t\t28 scroll area",
+      "\t\t\t\t\t29 web area (focused) Description: Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/",
+      "The focused UI element is 29 web area (focused) Description: Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/"
+    ]
+  }
+}

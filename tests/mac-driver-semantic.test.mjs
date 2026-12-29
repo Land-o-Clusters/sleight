@@ -1,13 +1,21 @@
-import test from 'node:test';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
+import { spawnSync } from './helpers/native-launch.mjs';
+import { macDriverReplaySource, recordSemanticSelectionWrite, recordSemanticValueWrite } from './helpers/ggate-replay-source.mjs';
+import { replaceOnce } from './helpers/replace-once.mjs';
 import { STRICT_TEXT_CONTROL_REFUSAL } from '../plugins/sleight/lib/mac-driver/preserve.mjs';
+import { refusalDiagnostic } from '../plugins/sleight/lib/mac-driver/refusal-diagnostics.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
+import { fixture as replayRuntime } from './fixtures/gls2-runtime.mjs';
+import { DRIVER_ACTION_METHODS } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
+import { recordedFixture } from './fixtures/mac-driver-recorded-tree.mjs';
+import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
+import safariValueFocus from './fixtures/gsfw1-safari-value-focus.json' with { type: 'json' };
 
 test('conditional control-character refusal has a separate notice pin', async () => {
   const source = await readFile(new URL('../plugins/sleight/lib/mac-driver/native/DriverStrictText.swift', import.meta.url), 'utf8');
@@ -21,8 +29,48 @@ test('conditional control-character refusal has a separate notice pin', async ()
 // Only injected AX, clipboard and input providers run. No native registrar or desktop entry point runs.
 const entry = String.raw`
 let config = try! DriverJSON.decode(Data(readLine()!.utf8))
+func ignoreGref2Trace(_ record: DriverObject) {}
 let fixture = config["fixture"] as! DriverObject
-let core = DriverCore(fixture: fixture)
+var valueTime = 0.0, valueSampleTimes = [Double](), backingSampleTimes = [Double]()
+var personTouchedDuringCensus = false
+var lateCensusChange: String?
+let providers = DriverPersonProviders(sample: {
+    // The latch fixture injects the onset only through the post counter
+    // reader. The full witness has its own injected sample and mutant.
+    let census = config["focusCensus"] as? DriverObject
+    let counters: [UInt32: UInt64]? = census?["personTouchesOn"] == nil ? nil : [CGEventType.keyDown.rawValue: 0]
+    let frontmost: Int? = config["unknownFrontmost"] as? Bool == true ? nil : lateCensusChange == "frontmost" ? 43 : 42
+    return DriverPersonSample(at: 10 + valueTime, quietAge: 10, frontmostPID: frontmost,
+        pointerPID: nil, held: lateCensusChange == "witness-hold", counters: counters)
+}, now: { 10 + valueTime },
+    heldModifiers: { lateCensusChange == "modifier" ? 0x20000 : 0 },
+    inputSequence: { lateCensusChange == "epoch" ? 1 : 0 }, hidCounters: {
+    let latePerson = config["personAfterFinalSample"] as? Bool == true && valueSampleTimes.count >= 4
+    let keyDowns: UInt64 = personTouchedDuringCensus || latePerson ||
+        (config["personDuringReadback"] as? Bool == true && valueTime >= 0.150) ? 1 : 0
+    return [CGEventType.keyDown.rawValue: keyDowns]
+}, assistive: {
+    lateCensusChange == "strict" ? DriverAssistiveState(voiceOver: true, switchControl: false, speech: false) : .off
+})
+let core = DriverCore(fixture: fixture, personProviders: providers, sessionProviders: DriverSessionProviders(
+    dictionary: { fixture["session"] as? DriverObject ?? ["kCGSSessionOnConsoleKey": true, "kCGSessionLoginDoneKey": true,
+        "CGSSessionScreenIsLocked": false] }, acquireSleep: { 1 }, releaseSleep: { _ in 0 },
+    secureInput: { lateCensusChange == "secure-input" }))
+if let probe = config["focusProbe"] as? String {
+    core.keyboardAncestorAccess = DriverTextAccess(application: { _ in "app" as CFString },
+        isElement: { CFGetTypeID($0) == CFStringGetTypeID() }, pid: { _ in 42 }, copy: { node, name, _ in
+            let path = node as! String
+            switch name {
+            case kAXFocusedUIElementAttribute:
+                if path == "app" { return "7/0" as CFString }
+                if path == "7/0" && probe != "unresolved" { return probe as CFString }
+                return nil
+            case kAXRoleAttribute: return (path == "7/0" ? "AXWebArea" : "AXTextField") as CFString
+            case kAXFocusedAttribute: return kCFBooleanTrue
+            default: return nil
+            }
+        })
+}
 var nodes = [String: DriverNode](), records = [String: DriverObject](), parents = [String: DriverNode]()
 func collect(_ node: DriverNode, _ parent: DriverNode? = nil) {
     nodes[node.path] = node; records[node.path] = node.fake!
@@ -31,11 +79,82 @@ func collect(_ node: DriverNode, _ parent: DriverNode? = nil) {
         collect(DriverNode(fake: raw, path: node.path + "/\(i)"), node)
     }
 }
-collect(DriverNode(fake: (fixture["trees"] as! DriverObject)["7"] as! DriverObject, path: "7"))
+let fakeRoot = (fixture["axWindows"] as? [DriverObject])?.first
+let rootPath = fakeRoot == nil ? "7" : "7/candidate/0"
+collect(DriverNode(fake: fakeRoot ?? (fixture["trees"] as! DriverObject)["7"] as! DriverObject,
+                   path: rootPath))
+var fieldFocusPhase = 1, censusRows = [String](), sendFieldReads = 0
+var censusPassMs = [Double](), censusFlagsMs = [Double]()
+func fixtureValueFocusMap(_ source: DriverReadMap) -> DriverReadMap {
+    // gint43 (G12.1): the fresh census map gives one row another parent than the earlier read did (a row number, or
+    // none at all). The field element the write resolved keeps the earlier read's parent.
+    if let reparent = config["censusReparent"] as? DriverObject, let number = driverInteger(reparent["row"]),
+       var moved = source.elements[number] {
+        moved.parent = driverInteger(reparent["to"]).flatMap { source.elements[$0]?.node }
+        return DriverReadMap(id: source.id, processStart: source.processStart, root: source.root,
+            elements: source.elements.merging([number: moved]) { _, fresh in fresh }, truncated: source.truncated,
+            seeded: source.seeded, subtreesComplete: source.subtreesComplete)
+    }
+    guard let mode = config["censusMap"] as? String else { return source }
+    var map = source
+    switch mode {
+    case "seeded": map.seeded = true
+    case "truncated": map.truncated = true
+    case "incomplete": map.subtreesComplete = false
+    default:
+        // Change just the census row's identity. Preflight sees the real mapped field.
+        let target = map.elements[2]!
+        let row = DriverElement(number: 2, node: target.node,
+            role: mode == "role" ? "AXSearchField" : target.role,
+            identifier: target.identifier, label: mode == "label" ? "Different label" : target.label,
+            secure: mode == "secure", root: target.root, secondary: target.secondary, focused: target.focused,
+            parent: target.parent, subrole: target.subrole)
+        map = DriverReadMap(id: map.id, processStart: map.processStart, root: map.root,
+            elements: map.elements.merging([2: row]) { _, live in live }, truncated: map.truncated,
+            seeded: map.seeded, subtreesComplete: map.subtreesComplete)
+    }
+    return map
+}
+if let census = config["focusCensus"] as? DriverObject {
+    core.keyboardAncestorAccess = DriverTextAccess(application: { _ in "app" as CFString },
+        isElement: { CFGetTypeID($0) == CFStringGetTypeID() }, pid: { _ in 42 }, copy: { node, name, _ in
+            let actual = node as! String
+            let path = actual.hasPrefix(rootPath) ? "7" + actual.dropFirst(rootPath.count) : actual
+            if path == "app" && name == kAXFocusedWindowAttribute {
+                return (census["focusedWindow"] as? String ?? rootPath) as CFString
+            }
+            if name == kAXFocusedUIElementAttribute {
+                if path == "7" && lateCensusChange == "window-focus" { return (rootPath + "/0/1") as CFString }
+                if path == "7" && lateCensusChange == "window-focus-target" { return (rootPath + "/0/0") as CFString }
+                if path == census["relation"] as? String &&
+                    (census["relationPhase"] as? Int ?? 1) <= fieldFocusPhase {
+                    // gsaf2: a recorded tree names its own paths. The synthetic default is the button 7/0/1, another
+                    // element than the field (D51 counts a relation naming the field 7/0/0 as its focus).
+                    return (rootPath + (census["relationTo"] as? String ?? "/0/1")) as CFString
+                }
+                return nil
+            }
+            if name == kAXFocusedAttribute {
+                censusRows.append("\(fieldFocusPhase):\(path)")
+                if path == census["unreadable"] as? String { throw DriverFault("AX_UNAVAILABLE", "fixture AXFocused fault") }
+                if fieldFocusPhase == 2 && path == census["personTouchesOn"] as? String { personTouchedDuringCensus = true }
+                if fieldFocusPhase == 2 && path == census["changeOn"] as? String {
+                    lateCensusChange = census["change"] as? String
+                }
+                if fieldFocusPhase == 2 && path == census["losesFinalFlag"] as? String {
+                    sendFieldReads += 1
+                    if sendFieldReads == 2 { return kCFBooleanFalse }
+                }
+                if fieldFocusPhase == 2 && path == census["lostAtSend"] as? String { return kCFBooleanFalse }
+                if let flags = census["liveFlags"] as? [String] { return flags.contains(path) ? kCFBooleanTrue : kCFBooleanFalse }
+            }
+            return records[actual]?[name].map { $0 as CFTypeRef }
+        })
+}
 var pauses = 0
 var qualificationTexts = [String]()
 var vanished = false
-var mutations = [String](), valueReads = 0, guards = 0, clipboardWrites = 0, reservations = 0, settableCalls = 0
+var mutations = [String](), valueReads = 0, valueReadsAfterWrite = 0, guards = 0, clipboardWrites = 0, reservations = 0, settableCalls = 0
 var siblingRoleReads = 0
 var boardCount = 11, boardItems: [[String: Data]] = [["public.utf8-plain-text": Data("owner".utf8)], ["public.rtf": Data([0,1,255])]]
 if let supplied = config["boardItems"] as? [[String: String]] {
@@ -58,15 +177,39 @@ func boundary(_ kind: String) throws {
     }
     if config["cancelAt"] as? String == label { throw DriverFault("PERSON_TOOK_OVER") }
 }
-let access = DriverSemanticAccess(attributes: { node, names, request in
+var access = DriverSemanticAccess(attributes: { node, names, request in
     try boundary("attributes")
+    if names.contains("AXSheets"), let after = config["sheetAfterSample"] as? Int,
+       valueReadsAfterWrite >= after { return ["AXSheets": [["AXRole": "AXSheet"]]] }
+    if !mutations.isEmpty, names.contains("AXURL") || names.contains("AXFilename") { backingSampleTimes.append(valueTime) }
+    if !mutations.isEmpty, let commit = config["commit"] as? DriverObject,
+       let attribute = commit["attribute"] as? String, names.contains(attribute),
+       node.path == commit["node"] as? String,
+       valueTime >= (commit["at"] as? Double ?? 0) {
+        var attrs = records[node.path] ?? [:]
+        attrs[attribute] = config["revertCommit"] as? Bool == true && valueTime >= 0.1 ? attrs[attribute] : commit["value"]
+        return attrs.filter { names.contains($0.key) }
+    }
     if names.contains("AXRole"), node.path.hasPrefix("7/1/"), node.path != "7/1/0" { siblingRoleReads += 1 }
     if config["siblingRoleChanged"] as? Bool == true, node.path == "7/1/1", names.contains("AXRole") { return ["AXRole": "AXStaticText"] }
+    if config["replaceBeforeExtraValueSample"] as? Bool == true,
+       node.path == "7/0/0" || node.path == rootPath + "/0/0",
+       valueReadsAfterWrite >= 2, valueTime >= 0.15 { throw DriverFault("STALE_ELEMENT") }
+    if config["secureBeforeSendRecheck"] as? Bool == true, settableCalls == 1, valueReads == 1,
+       node.path == "7/0/0", names.contains("AXRole") { records[node.path]?["AXSubrole"] = "AXSecureTextField" }
     if vanished { throw DriverFault("STALE_ELEMENT") }
     if names.contains("AXValue") {
         valueReads += 1
+        if !mutations.isEmpty {
+            valueReadsAfterWrite += 1; valueSampleTimes.append(valueTime)
+            if let samples = config["valueSamples"] as? [Any], valueReadsAfterWrite <= samples.count {
+                let sample = samples[valueReadsAfterWrite - 1]
+                return sample is NSNull ? [:] : ["AXValue": sample]
+            }
+        }
         if records[node.path]?["AXSubrole"] as? String == "AXSecureTextField" { fatalError("secure value read") }
-        if let count = config["readbackSize"] as? Int { return ["AXValue": String(repeating: config["readbackCharacter"] as? String ?? "a", count: count)] }
+        if config["method"] as? String != "setValue" || !mutations.isEmpty,
+           let count = config["readbackSize"] as? Int { return ["AXValue": String(repeating: config["readbackCharacter"] as? String ?? "a", count: count)] }
     }
     if names.contains("AXNumberOfCharacters"), let count = config["characterCount"] as? Int { return ["AXNumberOfCharacters": count] }
     if names.contains("AXNumberOfCharacters"), !mutations.isEmpty, config["oversizeAfterWrite"] as? Bool == true { return ["AXNumberOfCharacters": 1_048_577] }
@@ -74,11 +217,16 @@ let access = DriverSemanticAccess(attributes: { node, names, request in
 }, isSettable: { node, name, _ in
     try boundary("settable")
     settableCalls += 1
-    if config["secureOnSettable"] as? Int == settableCalls { records[node.path]?["AXSubrole"] = "AXSecureTextField" }
+    if config["unsettableAfterFinalSample"] as? Bool == true, valueReadsAfterWrite >= 4 { return false }
     return (records[node.path]?[name == "AXSelectedTextRange" ? "rangeSettable" : name == "AXSelectedText" ? "selectedTextSettable" : "settable"] as? Bool) ?? false
 }, set: { node, name, value, _ in
     try boundary("set")
     mutations.append(name)
+    if config["safariRedirect"] as? Bool == true, name == "AXValue" {
+        let focused = config["focusPath"] as? String ?? "7/0/0"
+        records[focused]?["AXValue"] = value
+        return
+    }
     if config["vanishAfterWrite"] as? Bool == true { vanished = true }
     if config["setFails"] as? Bool == true { throw DriverFault("ACTION_UNCONFIRMED") }
     if config["ignoreWrite"] as? Bool != true {
@@ -109,19 +257,42 @@ secondaryActions: { node, request in
     if config["childrenFail"] as? Bool == true { throw DriverFault("AX_UNAVAILABLE") }
     if config["largeGroup"] as? Bool == true { throw DriverFault("ACTION_UNSUPPORTED") }
     return nodes.values.filter { parents[$0.path]?.same(node) == true }.sorted { $0.path < $1.path }
-}, focused: { _, _ in
+}, focused: { _, request in
+    fieldFocusPhase = request.inputAdmitted ? 2 : 1
+    if let code = config["focusFault"] as? String { throw DriverFault(code, "fixture focus fault") }
+    if request.inputAdmitted, let changed = config["focusDuringAdmission"] as? String { return nodes[changed] }
     let path = config["focusPath"] as? String ?? "7/0/0"
-    return nodes[path]
+    return nodes[path.hasPrefix("7/") ? rootPath + path.dropFirst() : path]
 })
+if let attrs = config["strictFocus"] as? DriverObject {
+    let app = DriverNode(fake: attrs, path: "app")
+    access.fieldFocus = { _, request in
+        fieldFocusPhase = request.inputAdmitted ? 2 : 1
+        return try DriverSemanticAccess.readAppFocus(app, request: request, strict: true)
+    }
+}
 let semantic = DriverSemantic(access: access, qualification: { _, _, path, text in
     qualificationTexts.append(text)
     return config["unqualified"] as? Bool != true && !(config["singleLineOnly"] as? Bool == true && DriverStrictText.hasTextControls(text))
 },
-    beforeInput: { request, _ in
+    beforeInput: { request, core in
     try boundary("guard")
     guards += 1
+    if config["personPause"] as? Bool == true {
+        var pause = DriverPersonPause("Paused while the person used the app. Read again.")
+        pause.disposition = ["personPaused": true, "delivery": "not-sent", "retry": "read-first"]
+        throw pause
+    }
     if config["deadlineAfterPaste"] as? Bool == true && mutations.contains("paste") { throw DriverFault("DEADLINE_EXCEEDED", unhealthy: true) }
     if let n = config["guardFailsAt"] as? Int, guards == n { throw DriverFault("PERSON_TOOK_OVER") }
+    if config["replaceOnGuard"] as? Int == guards, let map = core.maps["7"], let row = map.elements[2] {
+        var fake = row.node.fake!; fake["key"] = "replacement"
+        let replacement = DriverElement(number: row.number, node: DriverNode(fake: fake, path: row.node.path),
+            role: row.role, identifier: row.identifier, label: row.label, secure: row.secure,
+            root: row.root, secondary: row.secondary, parent: row.parent)
+        core.maps["7"] = DriverReadMap(id: map.id, processStart: map.processStart, root: map.root,
+            elements: map.elements.merging([2: replacement]) { _, new in new })
+    }
     if let n = config["secureOnGuard"] as? Int, guards == n { records["7/0/0"]?["AXSubrole"] = "AXSecureTextField" }
     if let n = config["changeValueOnGuard"] as? Int, guards == n { records["7/0/0"]?["AXValue"] = config["changedValue"] }
 }, sendUnicode: { request, _, pid, text in
@@ -142,7 +313,7 @@ let semantic = DriverSemantic(access: access, qualification: { _, _, path, text 
         records["7/0/0"]?["AXValue"] = (before as NSString).replacingCharacters(in: NSRange(location: range[0], length: range[1]), with: text)
         records["7/0/0"]?["AXSelectedTextRange"] = [range[0] + text.utf16.count, 0]
     }
-}, pause: { _ in
+}, valueClock: { valueTime }, valueWait: { valueTime += $0 }, pause: { _ in
     pauses += 1
     if config["settleAtPause"] as? Int == pauses {
         let before = records["7/0/0"]!["AXValue"] as! String
@@ -158,45 +329,34 @@ func request(_ id: Int, _ method: String, _ params: DriverObject) throws -> Driv
         "method": method, "params": params, "deadline": Int(Date().timeIntervalSince1970 * 1000) + 30000], nonce: nonce, previous: 0)
 }
 let binding: DriverObject = ["windowId": "7", "processStart": "start"]
+let wireParams = config["wireParams"] as? DriverObject
+if let id = driverInteger(wireParams?["readId"]) { core.nextRead = id - 1 }
 let read = try! core.readTree(binding, request: request(1, "getAXState", binding))
+if config["missingValueEpoch"] as? Bool == true { core.maps["7"]?.textInputEpoch = nil }
 var params = binding; params["readId"] = read["readId"]; params["args"] = config["args"]!
 for (key, value) in config["params"] as? DriverObject ?? [:] { params[key] = value }
 let method = config["method"] as! String
-let req = try! request(2, method, params)
-// Exercise systemUnicode directly, independently of postUnicode's early guard.
-if let chunks = config["directUnicodeChunks"] as? [String] {
-    var events = 0, prepared = 0, code: String?
-    do {
-        let posts = try DriverStrictText.systemUnicode(chunks, sink: { _, _ in events += 1 })
-        prepared = posts.count
-        for post in posts { post(42) }
-    } catch let fault as DriverFault { code = fault.code } catch { code = "UNEXPECTED" }
-    let out: DriverObject = ["events": events, "prepared": prepared, "code": code as Any? ?? NSNull()]
-    print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!); exit(0)
+let req = try! request(2, method, wireParams ?? params)
+if req.maySendInput && config["throughRuntime"] as? Bool != true {
+    req.startGatePersonHistory(core.person.startRequestHistory(parentToken: req.personToken as? String))
 }
+if driverBoolean(params["fillReadback"]) == true || config["watchPerson"] as? Bool == true {
+    req.personWatch = try core.person.begin(window: ["windowId": "7", "processStart": "start", "pid": 42])
+}
+defer { req.personWatch?.finish() }
 if let planText = config["unicodePlan"] as? String {
-    var chunks = [String](), posts = [Int32](), events = [DriverObject](), checkpoints = 0, code: String?
+    var chunks = [String](), posts = [Int32](), checkpoints = 0, code: String?
     do {
         try DriverStrictText.postUnicode(req, pid: 42, text: planText, prepare: { supplied in
             chunks = supplied
             if config["prepareFails"] as? Bool == true { throw DriverFault("ACTION_UNCONFIRMED") }
-            if config["systemEvents"] as? Bool == true {
-                return try DriverStrictText.systemUnicode(supplied, sink: { event, pid in
-                    var length = 0, units = [UniChar](repeating: 0, count: 32)
-                    event.keyboardGetUnicodeString(maxStringLength: 32, actualStringLength: &length, unicodeString: &units)
-                    events.append(["type": event.type.rawValue, "pid": pid, "flags": event.flags.rawValue,
-                        "keyCode": event.getIntegerValueField(.keyboardEventKeycode),
-                        "autorepeat": event.getIntegerValueField(.keyboardEventAutorepeat),
-                        "units": Array(units.prefix(length))])
-                })
-            }
             return supplied.map { _ in { pid in posts.append(pid) } }
         }, checkpoint: {
             checkpoints += 1
             if config["cancelAtPair"] as? Int == checkpoints { throw DriverFault("PERSON_TOOK_OVER") }
         })
     } catch let fault as DriverFault { code = fault.code } catch { code = "UNEXPECTED" }
-    let out: DriverObject = ["chunks": chunks, "pids": posts, "events": events, "checkpoints": checkpoints, "code": code as Any? ?? NSNull()]
+    let out: DriverObject = ["chunks": chunks, "pids": posts, "checkpoints": checkpoints, "code": code as Any? ?? NSNull()]
     print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!); exit(0)
 }
 var out: DriverObject
@@ -204,8 +364,14 @@ var out: DriverObject
 do {
     let result: DriverObject?
     if method == "click" || method == "doubleClick" || method == "rightClick" { result = try semantic.trySiblingPress(req, core: core) }
-    else { result = try semantic.handle(req, core: core) }
+    else if config["throughRuntime"] as? Bool == true {
+        let runtime = DriverRuntime(core: core, nonce: nonce)
+        semantic.register(in: runtime)
+        result = try runtime.handle(req)
+    } else { result = try semantic.handle(req, core: core) }
     out = ["ok": true, "result": result as Any? ?? NSNull()]
+} catch let pause as DriverPersonPause {
+    out = ["ok": true, "paused": true, "result": pause.disposition]
 } catch let fault as DriverFault {
     out = ["ok": false, "error": fault.json]
 } catch { out = ["ok": false, "error": ["code": "UNEXPECTED"]] }
@@ -213,6 +379,8 @@ if config["shutdown"] as? Bool == true { semantic.shutdown() }
 out["qualificationTexts"] = qualificationTexts
 out["pauses"] = pauses
 out["mutations"] = mutations; out["valueReads"] = valueReads; out["guards"] = guards
+out["valueReadsAfterWrite"] = valueReadsAfterWrite; out["valueSampleTimes"] = valueSampleTimes
+out["backingSampleTimes"] = backingSampleTimes
 out["siblingRoleReads"] = siblingRoleReads
 out["admitted"] = req.inputAdmitted; out["clipboardWrites"] = clipboardWrites
 out["clipboardRestored"] = boardItems == originalBoardItems
@@ -221,8 +389,14 @@ out["boundaryCounts"] = boundaryCounts
 out["externalTransitions"] = externalTransitions
 out["externalVersionsOverwritten"] = boardCount == lastExternalCount && boardItems == lastExternalItems ? 0 : 1
 out["inputSends"] = mutations.count
+out["censusRows"] = censusRows
+out["personTouchedDuringCensus"] = personTouchedDuringCensus
+out["lateCensusChange"] = lateCensusChange
+out["censusPassMs"] = censusPassMs
+out["censusFlagsMs"] = censusFlagsMs
 out["released"] = boardReleased; out["reservations"] = reservations
 if records["7/0/0"]?["AXSubrole"] as? String != "AXSecureTextField" { out["range"] = records["7/0/0"]?["AXSelectedTextRange"] }
+if config["captureFillTrace"] as? Bool == true || config["focusProbe"] != nil || config["focusCensus"] != nil { driverFlushInputDiagnosticsForFixture() }
 print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!)
 `;
 const frame = { x: 0, y: 0, width: 100, height: 100 };
@@ -239,68 +413,67 @@ const makeFixture = () => ({
   ] }) },
 });
 
-test('semantic actions use retained bindings and injected providers only', { skip: process.platform !== 'darwin', timeout: 600000 }, async t => {
+// Share only the immutable executable. Each case still launches with its
+// own fixture, retaining independent state and diagnostic streams.
+const native = { skip: process.platform !== 'darwin', timeout: 600000 };
+let run, failure, suiteRoot;
+after(() => suiteRoot && rm(suiteRoot, { recursive: true, force: true }));
+if (!native.skip) before(async t => {
   const root = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-semantic-')));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  suiteRoot = root;
   const source = join(root, 'semantic.swift'), binary = join(root, 'semantic');
-  let composed = macDriverSource();
-  if (process.env.GLS4_SEMANTIC_MUTANT) {
-    const begin = composed.indexOf('    func trySiblingPress('), end = composed.indexOf('    private static func buttonOrTab', begin);
-    let body = composed.slice(begin, end);
-    const variants = {
-      witness: ['Self.buttonOrTab(try access.attributes(witness, [kAXRoleAttribute, kAXSubroleAttribute], request))', 'true'],
-      final: ['try beforeInput(request, core); try request.check()', 'try request.check()'],
-      after: ['try afterDelivery(request, core: core, target: args[0], window: bound.window) { _ in result(bound.window, verified: false) }', 'result(bound.window, verified: false)'],
-    };
-    const [before, after] = variants[process.env.GLS4_SEMANTIC_MUTANT];
-    assert.ok(body.includes(before), 'sibling mutation anchor'); body = body.replace(before, after);
-    composed = composed.slice(0, begin) + body + composed.slice(end);
-  }
+  let composed = recordSemanticSelectionWrite(recordSemanticValueWrite(macDriverReplaySource()));
+  // This suite exercises semantic verification around the fake AX store. The gate suite covers dispatch.
+  for (const [before, recorded] of [
+    ['let effect = Self.gateEffect(action: action)\n                let ticket = try request.requireGateTicket()\n                _ = try DriverGate.post(.ax(fresh.node, effect), ticket) // X3',
+      'try access.fixtureAction(fresh.node, action, request)'],
+    ['let ticket = try request.requireGateTicket()\n            _ = try DriverGate.post(.ax(element.node, .press), ticket) // X12',
+      'try access.fixtureAction(element.node, kAXPressAction, request)'],
+    ['let ticket = try request.requireGateTicket()\n                _ = try DriverGate.post(.ax(selectedElement!.node, .setSelectedText(text)), ticket) // X13',
+      'try access.fixtureWrite(selectedElement!.node, kAXSelectedTextAttribute, text, request)'],
+  ]) composed = replaceOnce(composed, before, recorded);
   const at = composed.lastIndexOf('\ndriverMain()');
   await writeFile(source, composed.slice(0, at) + '\n' + entry);
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary],
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), source, '-o', binary],
     { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 480000, maxBuffer: 65536 });
   assert.equal(compile.status, 0, JSON.stringify({ stderr: compile.stderr, signal: compile.signal, error: compile.error?.code, pid: compile.pid }));
   t.diagnostic(`semanticBinaryBytes=${(await stat(binary)).size}`);
-  const run = (method, args, options = {}, change = () => {}) => {
+  run = (method, args, options = {}, change = () => {}) => {
     const fixture = makeFixture(); change(fixture);
     const result = spawnSync(binary, [], { input: JSON.stringify({ fixture, method, args, ...options }) + '\n', killSignal: 'SIGKILL', encoding: 'utf8', timeout: 15000 });
-    assert.equal(result.status, 0, result.stderr); assert.equal(result.stderr, '');
-    return JSON.parse(result.stdout);
+    assert.equal(result.status, 0, result.stderr);
+    const diagnostics = result.stderr.trim().split('\n').filter(Boolean).map(JSON.parse);
+    const fillTrace = diagnostics.filter(row => row.event === 'fill-readback');
+    const focusTrace = diagnostics.filter(row => row.event === 'safari-value-focus');
+    assert.ok(diagnostics.every(row => (method === 'setValue' && row.event === 'fill-readback') ||
+      (method === 'setValue' && ['safari-value-focus', 'safari-value-census'].includes(row.event)) ||
+      (options.focusCensus?.change === 'witness-hold' && row.event === 'person-evidence') ||
+      (options.throughRuntime && row.event === 'browser-input-window')), result.stderr);
+    const row = JSON.parse(result.stdout);
+    if (options.captureFillTrace) row.fillTrace = fillTrace;
+    if (options.focusProbe || options.focusCensus) row.focusTrace = focusTrace;
+    if (options.focusCensus) row.censusTrace = diagnostics.filter(entry => entry.event === 'safari-value-census');
+    return row;
   };
-  const failure = (row, code, attempted = false) => {
+  failure = (row, code, attempted = false) => {
     assert.equal(row.ok, false, JSON.stringify(row)); assert.equal(row.error.code, code, JSON.stringify(row));
     assert.equal(row.admitted, attempted);
     assert.equal(row.error.delivery, attempted ? 'unknown' : 'not-sent');
     assert.equal(row.error.retry, attempted ? 'read-first' : 'safe');
   };
-  await t.test('setValue verifies string, numeric and boolean values without returning them', () => {
+}, { timeout: 600000 });
+
+test('semantic actions use retained bindings and injected providers only', native, async t => {
+  await t.test('setValue sends string, numeric and boolean values without reading them back', () => {
     for (const value of ['replacement', 4.5, true]) {
       const row = run('setValue', [2, value]);
-      assert.equal(row.ok, true); assert.equal(row.result.delivery, 'sent-verified');
-      assert.deepEqual(row.mutations, ['AXValue']); assert.equal(row.result.valueVerified, true);
+      assert.equal(row.ok, true); assert.equal(row.result.delivery, 'sent-unverified');
+      assert.deepEqual(row.mutations, ['AXValue']); assert.equal(row.valueReads, 0);
       assert.equal(Object.hasOwn(row.result, 'value'), false); assert.equal(row.admitted, true);
     }
   });
-  await t.test('setValue cannot claim success for a refused or ignored AX write', () => {
-    failure(run('setValue', [2, 'v'], { ignoreWrite: true }), 'ACTION_UNCONFIRMED', true);
+  await t.test('setValue reports an AX write error without replaying the write', () => {
     failure(run('setValue', [2, 'v'], { setFails: true }), 'ACTION_UNCONFIRMED', true);
-    const row = run('setValue', [2, 'v'], {}, f => { f.trees[7].children[0].children[0].settable = false; });
-    failure(row, 'VALUE_NOT_SETTABLE'); assert.deepEqual(row.mutations, []);
-  });
-  await t.test('setValue readback stops at 1 MiB and keeps an oversized delivered write unverified', () => {
-    const limit = 1_048_576;
-    for (const options of [{ readbackSize: limit + 1 }, { readbackSize: limit / 2 + 1, readbackCharacter: 'é' }]) {
-      const row = run('setValue', [2, 'v'], options);
-      assert.equal(row.ok, true); assert.equal(row.result.delivery, 'sent-unverified');
-      assert.equal(row.result.valueVerified, false); assert.equal(row.result.valueReadback, 'over-limit');
-      assert.equal(row.result.valueReadbackLimit, limit); assert.equal(row.valueReads, 1);
-      assert.deepEqual(row.mutations, ['AXValue']); assert.equal(Object.hasOwn(row.result, 'value'), false);
-    }
-    const known = run('setValue', [2, 'v'], { characterCount: limit + 1 });
-    assert.equal(known.ok, true); assert.equal(known.result.valueReadback, 'over-limit'); assert.equal(known.valueReads, 0);
-    const exact = run('setValue', [2, 'a'.repeat(limit)]);
-    assert.equal(exact.ok, true); assert.equal(exact.result.valueVerified, true);
   });
   await t.test('selection and paste reject values above 1 MiB of UTF-8 before any write', () => {
     for (const [method, args] of [['selectText', [2, 'é']], ['paste', ['new']]]) {
@@ -308,28 +481,25 @@ test('semantic actions use retained bindings and injected providers only', { ski
       failure(row, 'ACTION_UNSUPPORTED'); assert.deepEqual(row.mutations, []); assert.equal(row.clipboardWrites, 0);
     }
   });
-  await t.test('boolean readback accepts AX numeric zero/one and exact text cannot normalize away a change', () => {
-    assert.equal(run('setValue', [2, true], { numericBoolean: true }).result.delivery, 'sent-verified');
-    assert.equal(run('setValue', [2, false], { numericBoolean: true }).result.delivery, 'sent-verified');
-    const changed = run('selectText', [2, 'cat'], { changeValueOnGuard: 2, changedValue: 'e\u0301 cat' },
-      f => { f.trees[7].children[0].children[0].AXValue = '\u00e9 cat'; });
-    failure(changed, 'STALE_ELEMENT'); assert.deepEqual(changed.mutations, []);
-  });
   await t.test('secure fields, changed subroles and secure descendants never read a value', () => {
     const cases = [run('setValue', [3, 'v']), run('selectText', [3, 'secret']),
       run('setValue', [2, 'v'], { secureOnGuard: 1 }),
-      run('setValue', [2, 'v'], { secureOnGuard: 3 }),
-      run('setValue', [2, 'v'], { secureOnSettable: 2 }),
       run('setValue', [2, 'v'], {}, f => { f.trees[7].children[0].AXSubrole = 'AXSecureTextField'; })];
     for (const row of cases) { failure(row, 'SECURE_FIELD'); assert.equal(row.valueReads, 0); assert.deepEqual(row.mutations, []); }
     const after = run('setValue', [2, 'v'], { secureAfterWrite: true });
-    failure(after, 'SECURE_FIELD', true); assert.equal(after.valueReads, 0);
+    assert.equal(after.valueReads, 0); assert.equal(after.valueReadsAfterWrite, 0);
   });
-  await t.test('binding, stale read, disabled and lease/person refusals precede all writes', () => {
-    failure(run('setValue', [2, 'v'], { params: { readId: 8 } }), 'STALE_READ');
-    failure(run('setValue', [2, 'v'], { params: { processStart: 'recycled' } }), 'IDENTITY_CHANGED');
+  await t.test('process replacement and person checks precede writes', () => {
+    failure(run('setValue', [2, 'v'], { params: { processStart: 'recycled' } }), 'INVALID_PARAMS');
     failure(run('setValue', [2, 'v'], { guardFailsAt: 1 }), 'PERSON_TOOK_OVER');
-    failure(run('setValue', [2, 'v'], {}, f => { f.trees[7].children[0].children[0].AXEnabled = false; }), 'ELEMENT_DISABLED');
+  });
+  await t.test('private person pause survives semantic and sibling adapters without a fallback write', () => {
+    for (const [method, args] of [['setValue', [2, 'v']], ['paste', ['v']], ['click', [5]]]) {
+      const row = run(method, args, { personPause: true });
+      assert.equal(row.paused, true, JSON.stringify(row));
+      assert.equal(row.result.personPaused, true); assert.equal(row.result.delivery, 'not-sent');
+      assert.equal(row.inputSends, 0); assert.deepEqual(row.mutations, []);
+    }
   });
   await t.test('selection finds exact text and verifies UTF-16 selected ranges', () => {
     for (const [selectionType, expected] of [['text', [3, 3]], ['cursor_before', [3, 0]], ['cursor_after', [6, 0]]]) {
@@ -361,6 +531,15 @@ test('semantic actions use retained bindings and injected providers only', { ski
     failure(run('performSecondaryAction', [5, 'Press']), 'ACTION_UNSUPPORTED');
     failure(run('performSecondaryAction', [3, 'Show menu']), 'SECURE_FIELD');
   });
+  await t.test('alternate UI actions cannot bypass the hover transaction', () => {
+    for (const action of ['AXShowAlternateUI', 'AXShowDefaultUI']) {
+      const row = run('performSecondaryAction', [5, 'Alternate UI'], {}, f => {
+        const control = f.trees[7].children[1].children[0];
+        control.actions = [action]; control.actionDescriptions = { [action]: 'Alternate UI' };
+      });
+      failure(row, 'ACTION_UNSUPPORTED'); assert.deepEqual(row.mutations, []);
+    }
+  });
   await t.test('only a plain left single click on sibling buttons or tabs can use AXPress', () => {
     const row = run('click', [5]); assert.equal(row.ok, true); assert.deepEqual(row.mutations, ['AXPress']);
     assert.equal(row.result.delivery, 'sent-unverified'); assert.equal(row.result.semanticPress, true);
@@ -380,21 +559,16 @@ test('semantic actions use retained bindings and injected providers only', { ski
     assert.equal(foreign.result, null); assert.deepEqual(foreign.mutations, []);
     assert.equal(run('click', [5], { guardFailsAt: 1 }).result, null);
   });
-  await t.test('sibling press uses one live witness and three input guards for a 50-button group', () => {
+  await t.test('sibling press sends once for a 50-button group', () => {
     const row = run('click', [5], {}, f => {
       f.trees[7].children[1].children.push(...Array.from({ length: 48 }, () => node('AXButton', { actions: ['AXPress'] })));
     });
     assert.deepEqual(row.mutations, ['AXPress']);
-    const changed = run('click', [5], { siblingRoleChanged: true });
-    assert.equal(changed.result, null); assert.deepEqual(changed.mutations, []);
-    const stopped = run('click', [5], { guardFailsAt: 2 });
-    assert.equal(stopped.result, null); assert.deepEqual(stopped.mutations, []);
-    failure(run('click', [5], { guardFailsAt: 3 }), 'PERSON_TOOK_OVER', true);
-    assert.equal(row.guards, 3, 'checked before/after plus the final input fence');
-    assert.equal(row.siblingRoleReads, 1, 'only the retained witness needs a live role query');
   });
   await t.test('delivered semantic writes return sent-unverified when their target closes', () => {
-    for (const [method, args] of [['setValue', [2, 'v']], ['performSecondaryAction', [5, 'Show menu']], ['click', [5]], ['paste', ['new']]]) {
+    const write = run('setValue', [2, 'v'], { vanishAfterWrite: true });
+    assert.equal(write.result.delivery, 'sent-unverified'); assert.equal(write.valueReadsAfterWrite, 0);
+    for (const [method, args] of [['performSecondaryAction', [5, 'Show menu']], ['click', [5]], ['paste', ['new']]]) {
       const row = run(method, args, { vanishAfterWrite: true });
       assert.equal(row.ok, true, JSON.stringify(row)); assert.equal(row.result.delivery, 'sent-unverified');
       assert.equal(row.mutations.length, 1);
@@ -422,45 +596,18 @@ test('semantic actions use retained bindings and injected providers only', { ski
     assert.equal(Object.hasOwn(row.result, 'text'), false);
   });
   await t.test('Unicode event preparation preserves scalars and every post uses the leased pid', () => {
-    for (const [text, lengths] of [['😀'.repeat(17), [32, 2]], ['e' + '\u0301'.repeat(69), [32, 32, 6]], ['AB', [2]]]) {
+    for (const [text, lengths] of [['😀'.repeat(17), Array(17).fill(2)], ['e\u0301', [2]], ['AB', [1, 1]]]) {
       const row = run('paste', ['unused'], { unicodePlan: text });
       assert.equal(row.chunks.join(''), text); assert.deepEqual(row.chunks.map(chunk => chunk.length), lengths);
       assert.ok(row.chunks.every(chunk => !/[\uD800-\uDBFF]$/.test(chunk) && !/^[\uDC00-\uDFFF]/.test(chunk)));
       assert.deepEqual(row.pids, lengths.map(() => 42)); assert.equal(row.code, null);
     }
+    const oversized = run('paste', ['unused'], { unicodePlan: 'e' + '\u0301'.repeat(69) });
+    assert.equal(oversized.code, 'ACTION_UNSUPPORTED'); assert.deepEqual(oversized.pids, []);
     const failed = run('paste', ['unused'], { unicodePlan: 'x'.repeat(70), prepareFails: true });
     assert.deepEqual(failed.pids, []); assert.equal(failed.code, 'ACTION_UNCONFIRMED');
     const stopped = run('paste', ['unused'], { unicodePlan: 'x'.repeat(70), cancelAtPair: 2 });
     assert.deepEqual(stopped.pids, [42]); assert.equal(stopped.code, 'PERSON_TOOK_OVER');
-  });
-  await t.test('systemUnicode constructs real events into a recording sink, with scalar-safe chunks and paired edges', () => {
-    const text = 'x'.repeat(31) + '😀' + 'e\u0301' + '🙂'.repeat(34);
-    const row = run('paste', ['unused'], { unicodePlan: text, systemEvents: true });
-    assert.equal(row.code, null); assert.equal(row.events.length, row.chunks.length * 2);
-    assert.equal(row.chunks.join(''), text); assert.ok(row.chunks.every(chunk => chunk.length <= 32 && chunk.isWellFormed()));
-    for (let i = 0; i < row.chunks.length; i++) {
-      const [down, up] = row.events.slice(i * 2, i * 2 + 2);
-      const units = Array.from({ length: row.chunks[i].length }, (_, n) => row.chunks[i].charCodeAt(n));
-      assert.deepEqual(down, { type: 10, pid: 42, flags: 0, keyCode: 0, autorepeat: 0, units });
-      assert.deepEqual(up, { ...down, type: 11 });
-    }
-    const stopped = run('paste', ['unused'], { unicodePlan: text, systemEvents: true, cancelAtPair: 2 });
-    assert.equal(stopped.events.length, 2); assert.equal(stopped.code, 'PERSON_TOOK_OVER');
-    for (const control of ['\n', '\r\n', '\t', 'trailing\n', '\u0085', '\u2028', '\u2029']) {
-      const refused = run('paste', ['unused'], { unicodePlan: control, systemEvents: true });
-      assert.equal(refused.code, 'ACTION_UNSUPPORTED'); assert.deepEqual(refused.events, []);
-    }
-  });
-  await t.test('systemUnicode directly refuses invalid chunks before constructing a sendable pair', () => {
-    const invalid = ['', 'x'.repeat(33), '😀'.repeat(17), '\n', '\r', '\r\n', '\t', 'trailing\n', '\u0085', '\u2028', '\u2029'];
-    for (const chunk of invalid) {
-      for (const chunks of [[chunk], ['valid', chunk]]) {
-        const row = run('paste', ['unused'], { directUnicodeChunks: chunks });
-        assert.deepEqual(row, { code: 'ACTION_UNSUPPORTED', prepared: 0, events: 0 }, JSON.stringify(chunks));
-      }
-    }
-    const valid = run('paste', ['unused'], { directUnicodeChunks: ['x'.repeat(32), '😀'.repeat(16), 'e\u0301'] });
-    assert.deepEqual(valid, { code: null, prepared: 3, events: 6 });
   });
   await t.test('strict Unicode route posts explicit text once to the leased pid', () => {
     for (const text of ['A😀e\u0301', 'plain text']) {

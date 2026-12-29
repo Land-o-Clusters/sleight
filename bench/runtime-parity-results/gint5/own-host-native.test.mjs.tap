@@ -1,0 +1,108 @@
+TAP version 13
+# Subtest: script
+    # Subtest: lease target: the host is refused by its executable, renamed or bare, and an ordinary app resolves
+    ok 1 - lease target: the host is refused by its executable, renamed or bare, and an ordinary app resolves
+      ---
+      duration_ms: 1.371334
+      type: 'test'
+      ...
+    # Subtest: hover: resolving the host refuses before any window or pointer work
+    ok 2 - hover: resolving the host refuses before any window or pointer work
+      ---
+      duration_ms: 0.625417
+      type: 'test'
+      ...
+    # Subtest: drag: finding the host refuses, in one window and across windows, and an ordinary app is found
+    ok 3 - drag: finding the host refuses, in one window and across windows, and an ordinary app is found
+      ---
+      duration_ms: 1.746667
+      type: 'test'
+      ...
+    # Subtest: select_window: the host is refused before any AXRaise
+    ok 4 - select_window: the host is refused before any AXRaise
+      ---
+      duration_ms: 0.569333
+      type: 'test'
+      ...
+    # Subtest: menu_bar: the host's status item, menus and alert windows are refused by name, file and pid, and left out of apps
+    ok 5 - menu_bar: the host's status item, menus and alert windows are refused by name, file and pid, and left out of apps
+      ---
+      duration_ms: 1.337542
+      type: 'test'
+      ...
+    # Subtest: GL1A 3: renamed Glide executables refuse across the native helpers before AX or input
+    ok 6 - GL1A 3: renamed Glide executables refuse across the native helpers before AX or input
+      ---
+      duration_ms: 4.04225
+      type: 'test'
+      ...
+    1..6
+ok 1 - script
+  ---
+  duration_ms: 10.200208
+  type: 'suite'
+  ...
+# Subtest: driver
+    # Subtest: lease target: the host is refused by its executable, renamed or bare, and an ordinary app resolves
+    ok 1 - lease target: the host is refused by its executable, renamed or bare, and an ordinary app resolves
+      ---
+      duration_ms: 0.446292
+      type: 'test'
+      ...
+    # Subtest: hover: resolving the host refuses before any window or pointer work
+    ok 2 - hover: resolving the host refuses before any window or pointer work
+      ---
+      duration_ms: 0.278625
+      type: 'test'
+      ...
+    # Subtest: drag: finding the host refuses, in one window and across windows, and an ordinary app is found
+    ok 3 - drag: finding the host refuses, in one window and across windows, and an ordinary app is found
+      ---
+      duration_ms: 0.32875
+      type: 'test'
+      ...
+    # Subtest: select_window: the host is refused before any AXRaise
+    ok 4 - select_window: the host is refused before any AXRaise
+      ---
+      duration_ms: 6886.151209
+      type: 'test'
+      ...
+    # Subtest: menu_bar: the host's status item, menus and alert windows are refused by name, file and pid, and left out of apps
+    ok 5 - menu_bar: the host's status item, menus and alert windows are refused by name, file and pid, and left out of apps
+      ---
+      duration_ms: 73.562292
+      type: 'test'
+      ...
+    # Subtest: menu_bar refuses a windowless ordinary app before AXPress or HID posting
+    ok 6 - menu_bar refuses a windowless ordinary app before AXPress or HID posting
+      ---
+      duration_ms: 7.548417
+      type: 'test'
+      ...
+    # Subtest: menu_bar admits its leased window with siblings and gates every refused AXPress
+    ok 7 - menu_bar admits its leased window with siblings and gates every refused AXPress
+      ---
+      duration_ms: 38.694834
+      type: 'test'
+      ...
+    # Subtest: GL1A 3: renamed Glide executables refuse across the native helpers before AX or input
+    ok 8 - GL1A 3: renamed Glide executables refuse across the native helpers before AX or input
+      ---
+      duration_ms: 69.512667
+      type: 'test'
+      ...
+    1..8
+ok 2 - driver
+  ---
+  duration_ms: 7076.77675
+  type: 'suite'
+  ...
+1..2
+# tests 14
+# suites 2
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7133.14025

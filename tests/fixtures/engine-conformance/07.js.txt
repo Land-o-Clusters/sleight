@@ -1,0 +1,2 @@
+await app.setValue(61, "37");
+await app.click(72);

@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { probeClient, benchmarkApproval } from './double-keys-client.mjs';
 import { acquireLiveLock } from './live-lock.mjs';
 import { calculatorValue } from './calculator-value.mjs';
 import { windowFromText, guardedCode, elementLines, hasIdentifier } from '../plugins/sleight/lib/document-scope.mjs';
+import { treeRowFieldsCode } from '../plugins/sleight/lib/tree-fields.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const mode = process.argv[2] ?? 'inspect';
@@ -105,6 +106,7 @@ try {
           ? guardedCode(`for (const id of ${JSON.stringify(ids)}) await app.click({ id });`, target)
           : `{
             const text = await direct.getAXState({ emit: false, disableDiffing: true });
+            const treeRowFields = ${treeRowFieldsCode()};
             const parse = ${windowFromText.toString()}, elements = ${elementLines.toString()}, match = ${hasIdentifier.toString()};
             if (JSON.stringify(parse(text)) !== ${JSON.stringify(JSON.stringify(target))}) throw new Error('Calculator identity changed');
             const numbers = ${JSON.stringify(ids)}.map(id => {
@@ -151,6 +153,7 @@ try {
         assert.equal(calculatorValue(state), '391');
         assert.equal(lastExpression(state), '17 × 23');
         const text = await call(`{
+          const treeRowFields = ${treeRowFieldsCode()};
           const parse = ${windowFromText.toString()}, elements = ${elementLines.toString()}, match = ${hasIdentifier.toString()};
           const start = performance.now();
           const text = await direct.getAXState({ emit: false, disableDiffing: true });

@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -94,10 +95,10 @@ function fixture(options = {}) {
 }
 
 // No browser is launched. Exercise the real dispatcher receipt and owned-tab cleanup together.
-async function inputTurn({ sites, ...options } = {}) {
+async function inputTurn({ sites, pdf, exportData, ...options } = {}) {
   const f = fixture(options), opened = await f.registry.openTab({ url: 'https://fixture.invalid/' });
   let observation = { text: '- button "Done" [ref=e1]', number: 1 }, action = { lines: ['1 click e1: input sent'] }, fields = { rows: [] };
-  const d = createToolDispatcher({ pages: f.registry, siteMemory: null, sites,
+  const d = createToolDispatcher({ pages: f.registry, siteMemory: null, sites, pdf, exportData,
     snapshot: async () => observation, runSteps: async () => typeof action === 'function' ? action() : action, fillFields: async () => fields });
   const read = async (tab = opened.tab, deliver = true) => {
     const result = await d.call({ name: 'browser_read', arguments: { tab } });
@@ -139,6 +140,25 @@ for (const kind of ['modal', 'payment', 'sign-in', 'edited form']) test('turn en
   assert.ok(f.calls.slice(beforeEnd).some(row => row[0] === 'Page.removeScriptToEvaluateOnNewDocument'));
   assert.equal(entry.cdp.listenerCount('Runtime.consoleAPICalled'), 0);
   assert.throws(() => f.registry.tab(f.tab), /unknown|ended/);
+});
+
+for (const kind of ['list', 'file', 'console', 'export']) test(kind + ' leaves the delivered draft open at turn end', async () => {
+  const f = await inputTurn({ pdf: { file: async () => ({ text: 'PDF' }), dispose: async () => ({}) },
+    exportData: async () => 'exported' });
+  const entry = f.registry.tab(f.tab);
+  if (kind === 'console') entry.developer = { read: async () => 'log', stop() {} };
+  f.fields({ rows: [{ ref: 'e1', status: 'set' }] });
+  const edit = await f.d.call({ name: 'browser_fill', arguments: { tab: f.tab, fields: [{ ref: 'e1', value: 'Draft' }] } });
+  assert.ok(edit.text.includes(pendingTabNote));
+  assert.equal(f.d.delivered(edit), true);
+  const result = await f.d.call(kind === 'list' ? { name: 'browser_tabs', arguments: { do: 'list' } }
+    : { name: 'browser_read', arguments: kind === 'file' ? { file: '/fixture.pdf' }
+      : { tab: f.tab, [kind]: kind === 'console' ? true : 'e1' } });
+  assert.ok(!result.isError, result.text);
+  f.d.delivered(result);
+  await f.d.end();
+  assert.equal(entry.page.isClosed(), false);
+  assert.equal(entry.released, true);
 });
 
 test('ordinary finished pages still close at turn end', async () => {
@@ -692,7 +712,7 @@ test('MTb missing popup hooks keep capability routing advice', () => {
 test('MTb unavailable click guard keeps capability routing and sends nothing', async () => {
   const f = clickFixture(true), evaluate = f.locator.evaluate;
   f.locator.evaluate = (fn, arg) => arg?.guard ? hookAnswer(f.entry.hook, fn, arg, { guard: false }) : evaluate(fn, arg);
-  await assert.rejects(backgroundClick(f.entry, f.locator, async () => f.calls.push(['click'])), /click guard unavailable; use the engine browser path/);
+  await assert.rejects(backgroundClick(f.entry, f.locator, async () => f.calls.push(['click'])), /click guard unavailable; js: await cua\.getApp\("app"\)/);
   assert.equal(f.calls.filter(row => row[0] === 'click').length, 0);
 });
 test('MTb missing owned registry keeps capability routing without replaying a link', async () => {
@@ -2279,6 +2299,7 @@ test('CR4 native submit formtarget overrides its form target and non-submit butt
   } finally { f.hook.off(); }
 });
 
+tableTest("direct-browser-page table 2282", test => {
 for (const labelled of [false, true]) for (const row of [
   { form: '_blank', expected: true },
   { form: 'new-context', expected: true },
@@ -2300,6 +2321,7 @@ for (const labelled of [false, true]) for (const row of [
   try { assert.equal(f.hook.prepare(node, 'target', 1000), row.expected); }
   finally { f.hook.off(); }
 });
+}, 20);
 
 for (const mode of ['contenteditable', 'shadow', 'designMode']) for (const target of ['_self', '_blank', 'new-context'])
   test('CR7 link in editable ancestors stays plain: ' + mode + ' ' + target, () => {

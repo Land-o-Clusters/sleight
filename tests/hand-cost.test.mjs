@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { stageSurfaceObservation } from '../bench/hand/stage-surface.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import { assertStagePointerStrings, stagePointerBenchStrings } from './fixtures/stage-bench-strings.mjs';
@@ -470,6 +471,7 @@ test('ST9B benchmark build exercises only the no-window self-test and real dump 
   assert.equal(verifiedSmall.exactReplay.reproduced, true, verifiedSmall.refusal);
   assert.ok(verifiedSmall.exactReplay.transactions > 0);
   const supplied = stageLive.prepareStageCharacter(work, character.folder);
+  assert.deepEqual(stageLive.stageOfflinePreflight(character.folder), supplied.identity);
   assert.equal(supplied.identity.kind, 'supplied pack'); assert.match(supplied.identity.sha256, /^[0-9a-f]{64}$/);
   assert.equal(supplied.frame.id, 'stage-bench-art'); assert.ok(supplied.frame.stage.table['stage-lie'].file.startsWith(supplied.root));
   const result = spawnSync(binary, ['--check-character'], { input: JSON.stringify(character.frame) + '\n',
@@ -728,7 +730,7 @@ const stageFixture = () => {
       consent: { syntheticMouseUpAnswered: false, badNonceDropped: true },
       reduced: [{ positionValues: 2 }], ladder: [700, 500, 300, 150, 40].map((width, i) =>
         ({ width, level: ['stage', 'stage-0.75', 'medium', 'small', 'hidden'][i] })),
-      attention: [{ inputAgeS: 7.99, size: 'medium' }, { inputAgeS: 8, size: 'stage' }],
+      attention: [{ inputAgeS: 7.99, size: 'small' }, { inputAgeS: 8, size: 'stage' }],
       sleepLock: ['sleep', 'lock'].map(event => ({ event, animations: 0 })),
       fallbacks: ['tsugi', 'shizu', 'bit', 'kit', 'yori', 'tab', 'codex-v1', 'codex-v2', 'bit-nearest'].map(id =>
         ({ id, stageArtAvailable: false, stageFilter: id === 'bit-nearest' ? 'nearest' : null, loaded: true, size: 'medium', warnings: ['shown at medium'] })) },
@@ -923,7 +925,7 @@ test('ST9 native pacing helper builds and hashes without a screen capture or a w
   const work = registerTemp(t, mkdtempSync(join(tmpdir(), 'stage-pacing-test-')));
   const source = fileURLToPath(new URL('../bench/hand/frame-pacing.swift', import.meta.url));
   const binary = join(work, 'frame-pacing');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(work, 'modules'), source, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(work, 'modules'), source, '-o', binary],
     { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const run = args => spawnSync(binary, args, { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -997,6 +999,24 @@ test('ST9 offline CLI never promotes absent evidence and dry run launches no col
   writeFileSync(input, 'null'); assertChildStatus(run(['--evidence', input]), 2);
   const dry = run(['--dry-run', '--size', 'stage']); assertChildStatus(dry, 0, dry.stderr);
   assert.match(dry.stdout, /no children, windows or captures/);
+});
+
+test('CHR3 dry run rechecks saved quiet windows without trusting a stored verdict', t => {
+  const root = registerTemp(t, mkdtempSync(join(tmpdir(), 'stage-preflight-')));
+  const file = join(root, 'bank.json');
+  const script = fileURLToPath(new URL('../bench/hand/stage-cost.mjs', import.meta.url));
+  const snapshot = stageSurfaceFixture({ panel: false, surface: 'quiet' });
+  const run = () => {
+    writeFileSync(file, JSON.stringify({ collection: { attempts: [{ evidence: { controlFailure: { evidence: snapshot } } }] } }));
+    return spawnSync(process.execPath, [script, '--dry-run', '--evidence', file], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
+  };
+  const clear = run();
+  assertChildStatus(clear, 0, clear.stderr);
+  snapshot.windows.unshift({ owner: 'Notification Center', pid: 1081, id: 22, layer: 23, alpha: 1, bounds: snapshot.backdrop.bounds });
+  const blocked = run();
+  assertChildStatus(blocked, 1, blocked.stderr);
+  assert.match(blocked.stderr, /Notification Center.*window 22/);
+  assert.match(clear.stdout, /1 recorded quiet surface/);
 });
 
 test('ST9 phases cannot pass a host that vanished, CPU reset or sampling gaps', () => {
@@ -1471,6 +1491,14 @@ test('owned panel identity rejects duplicate and foreign window rows', () => {
   const body = source.slice(source.indexOf('export async function runLiveStage'), source.indexOf('\nasync function cacheProbe'));
   assert.match(body, /await collectLivePointerBehavior\(dump, \{ helper, session, snapshot, wait \}\)/,
     'live entry must use the same session collector exercised by hand-live-pointer');
+});
+
+test('D191 the attention check rejects a partial fold and an early return', () => {
+  const verdict = (size, age) => stage.behaviorChecks({ attention: [{ inputAgeS: 0, size }, { inputAgeS: age, size: 'stage' }] })
+    .find(c => c.name === 'attention at 8 s').verdict;
+  assert.equal(verdict('medium', 8), 'fail');
+  assert.equal(verdict('small', 7.99), 'fail');
+  assert.equal(verdict('small', 8), 'pass');
 });
 
 test('screen-edge seats count as a front-sit retreat in the stage cost check', () => {

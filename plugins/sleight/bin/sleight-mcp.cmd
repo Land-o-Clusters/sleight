@@ -8,7 +8,7 @@ set "NODE_OPTIONS="
 set "NODE_PATH="
 for /f "delims=" %%N in ('C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -Command "([scriptblock]::Create([IO.File]::ReadAllText($env:SLEIGHT_BIN + '..\lib\windows-node.ps1'))).Invoke()"') do set "SLEIGHT_NODE=%%N"
 if not defined SLEIGHT_NODE (
-  echo sleight: Install Node 24 or later in Program Files or on PATH, outside a project folder. 1>&2
+  echo sleight: Install Node 25 or later in Program Files or on PATH, outside a project folder. 1>&2
   exit /b 1
 )
 "%SLEIGHT_NODE%" "%~dp0..\lib\launch.mjs" %*

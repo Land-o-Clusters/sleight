@@ -1,3 +1,4 @@
+import { trackApp } from '../h2h/ownership.mjs';
 import { execFile } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -88,6 +89,20 @@ const prefs = {
   // load by default and records the URL as the title (measured 2026-10-17).
   'security.data_uri.block_toplevel_data_uri_navigations': false,
 };
+// The bank's fresh-profile start state, shared with the v200 driver probe.
+export function firefoxProxyPrefs(host) {
+  const address = host.HTTPS_PROXY || host.https_proxy || host.HTTP_PROXY || host.http_proxy;
+  if (!address) return {};
+  let url;
+  try { url = new URL(address); } catch { throw Error('CLOUD_PROXY_INVALID'); }
+  if (url.protocol !== 'http:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
+      !url.hostname || url.port === '0' || /sk-ant-/.test(address)) throw Error('CLOUD_PROXY_INVALID');
+  return { 'network.proxy.type': 1, 'network.proxy.http': url.hostname, 'network.proxy.http_port': Number(url.port || 80),
+    'network.proxy.ssl': url.hostname, 'network.proxy.ssl_port': Number(url.port || 80),
+    'network.proxy.no_proxies_on': 'localhost, 127.0.0.1, ::1, 169.254.0.0/16, 10.112.0.1, .local' };
+}
+
+export const freshFirefoxPrefs = Object.freeze({ ...prefs });
 
 export function firefoxProfileMetadata(home = homedir()) {
   return Object.fromEntries(['Library/Application Support/Firefox', 'Library/Caches/Mozilla'].map(relative => {
@@ -116,14 +131,14 @@ export async function processArguments() {
 export const ownsProfile = (plan, row) => typeof row?.args === 'string' && row.args.startsWith(plan.executable + ' ') &&
   (row.args + ' ').includes(` -profile ${plan.profileRoot} `);
 
-export function requestFirefoxQuit(executable, browser) {
+export function requestFirefoxQuit(executable, browser, cloud) {
   return execute(executable, [String(browser.pid), browser.executable, browser.profileRoot,
-    String(Math.floor(browser.startedMs / 1000))], { timeout: 5000 });
+    String(Math.floor(browser.startedMs / 1000)), ...(cloud ? ['--cloud'] : [])], { timeout: 5000 });
 }
 
 export async function prepareFirefoxQuit(options) {
   const executable = await compileSwiftHelper(fileURLToPath(new URL('./firefox-quit.swift', import.meta.url)), options);
-  return browser => requestFirefoxQuit(executable, browser);
+  return browser => requestFirefoxQuit(executable, browser, options?.cloud);
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -132,7 +147,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // starts through LaunchServices and is tracked by pid, start time and profile argv.
 // This lifecycle owns that process, the empty-profile seed, and its quit helper.
 // Reset never reads an owner profile and never reuses a task's browsing state.
-export async function launchFirefox(plan, { openBrowser = (command, args) => execute(command, args, { timeout: 15000 }),
+export async function launchFirefox(plan, { cloud = false, host = process.env, openBrowser = (command, args) => execute(command, args, { timeout: 15000 }),
   listProcesses, listArguments = processArguments, signalProcess = (pid, signal) => process.kill(pid, signal),
   timeoutMs, stopMs, quitMs, quitBrowser, ownerCheck, profileMetadata = firefoxProfileMetadata }) {
   const root = dirname(plan.profileRoot);
@@ -140,7 +155,7 @@ export async function launchFirefox(plan, { openBrowser = (command, args) => exe
   mkdirSync(root, { mode: 0o700 });
   let current, stopping;
   const owned = () => current && !current.closed;
-  const browser = { ...plan, get pid() { return owned() ? current.pid : undefined; },
+  const browser = { ...plan, ...(cloud && { quitMode: 'SIGTERM-owned-pid-and-start' }), get pid() { return owned() ? current.pid : undefined; },
     get startedMs() { return owned() ? current.startedMs : undefined; }, ownerCheck, collections: [], profileAudit: {},
     reset: async () => {
       await collect();
@@ -195,7 +210,8 @@ export async function launchFirefox(plan, { openBrowser = (command, args) => exe
       await wait(Math.max(0, quitMs - (Date.now() - current.quitAt)));
       receipt.quit.durationMs = Date.now() - current.quitAt;
       // launchd reaps Firefox, so its exit status is unavailable. A requested quit
-      // is graceful when the pid leaves within the budget, before any signal.
+      // must exit within budget before the backstop. On a VM the request is
+      // SIGTERM and we still require a fresh sessionstore to prove inventory.
       if (current.closed) { current.graceful = requested; return current.graceful; }
       await force('SIGTERM'); await wait(stopMs);
       if (!current.closed) { await force('SIGKILL'); await wait(stopMs); }
@@ -208,7 +224,7 @@ export async function launchFirefox(plan, { openBrowser = (command, args) => exe
   };
   const start = async () => {
     rmSync(plan.profileRoot, { recursive: true, force: true }); mkdirSync(plan.profileRoot, { mode: 0o700 });
-    const fresh = { ...prefs, 'app.update.lastUpdateTime.background-update-timer': Math.floor(Date.now() / 1000) };
+    const fresh = { ...prefs, ...(cloud && firefoxProxyPrefs(host)), 'app.update.lastUpdateTime.background-update-timer': Math.floor(Date.now() / 1000) };
     writeFileSync(join(plan.profileRoot, 'user.js'), Object.entries(fresh).map(([key, value]) => `user_pref(${JSON.stringify(key)}, ${JSON.stringify(value)});`).join('\n') + '\n', { mode: 0o600 });
     browser.ownerCheck = await checkBrowserOwner(plan, { listProcesses });
     browser.profileAudit = { before: profileMetadata() };
@@ -219,7 +235,11 @@ export async function launchFirefox(plan, { openBrowser = (command, args) => exe
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       const ours = (await listArguments()).filter(row => ownsProfile(plan, row) && row.startedMs >= state.notBefore);
-      if (!state.pid && !state.error && ours.length === 1) Object.assign(state, { pid: ours[0].pid, startedMs: ours[0].startedMs });
+      if (!state.pid && !state.error && ours.length === 1) {
+        Object.assign(state, { pid: ours[0].pid, startedMs: ours[0].startedMs });
+        trackApp({ pid: state.pid, bundle: 'org.mozilla.firefox', launched: true, running: false,
+          processStartedAtMs: state.startedMs, firefox: { executable: plan.executable, profileRoot: plan.profileRoot } });
+      }
       else if (state.pid && !ours.some(row => row.pid === state.pid && row.startedMs === state.startedMs)) state.closed = true;
       if (state.closed || state.error || Date.now() >= deadline) {
         await collectStrays();
@@ -264,7 +284,7 @@ export async function launchFirefox(plan, { openBrowser = (command, args) => exe
     current.restartUnproved = false;
     auditAfter();
   };
-  try { quitBrowser ??= await prepareFirefoxQuit(); await start(); return browser; }
+  try { quitBrowser ??= await prepareFirefoxQuit(cloud ? { cloud, timeoutMs: 180000 } : undefined); await start(); return browser; }
   catch (error) {
     // An unproved restart may still own the profile; never erase its evidence.
     if (error.message !== 'BENCH_BROWSER_CLEANUP_UNPROVED') {

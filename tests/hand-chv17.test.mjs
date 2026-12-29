@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -74,10 +75,12 @@ test('CHV17 wire retains explicit small and stage instead of erasing a saved sma
 
 test('CHV17 host starts at medium, preserves explicit sizes and keeps each shrinking ladder', { skip: process.platform !== 'darwin' }, t => {
   const dir = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-chv17-host-')));
-  const host = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const host = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   let options = host.slice(host.indexOf('struct StageOptions {'), host.indexOf('func stageWindowEdgeDifference'));
   if (variant === 'old-host-default') options = options.replace('var size = "medium"', 'var size = "small"');
   const ladder = host.slice(host.indexOf('    func ladder(_ world: StageWorld)'), host.indexOf('    mutating func place(_ world: StageWorld'));
+  const art = host.slice(host.indexOf('    func artState(for kind: String)'), host.indexOf('    var carrying = false, carryUntil'));
+  const hanging = host.slice(host.indexOf('    private static let hangActions'), host.indexOf('    // Resolve gaze after seat selection.'));
   const source = join(dir, 'main.swift'), binary = join(dir, 'host-options');
   writeFileSync(source, `import Foundation
 import CoreGraphics
@@ -89,6 +92,41 @@ struct StageWorld {
     var base = Base(), stageAvailable = true
     struct Base { var window = CGRect(x: 200, y: 500, width: 900, height: 350) }
 }
+enum CharacterRig {
+${hanging}
+}
+struct HangProbe {
+    struct Frame { var stage: [String: Bool]? }
+    struct Base { var frame: Frame? }
+    struct Event { var detail: String? }
+    var base: Base, event: Event?, reaction: String
+    var paused = false, asleep = false, carrying = false
+${art}
+}
+for kind in ["corner-hang", "edge-hang", "titlebar-perch"] {
+    let peek = kind == "corner-hang" ? "stage-hang-peek" : "stage-lie-peek"
+    for (reaction, clip, fallback) in [("aim", "look", "stage-point"), ("click", "tap", "stage-lie-reach"),
+        ("key", "tap", "stage-lie-reach"), ("type", "type", peek), ("setValue", "write", peek),
+        ("thinking", "think", "stage-think"), ("waiting", "wait", "stage-wait"),
+        ("error", "wince", "stage-wince"), ("done", "done", "stage-handoff")] {
+        let requested = "stage-hang-" + clip
+        var probe = HangProbe(base: .init(frame: .init(stage: [:])), event: .init(detail: reaction == "setValue" ? reaction : nil),
+            reaction: reaction == "setValue" ? "type" : reaction)
+        precondition(probe.artState(for: kind) == fallback)
+        probe.base.frame?.stage = ["stage-hang-look-right": true]
+        precondition(probe.artState(for: kind) == fallback)
+        if ["aim", "click", "type", "key", "setValue"].contains(reaction) {
+            precondition(probe.artState(for: "near-corner") == "stage-stand")
+        }
+        probe.base.frame?.stage = ["stage-hang-type": true]
+        probe.base.frame?.stage?[requested] = true
+        precondition(probe.artState(for: kind) == requested)
+    }
+    for reaction in ["scroll", "drag"] {
+        let probe = HangProbe(base: .init(frame: .init(stage: [:])), event: nil, reaction: reaction)
+        precondition(probe.artState(for: kind) == "stage-hang-peek")
+    }
+}
 struct Probe {
     var options: StageOptions, artProvider: Bool? = true, stageArt = true
 ${ladder}
@@ -96,19 +134,19 @@ ${ladder}
 let rows: [[String: Any]] = [[:], ["size": "small"], ["size": "medium"], ["size": "stage"], ["size": 315]]
 let result = rows.map { row -> [String: Any] in
     let options = StageOptions.parse(row)!
-    return ["size": options.size, "enabled": options.enabled,
+    return ["size": options.size, "requiresPerch": options.requiresPerch,
         "ladder": Probe(options: options).ladder(StageWorld()).map { [$0.0, $0.1] as [Any] }]
 }
 FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: result))
 `);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), source, '-o', binary],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), source, '-o', binary],
     { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr);
   const rows = JSON.parse(result.stdout);
   assert.deepEqual(rows.map(r => r.size), ['medium', 'small', 'medium', 'stage', 'stage']);
-  assert.deepEqual(rows.map(r => r.enabled), [true, false, true, true, true]);
+  assert.deepEqual(rows.map(r => r.requiresPerch), [true, false, true, true, true]);
   assert.deepEqual(rows[0].ladder, [['medium', 184], ['small', 92]]);
   assert.deepEqual(rows[1].ladder, [['small', 92]]);
   assert.deepEqual(rows[3].ladder, [['stage', 432], ['three-quarter', 324], ['medium', 184], ['small', 92]]);

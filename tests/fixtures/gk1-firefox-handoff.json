@@ -1,0 +1,111 @@
+{
+  "shown": [
+    "Window: \"Cart · Tidewell Demo Shop\", App: Firefox.",
+    "0 standard window Cart · Tidewell Demo Shop, Secondary Actions: raise",
+    "\t1 container (collapsed) Description: Cart · Tidewell Demo Shop",
+    "\t\t2 toolbar Description: Browser tabs",
+    "\t\t\t3 tab group",
+    "\t\t\t\t4 tab (selected, checked, boolean) Cart · Tidewell Demo Shop, Value: 1",
+    "\t\t\t\t\t5 text Cart · Tidewell Demo Shop",
+    "\t\t\t\t\t6 button Close tab",
+    "\t\t\t\t7 button Description: Open a new tab (⌘T)",
+    "\t\t\t8 splitter",
+    "\t\t\t9 button Description: List all tabs",
+    "\t\t10 toolbar Description: Navigation",
+    "\t\t\t11 button Description: Sidebars, Help: Show sidebar (⌃Z)",
+    "\t\t\t12 button Description: Back",
+    "\t\t\t13 button (disabled) Description: Forward",
+    "\t\t\t14 button (disabled) Description: Reload",
+    "\t\t\t15 splitter",
+    "\t\t\t16 container",
+    "\t\t\t\t17 button Description: View site information",
+    "\t\t\t\t18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5420/t/handoff/shop/cart",
+    "\t\t\t\t\t19 text http://127.0.0.1:5420/t/handoff/shop/cart",
+    "\t\t\t\t20 button Bookmark this page (⌘D)",
+    "\t\t\t21 splitter",
+    "\t\t\t22 button Description: Account",
+    "\t\t\t23 button Description: Extensions",
+    "\t\t\t24 button Description: Firefox, Help: Open application menu",
+    "\t\t25 toolbar",
+    "\t\t26 container",
+    "\t\t\t27 container",
+    "\t\t\t\t28 scroll area",
+    "\t\t\t\t\t29 web area (focused) Description: Cart · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/cart",
+    "\t\t\t\t\t\t30 container",
+    "\t\t\t\t\t\t\t31 container",
+    "\t\t\t\t\t\t\t\t32 text Tidewell Demo Shop",
+    "\t\t\t\t\t\t\t33 link Shop, URL: http://127.0.0.1:5420/t/handoff/shop/",
+    "\t\t\t\t\t\t\t\t34 text Shop",
+    "\t\t\t\t\t\t\t35 link Cart, URL: http://127.0.0.1:5420/t/handoff/shop/cart",
+    "\t\t\t\t\t\t\t\t36 text Cart",
+    "\t\t\t\t\t\t\t37 link Sign in, URL: http://127.0.0.1:5420/t/handoff/shop/account",
+    "\t\t\t\t\t\t\t\t38 text Sign in",
+    "\t\t\t\t\t\t39 container",
+    "\t\t\t\t\t\t\t40 heading Your cart, Value: 1",
+    "\t\t\t\t\t\t\t\t41 text Your cart",
+    "\t\t\t\t\t\t\t42 table",
+    "\t\t\t\t\t\t\t\t43 row",
+    "\t\t\t\t\t\t\t\t\t44 cell",
+    "\t\t\t\t\t\t\t\t\t\t45 text Item",
+    "\t\t\t\t\t\t\t\t\t46 cell",
+    "\t\t\t\t\t\t\t\t\t\t47 text Price",
+    "\t\t\t\t\t\t\t\t48 row",
+    "\t\t\t\t\t\t\t\t\t49 cell",
+    "\t\t\t\t\t\t\t\t\t\t50 text Fjord mug",
+    "\t\t\t\t\t\t\t\t\t51 cell",
+    "\t\t\t\t\t\t\t\t\t\t52 text $14.00",
+    "\t\t\t\t\t\t\t\t53 row",
+    "\t\t\t\t\t\t\t\t\t54 cell",
+    "\t\t\t\t\t\t\t\t\t\t55 text Total",
+    "\t\t\t\t\t\t\t\t\t56 cell",
+    "\t\t\t\t\t\t\t\t\t\t57 text $14.00",
+    "\t\t\t\t\t\t\t\t58 column",
+    "\t\t\t\t\t\t\t\t59 column",
+    "\t\t\t\t\t\t\t60 container",
+    "\t\t\t\t\t\t\t\t61 link Go to checkout, URL: http://127.0.0.1:5420/t/handoff/shop/checkout/address",
+    "\t\t\t\t\t\t\t\t\t62 text Go to checkout",
+    "\t\t63 container",
+    "\t64 close button",
+    "\t65 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window",
+    "\t66 minimize button"
+  ],
+  "reloadBefore": "\t\t\t14 button (disabled) Description: Reload",
+  "reloadAfter": "\t\t\t14 button Description: Reload",
+  "events": [
+    {
+      "type": "assistant",
+      "timestamp": "2026-11-22T03:32:43.229Z",
+      "message": {
+        "id": "msg_011ChHGATHvMrQKiabygsuH9",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01Fe1aG7w4RNCaDCe1bGRPKQ",
+            "name": "mcp__plugin_sleight_computer__js",
+            "input": {
+              "code": "await app.click(61);\nvar k = await app.getAXStateAndScreenshot({disableDiffing: true});\nk.state;",
+              "title": "Go to checkout"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "timestamp": "2026-11-22T03:32:43.376Z",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "content": "sleight: action ledger\n1 click(61) → 61 refused STALE_READ\n1 request arrived; no later action request reached sleight.\nnext=retry-safe: retry only the refused rows.\nsleight: action 1 click: STALE_READ step=belief: The target numbers belong to an earlier read. delivery=not-sent; retry=safe; next=read-again: Call app.getAXState() and choose a number from that read.\nThis number was not shown for this row, or its context changed.\nsleight: call failed (no input was sent): This number was not shown for this row, or its context changed.",
+            "is_error": true,
+            "tool_use_id": "toolu_01Fe1aG7w4RNCaDCe1bGRPKQ"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: the declarations parser reads members, one-line types and inherited methods
+ok 1 - the declarations parser reads members, one-line types and inherited methods
+  ---
+  duration_ms: 1.21275
+  type: 'test'
+  ...
+# Subtest: comments and strings can't hide or fake a member, and repeated interfaces merge
+ok 2 - comments and strings can't hide or fake a member, and repeated interfaces merge
+  ---
+  duration_ms: 0.069708
+  type: 'test'
+  ...
+# Subtest: the recorded API passes, and a removed member sleight uses fails by name
+ok 3 - the recorded API passes, and a removed member sleight uses fails by name
+  ---
+  duration_ms: 1.626875
+  type: 'test'
+  ...
+# Subtest: the current and earlier drag declarations support coordinates, and incompatible signatures fail
+ok 4 - the current and earlier drag declarations support coordinates, and incompatible signatures fail
+  ---
+  duration_ms: 0.750666
+  type: 'test'
+  ...
+# Subtest: the tool surface needs js with code, timeout_ms and title, and turn_ended
+ok 5 - the tool surface needs js with code, timeout_ms and title, and turn_ended
+  ---
+  duration_ms: 0.556125
+  type: 'test'
+  ...
+# Subtest: the policy rewrite applies to the recorded policy and warns when the engine changes it
+ok 6 - the policy rewrite applies to the recorded policy and warns when the engine changes it
+  ---
+  duration_ms: 0.175875
+  type: 'test'
+  ...
+# Subtest: current raw documentation retains the payment and Workflow rewrite matches
+ok 7 - current raw documentation retains the payment and Workflow rewrite matches
+  ---
+  duration_ms: 0.230084
+  type: 'test'
+  ...
+# Subtest: the probe code runs as written and its shapes pass the check
+ok 8 - the probe code runs as written and its shapes pass the check
+  ---
+  duration_ms: 0.292042
+  type: 'test'
+  ...
+# Subtest: the probe judges browser methods by the surfaces the engine ran with
+ok 9 - the probe judges browser methods by the surfaces the engine ran with
+  ---
+  duration_ms: 0.137916
+  type: 'test'
+  ...
+# Subtest: engine member scanning distinguishes module paths from generated calls
+ok 10 - engine member scanning distinguishes module paths from generated calls
+  ---
+  duration_ms: 2.497708
+  type: 'test'
+  ...
+# Subtest: every cua method sleight calls is in the contract
+ok 11 - every cua method sleight calls is in the contract
+  ---
+  duration_ms: 288.319709
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 420.511083

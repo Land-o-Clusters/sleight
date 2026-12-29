@@ -1,0 +1,358 @@
+TAP version 13
+# (node:78783) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: fake filesystem retains engine checks for ChatGPT or an installed Codex engine
+not ok 1 - fake filesystem retains engine checks for ChatGPT or an installed Codex engine
+  ---
+  duration_ms: 0.377792
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:20:1'
+  failureType: 'testCodeFailure'
+  error: 'installer.glideOnlyInstallation is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:22:26)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: fake filesystem selects both install paths; only the engine install opens its existing panes
+not ok 2 - fake filesystem selects both install paths; only the engine install opens its existing panes
+  ---
+  duration_ms: 0.437834
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:31:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:34:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide setup dry-run performs no build, probe, doctor or permission operation
+not ok 3 - Glide setup dry-run performs no build, probe, doctor or permission operation
+  ---
+  duration_ms: 5.478709
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:46:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /would build.*without requesting permissions/. Input:
+    
+    'ChatGPT.app 26.1103.41825 at /Applications/ChatGPT.app\n' +
+      'would run: /Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/SharedSupport/Codex Computer Use Installer.app/Contents/MacOS/Codex Computer Use Installer status\n' +
+      'would run: /Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/SharedSupport/Codex Computer Use Installer.app/Contents/MacOS/Codex Computer Use Installer install\n' +
+      'would open: x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility\n' +
+      'would open: x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture\n' +
+      "would run doctor's live read"
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    ChatGPT.app 26.1103.41825 at /Applications/ChatGPT.app
+    would run: /Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/SharedSupport/Codex Computer Use Installer.app/Contents/MacOS/Codex Computer Use Installer status
+    would run: /Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/SharedSupport/Codex Computer Use Installer.app/Contents/MacOS/Codex Computer Use Installer install
+    would open: x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility
+    would open: x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture
+    would run doctor's live read
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:51:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide setup builds and checks host grants AX=true screen=true
+not ok 4 - Glide setup builds and checks host grants AX=true screen=true
+  ---
+  duration_ms: 0.160709
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:55:3'
+  failureType: 'testCodeFailure'
+  error: 'installer.prepareGlideSetup is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:57:34)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide setup builds and checks host grants AX=true screen=false
+not ok 5 - Glide setup builds and checks host grants AX=true screen=false
+  ---
+  duration_ms: 0.079917
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:55:3'
+  failureType: 'testCodeFailure'
+  error: 'installer.prepareGlideSetup is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:57:34)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide setup builds and checks host grants AX=false screen=true
+not ok 6 - Glide setup builds and checks host grants AX=false screen=true
+  ---
+  duration_ms: 0.07925
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:55:3'
+  failureType: 'testCodeFailure'
+  error: 'installer.prepareGlideSetup is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:57:34)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide setup builds and checks host grants AX=false screen=false
+not ok 7 - Glide setup builds and checks host grants AX=false screen=false
+  ---
+  duration_ms: 0.069167
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:55:3'
+  failureType: 'testCodeFailure'
+  error: 'installer.prepareGlideSetup is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:57:34)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide setup reports build and preflight failure, never a completed setup
+not ok 8 - Glide setup reports build and preflight failure, never a completed setup
+  ---
+  duration_ms: 0.124625
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:71:1'
+  failureType: 'testCodeFailure'
+  error: 'installer.prepareGlideSetup is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:74:34)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: doctor selects Glide for an absent ChatGPT and Codex installation without an explicit runtime
+not ok 9 - doctor selects Glide for an absent ChatGPT and Codex installation without an explicit runtime
+  ---
+  duration_ms: 1.807208
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:85:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    undefined !== 'own'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'own'
+  operator: 'strictEqual'
+  stack: |-
+    runtime (file://<repo>/tests/glide-install.test.mjs:92:34)
+    doctor (file://<repo>/plugins/sleight/lib/launch.mjs:279:30)
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:89:22)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: doctor reports Glide protocol version, source build and host grants with either filesystem
+not ok 10 - doctor reports Glide protocol version, source build and host grants with either filesystem
+  ---
+  duration_ms: 0.71875
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:97:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /^Glide helper version 2$/m. Input:
+    
+    'sleight 1.5.1\n' +
+      'preapproved 0 apps\n' +
+      'runtime (opt-in preview)\n' +
+      'selected  own (SLEIGHT_RUNTIME=own)\n' +
+      'node      ~/.local/opt/node-v26.12.1-darwin-arm64/bin/node (v26.12.1; relay executable)\n' +
+      'worker    ready (/fixture/node; v26.0.0; --permission and --allow-net supported)\n' +
+      'source    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+      'helper    compiled (matching source and binary hashes; not executed)\n' +
+      'compiler  found\n' +
+      'consent   default recipe for next host launch (running host unchanged)\n' +
+      'grants    Accessibility: granted; Screen Recording: not granted (helper preflight; grants of the app running this command)\n' +
+      'probe     none\n' +
+      'renderer  0 record(s)\n' +
+      "Claude Code mod attribution: toolu_plugin_ plus 32 lowercase hex (measured 2.1.309, 4 runs). Missing or changed IDs refuse typed approvals and turbo; approve on the Mac. Payments ask on sleight's card. This doctor has no live mod probe.\n" +
+      'seals fixture'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    sleight 1.5.1
+    preapproved 0 apps
+    runtime (opt-in preview)
+    selected  own (SLEIGHT_RUNTIME=own)
+    node      ~/.local/opt/node-v26.12.1-darwin-arm64/bin/node (v26.12.1; relay executable)
+    worker    ready (/fixture/node; v26.0.0; --permission and --allow-net supported)
+    source    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    helper    compiled (matching source and binary hashes; not executed)
+    compiler  found
+    consent   default recipe for next host launch (running host unchanged)
+    grants    Accessibility: granted; Screen Recording: not granted (helper preflight; grants of the app running this command)
+    probe     none
+    renderer  0 record(s)
+    Claude Code mod attribution: toolu_plugin_ plus 32 lowercase hex (measured 2.1.309, 4 runs). Missing or changed IDs refuse typed approvals and turbo; approve on the Mac. Payments ask on sleight's card. This doctor has no live mod probe.
+    seals fixture
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:105:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: compat doctor parses Glide success and failure without inventing an engine version
+not ok 11 - compat doctor parses Glide success and failure without inventing an engine version
+  ---
+  duration_ms: 0.316875
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:112:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    undefined !== 'own'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'own'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:120:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=false failed=false
+not ok 12 - Glide-only watch skips all engine checks, docs=false failed=false
+  ---
+  duration_ms: 15.795125
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:126:3'
+  failureType: 'testCodeFailure'
+  error: 'must not open UI, run an installer or inspect the engine'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'fail'
+  stack: |-
+    forbidden (file://<repo>/tests/glide-install.test.mjs:12:32)
+    runWatch (file://<repo>/bench/compat.mjs:425:13)
+    async TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:133:20)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=false failed=true
+not ok 13 - Glide-only watch skips all engine checks, docs=false failed=true
+  ---
+  duration_ms: 17.415125
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:126:3'
+  failureType: 'testCodeFailure'
+  error: 'must not open UI, run an installer or inspect the engine'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'fail'
+  stack: |-
+    forbidden (file://<repo>/tests/glide-install.test.mjs:12:32)
+    runWatch (file://<repo>/bench/compat.mjs:425:13)
+    async TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:133:20)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=true failed=false
+not ok 14 - Glide-only watch skips all engine checks, docs=true failed=false
+  ---
+  duration_ms: 17.068417
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:126:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:144:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=true failed=true
+not ok 15 - Glide-only watch skips all engine checks, docs=true failed=true
+  ---
+  duration_ms: 16.924417
+  type: 'test'
+  location: '<repo>/tests/glide-install.test.mjs:126:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<repo>/tests/glide-install.test.mjs:144:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 0
+# fail 15
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 341.591084

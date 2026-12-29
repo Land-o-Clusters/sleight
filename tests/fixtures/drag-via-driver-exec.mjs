@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { runScript } from '../../plugins/sleight/lib/launch.mjs';
 
 const script = readFileSync(new URL('../../plugins/sleight/lib/drag.js', import.meta.url), 'utf8');
 
 export function runFakeDragLocal(script, request, options) {
-  // runScript owns DP flags. Select each scenario's launcher configuration so
+  // runScript owns DP2. Select each scenario's launcher configuration so
   // the direct and wrapped arms execute the same predicates.
-  const previous = { SLEIGHT_DP2: process.env.SLEIGHT_DP2, SLEIGHT_DP7: process.env.SLEIGHT_DP7 };
+  const previous = { SLEIGHT_DP2: process.env.SLEIGHT_DP2 };
   try {
     process.env.SLEIGHT_DP2 = request.dp2 === false ? '0' : '1';
-    process.env.SLEIGHT_DP7 = request.dp7 === false ? '0' : '1';
     return runScript(script, request, options);
   } finally {
     for (const [key, value] of Object.entries(previous)) {
@@ -23,8 +22,9 @@ export function runFakeDragLocal(script, request, options) {
 // Replace only execFile. The production launcher still serializes the request,
 // sets its deadline and strips untrusted handPid values. Never start osascript.
 export function fakeDragExecutor(fixture) {
+  fixture.context.$.NSFileManager = { defaultManager: { fileExistsAtPath: path => existsSync(String(path)) } };
   return (command, args, options, callback) => {
-    assert.equal(command, 'osascript');
+    assert.equal(command, '/usr/bin/osascript');
     assert.deepEqual(args.slice(0, 2), ['-l', 'JavaScript']);
     if (args[2] === '-e') {
       assert.equal(args[3], script, 'the engine script is loaded without edits');

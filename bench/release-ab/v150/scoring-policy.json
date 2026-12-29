@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "statistic": "passing-median",
+  "passDrop": 2,
+  "missingTaskAllowance": null,
+  "limits": {
+    "chrome-haiku": 0.08,
+    "chrome-opus": 0.2,
+    "native-haiku": 0.2,
+    "safari-haiku": 0.2,
+    "firefox-haiku": 0.08,
+    "as3-safari": 0.2,
+    "as3-firefox": 0.08,
+    "cc-haiku": 0.2
+  },
+  "aggregate": {
+    "mode": "any",
+    "minimumGroups": 1
+  }
+}

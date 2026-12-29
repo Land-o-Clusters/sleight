@@ -94,7 +94,7 @@ for (const name of ['menu_bar', 'select_window']) test(`SA1Q Glide ${name} retur
   assert.match(text(result), /Unknown app: Fixture/);
 });
 
-test('SA1Q Glide drag returns an unknown-app refusal from driver resolution', async () => {
+test('SA1Q local Glide drag refuses before app resolution', async () => {
   let resolves = 0;
   const driver = { ping: async () => ({ build: 'a'.repeat(64) }), request: async method => {
     if (method === 'inputGateState') return { enabled: true };
@@ -105,10 +105,9 @@ test('SA1Q Glide drag returns an unknown-app refusal from driver resolution', as
   const { localTools } = createMacRuntimeTools({ driver, inputRegistrar,
     bindings: () => assert.fail('unknown app must not bind'),
     runLocal: () => assert.fail('unknown app must not dispatch') });
-  const result = await localTools.call('drag', good.drag, () => assert.fail('unknown app must not approve'));
-  assert.equal(result.isError, true);
-  assert.match(text(result), /Unknown app: Fixture/);
-  assert.equal(resolves, 1);
+  await assert.rejects(localTools.call('drag', good.drag, () => assert.fail('unknown app must not approve')),
+    { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent', retry: 'safe' });
+  assert.equal(resolves, 0);
 });
 
 // Removing validation at any one of these three entry points admits these calls.
@@ -166,7 +165,9 @@ const targets = [
 for (const boundary of ['relay', 'launcher', 'glide']) test(`SA1C forbidden local targets at ${boundary} never reach approval`, async t => {
   for (const name of ['hover', 'drag', 'select_window', 'menu_bar']) {
     if (boundary === 'glide' && ['hover', 'drag'].includes(name)) continue;
-    for (const [app, resolved] of targets) {
+    const selected = boundary === 'glide' ? targets.filter(([app, resolved]) =>
+      !['ChatGPT Beta.app', 'Codex'].includes(app) && resolved?.appId !== 'com.openai.codex') : targets;
+    for (const [app, resolved] of selected) {
       let approvals = 0, dispatches = 0;
       const approve = async () => { approvals++; return true; };
       const run = async () => { dispatches++; return { ok: true, path: 'none' }; };
@@ -180,7 +181,7 @@ for (const boundary of ['relay', 'launcher', 'glide']) test(`SA1C forbidden loca
         ? await callLocalTool(name, args, approve, run, resolved)
         : await tools.call(name, args, approve, resolved);
       assert.equal(result.isError, true, `${boundary} ${name} ${app}`);
-      assert.match(text(result), /ComputerUseAllowForbiddenTargets/);
+      assert.match(text(result), boundary === 'glide' ? /Glide blocks terminals by default/ : /ComputerUseAllowForbiddenTargets/);
       assert.equal(approvals, 0); assert.equal(dispatches, 0);
     }
   }
@@ -226,30 +227,30 @@ test('SA1C menubar helper refuses mismatched and missing caller tags before nati
   }
 });
 
-test('SA1C launcher and Glide lifted targets still require the warned card', async () => {
+test('SA1C explicit terminal opt-in still requires the warning card', async () => {
   for (const name of ['hover', 'drag', 'select_window', 'menu_bar']) {
     const args = { ...good[name], app: 'Harmless alias' };
     const resolved = { app: 'Alias', appId: 'com.apple.Terminal' };
-    const boundaries = [approve => callLocalTool(name, args, approve, () => assert.fail('declined action'), resolved, undefined, { allowForbidden: true })];
+    const boundaries = [[approve => callLocalTool(name, args, approve, () => assert.fail('declined action'), resolved, undefined, { allowForbidden: true }), 1]];
     if (!['hover', 'drag'].includes(name)) {
       const tools = createMacDriverTools({ driver: { ping: () => assert.fail('declined action'), request: () => assert.fail('declined action') } });
-      boundaries.push(approve => tools.call(name, args, approve, resolved, undefined, { allowForbidden: true }));
+      boundaries.push([approve => tools.call(name, args, approve, resolved, undefined, { allowForbidden: true }), 1]);
     }
-    for (const call of boundaries) {
+    for (const [call, expectedCards] of boundaries) {
       let cards = 0;
       const result = await call(async (_key, _message, options) => {
         cards++; assert.match(options.appWarning, /terminal/); assert.equal(options.noPreapproved, true); return false;
       });
-      assert.equal(result.isError, true); assert.equal(cards, 1);
+      assert.equal(result.isError, true); assert.equal(cards, expectedCards);
     }
   }
 });
 
 test('SA1C Glide resolves status-only aliases before their app card', async () => {
   const tools = createMacDriverTools({ driver: { ping: () => assert.fail('no action'), request: () => assert.fail('no action') },
-    resolve: async () => 'com.openai.codex' });
+    resolve: async () => 'com.mitchellh.ghostty' });
   const result = await tools.call('menu_bar', { op: 'open', app: 'Alias' }, () => assert.fail('no card'));
-  assert.equal(result.isError, true); assert.match(text(result), /ComputerUseAllowForbiddenTargets/);
+  assert.equal(result.isError, true); assert.match(text(result), /blocks terminals/);
 });
 
 test('SA1C direct launcher and Glide window calls resolve aliases before approval', async () => {
@@ -262,12 +263,12 @@ test('SA1C direct launcher and Glide window calls resolve aliases before approva
     assert.equal(resolved, 1); assert.equal(approved, 0); assert.equal(dispatched, 0);
   }
   const tools = createMacDriverTools({ driver: { ping: async () => ({}), request: async () => ({ ok: true }) },
-    resolve: async () => 'com.openai.codex' });
+    resolve: async () => 'com.mitchellh.ghostty' });
   const result = await tools.call('select_window', { app: 'Alias', title: 'Draft' }, () => assert.fail('no card'));
-  assert.equal(result.isError, true); assert.match(text(result), /ComputerUseAllowForbiddenTargets/);
+  assert.equal(result.isError, true); assert.match(text(result), /blocks terminals/);
 });
 
-test('SA1C Glide drag facade propagates the trusted forbidden-target setting', async () => {
+test('SA1C local Glide drag cannot bypass guarded routing through a forbidden-target setting', async () => {
   const driver = { ping: async () => ({ build: 'a'.repeat(64) }), request: async method => {
     if (method === 'resolveApp') return { app: { id: 'com.apple.Terminal' } };
     assert.equal(method, 'inputGateState'); return { enabled: true };
@@ -277,10 +278,9 @@ test('SA1C Glide drag facade propagates the trusted forbidden-target setting', a
     let cards = 0;
     const { localTools } = createMacRuntimeTools({ driver, inputRegistrar, allowForbidden: () => lifted,
       bindings: () => assert.fail('declined drag must not bind') });
-    const result = await localTools.call('drag', { ...good.drag, app: 'Terminal' }, async (_key, _message, options) => {
-      cards++; assert.match(options.appWarning, /terminal/); return false;
-    });
-    assert.equal(result.isError, true); assert.equal(cards, lifted ? 1 : 0);
+    await assert.rejects(localTools.call('drag', { ...good.drag, app: 'Terminal' }, async () => { cards++; return false; }),
+      { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent', retry: 'safe' });
+    assert.equal(cards, 0);
   }
 });
 

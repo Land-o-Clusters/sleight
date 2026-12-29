@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
@@ -137,7 +138,7 @@ let result: [String: Any] = ["stop": replay.stop as Any? ?? NSNull(), "owned": r
 FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: result))
 `;
     writeFileSync(join(bank, 'sample.swift'), source);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'sample.swift'), '-o', join(bank, 'sample')],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'sample.swift'), '-o', join(bank, 'sample')],
       { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assert.equal(built.status, 0, built.stderr);
     const result = spawnSync(join(bank, 'sample'), [], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 5000 });
@@ -152,7 +153,7 @@ test('Swift detectors evaluate idle and fixture recordings without a desktop', {
   try {
     const selected = spawnSync('/usr/bin/xcode-select', ['-p'], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 5000 });
     assert.equal(selected.status, 0, selected.stderr);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'),
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'),
       fileURLToPath(new URL('../bench/sitting-guard.swift', import.meta.url)), '-o', join(bank, 'guard')], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 300000 });
     assert.equal(built.status, 0, built.stderr);
     const r = spawnSync(join(bank, 'guard'), ['--selftest'], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 5000 });
@@ -246,7 +247,7 @@ test('Swift detectors evaluate idle and fixture recordings without a desktop', {
         if (before) assert.ok(pureSource.includes(before), name);
         const source = before ? pureSource.replace(before, after) : pureSource;
         writeFileSync(join(bank, 'fixture.swift'), source);
-        const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'fixture.swift'), '-o', join(bank, 'fixture')],
+        const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'fixture.swift'), '-o', join(bank, 'fixture')],
           { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
         assert.equal(built.status, 0, built.stderr);
         const failures = replayFixtures(join(bank, 'fixture'));
@@ -262,7 +263,7 @@ test('Swift detectors evaluate idle and fixture recordings without a desktop', {
       const program = 'import Foundation\nimport CoreGraphics\n' + slice('struct GuardSignals', '// The same detector') +
         `\nprint(${deadline})\n`;
       writeFileSync(join(bank, 'deadline.swift'), program);
-      const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'deadline.swift'), '-o', join(bank, 'deadline')],
+      const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'deadline.swift'), '-o', join(bank, 'deadline')],
         { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
       assert.equal(built.status, 0, built.stderr);
       const result = spawnSync(join(bank, 'deadline'), [], { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 5000 });
@@ -343,7 +344,7 @@ ${loop}
 }`;
   try {
     writeFileSync(join(bank, 'wiring.swift'), source);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'wiring.swift'), '-o', join(bank, 'wiring')],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'wiring.swift'), '-o', join(bank, 'wiring')],
       { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assert.equal(built.status, 0, built.stderr);
     const run = spawnSync(join(bank, 'wiring'), [], { input: cases.map(JSON.stringify).join('\n') + '\n', encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });

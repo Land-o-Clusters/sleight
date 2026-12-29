@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "de28c93d9189f7dfa52950a713f7fc568e3b044c",
+  "dirty": false,
+  "testFile": "tests/document-scope.test.mjs",
+  "testSha256": "e281740a4c2f0d0eb616f317692c50189cd4e001bdba592776e13e84ed6c04d2",
+  "exitCode": 0,
+  "output": "document-scope.test.mjs.tap",
+  "outputSha256": "57620897fea0ae4b9a1f3b8f5951e790f9d8f676ed4780762478e0165e2a8b8e",
+  "rawOutputSha256": "57620897fea0ae4b9a1f3b8f5951e790f9d8f676ed4780762478e0165e2a8b8e",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

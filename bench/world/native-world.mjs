@@ -9,21 +9,23 @@ export const worldCLI = armHome => join(armHome, 'world-cli/node_modules/.bin/cl
 const isolatedEnv = () => ({ ...Object.fromEntries(['PATH', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'LANG', 'TERM']
   .filter(key => typeof process.env[key] === 'string').map(key => [key, process.env[key]])),
   DISABLE_AUTOUPDATER: '1', DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1' });
-export function worldArm(arm, name) {
+export function worldArm(arm, name, cloud) {
   return { ...arm, world: true, args: [...arm.args, ...(arm.args.includes('--no-chrome') ? [] : ['--no-chrome'])],
     env: { ...arm.env, CLAUDE_CONFIG_DIR: join(arm.cwd, 'claude'), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
       DISABLE_TELEMETRY: '1', DISABLE_AUTOUPDATER: '1', DO_NOT_TRACK: '1' },
-    identity: { ...arm.identity, name, claudeVersion: WORLD_CLAUDE_VERSION, configSource: 'isolated world suite config' } };
+    identity: { ...arm.identity, name, claudeVersion: cloud?.claudeVersion ?? WORLD_CLAUDE_VERSION, configSource: 'isolated world suite config' } };
 }
 export const worldSettings = settings => ({ ...settings, autoMemoryEnabled: false, claudeMdExcludes: ['**', '**/.claude/**', '**/.claude/**/.*'],
   pluginConfigs: { 'cc-plugin-agents-md@builtin': { options: { instructionFiles: 'managed-only' } } } });
-export function assertWorldCLI(command, run = execFileSync) {
+export function assertWorldCLI(command, run = execFileSync, cloud) {
+  const expected = cloud?.claudeVersion ?? WORLD_CLAUDE_VERSION;
   const version = run(command, ['--version'], { encoding: 'utf8', timeout: 10000,
-    env: isolatedEnv() }).trim();
-  if (!version.startsWith(WORLD_CLAUDE_VERSION + ' ') && version !== WORLD_CLAUDE_VERSION) {
+    env: { ...isolatedEnv(), ...(cloud && { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }) } }).trim();
+  if (!version.startsWith(expected + ' ') && version !== expected) {
+    if (cloud) throw Error('Cloud Claude Code version mismatch');
     throw new Error(`world suite requires Claude Code ${WORLD_CLAUDE_VERSION}, got ${version}`);
   }
-  return WORLD_CLAUDE_VERSION;
+  return expected;
 }
 export function worldSetupPlan(dir = join(process.env.BENCH_ARM_HOME || join(homedir(), 'Library/Caches/sleight-bench'), 'world-cli')) {
   dir = resolve(dir);

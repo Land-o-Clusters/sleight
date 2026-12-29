@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: startup selects Glide only when neither engine is installed and honors explicit runtime
+ok 1 - startup selects Glide only when neither engine is installed and honors explicit runtime
+  ---
+  duration_ms: 0.354875
+  type: 'test'
+  ...
+# Subtest: doctor preserves the unset variable and explains automatic Glide selection
+ok 2 - doctor preserves the unset variable and explains automatic Glide selection
+  ---
+  duration_ms: 0.744375
+  type: 'test'
+  ...
+# Subtest: doctor reports a selection mismatch as a problem before any engine probe
+ok 3 - doctor reports a selection mismatch as a problem before any engine probe
+  ---
+  duration_ms: 0.205916
+  type: 'test'
+  ...
+# Subtest: setup rejects an explicit missing engine instead of preparing Glide
+ok 4 - setup rejects an explicit missing engine instead of preparing Glide
+  ---
+  duration_ms: 0.15425
+  type: 'test'
+  ...
+# Subtest: Codex-only setup diagnoses its installed engine without building Glide or opening panes
+ok 5 - Codex-only setup diagnoses its installed engine without building Glide or opening panes
+  ---
+  duration_ms: 0.309209
+  type: 'test'
+  ...
+# Subtest: setup and doctor print the same automatic selection reason
+ok 6 - setup and doctor print the same automatic selection reason
+  ---
+  duration_ms: 0.330625
+  type: 'test'
+  ...
+# Subtest: doctor distinguishes helper build drift from the unchanged protocol number
+ok 7 - doctor distinguishes helper build drift from the unchanged protocol number
+  ---
+  duration_ms: 0.0815
+  type: 'test'
+  ...
+# Subtest: watch parser records helper build and source hash separately from driver API version
+ok 8 - watch parser records helper build and source hash separately from driver API version
+  ---
+  duration_ms: 0.271542
+  type: 'test'
+  ...
+# Subtest: Glide watch preserves the actual runtime setting and saves the helper build
+ok 9 - Glide watch preserves the actual runtime setting and saves the helper build
+  ---
+  duration_ms: 15.525
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 167.356417

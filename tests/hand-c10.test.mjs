@@ -1,3 +1,5 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { consentHostInputs, cursorTestFlags } from '../bench/consent-host-source.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 // Offline C10 coverage. These tests never start the live fixture or a hand window.
 import test from 'node:test';
@@ -18,10 +20,12 @@ async function api() {
 
 test('CP1A2 C10 builds the product host recipe and preserves fixture flags, with fake compilers only', async () => {
   const { compileC10Helpers } = await api(), calls = [];
-  await compileC10Helpers({ run: async (...args) => calls.push(args) }, { root: '/fixture', bin: '/bin', moduleCache: '/modules', signal: new AbortController().signal });
+  await compileC10Helpers({ run: async (...args) => calls.push(args) }, { root: '/fixture', bin: '/bin', moduleCache: '/modules',
+    signal: new AbortController().signal, hostInputs: () => ['/bin/main.swift', '/fixture/character-stage.swift'] });
   assert.deepEqual(calls.map(c => c[1].includes('-O')), [true, false]);
   assert.ok(calls.every(c => c[0] === '/usr/bin/xcrun' && c[2].timeout === 600000));
   assert.deepEqual(calls.map(c => c[1].at(-1)), ['/bin/consent-host', '/bin/c10-fixture']);
+  assert.ok(calls[0][1].includes('/fixture/character-stage.swift'));
 });
 
 test('the plan covers all seven features and makes hardware and audio limits visible', async () => {
@@ -128,7 +132,8 @@ async function binaries() {
   const bins = { host: join(dir, 'consent-host'), fixture: join(dir, 'c10-fixture') };
   for (const [source, out] of [['plugins/sleight/lib/direct-browser/native/consent-host.swift', bins.host], ['bench/hand/c10-fixture.swift', bins.fixture]]) {
     assert.ok(existsSync(join(root, source)), source);
-    const p = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), join(root, source), '-o', out], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+    const inputs = out === bins.host ? [...cursorTestFlags, ...consentHostInputs(dir, join(root, source))] : [join(root, source)];
+    const p = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...inputs, '-o', out], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assertChildStatus(p, 0, p.stderr);
   }
   return nativeBins = bins;
@@ -491,7 +496,7 @@ test('synthetic character validates through the live dump child path without sho
   const children = new Children(process.env, new AbortController().signal);
   try {
     const rows = await runDump({ children, binary: host, character: c, directory: base }, { id: 'decode', args: ['--check-character'], frames: [c.frame] });
-    assert.equal(rows[0].loaded, true);
+    assert.equal(rows[0].loaded, true, rows[0].reason);
   } finally { await children.close(); }
   t.diagnostic(`hostBytes=${(await import('node:fs')).statSync(host).size}`);
 });

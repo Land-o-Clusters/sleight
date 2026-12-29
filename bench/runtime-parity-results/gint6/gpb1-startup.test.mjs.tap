@@ -1,0 +1,317 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: all named broken variants have unique production anchors
+ok 1 - all named broken variants have unique production anchors
+  ---
+  duration_ms: 2.894583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup payment mode default (broken variants: native-message, payment-setting)
+ok 2 - rt1-20 startup payment mode default (broken variants: native-message, payment-setting)
+  ---
+  duration_ms: 162.324417
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup payment mode always (broken variants: native-message, payment-setting)
+ok 3 - rt1-20 startup payment mode always (broken variants: native-message, payment-setting)
+  ---
+  duration_ms: 93.257834
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup payment mode never (broken variants: native-message, payment-setting)
+ok 4 - rt1-20 startup payment mode never (broken variants: native-message, payment-setting)
+  ---
+  duration_ms: 99.404625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup default distinguishes a larger page figure (broken variant: payment-setting)
+ok 5 - rt1-20 startup default distinguishes a larger page figure (broken variant: payment-setting)
+  ---
+  duration_ms: 69.794542
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 startup never distinguishes a larger page figure (broken variant: payment-setting)
+ok 6 - rt1-20 startup never distinguishes a larger page figure (broken variant: payment-setting)
+  ---
+  duration_ms: 92.093209
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: rt1-20 ambiguous amount in never mode asks while an unambiguous match skips the card (broken variant: native-message)
+ok 7 - rt1-20 ambiguous amount in never mode asks while an unambiguous match skips the card (broken variant: native-message)
+  ---
+  duration_ms: 195.216208
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: rt1-20 model-produced payment message gains no authority in default mode
+ok 8 - rt1-20 model-produced payment message gains no authority in default mode
+  ---
+  duration_ms: 79.349667
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: rt1-20 model-produced payment message gains no authority in always mode
+ok 9 - rt1-20 model-produced payment message gains no authority in always mode
+  ---
+  duration_ms: 72.045167
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 model-produced payment message gains no authority in never mode
+ok 10 - rt1-20 model-produced payment message gains no authority in never mode
+  ---
+  duration_ms: 68.457125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B refused begin retires prior payment authority (broken variant: refusal-retains)
+ok 11 - GPB1B refused begin retires prior payment authority (broken variant: refusal-retains)
+  ---
+  duration_ms: 73.5385
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B pending begin grants nothing before asynchronous checks (broken variant: early-message)
+ok 12 - GPB1B pending begin grants nothing before asynchronous checks (broken variant: early-message)
+  ---
+  duration_ms: 67.945209
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B authority ends at stop on Glide
+ok 13 - GPB1B authority ends at stop on Glide
+  ---
+  duration_ms: 66.765041
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B authority ends at turn-end on Glide
+ok 14 - GPB1B authority ends at turn-end on Glide
+  ---
+  duration_ms: 60.104583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B authority ends at turbo-end on Glide
+ok 15 - GPB1B authority ends at turbo-end on Glide
+  ---
+  duration_ms: 59.655541
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B authority ends at hook-stop on Glide
+ok 16 - GPB1B authority ends at hook-stop on Glide
+  ---
+  duration_ms: 61.562917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B Stop racing a begin leaves no authority after person resume
+ok 17 - GPB1B Stop racing a begin leaves no authority after person resume
+  ---
+  duration_ms: 62.256667
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B stale begin refusal preserves a newer accepted message
+ok 18 - GPB1B stale begin refusal preserves a newer accepted message
+  ---
+  duration_ms: 65.446958
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B legacy begin pending bind grants nothing (broken variant: early-legacy-message)
+ok 19 - GPB1B legacy begin pending bind grants nothing (broken variant: early-legacy-message)
+  ---
+  duration_ms: 65.117459
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B legacy begin racing Stop grants nothing (broken variant: early-legacy-message)
+ok 20 - GPB1B legacy begin racing Stop grants nothing (broken variant: early-legacy-message)
+  ---
+  duration_ms: 60.380583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: GPB1B desktop-origin frame gains no payment authority (broken variant: desktop-message)
+ok 21 - GPB1B desktop-origin frame gains no payment authority (broken variant: desktop-message)
+  ---
+  duration_ms: 62.16475
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: GPB1B unauthenticated bootstrap preserves the trusted message
+ok 22 - GPB1B unauthenticated bootstrap preserves the trusted message
+  ---
+  duration_ms: 74.1565
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B unauthenticated begin preserves the trusted message
+ok 23 - GPB1B unauthenticated begin preserves the trusted message
+  ---
+  duration_ms: 64.407375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B non-turbo person message grants no additional quit-key authority (broken variant: non-turbo-requests)
+ok 24 - GPB1B non-turbo person message grants no additional quit-key authority (broken variant: non-turbo-requests)
+  ---
+  duration_ms: 65.314666
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: GPB1B non-turbo person message grants no additional menu authority (broken variant: non-turbo-requests)
+ok 25 - GPB1B non-turbo person message grants no additional menu authority (broken variant: non-turbo-requests)
+  ---
+  duration_ms: 83.193417
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: GPB1B non-turbo model message grants no additional quit-key authority (broken variant: non-turbo-requests)
+ok 26 - GPB1B non-turbo model message grants no additional quit-key authority (broken variant: non-turbo-requests)
+  ---
+  duration_ms: 65.24
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B non-turbo model message grants no additional menu authority (broken variant: non-turbo-requests)
+ok 27 - GPB1B non-turbo model message grants no additional menu authority (broken variant: non-turbo-requests)
+  ---
+  duration_ms: 56.061333
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-20 a private stored flow file is loaded at Glide startup (broken variant: flow-startup)
+ok 28 - rt1-20 a private stored flow file is loaded at Glide startup (broken variant: flow-startup)
+  ---
+  duration_ms: 829.18725
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-22 real desktop pane uses a named Glide handle and image block (broken variants: pane-admission, pane-contract)
+ok 29 - rt1-22 real desktop pane uses a named Glide handle and image block (broken variants: pane-admission, pane-contract)
+  ---
+  duration_ms: 229.894584
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B png image-block pane honors desktop and size cap (broken variant: pane-conversion)
+ok 30 - GPB1B png image-block pane honors desktop and size cap (broken variant: pane-conversion)
+  ---
+  duration_ms: 200.28125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B png image-block pane honors terminal and size cap (broken variant: pane-conversion)
+ok 31 - GPB1B png image-block pane honors terminal and size cap (broken variant: pane-conversion)
+  ---
+  duration_ms: 147.811792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B jpeg image-block pane honors desktop and size cap (broken variant: pane-conversion)
+ok 32 - GPB1B jpeg image-block pane honors desktop and size cap (broken variant: pane-conversion)
+  ---
+  duration_ms: 194.9585
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B jpeg image-block pane honors terminal and size cap (broken variant: pane-conversion)
+ok 33 - GPB1B jpeg image-block pane honors terminal and size cap (broken variant: pane-conversion)
+  ---
+  duration_ms: 203.420458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: GPB1B small PNG image-block terminal cells preserve the two colors
+ok 34 - GPB1B small PNG image-block terminal cells preserve the two colors
+  ---
+  duration_ms: 148.100333
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: rt1-38 real mod record/replay/pane roundtrip lists replay at startup (broken variant: replay-startup)
+ok 35 - rt1-38 real mod record/replay/pane roundtrip lists replay at startup (broken variant: replay-startup)
+  ---
+  duration_ms: 186.992334
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: rt1-38 replay reports malformed native input without hanging or dispatch
+ok 36 - rt1-38 replay reports malformed native input without hanging or dispatch
+  ---
+  duration_ms: 62.690125
+  type: 'test'
+  ...
+# Subtest: rt1-38 replay bridge retains final output acknowledgment before read delivery
+ok 37 - rt1-38 replay bridge retains final output acknowledgment before read delivery
+  ---
+  duration_ms: 0.471125
+  type: 'test'
+  ...
+# Subtest: rt1-38 replay bridge retains final output failure before read delivery
+ok 38 - rt1-38 replay bridge retains final output failure before read delivery
+  ---
+  duration_ms: 0.096875
+  type: 'test'
+  ...
+1..38
+# tests 38
+# suites 0
+# pass 38
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4591.285083

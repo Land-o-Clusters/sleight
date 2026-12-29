@@ -22,12 +22,12 @@ function preparedServer(arm) {
 test('generic children receive only runtime basics and declared variables, before any loader executes', t => {
   const f = fixture(t), marker = join(f.bank, 'ambient-loader-ran');
   writeFileSync(join(f.bank, 'loader.mjs'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'unsafe');`);
-  writeFileSync(join(f.bank, 'server.mjs'), 'console.log(JSON.stringify(process.env));');
+  writeFileSync(f.server, 'console.log(JSON.stringify(process.env));');
   const inherited = { PATH: '/usr/bin:/bin', HOME: f.bank, TMPDIR: f.bank, LANG: 'C', __CF_USER_TEXT_ENCODING: 'ambient-sentinel',
     ANTHROPIC_API_KEY: 'synthetic-api', ANTHROPIC_AUTH_TOKEN: 'synthetic-auth', CLAUDE_CODE_OAUTH_TOKEN: 'synthetic-oauth',
     SLEIGHT_TRACE: '/ambient-trace', SLEIGHT_SURFACES: 'browser', NODE_OPTIONS: `--import=${join(f.bank, 'loader.mjs')}` };
   for (const kind of ['plugin', 'mcp']) {
-    const server = { command: process.execPath, args: [join(f.bank, 'server.mjs')], env: { OWN_SETTING: 'declared' } };
+    const server = { command: process.execPath, args: [f.server], env: { OWN_SETTING: 'declared' } };
     writeFileSync(f.config, JSON.stringify({ mcpServers: { rival: server } }));
     writeFileSync(join(f.plugin, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'rival', version: '1', mcpServers: { computer: server } }));
     const arm = api.prepareGenericArm(`${kind}:rival`, { ...f, env: { ...inherited, PLUGIN_ARM_RIVAL_DIR: f.plugin, MCP_ARM_RIVAL_CONFIG: f.config } });
@@ -48,9 +48,9 @@ test('generic config refuses ambient interpolation and keeps quoted plugin roots
   }
   const plugin = join(f.bank, 'plugin-"quoted\\root');
   mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
-  writeFileSync(join(f.bank, 'server.mjs'), 'console.log(process.env.OWN_ROOT);');
+  writeFileSync(f.server, 'console.log(process.env.OWN_ROOT);');
   writeFileSync(join(plugin, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'rival', version: '1', mcpServers: {
-    computer: { command: process.execPath, args: [join(f.bank, 'server.mjs')], env: { OWN_ROOT: '${CLAUDE_PLUGIN_ROOT}' } },
+    computer: { command: process.execPath, args: [f.server], env: { OWN_ROOT: '${CLAUDE_PLUGIN_ROOT}' } },
   } }));
   const arm = api.prepareGenericArm('plugin:rival', { ...f, env: { PLUGIN_ARM_RIVAL_DIR: plugin } });
   const server = preparedServer(arm);
@@ -113,8 +113,8 @@ test('provenance reads a commit without executing a source repository fsmonitor'
 
 test('plugin MCP file and automatic config forms keep declared server variables', t => {
   const f = fixture(t), file = join(f.plugin, '.claude-plugin/plugin.json');
-  writeFileSync(join(f.bank, 'server.mjs'), 'console.log(process.env.OWN_SETTING);');
-  const config = { mcpServers: { computer: { command: process.execPath, args: [join(f.bank, 'server.mjs')], env: { OWN_SETTING: 'declared' } } } };
+  writeFileSync(f.server, 'console.log(process.env.OWN_SETTING);');
+  const config = { mcpServers: { computer: { command: process.execPath, args: [f.server], env: { OWN_SETTING: 'declared' } } } };
   for (const mcpServers of ['./external.json', undefined]) {
     writeFileSync(join(f.plugin, mcpServers ? 'external.json' : '.mcp.json'), JSON.stringify(config));
     writeFileSync(file, JSON.stringify({ name: 'rival', version: '1', mcpServers }));
@@ -126,14 +126,19 @@ test('plugin MCP file and automatic config forms keep declared server variables'
 function fixture(t) {
   const bank = realpathSync(mkdtempSync(join(tmpdir(), 'bench-plugin-arm-test-')));
   t.after(() => rmSync(bank, { recursive: true, force: true }));
+  // Give the installed server its own package boundary. An ambient package.json
+  // above the temp bank must not pull unrelated sockets or arm outputs into provenance.
+  const source = join(bank, 'server'), server = join(source, 'server.mjs');
+  mkdirSync(source);
+  writeFileSync(join(source, 'package.json'), JSON.stringify({ name: 'fixture-server', version: '1.0.0', type: 'module' }));
   const plugin = join(bank, 'plugin');
   mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
   writeFileSync(join(plugin, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'rival', version: '2.3.4',
-    mcpServers: { computer: { command: process.execPath, args: [join(bank, 'server.mjs')] } } }));
-  writeFileSync(join(bank, 'server.mjs'), '// installed server\n');
+    mcpServers: { computer: { command: process.execPath, args: [server] } } }));
+  writeFileSync(server, '// installed server\n');
   const config = join(bank, 'mcp.json');
-  writeFileSync(config, JSON.stringify({ mcpServers: { rival: { command: process.execPath, args: [join(bank, 'server.mjs')] } } }));
-  return { bank, plugin, config, root: bank, armHome: join(bank, 'arms') };
+  writeFileSync(config, JSON.stringify({ mcpServers: { rival: { command: process.execPath, args: [server] } } }));
+  return { bank, plugin, config, server, root: bank, armHome: join(bank, 'arms') };
 }
 
 test('plugin and MCP commands load only the selected source and discovered tools', t => {
@@ -188,10 +193,11 @@ test('provenance changes when local plugin or server bytes change and omits conf
   const options = { ...f, env: { PLUGIN_ARM_RIVAL_DIR: f.plugin, MCP_ARM_RIVAL_CONFIG: f.config } };
   const before = api.prepareGenericArm('plugin:rival', options).identity;
   assert.equal(before.name, 'rival'); assert.equal(before.version, '2.3.4');
+  assert.equal(api.prepareGenericArm('plugin:rival', options).identity.packageHash, before.packageHash, 'arm outputs do not change source provenance');
   writeFileSync(join(f.plugin, 'code.mjs'), '// new code\n');
   assert.notEqual(api.prepareGenericArm('plugin:rival', options).identity.packageHash, before.packageHash);
   const mcp = api.prepareGenericArm('mcp:rival', options).identity;
-  writeFileSync(join(f.bank, 'server.mjs'), '// changed server\n');
+  writeFileSync(f.server, '// changed server\n');
   assert.notEqual(api.prepareGenericArm('mcp:rival', options).identity.packageHash, mcp.packageHash);
   writeFileSync(f.config, JSON.stringify({ mcpServers: { rival: { command: process.execPath, env: { SECRET: 'private-value' } } } }));
   assert.equal(JSON.stringify(api.prepareGenericArm('mcp:rival', options).identity).includes('private-value'), false);
@@ -208,7 +214,7 @@ test('generic settings bind elicitation to this arm and stop other approval mech
 test('provenance covers dependencies, build output and external plugin servers', t => {
   const f = fixture(t);
   const options = { ...f, env: { PLUGIN_ARM_RIVAL_DIR: f.plugin } };
-  for (const file of [join(f.plugin, 'node_modules/dependency/index.js'), join(f.plugin, '.build/helper'), join(f.bank, 'server.mjs')]) {
+  for (const file of [join(f.plugin, 'node_modules/dependency/index.js'), join(f.plugin, '.build/helper'), f.server]) {
     const before = api.prepareGenericArm('plugin:rival', options).identity.packageHash;
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, '// changed runtime bytes');
@@ -250,7 +256,7 @@ test('a virtualenv interpreter keeps its invocation path while its real target i
   writeFileSync(join(venv, 'pyvenv.cfg'), 'home = /python\n');
   const interpreter = join(venv, 'bin/python');
   symlinkSync(process.execPath, interpreter);
-  writeFileSync(f.config, JSON.stringify({ mcpServers: { rival: { command: interpreter, args: [join(f.bank, 'server.mjs')] } } }));
+  writeFileSync(f.config, JSON.stringify({ mcpServers: { rival: { command: interpreter, args: [f.server] } } }));
   const arm = api.prepareGenericArm('mcp:rival', { ...f, env: { MCP_ARM_RIVAL_CONFIG: f.config } });
   const prepared = JSON.parse(readFileSync(arm.args[arm.args.indexOf('--mcp-config') + 1], 'utf8'));
   const descriptor = JSON.parse(readFileSync(prepared.mcpServers.rival.args.at(-1), 'utf8'));

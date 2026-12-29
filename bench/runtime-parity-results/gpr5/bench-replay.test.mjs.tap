@@ -1,0 +1,245 @@
+TAP version 13
+# Subtest: offline replay with the source parser
+    # Subtest: replay waits at idle boundaries with no iteration deadline and aborts waits as 130
+    ok 1 - replay waits at idle boundaries with no iteration deadline and aborts waits as 130
+      ---
+      duration_ms: 0.868541
+      type: 'test'
+      ...
+    # Subtest: parse recorded claude pairs in request order
+    ok 2 - parse recorded claude pairs in request order
+      ---
+      duration_ms: 0.348792
+      type: 'test'
+      ...
+    # Subtest: parse recorded codex pairs in request order
+    ok 3 - parse recorded codex pairs in request order
+      ---
+      duration_ms: 0.09275
+      type: 'test'
+      ...
+    # Subtest: parse recorded turbo pairs in request order
+    ok 4 - parse recorded turbo pairs in request order
+      ---
+      duration_ms: 0.114833
+      type: 'test'
+      ...
+    # Subtest: parse recorded native pairs in request order
+    ok 5 - parse recorded native pairs in request order
+      ---
+      duration_ms: 0.082
+      type: 'test'
+      ...
+    # Subtest: reject invalid, duplicate, missing and unsupported events
+    ok 6 - reject invalid, duplicate, missing and unsupported events
+      ---
+      duration_ms: 0.204708
+      type: 'test'
+      ...
+    # Subtest: serialize overlapping tool uses in emission order
+    ok 7 - serialize overlapping tool uses in emission order
+      ---
+      duration_ms: 0.280375
+      type: 'test'
+      ...
+    # Subtest: map changed AX numbers by unique ancestor and label, keeping typed values exact
+    ok 8 - map changed AX numbers by unique ancestor and label, keeping typed values exact
+      ---
+      duration_ms: 7.144291
+      type: 'test'
+      ...
+    # Subtest: refuse duplicate labels even when the old number is still present
+    ok 9 - refuse duplicate labels even when the old number is still present
+      ---
+      duration_ms: 0.548666
+      type: 'test'
+      ...
+    # Subtest: scope equal labels by ancestor and refuse computed targets
+    ok 10 - scope equal labels by ancestor and refuse computed targets
+      ---
+      duration_ms: 0.996459
+      type: 'test'
+      ...
+    # Subtest: map real turbo tab handle and refs from a recorded snapshot
+    ok 11 - map real turbo tab handle and refs from a recorded snapshot
+      ---
+      duration_ms: 7.4995
+      type: 'test'
+      ...
+    # Subtest: refuse ambiguous tab identity and map window receipts
+    ok 12 - refuse ambiguous tab identity and map window receipts
+      ---
+      duration_ms: 1.14775
+      type: 'test'
+      ...
+    # Subtest: native compact diffs preserve unchanged targets and require a full read for new IDs
+    ok 13 - native compact diffs preserve unchanged targets and require a full read for new IDs
+      ---
+      duration_ms: 1.09825
+      type: 'test'
+      ...
+    # Subtest: turbo diffs keep unchanged refs and remove deleted refs
+    ok 14 - turbo diffs keep unchanged refs and remove deleted refs
+      ---
+      duration_ms: 0.407125
+      type: 'test'
+      ...
+    # Subtest: fixture string substitutions are simultaneous and preserve literal metacharacters
+    ok 15 - fixture string substitutions are simultaneous and preserve literal metacharacters
+      ---
+      duration_ms: 0.112584
+      type: 'test'
+      ...
+    # Subtest: diverge on values, error-to-success, images and confirmation gates
+    ok 16 - diverge on values, error-to-success, images and confirmation gates
+      ---
+      duration_ms: 0.555667
+      type: 'test'
+      ...
+    # Subtest: turbo refresh uses its mapped tab and never retries an uncertain action
+    ok 17 - turbo refresh uses its mapped tab and never retries an uncertain action
+      ---
+      duration_ms: 12.117166
+      type: 'test'
+      ...
+    # Subtest: replay refreshes unresolved targets before input, then stops at first divergent result
+    ok 18 - replay refreshes unresolved targets before input, then stops at first divergent result
+      ---
+      duration_ms: 7.007334
+      type: 'test'
+      ...
+    # Subtest: ambiguous reread never sends input; multiple handles never refresh
+    ok 19 - ambiguous reread never sends input; multiple handles never refresh
+      ---
+      duration_ms: 7.136833
+      type: 'test'
+      ...
+    # Subtest: transport errors and live guard checks stop before subsequent calls
+    ok 20 - transport errors and live guard checks stop before subsequent calls
+      ---
+      duration_ms: 15.427625
+      type: 'test'
+      ...
+    # Subtest: switch validation, alternating order and medians exclude divergent totals
+    ok 21 - switch validation, alternating order and medians exclude divergent totals
+      ---
+      duration_ms: 0.607
+      type: 'test'
+      ...
+    # Subtest: benchmark store grants nothing and rejects persistence
+    ok 22 - benchmark store grants nothing and rejects persistence
+      ---
+      duration_ms: 0.220208
+      type: 'test'
+      ...
+    # Subtest: replay feature switches reach the isolated turbo worker without credentials
+    ok 23 - replay feature switches reach the isolated turbo worker without credentials
+      ---
+      duration_ms: 17.399709
+      type: 'test'
+      ...
+    # Subtest: worker switch envelope rejects loader, approval and malformed data
+    ok 24 - worker switch envelope rejects loader, approval and malformed data
+      ---
+      duration_ms: 0.0835
+      type: 'test'
+      ...
+    # Subtest: load results selects one row and requires retained transcript evidence
+    ok 25 - load results selects one row and requires retained transcript evidence
+      ---
+      duration_ms: 2.504333
+      type: 'test'
+      ...
+    # Subtest: native recordings prefer durable evidence, then legacy temp evidence (arm home override: false)
+    ok 26 - native recordings prefer durable evidence, then legacy temp evidence (arm home override: false)
+      ---
+      duration_ms: 13.526792
+      type: 'test'
+      ...
+    # Subtest: native recordings prefer durable evidence, then legacy temp evidence (arm home override: true)
+    ok 27 - native recordings prefer durable evidence, then legacy temp evidence (arm home override: true)
+      ---
+      duration_ms: 2.321667
+      type: 'test'
+      ...
+    # Subtest: race results files resolve their task folder and Codex JSON argument strings
+    ok 28 - race results files resolve their task folder and Codex JSON argument strings
+      ---
+      duration_ms: 0.676208
+      type: 'test'
+      ...
+    # Subtest: native fixture restores recorded nonce and refuses random or mixed fixtures
+    ok 29 - native fixture restores recorded nonce and refuses random or mixed fixtures
+      ---
+      duration_ms: 1.24975
+      type: 'test'
+      ...
+    # Subtest: check evidence never passes absent targets, missing traces or one selected language
+    ok 30 - check evidence never passes absent targets, missing traces or one selected language
+      ---
+      duration_ms: 0.42975
+      type: 'test'
+      ...
+    # Subtest: tab-chain check requires both metadata probes and rejects intermediate tree reads
+    ok 31 - tab-chain check requires both metadata probes and rejects intermediate tree reads
+      ---
+      duration_ms: 0.16475
+      type: 'test'
+      ...
+    # Subtest: CLI parsing never interprets unknown flags as a live opt-in
+    ok 32 - CLI parsing never interprets unknown flags as a live opt-in
+      ---
+      duration_ms: 0.100209
+      type: 'test'
+      ...
+    # Subtest: MS1 requires a worktree comparison instead of an invented switch
+    ok 33 - MS1 requires a worktree comparison instead of an invented switch
+      ---
+      duration_ms: 0.313709
+      type: 'test'
+      ...
+    # Subtest: read-only plan does not call live setup or create output
+    ok 34 - read-only plan does not call live setup or create output
+      ---
+      duration_ms: 135.115292
+      type: 'test'
+      ...
+    # Subtest: worktree comparison plans alternate the same recording across two identified builds
+    ok 35 - worktree comparison plans alternate the same recording across two identified builds
+      ---
+      duration_ms: 430.400583
+      type: 'test'
+      ...
+    # Subtest: native replay shim loads the selected build with empty approvals and no payment card
+    ok 36 - native replay shim loads the selected build with empty approvals and no payment card
+      ---
+      duration_ms: 299.159125
+      type: 'test'
+      ...
+    # Subtest: DP2 validates helper phase order and skips only when phase tracing is absent
+    ok 37 - DP2 validates helper phase order and skips only when phase tracing is absent
+      ---
+      duration_ms: 0.692542
+      type: 'test'
+      ...
+    # Subtest: comparison routes the native companion and turbo worker entry to the selected build
+    ok 38 - comparison routes the native companion and turbo worker entry to the selected build
+      ---
+      duration_ms: 0.113583
+      type: 'test'
+      ...
+    1..38
+ok 1 - offline replay with the source parser
+  ---
+  duration_ms: 969.812958
+  type: 'suite'
+  ...
+1..1
+# tests 38
+# suites 1
+# pass 38
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1340.463375

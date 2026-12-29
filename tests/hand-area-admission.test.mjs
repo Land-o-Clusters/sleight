@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { handWireFrame } from '../plugins/sleight/lib/hand/client.mjs';
 import { callLocalTool } from './fixtures/local-tools.mjs';
 import { dragScriptFixture } from './fixtures/drag-script.mjs';

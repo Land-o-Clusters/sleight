@@ -3,8 +3,8 @@ import { pathToFileURL } from 'node:url';
 
 export const glideStopProbePlan = Object.freeze({ cell: 'STOP1', trials: 10, limitMs: 500,
   fixtureOnly: true, cases: ['typeText', 'drag', 'pressKey', 'compound'],
-  checks: ['USER_STOPPED', 'stop-tell-user', 'no held buttons', 'no held keys or modifiers',
-    'no post-stop input except releases', 'input latched until the next prompt', 'no Stop in returned screenshots'],
+  checks: ['USER_STOPPED', 'stop-tell-user', 'no held buttons', 'no held keys or modifiers', 'HID and combined session keys and buttons released',
+    'last delivered non-release input within 500 ms of click', 'input latched until the next prompt'],
   needsPerson: 'Click Stop in sleight on each trial; never synthesize or post that click.' });
 
 // The sitting owns its fixture, gate, live lock, capture and cleanup. begin()
@@ -20,15 +20,19 @@ export async function measureGlideStop({ check, begin, personStop, held, resetPr
     if (receipt?.person !== true || !Number.isFinite(receipt.at)) throw Error('PERSON_STOP_REQUIRED');
     let error;
     try { await call.result; } catch (caught) { error = caught; }
-    const elapsedMs = now() - receipt.at, released = await held();
-    const trial = { index, elapsedMs, code: error?.code, next: error?.next,
+    const replyMs = now() - receipt.at, released = await held();
+    const elapsedMs = released.elapsedMs;
+    const trial = { index, elapsedMs, replyMs, code: error?.code, next: error?.next,
       buttons: released.buttons, keys: released.keys, modifiers: released.modifiers,
-      postStopInput: released.postStopInput, screenshotHasStop: released.screenshotHasStop,
+      lastInputAt: released.lastInputAt, lateInput: released.lateInput,
+      systemKeys: released.systemKeys, systemButtons: released.systemButtons, system: released.system,
+      observedAt: released.observedAt, captureEvidence: released.captureEvidence,
       latched: released.latched };
     trials.push(trial);
-    if (trial.code !== 'USER_STOPPED' || trial.next !== 'stop-tell-user' || elapsedMs < 0 || elapsedMs > 500 ||
-        ![trial.buttons, trial.keys, trial.modifiers, trial.postStopInput].every(value => value === 0) ||
-        trial.screenshotHasStop !== false || trial.latched !== true) {
+    if (trial.code !== 'USER_STOPPED' || trial.next !== 'stop-tell-user' || !Number.isFinite(elapsedMs) || elapsedMs > 500 ||
+        !Number.isFinite(replyMs) || replyMs < 0 ||
+        ![trial.buttons, trial.keys, trial.modifiers, trial.systemKeys, trial.systemButtons, trial.lateInput].every(value => value === 0) ||
+        trial.latched !== true) {
       throw Object.assign(Error('STOP_QUALIFICATION_FAILED'), { trials });
     }
   }

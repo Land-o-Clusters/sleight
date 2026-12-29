@@ -8,7 +8,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createContext, runInContext } from 'node:vm';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { PreapprovedApps } from '../plugins/sleight/lib/preapproved.mjs';
-import { createStartupCache } from '../plugins/sleight/lib/startup-cache.mjs';
+import { createStartupCache } from '../plugins/sleight/lib/legacy-engine/startup-cache.mjs';
 import { EventEmitter } from 'node:events';
 import { createV3Bridge, createV3Frontend, serveV3Worker } from '../plugins/sleight/lib/direct-browser/worker.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const tree = 'Window: "Untitled", App: Example.\n0 standard window Untitled\n\t7 button Keep, ID: keep';
 const pipeError = { isError: true, content: [{ type: 'text', text: 'Sky Computer Use native pipe startup failed' }] };
-const approval = (app = 'Example') => ({ id: 'permission', method: 'elicitation/create', params: { message: `Allow ${app}?`,
+const approval = (app = 'Example') => ({ id: 'permission', method: 'elicitation/create', params: { message: `Allow Computer Use to use "${app}"?`,
   _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app }, riskLevel: 'low' } } });
 const flush = async () => { for (let n = 0; n < 10; n++) await setImmediate(); };
 const until = async condition => { for (let n = 0; n < 200 && !condition(); n++) await setImmediate(); };
@@ -245,13 +245,10 @@ test('Stop after a failed reconnect makes the next engine start a fresh turn', a
   assert.equal(h.replies.find(msg => msg.id === 2).result.isError, true, 'the replacement failed to initialize');
   const failedTurn = h.relay.turnId;
   h.send({ id: 'stop', method: 'tools/call', params: { name: 'turn_ended', arguments: { sleight_stop: true } } });
-  // The failed initialization leaves a running call for Stop's 1 ms drain grace.
-  // Advance it explicitly: immediate-loop polling need not let wall time elapse.
+  // The engine that failed to start is already collected. The clock stands still here, so a Stop that waited out the
+  // grace period for it would never answer.
   await flush();
-  assert.equal(h.replies.some(msg => msg.id === 'stop'), false, 'Stop waits for the drain grace');
-  t.mock.timers.tick(1);
-  await until(() => h.replies.some(msg => msg.id === 'stop'));
-  assert.ok(h.replies.some(msg => msg.id === 'stop'), 'Stop completed before resume');
+  assert.ok(h.replies.some(msg => msg.id === 'stop'), 'Stop answers without waiting for a collected engine');
   h.send({ id: 'resume', method: 'tools/call', params: { name: 'turn_ended', arguments: { sleight_resume: true } } });
   await until(() => h.replies.some(msg => msg.id === 'resume'));
   h.call(3, 'await cua.getApp("Example")');
@@ -323,9 +320,9 @@ test('a direct browser call running when the engine dies is answered once', asyn
   assert.equal(h.replies.filter(msg => msg.id === 7).length, 1, 'the late direct result is not a second reply');
 });
 
-for (const outcomes of [false, true]) for (const completeness of [false, true]) for (const action of [false, true]) for (const proactive of [false, true])
-  test(`reconnect carries ${action ? 'action' : 'read'} tracking, outcomes=${outcomes}, completeness=${completeness}, proactive=${proactive}`, async t => {
-    const h = fixture(t, { relay: { outcomes, completeness } });
+for (const outcomes of [false, true]) for (const action of [false, true]) for (const proactive of [false, true])
+  test(`reconnect carries ${action ? 'action' : 'read'} tracking, outcomes=${outcomes}, proactive=${proactive}`, async t => {
+    const h = fixture(t, { relay: { outcomes } });
     h.call(1, 'let app = await cua.getApp("Example")'); h.reply(1);
     // Earlier uncertainty must belong to the old turn only.
     h.call(2, 'await app.pressKey("Tab")'); h.reply(2, { content: [{ type: 'text', text: 'sent' }] });
@@ -338,7 +335,7 @@ for (const outcomes of [false, true]) for (const completeness of [false, true]) 
     const result = h.replies.find(msg => msg.id === 3);
     assert.ok(result && !result.result.isError);
     const text = result.result.content.map(row => row.text).join('\n');
-    assert.equal(/# complete \(returned engine view/.test(text), completeness && !action);
+    assert.doesNotMatch(text, /# complete \(returned engine view/);
     assert.equal(/sleight turn: 1 input calls unverified/.test(text), outcomes && action);
     assert.doesNotMatch(text, /2 input calls|pressKey Tab/);
   });

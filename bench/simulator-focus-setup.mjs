@@ -1,7 +1,6 @@
 // Probe-only launch ownership, separate from the shared benchmark setup.
-export function simulatorFocusProbeOptions({ env = process.env, check, observe }) {
+export function simulatorFocusProbeOptions({ check, observe }) {
   return {
-    relayOptions: { simFocusNote: env.SLEIGHT_SIM_FOCUS_NOTE === '1' },
     async permissionCheck() { check(); return observe({ check, stopOnLiveHold: true }); },
   };
 }

@@ -148,13 +148,34 @@ function hideHandForCapture() {
   finally { center.removeObserver(observer); }
 }
 
+// Standalone JXA helpers share this read (checked by presence-clocks). Quartz HID answers unless it is stuck: over 5 s
+// older than both HIDIdleTime and the session. sleight's typing restarts HIDIdleTime but not the session, and other
+// software's posts do the opposite (live, 2026-12-22), so a stuck Mac takes the older of the two.
+function deviceIdleSeconds(type = 0xFFFFFFFF) {
+  const age = (state, of = 0xFFFFFFFF) => $.CGEventSourceSecondsSinceLastEventType(state, of);
+  const hid = age(1), session = age(0), own = type === 0xFFFFFFFF ? hid : age(1, type);
+  const seen = type === 0xFFFFFFFF ? session : age(0, type);
+  let device; // left unread, the answer is 0: input now
+  try {
+    ObjC.import('IOKit');
+    const service = $.IOServiceGetMatchingService(0, $.IOServiceMatching('IOHIDSystem'));
+    if (service) try { device = (ObjC.unwrap($.IORegistryEntryCreateCFProperty(service, $('HIDIdleTime'), null, 0)) ?? NaN) / 1e9; }
+    finally { $.IOObjectRelease(service); }
+  } catch (_) {}
+  if (![hid, session, device, own, seen].every(n => Number.isFinite(n) && n >= 0)) return 0;
+  return hid > session + 5 && hid > device + 5 ? Math.max(device, seen) : own;
+}
+
 function nativeHover() {
   return {
     now: () => Date.now(),
-    // HID system state: the person's own input. 0xFFFFFFFF is any event type, 10 is key down.
-    idleSeconds: () => $.CGEventSourceSecondsSinceLastEventType(1, 0xFFFFFFFF),
-    typedSince: startedMs => $.CGEventSourceSecondsSinceLastEventType(1, 10) <= (Date.now() - startedMs) / 1000,
-    screenCaptureAllowed: () => Boolean($.CGPreflightScreenCaptureAccess()),
+    idleSeconds: deviceIdleSeconds,
+    typedSince: startedMs => deviceIdleSeconds(10) <= (Date.now() - startedMs) / 1000, // key down
+    screenCaptureAllowed() {
+      // macOS 27's bridge metadata leaves this function out, so declare it there.
+      if (typeof $.CGPreflightScreenCaptureAccess !== 'function') ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []]);
+      return Boolean($.CGPreflightScreenCaptureAccess());
+    },
     resolve(name) {
       const apps = $.NSWorkspace.sharedWorkspace.runningApplications;
       const found = [];

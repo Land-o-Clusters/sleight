@@ -339,6 +339,8 @@ native claim and the browser race run as Mac load allows, so that Electron's run
     stay off (owner, 2026-10-31).
 12. sleight's own runtime (owner, 2026-10-31, LAWS). agent-desktop (vercel-labs, Apache-2.0, launched 2026-10-30) is the
     possible base. The ChatGPT engine stays until the runtime is as fast or faster with feature parity. Steps, in order:
+    - For Glide, Word's leftover Style dialog still ends every binding-off pass until a person dismisses it
+      (`ledger/vc/GLF7-live-failures.md`, item 3). The fixture refuses cleanup. The glf5b runner handles resume for cleared rows.
     - AD1, a Fable study of agent-desktop with a fork-feasibility section (`ledger/vc/AD1-agent-desktop-study.md`).
     - AD2, its benchmark arm, then the head-to-head on the 9 native tasks (Puddle's window 2026-10-31 02:30Z to 04:00Z) and a
       per-action latency probe of the engine and agent-desktop on the same actions.

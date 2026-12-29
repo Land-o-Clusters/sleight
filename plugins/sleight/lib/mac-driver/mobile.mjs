@@ -21,9 +21,10 @@ export function createMobileScroll() {
       if (frame && ['x', 'y', 'width', 'height'].every(key => frame.windowBounds[key] === window.bounds?.[key]))
         frames.set(window.windowId, { identity: identity(window), size: [frame.pixelWidth, frame.pixelHeight] });
       if (frames.size > 16) frames.delete(frames.keys().next().value);
+      return frames.get(window.windowId);
     },
-    request(method, params, window, tree) {
-      const original = { method, params }, frame = frames.get(params?.windowId);
+    request(method, params, window, tree, capture) {
+      const original = { method, params }, frame = capture ? frames.has(params?.windowId) && capture.mobile : frames.get(params?.windowId);
       if (method !== 'scroll' || !mobileWindow(window) || !chromeOnlyTree(tree) ||
           !frame || frame.identity !== identity(window) || window.processStart !== params.processStart) return original;
       // Keep the runtime's argument limits, including positive bounded distance.

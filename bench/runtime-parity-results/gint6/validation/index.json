@@ -1,0 +1,997 @@
+{
+  "schema": "sleight.gint6.integration-evidence/1",
+  "baseCommit": "bf55f6d168bf1b415f07c1d677db7eb84f9ee782",
+  "sourceCommit": "3b64d57b43552b1cc7458b8822a249163e29e0d9",
+  "localBranch": "gint6",
+  "pushTarget": "private HEAD:refs/heads/codex/gint6",
+  "scope": "Offline integration evidence; no runtime-proof qualification produced.",
+  "combinedFiles": 552,
+  "existingImportingTestsOmitted": 0,
+  "absentHistoricalInventoryTests": 4,
+  "inheritedRowsUnchanged": 40,
+  "rowsRefreshed": [
+    "rt1-20",
+    "rt1-22",
+    "rt1-25",
+    "rt1-31",
+    "rt1-38",
+    "rt1-42"
+  ],
+  "recordedTotals": {
+    "tests": 1384,
+    "passed": 1383,
+    "failed": 0,
+    "skipped": 1
+  },
+  "phases": [
+    {
+      "output": "merge1.tap",
+      "exitCode": 1,
+      "bytes": 41208,
+      "sha256": "14872d6cb853721212394bfbd4c96735e5d3ec702178907b54425a9120b4f7fe",
+      "rawSha256": "45630d7802aa09a9c6b0bb57381a3a4212ee30ebbfb15ef23f4e93abdabcfd79",
+      "counts": {
+        "tests": 374,
+        "passed": 373,
+        "failed": 1,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Merged launch refusal retained the old prompt hash; fixed and prompt suite passed."
+    },
+    {
+      "output": "merge1-prompt-rerun.tap",
+      "exitCode": 1,
+      "bytes": 515,
+      "sha256": "52afd1fd72a52bde659d555fdcd1a8f7771036411b6b2cdeda801c4e64cd1fe7",
+      "rawSha256": "52afd1fd72a52bde659d555fdcd1a8f7771036411b6b2cdeda801c4e64cd1fe7",
+      "counts": {
+        "tests": 1,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 1
+      },
+      "cause": "Started after a closed gate was overlooked; interrupted through its original terminal and exit collected."
+    },
+    {
+      "output": "merge1-prompt-final.tap",
+      "exitCode": 0,
+      "bytes": 10839,
+      "sha256": "6ae64a6fc6fd1a4d91d3a2981447b9ea0999e1778888fa520b95b3f46fabb502",
+      "rawSha256": "6ae64a6fc6fd1a4d91d3a2981447b9ea0999e1778888fa520b95b3f46fabb502",
+      "counts": {
+        "tests": 97,
+        "passed": 97,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "merge2.tap",
+      "exitCode": 0,
+      "bytes": 29509,
+      "sha256": "971084f4f0e8e896a2d7f26aac340a42b14d44de5bcbc409f63232af199f02c1",
+      "rawSha256": "971084f4f0e8e896a2d7f26aac340a42b14d44de5bcbc409f63232af199f02c1",
+      "counts": {
+        "tests": 287,
+        "passed": 287,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "merge2-other-changed.tap",
+      "exitCode": 0,
+      "bytes": 18380,
+      "sha256": "611902caa32df70ce5fd39e8729cb485620d7deb02d3068e073f71cd488fecb8",
+      "rawSha256": "611902caa32df70ce5fd39e8729cb485620d7deb02d3068e073f71cd488fecb8",
+      "counts": {
+        "tests": 187,
+        "passed": 187,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "merge3.tap",
+      "exitCode": 0,
+      "bytes": 50425,
+      "sha256": "c7ec095765388edf1712c30bc356a9d901abe48f69e42fa503b99de8f4099502",
+      "rawSha256": "c7ec095765388edf1712c30bc356a9d901abe48f69e42fa503b99de8f4099502",
+      "counts": {
+        "tests": 416,
+        "passed": 416,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "review-red.tap",
+      "exitCode": 1,
+      "bytes": 4821,
+      "sha256": "dbc0234f85d8822b19f6de472aed5ce83a440c63d67e8342f7f070894a23aedc",
+      "rawSha256": "524269fb5610307f251f532eb499c9fc321e8a41ad25eda85ec004c8b1399d9a",
+      "counts": {
+        "tests": 8,
+        "passed": 5,
+        "failed": 3,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Expected SF1 and SF3 failures. Initial SF4 fixture consumed its own authority; strengthened before final red proof."
+    },
+    {
+      "output": "review-red-final.tap",
+      "exitCode": 1,
+      "bytes": 7601,
+      "sha256": "ddef4b8731e209bb5012f575bbb1aec47d7c450e1bf8b1de85f589eefd79ddfb",
+      "rawSha256": "81c3622db485f393c5f938d47ba09ac2e57db5e7514ad3d9aa0650261041f102",
+      "counts": {
+        "tests": 9,
+        "passed": 3,
+        "failed": 6,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Expected SF1, SF3 and SF4 regression failures."
+    },
+    {
+      "output": "review-red-proof.tap",
+      "exitCode": 1,
+      "bytes": 7637,
+      "sha256": "e89a582cc70fe4260e13446456c98e0724b71c8e6d9a894a6e9c16829af85e29",
+      "rawSha256": "afa35533018b7d11ea041bbd63be8c5900ea45ae8b4e26772dd117cc8beefba8",
+      "counts": {
+        "tests": 9,
+        "passed": 3,
+        "failed": 6,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Expected SF1, SF3 and SF4 failures; real worker reports stack overflow."
+    },
+    {
+      "output": "review-red-both-decoders.tap",
+      "exitCode": 1,
+      "bytes": 7345,
+      "sha256": "03c2e87f9f28bc06bf263bcdd064828d756db0004dde4de52b5d3a84e8c99178",
+      "rawSha256": "f048d383e5037b2f25fa84bb0912eff09fd9a6030e4d5d64e10fd2e8a0293ecf",
+      "counts": {
+        "tests": 9,
+        "passed": 3,
+        "failed": 6,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Expected direct pane failure plus SF3 and SF4 failures."
+    },
+    {
+      "output": "review-worker-red.tap",
+      "exitCode": 1,
+      "bytes": 3800,
+      "sha256": "bfd6b7d7f4c3c0ab02fbeb242d4611830f1099eae37cf7a378f6fab1c3199335",
+      "rawSha256": "8ab3ccf703bc3bd2aad48ea77f973fa52cfbd2cb29c9124df76e8a6b0f710f0e",
+      "counts": {
+        "tests": 9,
+        "passed": 8,
+        "failed": 1,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Pane fixed; real REPL worker still overflows the same grouped base64 regex."
+    },
+    {
+      "output": "review-green.tap",
+      "exitCode": 1,
+      "bytes": 17676,
+      "sha256": "242ca3efae1efeaaca139361b5a952fe07094fa94c5a796bc1ead1f8eb8737c4",
+      "rawSha256": "2c1003049824aa302d08b127838f1bdef3eb0f45149e48bd3cc4a97996b83ec4",
+      "counts": {
+        "tests": 47,
+        "passed": 46,
+        "failed": 1,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "All 9 new regressions passed; GPB1 end-retains mutation anchor became ambiguous. Anchor made specific, GPB1 rerun passed."
+    },
+    {
+      "output": "review-green-gpb1.tap",
+      "exitCode": 0,
+      "bytes": 14082,
+      "sha256": "96c36f9449e8865061215a2cb9e7b08d8fb6157d8ba0f283ed501266c9c58f5c",
+      "rawSha256": "96c36f9449e8865061215a2cb9e7b08d8fb6157d8ba0f283ed501266c9c58f5c",
+      "counts": {
+        "tests": 38,
+        "passed": 38,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "combined.tap",
+      "exitCode": 1,
+      "bytes": 4066045,
+      "sha256": "da10963eed66c39643ff07b4ee89efd413774241bc02ad3eecdc91c27ed6183f",
+      "rawSha256": "07983bc383a162672098538058ba926978d55632ab3e8fcc7c303adf0245edd1",
+      "counts": {
+        "tests": 17486,
+        "passed": 17458,
+        "failed": 2,
+        "skipped": 26,
+        "cancelled": 0
+      },
+      "cause": "GPH3 AX timing guard and missing tracking in two merged setup test files."
+    },
+    {
+      "output": "gph3-rerun.tap",
+      "exitCode": 1,
+      "bytes": 1241,
+      "sha256": "02365d09be128d04dde9c3b5bf3f1e9a05f987756e998bc2b7c1a1e198c65dc0",
+      "rawSha256": "9b245a5da5033ad7294d496335673d132903badf45f7e0cdeab86a17b48365a6",
+      "counts": {
+        "tests": 1,
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Counter-rollback mutant refused before input with ACTION_UNCONFIRMED; expected mutation assertion was not reached."
+    },
+    {
+      "output": "gph3-diagnostic.tap",
+      "exitCode": 1,
+      "bytes": 1133,
+      "sha256": "051d1f878ac77d2e48d0b7e75a64c56c86f1624575abdadd0616fd665e0ae1ad",
+      "rawSha256": "ae9bf13a81002591cad44c3cae13231a17034e3cb84075aea9790a694943e497",
+      "counts": {
+        "tests": 1,
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Popup mutant refused before input at the 100 ms AX-worker timing and cleanup guard."
+    },
+    {
+      "output": "gph3-warm-queue.tap",
+      "exitCode": 1,
+      "bytes": 1375,
+      "sha256": "0447709de6315b2af13b7614f66620b89f004c3c270cda5b07801264a0257330",
+      "rawSha256": "e0aa6c3c408e2bb101d78b06913ca3a3643768696d9bb06bb0a721465759732f",
+      "counts": {
+        "tests": 1,
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "Experimental queue warmup still hit the timing guard on move/secure. Experiment reverted."
+    },
+    {
+      "output": "temp-rule-red.tap",
+      "exitCode": 1,
+      "bytes": 2373,
+      "sha256": "294a990c968ac4c17c2d44f896d4b37968f13a3afdf97609c5315214b78893b8",
+      "rawSha256": "2ea7da6eba2c44132f33b36cedff4d1dcb7ac3d39ddc998d2e1df53c5403eced",
+      "counts": {
+        "tests": 7,
+        "passed": 6,
+        "failed": 1,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "cause": "glide-install and gpb2-runtime-choice omitted trackTemp. All 3 created roots now registered."
+    },
+    {
+      "output": "temp-rule-green.tap",
+      "exitCode": 0,
+      "bytes": 1447,
+      "sha256": "67ad7a8bc9ca3652067a2179bf3816e78a2ac5908cd58a412e8e1e24345f7362",
+      "rawSha256": "67ad7a8bc9ca3652067a2179bf3816e78a2ac5908cd58a412e8e1e24345f7362",
+      "counts": {
+        "tests": 7,
+        "passed": 7,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "integration-fix-checks.tap",
+      "exitCode": 0,
+      "bytes": 48411,
+      "sha256": "d809ac2ed0331d228099bb156826646182511fb32269d3d376c3c512b845f93e",
+      "rawSha256": "d809ac2ed0331d228099bb156826646182511fb32269d3d376c3c512b845f93e",
+      "counts": {
+        "tests": 201,
+        "passed": 201,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "check-fast.log",
+      "exitCode": 1,
+      "bytes": 4727103,
+      "sha256": "6fcb847c6258a97a77bffba5ed99ee6f203cee50540ca7f547b58befd21a7e69",
+      "rawSha256": "8d67467f1ce19df466d45c166b6ade495e1d6ecb2c085610b278188bdf4f3005",
+      "counts": {
+        "tests": 36782,
+        "passed": 36675,
+        "failed": 1,
+        "skipped": 106,
+        "cancelled": 0
+      },
+      "cause": "Honest background-tab control hit elementHandle.click timeout 1000 ms. The isolated file later passed 44/44."
+    },
+    {
+      "output": "hook-key-rerun.tap",
+      "exitCode": 0,
+      "bytes": 58679,
+      "sha256": "041c95e6ddc6901c213671973c5dcb24aea44a78da48ed7163d5d88e44c71acf",
+      "rawSha256": "041c95e6ddc6901c213671973c5dcb24aea44a78da48ed7163d5d88e44c71acf",
+      "counts": {
+        "tests": 44,
+        "passed": 44,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "output": "validate.log",
+      "exitCode": 0,
+      "bytes": 4634,
+      "sha256": "ae386bef59d50d7853836273137085490aa6fa27ec30059c87b9f734d856e93a",
+      "rawSha256": "aa175628ca5261885428ebb7e0f5ada3f6e80ea6f88135b5b90c3ddeb8367cf5",
+      "manifestValidations": 2
+    },
+    {
+      "output": "mod.log",
+      "exitCode": 0,
+      "bytes": 10825,
+      "sha256": "f215226b332c21ae3e3039e2383fb458eef6e0d5e8c6b147642bd5d42d6766a7",
+      "rawSha256": "f215226b332c21ae3e3039e2383fb458eef6e0d5e8c6b147642bd5d42d6766a7",
+      "counts": {
+        "tests": 116,
+        "passed": 116,
+        "failed": 0
+      }
+    },
+    {
+      "output": "commit-vale.log",
+      "exitCode": 1,
+      "bytes": 323,
+      "sha256": "c04003dbbf7996a8ec4787037f98ff1d5a3d83f3b006dd7eb0ba4081f67d7c17",
+      "rawSha256": "c04003dbbf7996a8ec4787037f98ff1d5a3d83f3b006dd7eb0ba4081f67d7c17",
+      "cause": "Vale flagged a list in the evidence commit body. Reworded; final three-file check passed."
+    },
+    {
+      "output": "commit-vale-final.log",
+      "exitCode": 0,
+      "bytes": 55,
+      "sha256": "db0c4b7b71243cc1e4be4f60f76e59df988c549524ba98a6a6850cdd10ad88e3",
+      "rawSha256": "db0c4b7b71243cc1e4be4f60f76e59df988c549524ba98a6a6850cdd10ad88e3"
+    },
+    {
+      "output": "parity-metadata.tap",
+      "exitCode": 0,
+      "counts": {
+        "tests": 35,
+        "passed": 35,
+        "failed": 0,
+        "skipped": 0
+      },
+      "bytes": 10213,
+      "sha256": "01361b15622f6cd97be0b63742985e7d4c5a292b935759f6d285fa685e131838",
+      "rawSha256": "01361b15622f6cd97be0b63742985e7d4c5a292b935759f6d285fa685e131838"
+    },
+    {
+      "output": "prose.log",
+      "exitCode": 1,
+      "note": "37 flags in this report. Reworded the report without changing lint rules. Private report path redacted in gint7; exit and counts unchanged.",
+      "bytes": 21344,
+      "sha256": "6e35045fa3edcae4113a4ec10cecdbf33a495cd95c7bf6678d0e9d6d60fa4591",
+      "rawSha256": "42845d1d50f911a7a58e7c456f81bf9a110473f9cdf97d13ec19c8e7062e8f2b"
+    },
+    {
+      "output": "prose-final.log",
+      "exitCode": 0,
+      "note": "0 errors, warnings or suggestions across 182 files. Private report path redacted in gint7; exit and counts unchanged.",
+      "bytes": 6745,
+      "sha256": "e4407c7549ce9b22e64e67eb09c6572147e9395bb5593a0c1a12e5a0a8ee58b0",
+      "rawSha256": "78583d2b54140a5720ec8be38c46732206aa6a49e6048f3093f91e52e0e89dde"
+    },
+    {
+      "output": "report-vale.log",
+      "exitCode": 0,
+      "note": "0 errors, warnings or suggestions in the report.",
+      "bytes": 54,
+      "sha256": "62159136fed6ad4f67f83d4e59283a44cb59e1a9963625046b2325d4b573ddbd",
+      "rawSha256": "62159136fed6ad4f67f83d4e59283a44cb59e1a9963625046b2325d4b573ddbd"
+    }
+  ],
+  "sourceState": "Combined run preceded the temp-tracking and diagnostic fixture changes. check:fast and isolated hook rerun match final-source-hashes.json. Recorder runs bind the clean sourceCommit.",
+  "gph3": "check:fast and the clean-commit recorder passed all 102 normal cases and 96 mutants. Earlier timing refusals remain in the saved outputs.",
+  "sanitization": "Repository becomes <repo>; home paths become ~. Raw hashes are retained for validation outputs. Private report paths in the prose logs become <private-report> in gint7.",
+  "artifacts": [
+    {
+      "path": "bench-replay.test.mjs.json",
+      "bytes": 559,
+      "sha256": "9e7e6037a712914c47763106e5ae245370a1e46958ba42d6084ca5d30572603b"
+    },
+    {
+      "path": "bench-replay.test.mjs.tap",
+      "bytes": 9100,
+      "sha256": "9b55c3fb6eb96238ee35d04458bb222954ab4b8c328af44ae0492e69a4704d96"
+    },
+    {
+      "path": "compat-contract.test.mjs.json",
+      "bytes": 565,
+      "sha256": "64eace61b33890459538d2caf8a1f5ac025e421a13524f51ab70c74b9536e5cd"
+    },
+    {
+      "path": "compat-contract.test.mjs.tap",
+      "bytes": 2509,
+      "sha256": "a295699b7dc10c89dd3123f282f852de254ec492e27ecade8e0acced855ed510"
+    },
+    {
+      "path": "compat-launch-shape.test.mjs.json",
+      "bytes": 573,
+      "sha256": "71717f1fe389f46c7ac9a91267794494c95553011444729f7d362a1f497a4d3d"
+    },
+    {
+      "path": "compat-launch-shape.test.mjs.tap",
+      "bytes": 3048,
+      "sha256": "ac8163e4f572bf8e91ec20e4a4309bd99b3c0f43748eca5b62b6d388f0d44717"
+    },
+    {
+      "path": "compat-mac.test.mjs.json",
+      "bytes": 555,
+      "sha256": "d5e21ed2dc4b9e50c7d1b26e533b796be43ceef31254f02bed073b31ff4ab15c"
+    },
+    {
+      "path": "compat-mac.test.mjs.tap",
+      "bytes": 5017,
+      "sha256": "51f94b7bb9f725b320e4538b57fbed34da1c81a65a1930cbd7c29ad16769f96d"
+    },
+    {
+      "path": "compat-static.test.mjs.json",
+      "bytes": 561,
+      "sha256": "66828803f5ab56ead2858c02675e45aaa6f5b7b053ac5fa383c0047b371b9fa5"
+    },
+    {
+      "path": "compat-static.test.mjs.tap",
+      "bytes": 5396,
+      "sha256": "48be6cb8f8a928eab394556c9c60c4b28ba708e266a03d055ef2d71c64ea10f7"
+    },
+    {
+      "path": "document-scope.test.mjs.json",
+      "bytes": 563,
+      "sha256": "38efe3f5e9f31236affc978209d7a089297bc142caad813071b8b48ad666f703"
+    },
+    {
+      "path": "document-scope.test.mjs.tap",
+      "bytes": 5529,
+      "sha256": "9b2d90bfcf6f954fa12b1c293e599d9e223c16ba2262ab877466bbe83c59ded7"
+    },
+    {
+      "path": "flow-rules.test.mjs.json",
+      "bytes": 555,
+      "sha256": "8867aaf337461dcc1854c2e2f8a5d654feea5805cca182bf36424c57752c0f1e"
+    },
+    {
+      "path": "flow-rules.test.mjs.tap",
+      "bytes": 7716,
+      "sha256": "929c39a90ac9d08be707462fdc33a0c67acfe87206a0ec119166e928142fc305"
+    },
+    {
+      "path": "gint6-review.test.mjs.json",
+      "bytes": 559,
+      "sha256": "b635d6c47f6b79fc9aeb157c24b261c64335a3568883fe95d6015123337e68e2"
+    },
+    {
+      "path": "gint6-review.test.mjs.tap",
+      "bytes": 3125,
+      "sha256": "1dd7e33db68c6bc7494427b45d22a27bd50f788f43ce11947d11a4b6b9fab0cc"
+    },
+    {
+      "path": "glide-install.test.mjs.json",
+      "bytes": 561,
+      "sha256": "cfd62e04bbe2c3e33d2ec21bc6cc3af069323152bd7f4809078538b4f094ddc5"
+    },
+    {
+      "path": "glide-install.test.mjs.tap",
+      "bytes": 3368,
+      "sha256": "35680502784d423c60bfe8f8d891f07d7b150f84843e0abb2b011d2458d6a4ff"
+    },
+    {
+      "path": "glide-installed-input.test.mjs.json",
+      "bytes": 577,
+      "sha256": "6f5db2a095b9b60b2f95133f0665cb756c8d000e2681e1d36f531f3b6a544f58"
+    },
+    {
+      "path": "glide-installed-input.test.mjs.tap",
+      "bytes": 1682,
+      "sha256": "322389824be459620e20dcfeabda41820cfda0ec805f6ba5132a59e55935d662"
+    },
+    {
+      "path": "gls2-runtime.test.mjs.json",
+      "bytes": 559,
+      "sha256": "624bc748b1a3c204318e0ca43d38e93c61e4a83244d6b58901fe59f41a5e5d81"
+    },
+    {
+      "path": "gls2-runtime.test.mjs.tap",
+      "bytes": 3071,
+      "sha256": "02871020e5741f64d8684411b7d19ed0798c55714d11a8319a5f8d3b7069cc0e"
+    },
+    {
+      "path": "gpb1-startup.test.mjs.json",
+      "bytes": 559,
+      "sha256": "2cb859f90b331067478e4053efe076353857e34adc5420e50bffd50dfd85ea52"
+    },
+    {
+      "path": "gpb1-startup.test.mjs.tap",
+      "bytes": 14073,
+      "sha256": "17f37c89cc2d45fb5ac28988d76306d4a3fabb7f8f97375f9dc6f55f9c772442"
+    },
+    {
+      "path": "gpb2-runtime-choice.test.mjs.json",
+      "bytes": 573,
+      "sha256": "bd05818105f2fe30d3f80a6a78b281826375fa218b2acee68d1bf3b0e9259120"
+    },
+    {
+      "path": "gpb2-runtime-choice.test.mjs.tap",
+      "bytes": 2109,
+      "sha256": "7157a7645daf7439af8c268a395b678a3f879b9b613972caffb3b2cda46447cb"
+    },
+    {
+      "path": "gpb2c-runtime-choice.test.mjs.json",
+      "bytes": 575,
+      "sha256": "35fa4a4ba2bad6793c0b075aa9c29db069c06d7e8a462d2253818a859271aae9"
+    },
+    {
+      "path": "gpb2c-runtime-choice.test.mjs.tap",
+      "bytes": 2397,
+      "sha256": "32ce35d8223d4c24c3fd0ee1681b1ecac12606e5775079e1d206d270e394c1b9"
+    },
+    {
+      "path": "gph1-hover.test.mjs.json",
+      "bytes": 555,
+      "sha256": "5391850dad5812b4d31b2789ab9def83529716c157847966bdcc3e4af4116fe2"
+    },
+    {
+      "path": "gph1-hover.test.mjs.tap",
+      "bytes": 2308,
+      "sha256": "f332dbe3d46d82435e4bf3f0f8c1adba0d8f49d1f40b5ed8d127ebc66639b424"
+    },
+    {
+      "path": "gph3-hover-native.test.mjs.json",
+      "bytes": 569,
+      "sha256": "30b8b7a2567e3a0f74403429cd7174825df296fd8d7fc09bc02821c02e4e14e6"
+    },
+    {
+      "path": "gph3-hover-native.test.mjs.tap",
+      "bytes": 987,
+      "sha256": "10bb9310b0ab7780737822b0f24e7655f932b3be1c13234ba11748824292f904"
+    },
+    {
+      "path": "gph4-pointer-construction.test.mjs.json",
+      "bytes": 585,
+      "sha256": "883732c351a7b622fe2dba90a3e3539bdaf794ed072bec8e55ef32192c7bc2d0"
+    },
+    {
+      "path": "gph4-pointer-construction.test.mjs.tap",
+      "bytes": 2176,
+      "sha256": "6e7ccf9359dd8e8e6a07aa38df7fedf4aaf55681b26963445a947135150ee8d3"
+    },
+    {
+      "path": "gpm6b-launch-native.test.mjs.json",
+      "bytes": 573,
+      "sha256": "8e0b7f86b3330fcb4a8fd93ba8fdda5456bb2cb3a96caf2ddb43620105924456"
+    },
+    {
+      "path": "gpm6b-launch-native.test.mjs.tap",
+      "bytes": 8327,
+      "sha256": "2131ca40eabf82f0059b79b56b72301991f311270bda755dd9785b939c617676"
+    },
+    {
+      "path": "gpm7-consent-wall.test.mjs.json",
+      "bytes": 569,
+      "sha256": "04340c0c5558b3a0c35e4cb963b96ee205ae8ea047f45ab95adacdf40a41e2ce"
+    },
+    {
+      "path": "gpm7-consent-wall.test.mjs.tap",
+      "bytes": 5750,
+      "sha256": "bcff08be700400a34e79ad8d1f03eb649399f9685afbfc2f12fd4749d64d340a"
+    },
+    {
+      "path": "gpr6-launch-restoration.test.mjs.json",
+      "bytes": 581,
+      "sha256": "7e2c74c734424321e098c1ed5a6cd30a888d15b31c9456bb8a51c1f50d031e14"
+    },
+    {
+      "path": "gpr6-launch-restoration.test.mjs.tap",
+      "bytes": 10431,
+      "sha256": "a7100c0c28be437af9f5df2a4dcb6eb67d0661aa793ed88a3811e896d363b2d9"
+    },
+    {
+      "path": "mac-driver-tools.test.mjs.json",
+      "bytes": 567,
+      "sha256": "9d96a460a5c26c0a26e67e2a9ee780eab2faa5774d32d08851fa54dfb733d275"
+    },
+    {
+      "path": "mac-driver-tools.test.mjs.tap",
+      "bytes": 10383,
+      "sha256": "366bb70e733eb6c98e3e22d45d9c3daddff732072e9d0bbb338af58893267d04"
+    },
+    {
+      "path": "mod-attribution.test.mjs.json",
+      "bytes": 565,
+      "sha256": "726d5b5d2ea3fe588784da27e3ac92879a94ea9da82bb6088db59eaef227de66"
+    },
+    {
+      "path": "mod-attribution.test.mjs.tap",
+      "bytes": 35553,
+      "sha256": "7e2f4b02972ef806d431cf08fe43cb3ed29529958c33f8cdf5f8c095cf6b1f2f"
+    },
+    {
+      "path": "payment-gate.test.mjs.json",
+      "bytes": 559,
+      "sha256": "e4b8b73b6482c034ca7dc0d4ca3141d8ffae341f65c1d0d86f0e6c814d40812d"
+    },
+    {
+      "path": "payment-gate.test.mjs.tap",
+      "bytes": 28002,
+      "sha256": "7b4726b297d14863dbfeb96a4463e5e6a5ee5905f5080b44e1103da3b886ba24"
+    },
+    {
+      "path": "payment-policy.test.mjs.json",
+      "bytes": 563,
+      "sha256": "5cae90865177858a7a9b8378bae333b2d822817b2eee215640acc186b4b1e674"
+    },
+    {
+      "path": "payment-policy.test.mjs.tap",
+      "bytes": 4205,
+      "sha256": "cae04b1027efbdc8a064d492dbed3694e91fc3989fac2d91ef9247a7852edf73"
+    },
+    {
+      "path": "replay.test.mjs.json",
+      "bytes": 547,
+      "sha256": "ef98c12d5ca5ebb90b6071ff43fdc9bd27793d4e9fb7297bba99b3bba14f7340"
+    },
+    {
+      "path": "replay.test.mjs.tap",
+      "bytes": 10374,
+      "sha256": "6c7f83751882ea65f639e7fe1cb13bc6bd8048cf033d0c4fa1fe7d782bcb965b"
+    },
+    {
+      "path": "requested-submit.test.mjs.json",
+      "bytes": 567,
+      "sha256": "58f55547dd2618107f9f29a59c4f5d219161ad58d7d849ab7c365d55148dacc7"
+    },
+    {
+      "path": "requested-submit.test.mjs.tap",
+      "bytes": 1069,
+      "sha256": "060cd1dbecfea449ac7e77677cbab0689d126b888425026bbc276f8cd4feb898"
+    },
+    {
+      "path": "runtime-doctor.test.mjs.json",
+      "bytes": 563,
+      "sha256": "aa0ef94f41bc9ca135ee1bb6c7a8fd39ebe8691b02d780ab34969ee846b205ae"
+    },
+    {
+      "path": "runtime-doctor.test.mjs.tap",
+      "bytes": 9323,
+      "sha256": "171901128950a24abc8abbcea7cbad898b83b089a09c62fccfcb54be3e93d285"
+    },
+    {
+      "path": "runtime-helper-turn-end.test.mjs.json",
+      "bytes": 581,
+      "sha256": "dafac566bd555b0b542f77b5be5e0637a974f5af89af27d1b7288962e48038bc"
+    },
+    {
+      "path": "runtime-helper-turn-end.test.mjs.tap",
+      "bytes": 6292,
+      "sha256": "6f3ab01f13d299a554ff2a339eb45f2439a0274b524612f3db9a79e37ceca7b9"
+    },
+    {
+      "path": "runtime-parity-gpr5.test.mjs.json",
+      "bytes": 573,
+      "sha256": "33b93a6656f16530826b7f8cd9a254c820b007657c0ef165d3d2a398d4febf23"
+    },
+    {
+      "path": "runtime-parity-gpr5.test.mjs.tap",
+      "bytes": 9278,
+      "sha256": "11b4b6f972ca56b9355e9f00ed1f3e07fbfcc14e8c16b52d88fbad49f8cecacd"
+    },
+    {
+      "path": "runtime-parity-offline.test.mjs.json",
+      "bytes": 579,
+      "sha256": "5ce538e6c724c7565d7a40f108a120422693e7fe0909ba232d4379f137e5980f"
+    },
+    {
+      "path": "runtime-parity-offline.test.mjs.tap",
+      "bytes": 5277,
+      "sha256": "8d0c7a50b8354e6831de91d49a3ba6e5092ca29a7362bda4fe9b16f7f8fed926"
+    },
+    {
+      "path": "runtime-select.test.mjs.json",
+      "bytes": 563,
+      "sha256": "dc5770bce007ab6e5ed665f4f264bb8ffe0f479ade9438ef3d1615bb1bdcf5ca"
+    },
+    {
+      "path": "runtime-select.test.mjs.tap",
+      "bytes": 4445,
+      "sha256": "4079fbc6d96430f33c3000d4cca3a4a547c32f0b65e76f11f58be7a23df0abdc"
+    },
+    {
+      "path": "settings-person-confirm.test.mjs.json",
+      "bytes": 581,
+      "sha256": "25478bd1100d4b79bf113cccc41987b70a90b74f1dabef129438b3cb0b7fda4e"
+    },
+    {
+      "path": "settings-person-confirm.test.mjs.tap",
+      "bytes": 7348,
+      "sha256": "08acd6e63fee18ff285deb22316eca5b62abad433b25115a84147bc6371b8e84"
+    },
+    {
+      "path": "settings-person-gate.test.mjs.json",
+      "bytes": 575,
+      "sha256": "55381e82b134f4ec74b70f21ef7a6f37d7fe85f138ca78816428c11b62e45de1"
+    },
+    {
+      "path": "settings-person-gate.test.mjs.tap",
+      "bytes": 7260,
+      "sha256": "cd88795e2469aef70e82988f0d0823c2d852a4f9ecadd324137ffbf686f5a597"
+    },
+    {
+      "path": "setup.test.mjs.json",
+      "bytes": 545,
+      "sha256": "d89f6a85206e9a10a016179fefa428c9a801b00016756ad41a1439d0eb3439c5"
+    },
+    {
+      "path": "setup.test.mjs.tap",
+      "bytes": 2494,
+      "sha256": "1d98a85ed7ce735ef4994a0b8254caab029773f97fb18b88554bda62da2e6477"
+    },
+    {
+      "path": "turn-receipts.test.mjs.json",
+      "bytes": 561,
+      "sha256": "ca31802b76ea32f377ae8fa0b5db7b16c60b5ed68afb9585e26db6f3eef696a2"
+    },
+    {
+      "path": "turn-receipts.test.mjs.tap",
+      "bytes": 8099,
+      "sha256": "3a8fe5ac8492c78e94819f3e4cb4089a79de0602201b34e7d360c63128ef529b"
+    },
+    {
+      "path": "turn-stats-mod.test.mjs.json",
+      "bytes": 563,
+      "sha256": "e50c081e7e4ad79c58275db4b40c5370f778c8b0b3ff0d9c0625cf8a14fafa34"
+    },
+    {
+      "path": "turn-stats-mod.test.mjs.tap",
+      "bytes": 56361,
+      "sha256": "a80874f4d248e9d144cc952e557c6142d5ca18fa1150708d538350f11d90b037"
+    },
+    {
+      "path": "validation/absent-incoming-tests.txt",
+      "bytes": 138,
+      "sha256": "20bb0bf8a978a54b5cac8766d36656447caf0a98665025e684f15cadd9317412"
+    },
+    {
+      "path": "validation/changed-files.txt",
+      "bytes": 1979,
+      "sha256": "51a3e8fb0bc0e664637353776793f58171912299d5207e32be5ebe62bcb102fe"
+    },
+    {
+      "path": "validation/check-fast.log",
+      "bytes": 4727103,
+      "sha256": "6fcb847c6258a97a77bffba5ed99ee6f203cee50540ca7f547b58befd21a7e69"
+    },
+    {
+      "path": "validation/combined-files.json",
+      "bytes": 19821,
+      "sha256": "d3cfa9fdd710db184de7fb86e7df8b2f7b0398de92059c462351c545d6b954a5"
+    },
+    {
+      "path": "validation/combined-files.txt",
+      "bytes": 18165,
+      "sha256": "909cfc0a8f820e0b545fedec26ad889d7c96fb287eff736a1ffa3ab4fdfcb5be"
+    },
+    {
+      "path": "validation/combined-skips.txt",
+      "bytes": 3382,
+      "sha256": "f4b76390818832f94ac912aeeb6e34a8450a13bc3c26f41d75d32ac835cd0717"
+    },
+    {
+      "path": "validation/combined.tap",
+      "bytes": 4066045,
+      "sha256": "da10963eed66c39643ff07b4ee89efd413774241bc02ad3eecdc91c27ed6183f"
+    },
+    {
+      "path": "validation/commands.json",
+      "bytes": 23419,
+      "sha256": "f8fd00dfbfc444907563196a4084e537f11bef3187852870ad154857524c0762"
+    },
+    {
+      "path": "validation/commit-vale-final.log",
+      "bytes": 55,
+      "sha256": "db0c4b7b71243cc1e4be4f60f76e59df988c549524ba98a6a6850cdd10ad88e3"
+    },
+    {
+      "path": "validation/commit-vale.log",
+      "bytes": 323,
+      "sha256": "c04003dbbf7996a8ec4787037f98ff1d5a3d83f3b006dd7eb0ba4081f67d7c17"
+    },
+    {
+      "path": "validation/final-source-hashes.json",
+      "bytes": 1164,
+      "sha256": "f12e23489ae5019974aee5e2f66802b9a2359209b66a8a6346923c4b99e294d2"
+    },
+    {
+      "path": "validation/gph3-diagnostic.tap",
+      "bytes": 1133,
+      "sha256": "051d1f878ac77d2e48d0b7e75a64c56c86f1624575abdadd0616fd665e0ae1ad"
+    },
+    {
+      "path": "validation/gph3-rerun.tap",
+      "bytes": 1241,
+      "sha256": "02365d09be128d04dde9c3b5bf3f1e9a05f987756e998bc2b7c1a1e198c65dc0"
+    },
+    {
+      "path": "validation/gph3-warm-queue.tap",
+      "bytes": 1375,
+      "sha256": "0447709de6315b2af13b7614f66620b89f004c3c270cda5b07801264a0257330"
+    },
+    {
+      "path": "validation/hook-key-rerun.tap",
+      "bytes": 58679,
+      "sha256": "041c95e6ddc6901c213671973c5dcb24aea44a78da48ed7163d5d88e44c71acf"
+    },
+    {
+      "path": "validation/inherited-parity-rows.json",
+      "bytes": 3227,
+      "sha256": "f7b84162c650b8ddf5eeb9817555af393fda93f086c7906cdf5ec5348605c14f"
+    },
+    {
+      "path": "validation/integration-fix-checks.tap",
+      "bytes": 48411,
+      "sha256": "d809ac2ed0331d228099bb156826646182511fb32269d3d376c3c512b845f93e"
+    },
+    {
+      "path": "validation/merge1-prompt-final.tap",
+      "bytes": 10839,
+      "sha256": "6ae64a6fc6fd1a4d91d3a2981447b9ea0999e1778888fa520b95b3f46fabb502"
+    },
+    {
+      "path": "validation/merge1-prompt-rerun.tap",
+      "bytes": 515,
+      "sha256": "52afd1fd72a52bde659d555fdcd1a8f7771036411b6b2cdeda801c4e64cd1fe7"
+    },
+    {
+      "path": "validation/merge1.tap",
+      "bytes": 41208,
+      "sha256": "14872d6cb853721212394bfbd4c96735e5d3ec702178907b54425a9120b4f7fe"
+    },
+    {
+      "path": "validation/merge2-other-changed.tap",
+      "bytes": 18380,
+      "sha256": "611902caa32df70ce5fd39e8729cb485620d7deb02d3068e073f71cd488fecb8"
+    },
+    {
+      "path": "validation/merge2.tap",
+      "bytes": 29509,
+      "sha256": "971084f4f0e8e896a2d7f26aac340a42b14d44de5bcbc409f63232af199f02c1"
+    },
+    {
+      "path": "validation/merge3.tap",
+      "bytes": 50425,
+      "sha256": "c7ec095765388edf1712c30bc356a9d901abe48f69e42fa503b99de8f4099502"
+    },
+    {
+      "path": "validation/mod.log",
+      "bytes": 10825,
+      "sha256": "f215226b332c21ae3e3039e2383fb458eef6e0d5e8c6b147642bd5d42d6766a7"
+    },
+    {
+      "path": "validation/parity-metadata.tap",
+      "bytes": 10213,
+      "sha256": "01361b15622f6cd97be0b63742985e7d4c5a292b935759f6d285fa685e131838"
+    },
+    {
+      "path": "validation/parity-plan.json",
+      "bytes": 2968,
+      "sha256": "2f6e5f9e259d4fa550ef63ec0934e8bd27c27eba5e79eec2956b11310d8afefa"
+    },
+    {
+      "path": "validation/prose-final.log",
+      "bytes": 6745,
+      "sha256": "e4407c7549ce9b22e64e67eb09c6572147e9395bb5593a0c1a12e5a0a8ee58b0"
+    },
+    {
+      "path": "validation/prose.log",
+      "bytes": 21344,
+      "sha256": "6e35045fa3edcae4113a4ec10cecdbf33a495cd95c7bf6678d0e9d6d60fa4591"
+    },
+    {
+      "path": "validation/record-summary.json",
+      "bytes": 9614,
+      "sha256": "af4f21422b645ade85b25fc7be980f996e2723bdc49feed59f6e3a84ca77788f"
+    },
+    {
+      "path": "validation/report-vale.log",
+      "bytes": 54,
+      "sha256": "62159136fed6ad4f67f83d4e59283a44cb59e1a9963625046b2325d4b573ddbd"
+    },
+    {
+      "path": "validation/review-green-gpb1.tap",
+      "bytes": 14082,
+      "sha256": "96c36f9449e8865061215a2cb9e7b08d8fb6157d8ba0f283ed501266c9c58f5c"
+    },
+    {
+      "path": "validation/review-green.tap",
+      "bytes": 17676,
+      "sha256": "242ca3efae1efeaaca139361b5a952fe07094fa94c5a796bc1ead1f8eb8737c4"
+    },
+    {
+      "path": "validation/review-red-both-decoders.tap",
+      "bytes": 7345,
+      "sha256": "03c2e87f9f28bc06bf263bcdd064828d756db0004dde4de52b5d3a84e8c99178"
+    },
+    {
+      "path": "validation/review-red-final.tap",
+      "bytes": 7601,
+      "sha256": "ddef4b8731e209bb5012f575bbb1aec47d7c450e1bf8b1de85f589eefd79ddfb"
+    },
+    {
+      "path": "validation/review-red-proof.tap",
+      "bytes": 7637,
+      "sha256": "e89a582cc70fe4260e13446456c98e0724b71c8e6d9a894a6e9c16829af85e29"
+    },
+    {
+      "path": "validation/review-red.tap",
+      "bytes": 4821,
+      "sha256": "dbc0234f85d8822b19f6de472aed5ce83a440c63d67e8342f7f070894a23aedc"
+    },
+    {
+      "path": "validation/review-worker-red.tap",
+      "bytes": 3800,
+      "sha256": "bfd6b7d7f4c3c0ab02fbeb242d4611830f1099eae37cf7a378f6fab1c3199335"
+    },
+    {
+      "path": "validation/rollback-and-guard-review.json",
+      "bytes": 728,
+      "sha256": "e15eb80dcc57b3523ced3d639897d95333a577f2f14efe41c1f93a3113cdd4fa"
+    },
+    {
+      "path": "validation/source-readers.txt",
+      "bytes": 6128,
+      "sha256": "d943cf648d1729c10e7c160472f8619d8bb3b1c7621de0219c356385831c18af"
+    },
+    {
+      "path": "validation/temp-rule-green.tap",
+      "bytes": 1447,
+      "sha256": "67ad7a8bc9ca3652067a2179bf3816e78a2ac5908cd58a412e8e1e24345f7362"
+    },
+    {
+      "path": "validation/temp-rule-red.tap",
+      "bytes": 2373,
+      "sha256": "294a990c968ac4c17c2d44f896d4b37968f13a3afdf97609c5315214b78893b8"
+    },
+    {
+      "path": "validation/validate.log",
+      "bytes": 4634,
+      "sha256": "ae386bef59d50d7853836273137085490aa6fa27ec30059c87b9f734d856e93a"
+    }
+  ]
+}

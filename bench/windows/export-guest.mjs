@@ -9,8 +9,12 @@ import { isMain } from './kit.mjs';
 // Include source and fixtures needed by both sitting runbooks. No host state or ledger.
 export const EXPORT_PATHS = Object.freeze(['bench/windows', 'plugins/sleight/lib', 'plugins/sleight/bin',
   'plugins/sleight/hooks/narration.mjs', 'plugins/sleight/hooks/stop-notice.mjs',
+  // The browser agent and its channel import both guards and their shared parsers.
+  'plugins/sleight/hooks/preapproved-write-guard.mjs', 'plugins/sleight/hooks/preapproved-write-guard-base.mjs',
+  'plugins/sleight/hooks/inert-python.mjs', 'plugins/sleight/hooks/shell-guard.mjs', 'plugins/sleight/hooks/shell-words.mjs',
+  'plugins/sleight/hooks/writer-outputs.mjs',
   // Dependencies imported by the sitting tools and the exported character-stage worker.
-  'bench/engine-version.mjs', 'bench/live-lock.mjs', 'bench/rt31-probe.mjs', 'bench/sitting-process.mjs',
+  'bench/consent-host-source.mjs', 'bench/engine-version.mjs', 'bench/live-lock.mjs', 'bench/rt31-probe.mjs', 'bench/sitting-process.mjs',
   'scripts/windows-plan-compat.mjs',
   ...['stage.mjs', 'lib/atomic-private-file.mjs', 'lib/fx.mjs', 'lib/png.mjs', 'lib/poses.mjs',
     'lib/stage-rig.mjs', 'lib/svg.mjs', 'lib/toon-stage.mjs', 'lib/webp.mjs', 'rigs/critter.mjs',

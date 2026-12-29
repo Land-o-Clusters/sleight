@@ -1,3 +1,5 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -145,14 +147,69 @@ test('a relative local folder named a:b imports through the CLI', async t => {
   } finally { process.chdir(before); }
 });
 
+const hostSource = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url);
+function characterCheckSource(source) {
+  const section = (from, to) => {
+    const start = source.indexOf(from), end = source.indexOf(to, start + from.length);
+    assert.ok(start >= 0 && end > start, `missing character check source between ${from} and ${to}`);
+    return source.slice(start, end);
+  };
+  const frameParser = section('func handFrame(', 'func handPoints(');
+  const line = prefix => {
+    const found = frameParser.split('\n').find(value => value.trimStart().startsWith(prefix));
+    assert.ok(found, `missing character frame rule: ${prefix}`);
+    return found;
+  };
+  return [
+    'import Foundation', 'import CoreFoundation', 'import CoreGraphics', 'import ImageIO', 'import Darwin', 'import CryptoKit',
+    section('let spriteStates:', 'struct SpritePose {'),
+    section('let perchTableKeys:', '// Geometry. All in global top-left points.'),
+    // Rig tracks and SpriteStagePose use the cell value without the placement plan.
+    section('struct PerchCell:', 'struct PerchPlan {'),
+    section('struct StageOptions {', 'func stageWindowEdgeDifference'),
+    section('func honestFieldsValid(', '// Each cue'),
+    section('@_silgen_name("sandbox_init") func spriteSandboxInit', '// END SPRITE DECODE CHILD'),
+    // The check can only accept the character case. Keep its exact rules from handFrame.
+    `enum HandFrame { case character(String, SpriteFrame) }
+func handFrame(_ data: [String: Any]) -> HandFrame? {
+${line('guard let nonce = data["nonce"]')}
+${line('guard honestFieldsValid(data)')}
+${line('if data["hand"] as? String == "character"')}
+    return nil
+}`,
+    'let arguments = Array(CommandLine.arguments.dropFirst())',
+    section('if arguments.first == "--decode-sheet"', 'if arguments == ["--settings-menu-dump"]'),
+    'exit(64)',
+  ].join('\n');
+}
+
+test('character check source uses only headless image APIs', () => {
+  const source = characterCheckSource(readConsentHostSource(hostSource));
+  const windowAPI = /\b(?:AppKit|NSApplication|NSApp|NSWindow|NSPanel|NSScreen|NSWorkspace|NSImage|NSGraphicsContext|CGWindow\w*|CGDisplay\w*|CGS[A-Z]\w*|SLS[A-Z]\w*)\b/;
+  assert.equal(source.match(windowAPI)?.[0], undefined, 'character check must avoid window and display APIs');
+  assert.equal(source.match(/\bstruct PerchCell\b/g)?.length, 1);
+  assert.doesNotMatch(source, /\bstruct PerchPlan\b/);
+  assert.match(source, /CGImageSourceCreateImageAtIndex/);
+  assert.match(source, /guard let context = CGContext\(data: nil/);
+});
+
 test('generated pet atlases reach the existing sandboxed decoder with no windows', { skip: process.platform !== 'darwin' && 'requires macOS' }, async t => {
   const w = fixture(t);
-  const source = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname;
-  assert.match(fs.readFileSync(source, 'utf8'), /if arguments.first == "--check-character"/);
-  const binary = join(w.base, 'host');
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), source, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const source = join(w.base, 'character-check.swift');
+  const check = characterCheckSource(readConsentHostSource(hostSource));
+  const spawnGuard = 'guard spawned == 0 else { throw SpriteLoadError.child }';
+  assert.ok(check.includes(spawnGuard), 'count only successful native decoder launches');
+  fs.writeFileSync(source, check
+    .replace('let arguments =', `// Runs in both the check process and its decode child, before either mode starts.
+guard NSClassFromString("NSApplication") == nil else { exit(70) }
+let arguments =`)
+    .replace(spawnGuard, `${spawnGuard}
+    FileHandle.standardError.write(Data("petdex decoder launch\\n".utf8))`));
+  const binary = join(w.base, 'character-check');
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', ...cursorTestFlags, '-module-cache-path', swiftModuleCache(), source, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(build, 0, build.stderr);
   const encoder = spawnSync('cwebp', ['-version'], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
+  let checkSpawns = 0, decoderSpawns = 0;
   for (const version of [1, 2]) for (const ext of ['png', 'webp']) await t.test(`v${version} ${ext} decoding`, {
     skip: ext === 'webp' && encoder.status !== 0 && 'cwebp unavailable for synthetic WebP generation',
   }, t => {
@@ -169,13 +226,21 @@ test('generated pet atlases reach the existing sandboxed decoder with no windows
     assert.deepEqual(fs.readFileSync(join(result.folder, `sheet.${ext}`)), bytes);
     const frame = characterFrame(result, { nonce: 'a'.repeat(64), seq: 0, resolve: resolveCharacterStates });
     for (const entry of [...Object.values(frame.table), ...Object.values(frame.perch.table)]) assert.ok(entry.row < rows);
-    const run = input => spawnSync(binary, ['--check-character'], { input: JSON.stringify(input) + '\n', encoding: 'utf8', timeout: 15000,
-      env: { PATH: '/usr/bin:/bin', SLEIGHT_CURSOR_TEST: '1', SLEIGHT_CURSOR_CHARACTERS_ROOT: f.root }, killSignal: 'SIGKILL' });
+    const run = input => {
+      const result = spawnSync(binary, ['--check-character'], { input: JSON.stringify(input) + '\n', encoding: 'utf8', timeout: 15000,
+        env: { PATH: '/usr/bin:/bin', SLEIGHT_CURSOR_TEST: '1', SLEIGHT_CURSOR_CHARACTERS_ROOT: f.root }, killSignal: 'SIGKILL' });
+      if (result.pid) checkSpawns++;
+      decoderSpawns += result.stderr?.match(/^petdex decoder launch$/gm)?.length ?? 0;
+      return result;
+    };
     const good = run(frame); assertChildStatus(good, 0, good.stderr);
     assert.deepEqual(JSON.parse(good.stdout), { id: 'synthetic-pet', loaded: true, reason: null, warnings: [] });
+    assert.equal(good.stderr, 'petdex decoder launch\n');
     fs.writeFileSync(join(result.folder, `sheet.${ext}`), bytes.subarray(0, 16));
     const broken = run(frame); assertChildStatus(broken, 0, broken.stderr); assert.equal(JSON.parse(broken.stdout).loaded, false);
+    assert.equal(broken.stderr, '');
     t.diagnostic(`sheetBytes=${bytes.length} frameBytes=${Buffer.byteLength(JSON.stringify(frame))}`);
   });
+  t.diagnostic(`checkSpawns=${checkSpawns} decoderSpawns=${decoderSpawns} nativeHelperSpawns=${checkSpawns + decoderSpawns}`);
   t.diagnostic(`hostBytes=${fs.statSync(binary).size} cwebp=${encoder.stdout.trim()}`);
 });

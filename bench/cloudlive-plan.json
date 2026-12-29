@@ -1,0 +1,25 @@
+{
+  "suite": "world", "task": "textedit-edit", "runtime": "own", "model": "claude-haiku-5-5",
+  "cwd": "arm", "fixture": "fixture", "receipt": "receipt.json", "log": "events.jsonl", "result": "result.json",
+  "preflightTrace": "preflight-trace",
+  "pathsRelativeTo": "run",
+  "command": ["<claude>", "-p", "<hi or task prompt>", "--plugin-dir", "<checkout>/plugins/sleight",
+    "--mcp-config", "<run>/mcp.json", "--settings", "<run>/settings.json",
+    "--allowedTools", "mcp__plugin_sleight_computer__js,mcp__plugin_sleight_computer__js_reset,mcp__plugin_sleight_computer__open_file,mcp__plugin_sleight_computer__select_window",
+    "--disallowedTools", "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Glob,Grep,Read,Skill",
+    "--setting-sources", "", "--tools", "", "--disable-slash-commands", "--no-session-persistence",
+    "--permission-prompts", "none", "--no-chrome", "--output-format", "stream-json", "--verbose",
+    "--model", "claude-haiku-5-5", "--effort", "high"],
+  "server": "plugin:sleight:computer",
+  "serverCommand": "<checkout>/bench/approval-server.sh --suite world --tasks [\"textedit-edit\"]",
+  "host": ["HOME", "PATH", "TMPDIR", "USER", "LOGNAME", "LANG", "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy"],
+  "env": {
+    "CLAUDE_CONFIG_DIR": "<run>/config", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1",
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false", "BENCH_ROOT": "<checkout>", "BENCH_SUITE": "world",
+    "BENCH_WORLD_TASKS": "[\"textedit-edit\"]", "BENCH_ARM_SERVERS": "[\"plugin:sleight:computer\"]",
+    "BENCH_APPROVAL_STOP": "<run>/approval-stop", "SLEIGHT_RUNTIME": "own", "SLEIGHT_HAND": "0",
+    "SLEIGHT_REMOTE_APPROVALS": "0", "SLEIGHT_APPROVAL_PROMPT": "client", "SLEIGHT_SURFACES": "computer",
+    "SLEIGHT_TURBO": "0", "SLEIGHT_TRACE": "<run>/trace"
+  }
+}

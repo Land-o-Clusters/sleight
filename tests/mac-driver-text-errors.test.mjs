@@ -5,8 +5,7 @@ import { formatMacDriverError, personWaitNotice, PERSON_POINTER_NOTICE } from '.
 test('default keyboard failure text adds fixed recovery without experiment diagnostics', () => {
   const expected = 'sleight: KEY_FOCUS_UNAVAILABLE: The target app did not enter or leave the required keyboard focus state.' +
     ' delivery=sent-unverified; retry=read-first; personTookOver=false;' +
-    ' next=read-again: Read the current app state and choose the next step from that read.' +
-    ' Read the app state before repeating any input.' +
+    ' next=read-again: The app state may have changed.' +
     ' Read the window again; ask the user to restore its keyboard focus if needed. sleight never takes focus.';
   for (const method of ['pressKey', 'typeText', 'modifiers']) {
     for (const focusChanged of [false, true]) {

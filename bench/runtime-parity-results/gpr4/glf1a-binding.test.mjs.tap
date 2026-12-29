@@ -1,0 +1,174 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a completed plain press writes the record; the next press reads seeded from it and both are sent bound
+ok 1 - a completed plain press writes the record; the next press reads seeded from it and both are sent bound
+  ---
+  duration_ms: 70.761917
+  type: 'test'
+  ...
+# Subtest: fence cell-fence: a mismatching record reads in full
+ok 2 - fence cell-fence: a mismatching record reads in full
+  ---
+  duration_ms: 1.601375
+  type: 'test'
+  ...
+# Subtest: fence epoch: a mismatching record reads in full
+ok 3 - fence epoch: a mismatching record reads in full
+  ---
+  duration_ms: 1.493458
+  type: 'test'
+  ...
+# Subtest: fence helper-epoch: a mismatching record reads in full
+ok 4 - fence helper-epoch: a mismatching record reads in full
+  ---
+  duration_ms: 1.929708
+  type: 'test'
+  ...
+# Subtest: fence generation: a mismatching record reads in full
+ok 5 - fence generation: a mismatching record reads in full
+  ---
+  duration_ms: 5.896
+  type: 'test'
+  ...
+# Subtest: fence observation: a mismatching record reads in full
+ok 6 - fence observation: a mismatching record reads in full
+  ---
+  duration_ms: 3.65625
+  type: 'test'
+  ...
+# Subtest: fence sequence: a mismatching record reads in full
+ok 7 - fence sequence: a mismatching record reads in full
+  ---
+  duration_ms: 4.52075
+  type: 'test'
+  ...
+# Subtest: fence readid-params: a mismatching record reads in full
+ok 8 - fence readid-params: a mismatching record reads in full
+  ---
+  duration_ms: 3.499417
+  type: 'test'
+  ...
+# Subtest: fence readid-entry: a mismatching record reads in full
+ok 9 - fence readid-entry: a mismatching record reads in full
+  ---
+  duration_ms: 4.594042
+  type: 'test'
+  ...
+# Subtest: fence menus: a mismatching record reads in full
+ok 10 - fence menus: a mismatching record reads in full
+  ---
+  duration_ms: 5.618917
+  type: 'test'
+  ...
+# Subtest: reuse expires after three seeded reads since the last full read
+ok 11 - reuse expires after three seeded reads since the last full read
+  ---
+  duration_ms: 11.6105
+  type: 'test'
+  ...
+# Subtest: reuse expires 10 s after the last full read, however few presses
+ok 12 - reuse expires 10 s after the last full read, however few presses
+  ---
+  duration_ms: 6.523875
+  type: 'test'
+  ...
+# Subtest: every request to the parent consumes the record
+ok 13 - every request to the parent consumes the record
+  ---
+  duration_ms: 11.010708
+  type: 'test'
+  ...
+# Subtest: requireRead ends the record
+ok 14 - requireRead ends the record
+  ---
+  duration_ms: 2.601917
+  type: 'test'
+  ...
+# Subtest: a target the previous read judged consequential is never seeded; one this read judges so is never sent bound
+ok 15 - a target the previous read judged consequential is never seeded; one this read judges so is never sent bound
+  ---
+  duration_ms: 4.284459
+  type: 'test'
+  ...
+# Subtest: a person who is not exactly quiet is sent today's way, without the bound flag
+ok 16 - a person who is not exactly quiet is sent today's way, without the bound flag
+  ---
+  duration_ms: 3.575291
+  type: 'test'
+  ...
+# Subtest: a STALE_ELEMENT refusal sets three unseeded and unbound presses, then both return
+ok 17 - a STALE_ELEMENT refusal sets three unseeded and unbound presses, then both return
+  ---
+  duration_ms: 5.53725
+  type: 'test'
+  ...
+# Subtest: the off switch: off by default, SLEIGHT_GLIDE_BIND=1 turns it on, fake drivers never bind
+ok 18 - the off switch: off by default, SLEIGHT_GLIDE_BIND=1 turns it on, fake drivers never bind
+  ---
+  duration_ms: 3.91075
+  type: 'test'
+  ...
+# Subtest: only standard or unlabelled windows write a record or send bound
+ok 19 - only standard or unlabelled windows write a record or send bound
+  ---
+  duration_ms: 0.7005
+  type: 'test'
+  ...
+# Subtest: 22: Pause, a lost lease, a declined approval and a forbidden target refuse a bound send as today
+ok 20 - 22: Pause, a lost lease, a declined approval and a forbidden target refuse a bound send as today
+  ---
+  duration_ms: 12.486125
+  type: 'test'
+  ...
+# Subtest: a turn end ends the record and the stale count
+ok 21 - a turn end ends the record and the stale count
+  ---
+  duration_ms: 7.258959
+  type: 'test'
+  ...
+# Subtest: plainPress: buttons outside web, table, list, menu and modal containers only
+ok 22 - plainPress: buttons outside web, table, list, menu and modal containers only
+  ---
+  duration_ms: 2.549708
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 436.304333

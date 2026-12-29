@@ -134,6 +134,18 @@ export const calculatorNodes = () => [
   { depth: 2, role: 'button', name: 'Equals', id: 'equalButton', actions: ['Invoke'] },
 ];
 const clean = value => String(value ?? '').slice(0, 16384).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+// Windows keeps Format characters and noncharacters, as its old Clean did.
+// Only LF, CR, tab and backslash gain escapes in a Value.
+export function windowsTreeValue(value) {
+  let output = '';
+  for (const scalar of String(value ?? '')) {
+    const escaped = ({ '\n': '\\n', '\r': '\\r', '\t': '\\t', '\\': '\\\\' })[scalar] ??
+      scalar.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+    if (output.length + escaped.length > 16384) break;
+    output += escaped;
+  }
+  return output;
+}
 // Executable reference for the C# serializer. Native equivalence needs --driver-selftest on Windows.
 export function serializeFixtureTree(title, app, nodes) {
   const lines = [`Window: ${JSON.stringify(clean(title))}, App: ${clean(app)}.`], map = new Map();
@@ -156,7 +168,7 @@ export function serializeFixtureTree(title, app, nodes) {
     if (node.expanded === 0) line += ' (collapsed)';
     if (node.expanded === 1) line += ' (expanded)';
     if (node.id) line += ', ID: ' + clean(node.id);
-    if (!node.password && node.value) line += ', Value: ' + clean(node.value);
+    if (!node.password && node.value) line += ', Value: ' + windowsTreeValue(node.value);
     else if (!node.password && node.rangeValue != null) line += ', Value: ' + node.rangeValue;
     if (!node.password && node.help) line += ', Help: ' + clean(node.help);
     if (node.actions?.length) line += ', Secondary Actions: ' + node.actions.join(', ');
@@ -193,7 +205,8 @@ function run() {
   if (scenario === 'safety-forbidden') { windows[0].image = 'C:\\Apps\\WindowsTerminal.exe'; windows[0].app = 'Windows Terminal'; }
   if (scenario === 'safety-elevated') { windows[0].refused = 'ELEVATED_TARGET'; windows[0].integrity = 'high'; }
   if (scenario === 'safety-own-host') windows[0].refused = 'OWN_HOST';
-  let buffer = '', readId = 0, latestWindow, nodes, sum = '', note = 'Hello 日本 🪄';
+  let buffer = '', readId = 0, latestWindow, nodes, sum = '', note = scenario === 'value-format'
+    ? '👩\u200d💻 می\u200cروم\ufeff\u{e0001}\n\t\\n' : 'Hello 日本 🪄';
   const read = found => {
     latestWindow = found;
     nodes = found.app === 'Notepad' ? notepadNodes() : calculatorNodes();
@@ -256,7 +269,7 @@ function run() {
         if (found.refused) { error(found.refused); continue; }
         if (r.params.processStart && r.params.processStart !== found.processStart) { error('IDENTITY_CHANGED'); continue; }
         result = r.method === 'verifyWindowIdentity' ? { window: found } : read(found);
-        if (scenario === 'safety-changed' && r.method === 'verifyWindowIdentity' && readId > 0)
+        if (scenario === 'safety-changed' && r.method === 'getAXState' && readId > 1)
           result = { window: { ...found, image: 'C:\\Other\\replacement.exe' } };
         if (['getScreenshot', 'getAXStateAndScreenshot'].includes(r.method)) {
           const refusal = { 'capture-own-host': 'OWN_HOST', 'capture-elevated': 'ELEVATED_TARGET', 'capture-changed': 'IDENTITY_CHANGED' }[scenario];

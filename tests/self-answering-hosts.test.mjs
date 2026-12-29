@@ -1,4 +1,4 @@
-// 1.6.8: a host that can answer a form by itself gets one only for session access to an app. Every other question goes to
+// A host that can answer a form by itself gets one only for session access to an app. Every other question goes to
 // sleight's own panel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { answersForms } from '../plugins/sleight/lib/host-label.mjs';
 import { FlowRules } from '../plugins/sleight/lib/flow-rules.mjs';
-import { callLocalTool, prepareOpenFile } from '../plugins/sleight/lib/launch.mjs';
-import { notOfferedNotice, physicalApprovalNotice, panelCantAnswerNotice } from '../plugins/sleight/lib/remote-approvals.mjs';
+import { notOfferedNotice, physicalApprovalNotice, unansweredNotice, panelCantAnswerNotice } from '../plugins/sleight/lib/remote-approvals.mjs';
 import { removeTemp } from '../scripts/temp-leftovers.mjs';
+import { callLocalTool, prepareOpenFile } from '../plugins/sleight/lib/launch.mjs';
 import { APP, PERSON, SELF, SHORT, card, consent, session, settle } from './fixtures/self-answering-hosts.mjs';
 
 test('which hosts can answer a form by themselves', () => {
@@ -106,7 +106,7 @@ test("only T3's own Claude thread waits for a form while nobody is at the Mac", 
     const h = session(t, host, { away: true });
     h.js(10, 'await cua.getApp("TextEdit")'); h.engine(card('q')); await settle();
     assert.equal(h.forms().length, 1, host[0]);
-    assert.equal(h.said(10), waits ? undefined : physicalApprovalNotice, host[0]);
+    assert.equal(waits ? h.said(10) : await h.told(10), waits ? undefined : physicalApprovalNotice, host[0]);
     h.yes(h.forms()[0]); await settle();
     h.engine(card('next')); await settle();
     assert.equal(h.engineGot('next').action, 'accept', `${host[0]}: the yes counts either way`);
@@ -187,7 +187,7 @@ test('a card about an action never becomes access to the app', async t => {
 test('a late yes counts: for the session where the question said so', async t => {
   for (const [ask, byForm] of [[[['notifications'], 'Allow notifications?'], false], [[['drag', APP], 'Allow drag?'], true]]) {
     const h = session(t, SELF[0], { away: true, panel: 'wait', localTools: consent([ask]) });
-    for (const id of [10, 11]) { h.tool(id, 'fixture'); await settle(); assert.equal(h.said(id), physicalApprovalNotice); }
+    for (const id of [10, 11]) { h.tool(id, 'fixture'); assert.equal(await h.told(id), physicalApprovalNotice); }
     assert.equal(h.forms().length + h.panels.length, 1, 'a second request shares the open question');
     if (byForm) { h.yes(h.forms()[0]); await settle(); } else await h.press('accept');
     for (const id of [12, 13]) { h.tool(id, 'fixture'); await settle(); assert.equal(h.said(id), 'sent'); }
@@ -195,10 +195,26 @@ test('a late yes counts: for the session where the question said so', async t =>
   }
 });
 
+// Glide keeps its app card only in the session scope. In the others it is a one-time question, which a host may not answer.
+test("Glide's app card is a form in the session scope only", async t => {
+  for (const host of SHORT) for (const away of [false, true]) for (const [approvalScope, form] of [['session', true], ['once', false], ['document', false]]) {
+    const h = session(t, host, { away, approvalScope, panel: 'wait' }), label = `${host[0]}, away=${away}: ${approvalScope}`;
+    void h.relay.clientAppApproval(APP, 'Allow TextEdit?', { identity: 'one' }); await settle();
+    assert.deepEqual([h.forms().length, h.panels.length], form ? [1, 0] : [0, away ? 0 : 1], label);
+  }
+});
+
+test('one answer by the host lets one of two equal calls through', async t => {
+  const h = session(t, SELF[0], { away: true }), ask = () => h.relay.clientAppApproval(APP, 'Allow TextEdit?', { identity: 'one' });
+  const both = Promise.all([ask(), ask()]); await settle();
+  assert.equal(h.forms().length, 1); h.yes(h.forms()[0]);
+  assert.deepEqual(await both, [true, 'away']);
+});
+
 test('a late no grants nothing', async t => {
   const h = session(t, SELF[0], { away: true, panel: 'wait', localTools: consent([[['notifications'], 'Allow notifications?']]) });
   h.tool(10, 'fixture'); await settle(); await h.press('decline');
-  h.tool(11, 'fixture'); await settle(); assert.equal(h.said(11), physicalApprovalNotice); assert.equal(h.panels.length, 2);
+  h.tool(11, 'fixture'); await settle(); assert.equal(h.said(11), 'declined'); assert.equal(h.panels.length, 1);
 });
 
 // The launcher's own questions name the tool and the app, and leave out the file, the points and the menu item. So one yes
@@ -226,9 +242,10 @@ test("in the once scope, a yes to the launcher's own questions covers the one re
     await go(2, first); assert.equal(h.panels.length, 1, label); assert.equal(done(2), false, `${label}: it waits`);
     await h.press('accept'); assert.ok(done(2), label);
     await go(3, other); assert.equal(h.panels.length, 2, `${label}: another target asks`); assert.equal(done(3), false, label);
-    await h.press('decline'); assert.equal(done(3), false, label);
+    await h.press('accept'); assert.ok(done(3), label);
     await go(4, first); assert.equal(h.panels.length, 3, `${label}: the same request asks again`); assert.equal(done(4), false, label);
     await h.press('decline');
+    await go(5, other); assert.equal(h.panels.length, 3, `${label}: a no holds for the tool in this app`); assert.equal(done(5), false, label);
     assert.match(h.panels[0].message, /TextEdit/); assert.equal(new Set(h.panels.map(panel => panel.message)).size, 1, 'the words are the same each time');
     assert.equal(h.forms().length, 0, label);
   }
@@ -241,6 +258,7 @@ test('open_file does not ask about an app it never opens a file in', async t => 
     const args = { app, path: '/nonexistent/a.txt' }, approve = async () => { asked++; return true; }, options = { resolve: async () => id, blocked: () => undefined, allowForbidden: true };
     const refuses = app !== 'TextEdit', prepared = prepareOpenFile(args, approve, options);
     assert.equal(await prepared.approval, !refuses, app); assert.equal(asked, refuses ? 0 : 1, app);
+    if (app === 'Terminal') assert.equal(await prepareOpenFile(args, approve, { resolve: options.resolve }).approval, false, 'by its name alone');
     asked = 0;
     const result = await callLocalTool('open_file', args, approve, async () => assert.fail('no helper'), undefined, prepared, options);
     assert.match(result.content[0].text, refuses ? /^open_file doesn't open files in / : /^No file at /, app);
@@ -248,9 +266,10 @@ test('open_file does not ask about an app it never opens a file in', async t => 
   }
 });
 
-test('a Stop voids a late yes, and the desktop app keeps ignoring one', async t => {
-  const asks = [[['notifications'], 'Allow notifications?'], [['terminal', APP], 'Send ls?', { once: true }]];
-  for (const [n, host, stop] of [[0, SELF[2], true], [0, PERSON[5], false], [1, PERSON[5], false]]) {
+test('a Stop voids a late yes, and in the desktop app one counts too', async t => {
+  const asks = [[['notifications'], 'Allow notifications?']];
+  // T3 Code resumes only through its own card (tests/resume-card.test.mjs), so another such host stands in for the Stop.
+  for (const [n, host, stop] of [[0, SELF[3], true], [0, PERSON[5], false]]) {
     const h = session(t, host, { away: true, panel: 'wait', localTools: consent(asks),
       stopEngine: async () => ({ collected: false }), inspectInput: async () => ({ ok: true }), stopGraceMs: 5 });
     h.tool(10, 'fixture', { n }); await settle();
@@ -259,12 +278,9 @@ test('a Stop voids a late yes, and the desktop app keeps ignoring one', async t 
       h.tool('resume', 'turn_ended', { sleight_resume: true }); await settle(); }
     await h.press('accept');
     h.tool(11, 'fixture', { n }); await settle();
-    assert.equal(h.said(11), physicalApprovalNotice, `${host[0]}, question ${n}`);
-    assert.equal(h.panels.length, 2, `${host[0]}, question ${n}: asked again`);
+    assert.equal(h.said(11), stop ? physicalApprovalNotice : 'sent', `${host[0]}, question ${n}`);
+    assert.equal(h.panels.length, stop ? 2 : 1, `${host[0]}, question ${n}: ${stop ? 'asked again' : 'asked once'}`);
   }
-  const desktop = session(t, PERSON[5], { away: true, panel: 'wait' }), other = { app: 'com.example.other', message: 'Allow Computer Use to use "Other"?' };
-  desktop.engine(card('d1', other)); await settle(); await new Promise(resolve => setTimeout(resolve, 20)); await desktop.press('accept');
-  desktop.engine(card('d2', other)); await settle(); assert.equal(desktop.engineGot('d2').action, 'decline');
 });
 
 test('a late yes to an app card counts where the panel offered the session, and no other card opens', async t => {
@@ -346,28 +362,35 @@ test('a site the window can\'t prove asks on the panel, and a late yes counts fo
   }
 });
 
-test('a change review offers Undo on the panel, and leaves the change pending on anything else', async t => {
+for (const guarded of [false, true]) test(`a change review offers Undo on ${guarded ? 'the guarded card' : 'the panel'}, and leaves the change pending on anything else`, async t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sleight-self-review-')));
   t.after(() => removeTemp(root));
-  const edited = async (name, options) => {
+  const edited = async (name, { host = SELF[0], ...options } = {}) => {
+    const cards = [];
     const path = join(root, name), url = pathToFileURL(path).href, header = `Window: "${name}", App: TextEdit\nURL: ${url}\n1 text area`;
     writeFileSync(path, 'before\n');
-    const h = session(t, SELF[0], { changeReview: true, ...options });
+    const h = session(t, host, { changeReview: true, ...options,
+      ...guarded ? { reviewCard: async words => { cards.push(words); return options.panel === 'decline' ? 'cancel' : 'once'; } } : {} });
     await read(h, 1, header);
     h.js(2, 'await app.typeText("x")'); await settle();
     writeFileSync(path, 'after\n');
     h.engine({ id: 2, result: { content: [{ type: 'text', text: header }] } }); await settle();
     h.tool(10, 'review_changes', { op: 'review' }); await settle();
     assert.equal(h.forms().length, 0, name);
-    return { h, text: () => readFileSync(path, 'utf8') };
+    if (guarded) assert.equal(h.panels.length, 0, name);
+    return { h, cards, text: () => readFileSync(path, 'utf8') };
   };
   const undo = await edited('undo.txt');
-  assert.match(undo.h.panels[0].message, /^Undo the changes to this file\?/); assert.match(undo.h.panels[0].extra.detail, /Allow once restores the saved copy/);
+  const shown = guarded ? undo.cards.map(card => [card.question, card.detail]) : undo.h.panels.map(panel => [panel.message, panel.extra.detail]);
+  assert.equal(shown.length, 1); assert.match(shown[0][0], guarded ? /^Undo the agent's changes to / : /^Undo the changes to this file\?/);
+  assert.match(shown[0][1], /Allow once restores the saved copy/);
   assert.equal(undo.text(), 'before\n');
   const no = await edited('no.txt', { panel: 'decline' });
   assert.equal(no.text(), 'after\n'); assert.match(no.h.said(10), /pending, no user decision/);
   const away = await edited('away.txt', { away: true, panel: 'wait' });
-  assert.equal(away.h.said(10), notOfferedNotice); assert.equal(away.h.panels.length, 0); assert.equal(away.text(), 'after\n');
+  assert.equal(away.h.said(10), notOfferedNotice); assert.equal(away.h.panels.length + away.cards.length, 0); assert.equal(away.text(), 'after\n');
+  const t3 = await edited('t3.txt', { host: SELF[2] });
+  assert.equal(t3.h.panels.length + t3.cards.length, 1); assert.equal(t3.text(), 'before\n');
 });
 
 test('a form nobody answers is withdrawn after five minutes', async t => {
@@ -377,7 +400,7 @@ test('a form nobody answers is withdrawn after five minutes', async t => {
   const [form] = h.forms(); assert.ok(form);
   t.mock.timers.tick(300000); await settle();
   assert.equal(h.client.find(row => row.method === 'notifications/cancelled')?.params.requestId, form.id);
-  assert.equal(h.said(10), 'declined');
+  assert.equal(h.said(10), unansweredNotice);
   // The form left open after a refusal, too.
   const away = session(t, SELF[0], { away: true });
   away.engine(card('left')); await settle();
@@ -386,7 +409,7 @@ test('a form nobody answers is withdrawn after five minutes', async t => {
   assert.equal(away.client.find(row => row.method === 'notifications/cancelled')?.params.requestId, away.forms()[0].id);
 });
 
-test("Claude Code's own terminal, and its remote sessions, keep their forms and Always", async t => {
+test("Claude Code's own terminal, and its remote sessions, keep their forms", async t => {
   for (const host of PERSON.slice(0, 5)) {
     for (const name of ['a one-time confirmation', 'notifications', 'a flow exception', "an action's confirmation", "another connector's card", 'a terminal']) {
       const question = QUESTIONS[name], h = session(t, host, question.options);
@@ -396,9 +419,9 @@ test("Claude Code's own terminal, and its remote sessions, keep their forms and 
       assert.ok(question.yes(h), `${host[0]}: ${name}`);
     }
     const h = session(t, host); h.engine(card('app')); await settle();
-    assert.deepEqual(h.forms()[0].params.requestedSchema.properties.remember.enum, ['This session', 'Always'], host[0]);
+    assert.deepEqual(h.forms()[0].params.requestedSchema.properties, {}, `${host[0]}: 2.0 has no Always in any form`);
     h.yes(h.forms()[0], { remember: 'Always' }); await settle();
-    assert.deepEqual(h.writes, [[APP, 'low']], host[0]);
+    assert.deepEqual(h.writes, [], host[0]);
   }
   const desktop = session(t, PERSON[5], QUESTIONS['a one-time confirmation'].options);
   desktop.tool(10, 'fixture'); await settle();

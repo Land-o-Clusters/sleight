@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRelayHand } from '../plugins/sleight/lib/hand/relay-hand.mjs';
+import { createRelayHand } from '../plugins/sleight/lib/legacy-engine/hand/relay-hand.mjs';
 import { GUARD_READ_MS, WRITE_MS } from '../plugins/sleight/lib/hand/planner.mjs';
 
 const BOUNDS = { X: 100, Y: 200, Width: 656, Height: 422 };

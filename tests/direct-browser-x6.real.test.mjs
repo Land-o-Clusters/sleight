@@ -73,18 +73,5 @@ test('headless worker records twenty opens, skips quiet viewport reads and settl
   t.diagnostic(JSON.stringify({ viewportMs, waitMs, openTimingsMs: timings }));
   const cleanup = await session.close();
   assert.deepEqual(cleanup, { revoked: true, cleanup: [] });
-  const oldFlag = process.env.SLEIGHT_LB12;
-  process.env.SLEIGHT_LB12 = '0';
-  t.after(() => { if (oldFlag === undefined) delete process.env.SLEIGHT_LB12; else process.env.SLEIGHT_LB12 = oldFlag; });
-  const control = await createSession({ origins: [origin], taskMessage: 'Resize this local fixture.' });
-  t.after(() => control.close());
-  const first = await control.call({ name: 'browser_open', arguments: { url: origin } });
-  assert.equal(first.isError, false, first.text);
-  const controlStart = performance.now();
-  const changed = await control.call({ name: 'browser_act', arguments: { tab: /^(t\w+)/.exec(first.text)[1],
-    steps: [{ do: 'viewport', width: 390, height: 844 }], observe: 'none' } });
-  assert.equal(changed.isError, false, changed.text);
-  assert.match(changed.text, /viewport 390x844/);
-  t.diagnostic(JSON.stringify({ controlViewportMs: performance.now() - controlStart, viewportMs }));
-  assert.deepEqual(await control.close(), { revoked: true, cleanup: [] });
+
 });

@@ -1,0 +1,298 @@
+TAP version 13
+# Subtest: setValue keeps binding and arguments separate from transport options
+ok 1 - setValue keeps binding and arguments separate from transport options
+  ---
+  duration_ms: 3.991791
+  type: 'test'
+  ...
+# Subtest: setValue keeps binding and arguments separate from transport options
+ok 2 - setValue keeps binding and arguments separate from transport options
+  ---
+  duration_ms: 0.534083
+  type: 'test'
+  ...
+# Subtest: setValue keeps binding and arguments separate from transport options
+ok 3 - setValue keeps binding and arguments separate from transport options
+  ---
+  duration_ms: 0.409
+  type: 'test'
+  ...
+# Subtest: selectText keeps binding and arguments separate from transport options
+ok 4 - selectText keeps binding and arguments separate from transport options
+  ---
+  duration_ms: 0.667375
+  type: 'test'
+  ...
+# Subtest: performSecondaryAction keeps binding and arguments separate from transport options
+ok 5 - performSecondaryAction keeps binding and arguments separate from transport options
+  ---
+  duration_ms: 0.390583
+  type: 'test'
+  ...
+# Subtest: paste keeps binding and arguments separate from transport options
+ok 6 - paste keeps binding and arguments separate from transport options
+  ---
+  duration_ms: 0.259709
+  type: 'test'
+  ...
+# Subtest: paste keeps binding and arguments separate from transport options
+ok 7 - paste keeps binding and arguments separate from transport options
+  ---
+  duration_ms: 0.240125
+  type: 'test'
+  ...
+# Subtest: setValue rejects malformed [true,"v"] before helper preparation
+ok 8 - setValue rejects malformed [true,"v"] before helper preparation
+  ---
+  duration_ms: 0.323625
+  type: 'test'
+  ...
+# Subtest: setValue rejects malformed [2,null] before helper preparation
+ok 9 - setValue rejects malformed [2,null] before helper preparation
+  ---
+  duration_ms: 0.118458
+  type: 'test'
+  ...
+# Subtest: setValue rejects malformed [2,{}] before helper preparation
+ok 10 - setValue rejects malformed [2,{}] before helper preparation
+  ---
+  duration_ms: 0.124125
+  type: 'test'
+  ...
+# Subtest: setValue rejects malformed [2,null] before helper preparation
+ok 11 - setValue rejects malformed [2,null] before helper preparation
+  ---
+  duration_ms: 0.087459
+  type: 'test'
+  ...
+# Subtest: setValue rejects malformed [[1,2],"v"] before helper preparation
+ok 12 - setValue rejects malformed [[1,2],"v"] before helper preparation
+  ---
+  duration_ms: 0.089959
+  type: 'test'
+  ...
+# Subtest: setValue rejects malformed [{"id":"x","label":"x"},"v"] before helper preparation
+ok 13 - setValue rejects malformed [{"id":"x","label":"x"},"v"] before helper preparation
+  ---
+  duration_ms: 0.076958
+  type: 'test'
+  ...
+# Subtest: selectText rejects malformed [2,""] before helper preparation
+ok 14 - selectText rejects malformed [2,""] before helper preparation
+  ---
+  duration_ms: 0.064791
+  type: 'test'
+  ...
+# Subtest: selectText rejects malformed [2,"x",{"selectionType":"all"}] before helper preparation
+ok 15 - selectText rejects malformed [2,"x",{"selectionType":"all"}] before helper preparation
+  ---
+  duration_ms: 0.072416
+  type: 'test'
+  ...
+# Subtest: selectText rejects malformed [2,"x",{"prefix":1}] before helper preparation
+ok 16 - selectText rejects malformed [2,"x",{"prefix":1}] before helper preparation
+  ---
+  duration_ms: 0.075833
+  type: 'test'
+  ...
+# Subtest: selectText rejects malformed [2,"x",{"unknown":true}] before helper preparation
+ok 17 - selectText rejects malformed [2,"x",{"unknown":true}] before helper preparation
+  ---
+  duration_ms: 0.070083
+  type: 'test'
+  ...
+# Subtest: performSecondaryAction rejects malformed [2,""] before helper preparation
+ok 18 - performSecondaryAction rejects malformed [2,""] before helper preparation
+  ---
+  duration_ms: 0.067375
+  type: 'test'
+  ...
+# Subtest: paste rejects malformed ["text",{"format":"other"}] before helper preparation
+ok 19 - paste rejects malformed ["text",{"format":"other"}] before helper preparation
+  ---
+  duration_ms: 0.054625
+  type: 'test'
+  ...
+# Subtest: paste rejects malformed ["text",{"preserve":false}] before helper preparation
+ok 20 - paste rejects malformed ["text",{"preserve":false}] before helper preparation
+  ---
+  duration_ms: 0.062042
+  type: 'test'
+  ...
+# Subtest: paste rejects malformed [null] before helper preparation
+ok 21 - paste rejects malformed [null] before helper preparation
+  ---
+  duration_ms: 0.057416
+  type: 'test'
+  ...
+# Subtest: raw semantic requests use the same validation and cannot supply clipboard authority
+ok 22 - raw semantic requests use the same validation and cannot supply clipboard authority
+  ---
+  duration_ms: 0.1095
+  type: 'test'
+  ...
+# Subtest: semantic calls remain unavailable until the helper explicitly advertises them
+ok 23 - semantic calls remain unavailable until the helper explicitly advertises them
+  ---
+  duration_ms: 0.524375
+  type: 'test'
+  ...
+# Subtest: ambiguous selection keeps numeric count in the error and never retries
+ok 24 - ambiguous selection keeps numeric count in the error and never retries
+  ---
+  duration_ms: 0.459542
+  type: 'test'
+  ...
+# Subtest: invalid match count -1 retires before replay
+ok 25 - invalid match count -1 retires before replay
+  ---
+  duration_ms: 0.219375
+  type: 'test'
+  ...
+# Subtest: invalid match count 1 retires before replay
+ok 26 - invalid match count 1 retires before replay
+  ---
+  duration_ms: 0.137458
+  type: 'test'
+  ...
+# Subtest: invalid match count 1.5 retires before replay
+ok 27 - invalid match count 1.5 retires before replay
+  ---
+  duration_ms: 0.147125
+  type: 'test'
+  ...
+# Subtest: invalid match count null retires before replay
+ok 28 - invalid match count null retires before replay
+  ---
+  duration_ms: 0.1145
+  type: 'test'
+  ...
+# Subtest: invalid match count "2" retires before replay
+ok 29 - invalid match count "2" retires before replay
+  ---
+  duration_ms: 0.112125
+  type: 'test'
+  ...
+# Subtest: invalid match count true retires before replay
+ok 30 - invalid match count true retires before replay
+  ---
+  duration_ms: 0.114834
+  type: 'test'
+  ...
+# Subtest: invalid match count 1048577 retires before replay
+ok 31 - invalid match count 1048577 retires before replay
+  ---
+  duration_ms: 0.123875
+  type: 'test'
+  ...
+# Subtest: only a typed pre-input paste contention selects DRIVER_BUSY regardless of provider wording
+ok 32 - only a typed pre-input paste contention selects DRIVER_BUSY regardless of provider wording
+  ---
+  duration_ms: 3.774292
+  type: 'test'
+  ...
+# Subtest: clipboard reservation contention is a busy refusal with safe retry and no replay
+ok 33 - clipboard reservation contention is a busy refusal with safe retry and no replay
+  ---
+  duration_ms: 0.201083
+  type: 'test'
+  ...
+# Subtest: a delivered semantic action carries the existing unconfirmed note when its target vanishes
+ok 34 - a delivered semantic action carries the existing unconfirmed note when its target vanishes
+  ---
+  duration_ms: 0.137291
+  type: 'test'
+  ...
+# Subtest: an unavailable full observation keeps delivered input and attaches the existing note without replay
+ok 35 - an unavailable full observation keeps delivered input and attaches the existing note without replay
+  ---
+  duration_ms: 0.150459
+  type: 'test'
+  ...
+# Subtest: an oversized setValue readback retains its cap metadata and the existing unconfirmed note
+ok 36 - an oversized setValue readback retains its cap metadata and the existing unconfirmed note
+  ---
+  duration_ms: 0.136958
+  type: 'test'
+  ...
+# Subtest: strict unverified delivery preserves its note and untouched clipboard evidence
+ok 37 - strict unverified delivery preserves its note and untouched clipboard evidence
+  ---
+  duration_ms: 0.132917
+  type: 'test'
+  ...
+# Subtest: typed control refusal crosses the client once and selects a fixed recovery reason
+ok 38 - typed control refusal crosses the client once and selects a fixed recovery reason
+  ---
+  duration_ms: 0.189167
+  type: 'test'
+  ...
+# Subtest: invalid control refusal metadata retires the helper: {"textInput":"unknown"}
+ok 39 - invalid control refusal metadata retires the helper: {"textInput":"unknown"}
+  ---
+  duration_ms: 0.129792
+  type: 'test'
+  ...
+# Subtest: invalid control refusal metadata retires the helper: {"delivery":"unknown","retry":"read-first"}
+ok 40 - invalid control refusal metadata retires the helper: {"delivery":"unknown","retry":"read-first"}
+  ---
+  duration_ms: 0.106084
+  type: 'test'
+  ...
+# Subtest: semantic UTF-8 over-limit text refuses before helper preparation
+ok 41 - semantic UTF-8 over-limit text refuses before helper preparation
+  ---
+  duration_ms: 0.248667
+  type: 'test'
+  ...
+# Subtest: UC2F partial text errors preserve verified counts, focus and IME disposition
+ok 42 - UC2F partial text errors preserve verified counts, focus and IME disposition
+  ---
+  duration_ms: 0.285291
+  type: 'test'
+  ...
+# Subtest: UC2F malformed text disposition refuses {"charactersPosted":-1}
+ok 43 - UC2F malformed text disposition refuses {"charactersPosted":-1}
+  ---
+  duration_ms: 0.575958
+  type: 'test'
+  ...
+# Subtest: UC2F malformed text disposition refuses {"charactersPosted":1.5}
+ok 44 - UC2F malformed text disposition refuses {"charactersPosted":1.5}
+  ---
+  duration_ms: 0.111209
+  type: 'test'
+  ...
+# Subtest: UC2F malformed text disposition refuses {"compositionBypassed":"yes"}
+ok 45 - UC2F malformed text disposition refuses {"compositionBypassed":"yes"}
+  ---
+  duration_ms: 0.115958
+  type: 'test'
+  ...
+# Subtest: UC2F malformed text disposition refuses {"textBeliefFallback":1}
+ok 46 - UC2F malformed text disposition refuses {"textBeliefFallback":1}
+  ---
+  duration_ms: 0.096875
+  type: 'test'
+  ...
+# Subtest: UC2F malformed text disposition refuses {"focusChanged":"yes"}
+ok 47 - UC2F malformed text disposition refuses {"focusChanged":"yes"}
+  ---
+  duration_ms: 0.094125
+  type: 'test'
+  ...
+# Subtest: UC2F malformed text disposition refuses {"focusRestored":0}
+ok 48 - UC2F malformed text disposition refuses {"focusRestored":0}
+  ---
+  duration_ms: 0.090875
+  type: 'test'
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 48
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 74.028125

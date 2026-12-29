@@ -11,15 +11,48 @@ struct DriverKeyboardMapping {
     // Safety-only translations never participate in ordinary character mapping.
     var safetyCharacters: [String] = []
 }
-struct DriverKeyboardEvent {
-    let type: String
-    let keyCode: Int
-    let flags: UInt64
-    var unicode: String? = nil
-    var json: DriverObject {
-        var out: DriverObject = ["type": type, "keyCode": keyCode, "flags": flags]
-        if let unicode = unicode { out["unicode"] = unicode }
-        return out
+private struct DriverKeyboardSurfaceChange: Error {}
+final class DriverTextDivergence {
+    var receiver = false
+    var value = false
+    var selection = false
+    var delivered: Int?
+    var recovery: DriverTextRecovery.Attempt?; var replacement: CFTypeRef?
+    private var stopDecision: (source: DriverTextInputSource, basis: StopBasis)?
+    private let personInput: (Bool) -> Bool
+    private let strict, observedTapInput, hasEpoch: () -> Bool
+    private let source: (Bool) -> DriverTextInputSource
+    init(personInput: @escaping (Bool) -> Bool, strict: @escaping () -> Bool,
+         source: @escaping (Bool) -> DriverTextInputSource, observedTapInput: @escaping () -> Bool, hasEpoch: @escaping () -> Bool) {
+        self.personInput = personInput; self.strict = strict; self.source = source; self.observedTapInput = observedTapInput; self.hasEpoch = hasEpoch
+    }
+    var observedInput: Bool { personInput(false) }
+    // Strict mode covers assistive input that the hardware witness may miss.
+    func personCaused() -> Bool { personInput(true) || strict() }
+    private func stopSource(_ fault: DriverFault?, changed: Bool) -> DriverTextInputSource {
+        let input = fault?.disposition["reason"] as? String == "person-active" ? .hid : source(true)
+        if input.witnessed { return input }
+        return (fault?.code == "PERSON_TOOK_OVER" && !changed) || strict() ? .unknown : input
+    }
+    func classify(_ original: DriverFault?) -> DriverFault? {
+        let changed = receiver || value || selection
+        guard changed || original?.code == "PERSON_TOOK_OVER" else { return original }
+        if let original = original, original.code != "PERSON_TOOK_OVER",
+           !original.message.hasPrefix("TARGET_CHANGED step=text-") { return original }
+        let unhealthy = original?.unhealthy == true
+        let input = stopSource(original, changed: changed), basis = stopBasis(input, changed: changed)
+        if basis != .targetChanged {
+            var fault = original.flatMap { $0.code == "PERSON_TOOK_OVER" ? $0 : nil } ?? DriverFault("PERSON_TOOK_OVER", unhealthy: unhealthy, site: .keyboardPersonTookOver)
+            fault.disposition["personTookOver"] = true; fault.inheritRefusal(from: original)
+            return fault
+        }
+        let step = receiver ? "text-receiver" : value ? "text-value" : "text-selection"
+
+        var fault = DriverFault("TARGET_CHANGED", "TARGET_CHANGED step=" + step, unhealthy: unhealthy, site: .keyboardTargetChanged)
+        fault.disposition = original?.disposition ?? [:]
+        fault.disposition["step"] = step; fault.disposition["personTookOver"] = false; fault.disposition["retry"] = "read-first"
+        fault.inheritRefusal(from: original)
+        return fault
     }
 }
 struct DriverKeyboardFault: Error {
@@ -35,29 +68,47 @@ struct DriverKeyboardFault: Error {
     var menuNote: String? = nil
     var personTookOver: Bool? = nil
     var reason: String? = nil
-    var charactersPosted: Int? = nil
-    var compositionBypassed: Bool? = nil
-    var textBeliefFallback: Bool? = nil
     var message: String? = nil
+    var step: String? = nil
+    var focusedNamedElement = false
+    var refusalOrigin: DriverFault? = nil
+    var valueReadback: String? = nil
+    var valueNow: String? = nil
+    var keySendPhases: [[Int]]? = nil
     var json: DriverObject {
         var value: DriverObject = ["code": code, "message": message ?? code, "unhealthy": unhealthy, "delivery": delivery,
-         "retry": delivery == "not-sent" ? "safe" : "read-first",
+         "retry": delivery == "not-sent" && refusalOrigin?.disposition["retry"] as? String != "read-first" ? "safe" : "read-first",
          "personTookOver": personTookOver ?? (code == "PERSON_TOOK_OVER"), "settled": false,
          "cleanupComplete": cleanupComplete, "focusChanged": focusChanged, "focusRestored": focusRestored,
          "menuFallbackCount": menuFallbackCount]
+        if let step = step { value["step"] = step }; if code == "TARGET_CHANGED", step == "text-receiver" { value["textReceiver"] = refusalOrigin?.disposition["textReceiver"] }
+        if focusedNamedElement { value["focusedNamedElement"] = true }
         value["fakeActiveMs"] = fakeActiveMs
         if let count = charactersDelivered { value["charactersDelivered"] = count }
         if let menuNote = menuNote { value["note"] = menuNote }
         if let reason = reason { value["reason"] = reason }
-        if let count = charactersPosted { value["charactersPosted"] = count }
-        if let bypassed = compositionBypassed { value["compositionBypassed"] = bypassed }
-        if let fallback = textBeliefFallback { value["textBeliefFallback"] = fallback }
+        if let readback = valueReadback { value["valueReadback"] = readback }
+        if let now = valueNow, valueReadback == "different" { value["valueNow"] = now }
+        if let keySendPhases { value["keySendPhases"] = keySendPhases }
         if code == "ACTION_UNSUPPORTED" && delivery == "not-sent" { value["clipboard"] = "untouched" }
         return value
     }
 }
 
-// Values stay inside this call. The wire receives counts, never field contents.
+// Fixed diagnostic codes. The payload contains only phase, status and refusal site.
+final class DriverKeySendTrace {
+    enum Phase: Int { case modifierDown = 1, keyDown, keyUp, modifierUp, activation, deactivation, check }
+    enum Status: Int { case posted = 1, refused, failed }
+    private let lock = NSLock()
+    private var rows: [[Int]] = []
+    var receipt: [[Int]] { lock.withLock { rows } }
+    func record(_ phase: Phase, _ status: Status, _ error: Error? = nil) {
+        lock.withLock {
+            if rows.count < 16 { rows.append([phase.rawValue, status.rawValue, (error as? DriverFault)?.diagnosticSite ?? 0]) }
+        }
+    }
+}
+
 struct DriverTextSnapshot {
     let element: CFTypeRef
     let window: CFTypeRef
@@ -84,6 +135,7 @@ struct DriverTextAccess {
     var isElement: (CFTypeRef) -> Bool
     var pid: (CFTypeRef) -> Int32?
     var copy: (CFTypeRef, String, Double) throws -> CFTypeRef?
+    var settable: (CFTypeRef, String, Double) throws -> Bool = { _, _, _ in false }
     static var system: DriverTextAccess {
         DriverTextAccess(application: { AXUIElementCreateApplication($0) },
             isElement: { CFGetTypeID($0) == AXUIElementGetTypeID() }, pid: { element in
@@ -91,12 +143,26 @@ struct DriverTextAccess {
                 return AXUIElementGetPid(element as! AXUIElement, &pid) == .success ? pid : nil
             }, copy: { element, name, remaining in
                 let ax = element as! AXUIElement
-                AXUIElementSetMessagingTimeout(ax, Float(min(0.01, remaining)))
+                AXUIElementSetMessagingTimeout(ax, Float(min(0.1, remaining)))
                 var value: CFTypeRef?
+                DriverGuardPhases.axCopy()
                 let status = AXUIElementCopyAttributeValue(ax, name as CFString, &value)
                 if status == .noValue || status == .attributeUnsupported { return nil }
-                guard status == .success else { throw DriverFault("AX_UNAVAILABLE") }
+                guard status == .success else {
+                    let steps = [kAXRoleAttribute: "text-role", kAXSubroleAttribute: "text-subrole", kAXParentAttribute: "text-parent",
+                        kAXFocusedUIElementAttribute: "text-focus", kAXValueAttribute: "text-value", kAXSelectedTextRangeAttribute: "text-selection"]
+                    var fault = DriverFault("AX_UNAVAILABLE", "AX_UNAVAILABLE step=" + (steps[name] ?? "text-attribute"), site: .keyboardAxUnavailable)
+                    fault.axAttribute = DriverRefusalDiagnostics.attribute(name); fault.axError = status.rawValue; throw fault
+                }
                 return value
+            }, settable: { element, name, remaining in
+                let ax = element as! AXUIElement
+                AXUIElementSetMessagingTimeout(ax, Float(min(0.1, remaining)))
+                var answer = DarwinBoolean(false)
+                let status = AXUIElementIsAttributeSettable(ax, name as CFString, &answer)
+                if status == .noValue || status == .attributeUnsupported { return false }
+                guard status == .success else { var fault = DriverFault("AX_UNAVAILABLE", "AX_UNAVAILABLE step=target-editable", site: .keyboardAxUnavailable2); fault.axAttribute = DriverRefusalDiagnostics.attribute(name); fault.axError = status.rawValue; throw fault }
+                return answer.boolValue
             })
     }
 }
@@ -117,25 +183,112 @@ struct DriverKeyboardMenuItem {
     let title: String?
     let mark: String?
     let metadataValid: Bool
+    let node: DriverNode?
     let press: (Int32, () throws -> Void) throws -> Void
     static func enabledValue(_ value: Any?) -> Bool {
         guard let value = value, CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID() else { return false }
         return (value as? Bool) == true
     }
-    init(attributes: DriverObject, enabled: Any?, press: @escaping (Int32, () throws -> Void) throws -> Void) {
+    init(attributes: DriverObject, enabled: Any?, node: DriverNode? = nil, press: @escaping (Int32, () throws -> Void) throws -> Void) {
         let char = attributes[kAXMenuItemCmdCharAttribute] as? String
         let code = driverInteger(attributes[kAXMenuItemCmdVirtualKeyAttribute])
         let mods = driverInteger(attributes[kAXMenuItemCmdModifiersAttribute])
         let glyph = driverInteger(attributes[kAXMenuItemCmdGlyphAttribute])
         title = attributes[kAXTitleAttribute] as? String; mark = attributes[kAXMenuItemMarkCharAttribute] as? String
         character = char; virtualKey = code; modifiers = mods; self.glyph = glyph
-        self.enabled = Self.enabledValue(enabled); self.press = press
+        self.enabled = Self.enabledValue(enabled); self.press = press; self.node = node
         metadataValid = (attributes[kAXMenuItemCmdCharAttribute] == nil || char != nil) &&
             (attributes[kAXMenuItemCmdVirtualKeyAttribute] == nil || code != nil) &&
             (attributes[kAXMenuItemCmdModifiersAttribute] == nil || mods != nil) &&
             (attributes[kAXMenuItemCmdGlyphAttribute] == nil || glyph != nil) &&
             (attributes[kAXTitleAttribute] == nil || title != nil) &&
             (attributes[kAXMenuItemMarkCharAttribute] == nil || mark != nil)
+    }
+}
+
+// D62 batch A (ggconvA). The keyboard's gate edge. A route posts each down (key, modifier, typed character, select
+// key) through DriverGate.post after it leaves the legacy registry.post closure, so the gate's AX reads never hold the
+// dispatch mutex. The gate keeps the down's Hold; the route's up is DriverGate.unhold of that exact Hold, never new
+// input, and is safe inside a registry release closure. Holds outlive a call (`modifiers` can hold a key across
+// calls). A Hold that Stop or person yield already spent sends nothing. Every route check stays in place (D83).
+final class DriverKeyboardGateEdge {
+    // Production keyboards post through the gate. A keyboard built with an injected event producer (the offline
+    // route fixtures) keeps its own sink.
+    let active: Bool
+    init(active: Bool) { self.active = active }
+    private let lock = NSLock()
+    // The typed downs of a planned call, reserved by the gate before any effect or ticket (Astra r2 #2, ggate2 seam).
+    static func reserve(_ specs: [DriverKeyboardEvent], for request: DriverRequest) throws {
+        let downs = specs.filter(isDown)
+        if !downs.isEmpty { try DriverGate.reserveKeyboard(downs, for: request) }
+    }
+    static func modifier(_ keyCode: Int) -> (name: String, mask: UInt64)? {
+        DriverKeyboard.modifiers.first(where: { $0.value.0 == keyCode }).map { ($0.key, $0.value.1) }
+    }
+    static func isDown(_ spec: DriverKeyboardEvent) -> Bool {
+        if spec.type == "keyDown" { return true }
+        guard spec.type == "flagsChanged", let modifier = modifier(spec.keyCode) else { return false }
+        return spec.flags & modifier.mask != 0
+    }
+    // The typed operand for a planned down. The gate rebuilds and checks the event from the retained request.
+    static func intent(_ spec: DriverKeyboardEvent, receiver: DriverKeyboardReceiverProof) -> Intent {
+        if let modifier = modifier(spec.keyCode) {
+            return .modifier(ModifierKey(keyCode: spec.keyCode, mask: modifier.mask, flags: spec.flags, receiver: receiver,
+                                         edge: spec.type == "keyDown" ? .keyDown : .flagsChanged))
+        }
+        if let text = spec.unicode {
+            return .text(UnicodeChunk(text: text, keyCode: spec.keyCode, flags: spec.flags, receiver: receiver))
+        }
+        return .key(KeyStroke(keyCode: spec.keyCode, flags: spec.flags, receiver: receiver))
+    }
+    // Each planned down gets one gate stroke, shared by its post and by every up callback planned for it (the normal
+    // up and the Stop and cleanup prefixes), so an up can only release that exact down, once (Astra r1 Q3, ggate2
+    // seam). Strokes are planned in order per key code and taken in that order when the route posts. A posted
+    // modifier's stroke outlives the call while it stays held (`modifiers`), so a later call's up still binds to it.
+    private var planned: [Int: [DriverGateKeyboardStroke]] = [:]
+    private var latest: [Int: DriverGateKeyboardStroke] = [:]
+    private var heldModifiers: [Int: DriverGateKeyboardStroke] = [:]
+    private var outstanding = Set<ObjectIdentifier>()
+    private var depth = 0
+    // A new call: plans of an earlier call can never post. Nested calls (select keys run as a copy) keep the plan.
+    func enterCall() {
+        lock.lock(); defer { lock.unlock() }
+        if depth == 0 { planned = [:]; latest = heldModifiers }
+        depth += 1
+    }
+    func leaveCall() { lock.lock(); depth = max(0, depth - 1); lock.unlock() }
+    // Plan time: a down gets its stroke; an up binds to the latest planned (or still held) down of its key code.
+    func plan(_ spec: DriverKeyboardEvent) -> DriverGateKeyboardStroke? {
+        lock.lock(); defer { lock.unlock() }
+        guard Self.isDown(spec) else { return latest[spec.keyCode] }
+        let stroke = DriverGateKeyboardStroke(spec)
+        planned[spec.keyCode, default: []].append(stroke)
+        latest[spec.keyCode] = stroke
+        return stroke
+    }
+    var heldCount: Int { lock.lock(); defer { lock.unlock() }; return outstanding.count }
+    // Call outside registry.post, after the route's own checks and its legacy registry post.
+    func send(_ intent: Intent, keyCode: Int, ticket: DriverGateTicket, belief: DriverGateBeliefProof? = nil) throws {
+        lock.lock()
+        guard var queue = planned[keyCode], !queue.isEmpty else { lock.unlock(); throw DriverInputTicket.missing("keyboard-stroke") }
+        let stroke = queue.removeFirst(); planned[keyCode] = queue
+        lock.unlock()
+        _ = try DriverGate.post(intent, ticket, belief: belief, stroke: stroke)
+        lock.lock(); defer { lock.unlock() }
+        outstanding.insert(ObjectIdentifier(stroke))
+        if Self.modifier(keyCode) != nil { heldModifiers[keyCode] = stroke }
+    }
+    // An up or a modifier release: its own down's stroke. `released` counts only a release the bank posted; a stroke
+    // that was never posted, or that Stop already spent, returns `.absent` (Astra r1 #4, r2 Q5).
+    private var releaseCount = 0
+    var released: Int { lock.lock(); defer { lock.unlock() }; return releaseCount }
+    func release(_ stroke: DriverGateKeyboardStroke?, keyCode: Int) throws {
+        guard let stroke = stroke else { return }
+        let result = try DriverGate.unhold(stroke)
+        lock.lock(); defer { lock.unlock() }
+        outstanding.remove(ObjectIdentifier(stroke))
+        if heldModifiers[keyCode] === stroke { heldModifiers.removeValue(forKey: keyCode) }
+        if result == .posted { releaseCount += 1 }
     }
 }
 
@@ -179,31 +332,31 @@ final class DriverKeyboard {
     static func flags(_ keys: [String]) -> UInt64 { keys.reduce(0) { $0 | modifiers[$1]!.1 } }
     static func validText(_ value: Any?) throws -> String {
         guard let text = value as? String, text.utf16.count <= 16384,
-              !text.unicodeScalars.contains(where: { $0.value < 32 && ![9, 10, 13].contains($0.value) || $0.value == 127 }) else { throw DriverFault("INVALID_PARAMS") }
+              !text.unicodeScalars.contains(where: { $0.value < 32 && ![10, 13].contains($0.value) || $0.value == 127 }) else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams) }
         return text
     }
     static func parse(_ method: String, _ args: [Any]) throws -> Arguments {
-        guard args.count == 1 else { throw DriverFault("INVALID_PARAMS") }
+        guard args.count == 1 else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams2) }
         if method == "typeText" { return Arguments(text: try validText(args[0])) }
         if method == "modifiers" {
             guard let value = args[0] as? DriverObject, Set(value.keys) == Set(["keys", "state"]),
                   let keys = value["keys"] as? [String], !keys.isEmpty, keys.count <= 4,
                   Set(keys).count == keys.count, keys.allSatisfy({ order.contains($0) }),
-                  let state = value["state"] as? String, ["down", "up"].contains(state) else { throw DriverFault("INVALID_PARAMS") }
+                  let state = value["state"] as? String, ["down", "up"].contains(state) else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams3) }
             return Arguments(keys: sorted(keys), state: state)
         }
         guard method == "pressKey", let chord = args[0] as? String, !chord.isEmpty, chord.utf16.count <= 256,
-              !chord.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) || $0.value < 32 || $0.value == 127 }) else { throw DriverFault("INVALID_PARAMS") }
+              !chord.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) || $0.value < 32 || $0.value == 127 }) else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams4) }
         var result = Arguments()
         for part in chord.components(separatedBy: "+") {
-            guard !part.isEmpty, result.key == nil else { throw DriverFault("INVALID_PARAMS") }
+            guard !part.isEmpty, result.key == nil else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams5) }
             let lower = part.lowercased()
             if let mod = modifierAliases[lower] ?? (order.contains(lower) ? lower : nil) {
-                guard !result.keys.contains(mod) else { throw DriverFault("INVALID_PARAMS") }
+                guard !result.keys.contains(mod) else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams6) }
                 result.keys.append(mod)
             } else {
                 let key = keyAliases[lower] ?? named.keys.first(where: { $0.lowercased() == lower }) ?? part
-                guard named[key] != nil || key.unicodeScalars.count == 1 else { throw DriverFault("INVALID_PARAMS") }
+                guard named[key] != nil || key.unicodeScalars.count == 1 else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams7) }
                 result.key = key
             }
         }
@@ -215,6 +368,12 @@ final class DriverKeyboard {
         guard let map = layout[key], (0...127).contains(map.keyCode),
               map.modifiers.allSatisfy({ ["shift", "alt"].contains($0) }), Set(map.modifiers).count == map.modifiers.count else { throw DriverKeyboardIssue("KEY_UNMAPPABLE") }
         return map
+    }
+    func closedSelectLetter(_ first: String) -> String? {
+        let key = first.lowercased()
+        guard key.unicodeScalars.count == 1, key.unicodeScalars.allSatisfy(CharacterSet.letters.contains),
+              let map = try? Self.mapping(key, layout()), map.modifiers.isEmpty else { return nil }
+        return key
     }
     static func stroke(_ code: Int?, _ keys: [String], unicode: String? = nil,
                        strategy: String = "flags-changed", held: [String] = []) -> [DriverKeyboardEvent] {
@@ -241,7 +400,7 @@ final class DriverKeyboard {
     }
     static func plan(_ method: String, _ args: Arguments, layout: [String: DriverKeyboardMapping],
                      strategy: String, held: [String]) throws -> [DriverKeyboardEvent] {
-        guard ["flags-changed", "flags-only", "key-events"].contains(strategy) else { throw DriverFault("INVALID_PARAMS") }
+        guard ["flags-changed", "flags-only", "key-events"].contains(strategy) else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams8) }
         if method == "pressKey" {
             guard let key = args.key else { return stroke(nil, args.keys, held: held) }
             let map = try mapping(key, layout)
@@ -263,21 +422,23 @@ final class DriverKeyboard {
         func flush() {
             if !chunk.isEmpty { result += stroke(0, [], unicode: chunk); chunk = "" }
         }
-        // Iterate Unicode scalars, not Character, so a long combining sequence
-        // cannot exceed the 32 UTF-16-unit event payload bound.
-        for scalar in args.text!.unicodeScalars {
-            let char = String(scalar)
+        // One grapheme is one input unit. Refuse an oversized cluster
+        // before preparing any events.
+        for character in args.text! {
+            let char = String(character)
+            guard char.utf16.count <= 32 else { throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardActionUnsupported) }
             let map: DriverKeyboardMapping?
-            if scalar.value == 10 || scalar.value == 13 { map = DriverKeyboardMapping(keyCode: 36, modifiers: []) }
-            else if scalar.value == 9 { map = DriverKeyboardMapping(keyCode: 48, modifiers: []) }
-            else { map = layout[char] == nil ? nil : try mapping(char, layout) }
+            if char == "\n" || char == "\r" || char == "\r\n" { map = DriverKeyboardMapping(keyCode: 36, modifiers: []) }
+            // Printable text may use the layout, but only the characters classified as activation may post those keys.
+            else if let key = layout[char], ![36, 76].contains(key.keyCode), key.keyCode != 49 || char == " " {
+                map = try mapping(char, layout)
+            } else { map = nil }
             if let map = map { flush(); result += stroke(map.keyCode, sorted(map.modifiers), unicode: char) }
-            else { if chunk.utf16.count + char.utf16.count > 32 { flush() }; chunk += char }
+            else { chunk = char; flush() }
         }
         flush()
         return result
     }
-
     private let layout: () throws -> [String: DriverKeyboardMapping]
     private let makeEvent: (DriverKeyboardEvent) throws -> Send
     private let ladder: () -> String?
@@ -286,64 +447,63 @@ final class DriverKeyboard {
     private let pause: () -> Void
     private let nativeTransport: Bool
     private let focus: DriverFocusBelief?
-    private let textBelief: () -> String?
-    private let textSnapshot: (Int32, String, Double, Bool) throws -> DriverTextSnapshot
-    private let inputMethod: () -> Bool
-    private let menuItems: (DriverRequest, DriverCore, Int32) throws -> [DriverKeyboardMenuItem]
-    private struct Fallback {
-        let args: Arguments
-        let layout: [String: DriverKeyboardMapping]
-        let pid: Int32
-        let text: String
-        let focus: DriverFocusSnapshot?
-        let menu: DriverKeyboardMenuItem
-        let started: Double
-        var deliveryUnconfirmed = false
-    }
-    private var fallback: Fallback?
+    private let hasTextSnapshotAdapter: Bool
+    private let textSnapshot: (Int32, String, Double, Bool, CFTypeRef?) throws -> DriverTextSnapshot
+    private let responderCache: DriverKeyboardResponderCache
     private var shortcutText: String?
     private var held: [String] = []
     private var heldBinding: String? = nil
     private var heldRelease: (() throws -> Void)?
     private var inputRelease: DriverInputRelease?
+    let gateEdge: DriverKeyboardGateEdge
     func releaseHeld() throws {
         guard !held.isEmpty else { heldRelease = nil; return }
         defer { held = []; heldBinding = nil; heldRelease = nil; inputRelease?.clear("keyboard") }
         try heldRelease?()
     }
-
     init(layout: @escaping () throws -> [String: DriverKeyboardMapping] = DriverKeyboard.systemLayout,
          makeEvent: ((DriverKeyboardEvent) throws -> Send)? = nil,
-         ladder: @escaping () -> String? = { ProcessInfo.processInfo.environment["SLEIGHT_DRIVER_KEY_LADDER"] },
-         pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.004) },
+         ladder: @escaping () -> String? = { "flags-changed" },
+         pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.001) },
          focus: DriverFocusBelief? = nil,
-         textBelief: @escaping () -> String? = { ProcessInfo.processInfo.environment["SLEIGHT_DRIVER_TEXT_BELIEF"] },
-         textSnapshot: @escaping (Int32, String, Double, Bool) throws -> DriverTextSnapshot = DriverKeyboard.systemTextSnapshot,
-         inputMethod: @escaping () -> Bool = DriverKeyboard.systemInputMethod,
-         menuItems: ((DriverRequest, DriverCore, Int32) throws -> [DriverKeyboardMenuItem])? = nil,
+         textSnapshot: ((Int32, String, Double, Bool, CFTypeRef?) throws -> DriverTextSnapshot)? = nil,
          intervalGuards: IntervalGuards? = nil,
+         targetSnapshot: ((Int32, String, Double, CFTypeRef?, DriverKeyboardTarget?) throws -> DriverKeyboardTarget)? = nil,
+         responderCache: DriverKeyboardResponderCache = DriverKeyboardResponderCache(),
          beforeInput: @escaping Guard) {
         self.layout = layout; self.ladder = ladder; nativeTransport = makeEvent == nil
+        let edge = DriverKeyboardGateEdge(active: makeEvent == nil)
+        gateEdge = edge
         if let makeEvent = makeEvent { self.makeEvent = makeEvent }
         else {
+            // D62 batch A: production downs post through the gate at their route site with a typed operand. A planned
+            // Send only ever releases a Hold; a down reaching it refuses with nothing sent.
+            // Construction is still checked for every planned event before the first post, as on the base: the plan
+            // fails before any input when an event cannot be built (Astra r1 #3; the gate builds its own at dispatch).
             var source: CGEventSource?
             self.makeEvent = { spec in
                 if source == nil { source = CGEventSource(stateID: .privateState) }
                 guard let source = source else { throw DriverKeyboardIssue("EVENT_CREATE_FAILED") }
-                return try DriverKeyboard.systemEvent(spec, source: source)
+                _ = try DriverKeyboard.systemCGEvent(spec, source: source)
+                // A planned down creates its stroke now; an up binds to its down's stroke now, at plan time.
+                let stroke = edge.plan(spec)
+                return { _ in
+                    guard !DriverKeyboardGateEdge.isDown(spec) else { throw DriverInputTicket.missing("keyboard-down-outside-gate") }
+                    try edge.release(stroke, keyCode: spec.keyCode)
+                }
             }
         }
         self.beforeInput = beforeInput; self.pause = pause
+        let cache = responderCache
+        self.responderCache = cache
         self.intervalGuards = intervalGuards
         self.focus = focus ?? (makeEvent == nil ? DriverFocusBelief() : nil)
-        self.textBelief = textBelief; self.textSnapshot = textSnapshot; self.inputMethod = inputMethod
-        self.menuItems = menuItems ?? { request, core, pid in
-            guard core.inventory.fixture == nil else { throw DriverFault("ACTION_UNSUPPORTED") }
-            return try Self.systemMenuItems(request, pid: pid)
+        hasTextSnapshotAdapter = textSnapshot != nil
+        self.textSnapshot = textSnapshot ?? {
+            try DriverKeyboard.sampleTextSnapshot($0, $1, $2, $3, root: $4, access: .system, cache: cache)
         }
     }
-    // Integration must translate the fault's disposition fields into DriverFault.
-    // Requiring an adapter avoids silently treating a partially sent action as safe.
+    // Translate each keyboard fault with its real delivery disposition.
     func register(in runtime: DriverRuntime, fault: @escaping (DriverKeyboardFault) -> Error) {
         inputRelease = runtime.inputRelease
         runtime.releaseHeldInput = { [self] in try releaseHeld() }
@@ -381,27 +541,59 @@ final class DriverKeyboard {
         }
         return out
     }
-    func handle(_ request: DriverRequest, core: DriverCore) throws -> DriverObject {
-        fallback = nil
+    func handle(_ request: DriverRequest, core: DriverCore, select: DriverClosedSelectKeys? = nil) throws -> DriverObject {
+        let sendTrace = request.params["openLocation"] != nil ? DriverKeySendTrace() : nil
+        var tracePhase: DriverKeySendTrace.Phase?
+        gateEdge.enterCall(); defer { gateEdge.leaveCall() }
         shortcutText = nil
-        var sent = 0, uncertain = false, cleanupComplete = true
-        var charactersDelivered: Int? = request.method == "typeText" ? 0 : nil
+        let fullLaunchAdmission = request.launchAdmission
+        defer { request.launchAdmission = fullLaunchAdmission }
+        responderCache.resetCall()
+        request.keyboardResponderCache = responderCache
+        defer { request.keyboardResponderCache = nil; responderCache.resetCall() }
+        var sent = 0, keysDelivered = 0, uncertain = false, cleanupComplete = true
+        var releaseFailed = false
+        var charactersDelivered: Int? = request.operation == "typeText" ? 0 : nil
         var maxFakeActiveMs = 0.0
         var focusChanged = false, focusRestored = false
-        var callFocus: DriverFocusSnapshot?
-        var callStarted = focus?.providers.now() ?? 0
+        let focusedNamedElement = false
+        var beliefRecovery: ((String) -> Void)?
         var cleanup = [Send](), stopCleanup = [Send](), pid: Int32 = 0
+        var textInputEpoch: (person: UInt64, tap: UInt64?)?
+        let textDivergence = request.operation == "typeText" ? DriverTextDivergence(personInput: { drain in
+            core.person.textInputSince(textInputEpoch, pid: Int(pid), drain: drain) == true
+        }, strict: { [weak request] in request?.personWatch?.strictMode == true || core.person.strictMode(Int(pid)).on },
+        source: { core.person.textStopSource(textInputEpoch, pid: Int(pid), drain: $0) },
+        observedTapInput: { core.person.textTapObserved(since: textInputEpoch?.tap) }, hasEpoch: { textInputEpoch != nil }) : nil
+        defer {
+            if let text = textDivergence {
+                if let focus = focus { text.emitDiagnostics(call: request.id, delivered: charactersDelivered ?? 0, trace: focus.trace) }
+            }
+        }
+
+        // Shortcut key checks retain their independent input epoch.
         let inheritedHeld = held, inheritedBinding = heldBinding
         var survivingHeld = inheritedHeld
         var survivingRelease = [Send]()
         var unwound = false
         func unwind(stop: Bool = false) {
+            let stop = stop || request.inputRelease?.revoked == true
             guard !unwound else { return }; unwound = true
             // Cleanup uses only the original process identity. A recycled PID
             // never receives key ups intended for the dead process.
             if sent > 0 || uncertain {
-                if let current = try? core.inventory.bound(request.params), driverInteger(current["pid"]) == Int(pid) {
-                    for release in (stop ? stopCleanup : cleanup) { do { try release(pid); sent += 1 } catch { cleanupComplete = false } }
+                if let start = request.params["processStart"] as? String, core.inventory.knownProcessStart(pid) == start {
+                    let release = {
+                        for release in (stop ? stopCleanup : cleanup) {
+                            do {
+                                let before = self.gateEdge.released
+                                try release(pid)
+                                if !self.gateEdge.active || self.gateEdge.released != before { request.recordBrowserPost(); sent += 1 }
+                            } catch { cleanupComplete = false }
+                        }
+                    }
+                    if let registry = request.inputRelease { do { try registry.unwind("keyboard", release) } catch { cleanupComplete = false } }
+                    else { release() }
                 } else { cleanupComplete = (stop ? stopCleanup : cleanup).isEmpty }
                 if cleanupComplete { request.inputRelease?.clear("keyboard") }
                 held = stop ? [] : survivingHeld; heldBinding = held.isEmpty ? nil : inheritedBinding
@@ -409,8 +601,8 @@ final class DriverKeyboard {
                 else if !held.isEmpty {
                     let retained = survivingRelease, originalPid = pid
                     heldRelease = {
-                        let current = try core.inventory.bound(request.params)
-                        guard driverInteger(current["pid"]) == Int(originalPid) else { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=release-pid") }
+                        guard let start = request.params["processStart"] as? String else { throw request.invalidParams("processStart") }
+                        try core.inventory.checkProcess(originalPid, start: start)
                         var failure: Error?
                         for send in retained { do { try send(originalPid) } catch { failure = failure ?? error } }
                         if let failure = failure { throw failure }
@@ -422,56 +614,76 @@ final class DriverKeyboard {
             }
         }
         do {
-            try request.keys(["windowId", "processStart", "readId", "args"], optional: ["personToken"])
-            guard let raw = request.params["args"] as? [Any] else { throw DriverFault("INVALID_PARAMS") }
-            let args = try Self.parse(request.method, raw)
+            let openStage = gateEdge.active && request.params["openStep"] != nil && ["pressKey", "typeText"].contains(request.operation)
+            let openLocation = request.params["openLocation"] != nil
+            try request.keys(["windowId", "processStart", "args"], optional: Set(["readId", "personToken", "keyboardReadId", "keyboardCompletion", "keyboardCommand"])
+                .union(request.operation == "typeText" ? ["textCell"] : []).union(openStage ? ["openStep"] : [])
+                .union(request.operation == "pressKey" ? ["openLocation"] : []))
+            guard let raw = request.params["args"] as? [Any] else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams9) }
+            let args = try Self.parse(request.operation, raw)
             if nativeTransport && core.inventory.fixture != nil { throw DriverKeyboardIssue("KEYBOARD_FIXTURE_REQUIRES_FAKE") }
             let strategy = ladder() ?? "flags-changed"
-            guard ["flags-changed", "flags-only", "key-events"].contains(strategy) else { throw DriverFault("INVALID_PARAMS") }
+            guard ["flags-changed", "flags-only", "key-events"].contains(strategy) else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams10) }
             guard let windowId = request.params["windowId"] as? String, let start = request.params["processStart"] as? String,
-                  let readId = driverInteger(request.params["readId"]), readId > 0,
-                  request.params["personToken"] == nil || request.params["personToken"] is String else { throw DriverFault("INVALID_PARAMS") }
-            let binding = windowId + ":" + start
-            if !held.isEmpty && heldBinding != binding { throw DriverKeyboardIssue("MODIFIER_BINDING_CHANGED") }
+                  request.params["personToken"] == nil || request.params["personToken"] is String else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams11) }
+            if !held.isEmpty && heldBinding != start { throw DriverKeyboardIssue("MODIFIER_BINDING_CHANGED") }
             let bound = try core.boundWindow(request.params, request: request)
+            if openLocation {
+                guard gateEdge.active, !openStage, held.isEmpty, request.ownSheet == nil,
+                      let token = request.params["openLocation"] as? String, UUID(uuidString: token) != nil,
+                      Self.fixedBrowserCommand(raw as? [String], bundle: bound.window["bundleId"] as? String) else {
+                    throw request.invalidParams("args")
+                }
+            }
             request.actionEvent?.prepare(window: bound.window)
-            guard let map = core.maps[windowId], map.id == readId, map.processStart == start else { throw DriverFault("STALE_READ") }
-            guard bound.root.same(map.root) else { throw DriverFault("STALE_ELEMENT") }
-            guard let value = driverInteger(bound.window["pid"]), value > 0, value <= Int(Int32.max) else { throw DriverFault("IDENTITY_UNVERIFIED") }
+            let map = core.maps[windowId]
+            textInputEpoch = map?.textInputEpoch
+            guard let value = driverInteger(bound.window["pid"]), value > 0, value <= Int(Int32.max) else { throw DriverFault("IDENTITY_UNVERIFIED", site: .keyboardIdentityUnverified) }
             pid = Int32(value)
-            if request.method == "typeText" && !held.isEmpty { throw DriverKeyboardIssue("MODIFIERS_HELD") }
+            var beliefRecorded = false
+            beliefRecovery = { state in
+                if state == "begin" { beliefRecorded = true }
+                guard beliefRecorded else { return }
+                driverBeliefRecovery(state, pid: value, start: start, windowID: windowId,
+                                     ownedActivationRequired: self.focus?.providers.gated == true)
+                if state == "cleared" { beliefRecorded = false }
+            }
+            if (request.operation == "typeText" || select != nil) && !held.isEmpty { throw DriverKeyboardIssue("MODIFIERS_HELD") }
             var pending = held.map { Pending(event: DriverKeyboardEvent(type: "flagsChanged", keyCode: Self.modifiers[$0]!.0, flags: Self.flags(held)), modifier: $0) }
             // Cleanup owns only downs attempted by this call. Earlier holds
             // survive a refusal and are released only by an explicit up call.
             cleanup = []
             try beforeInput(request, core)
-            callStarted = focus?.providers.now() ?? 0
-            if request.method == "typeText", textBelief() == "fallback" {
-                return try verifiedText(args.text!, request: request, core: core, window: bound.window, pid: pid)
+            let needsLayout = request.operation == "typeText" && !(args.text?.isEmpty ?? true) || request.operation == "pressKey" && args.key != nil && Self.named[args.key!] == nil
+            var currentLayout = try needsLayout ? layout() : [:]
+            if driverBoolean(bound.window["onScreen"]) == false {
+                // Let the existing Unicode path type capitals without a Shift hold.
+                guard held.isEmpty else { throw DriverKeyboardIssue("MODIFIERS_HELD") }
+                if request.operation == "typeText" { currentLayout = currentLayout.filter { $0.value.modifiers.isEmpty } }
             }
-            try request.check()
-            let needsLayout = request.method == "typeText" && !(args.text?.isEmpty ?? true) || request.method == "pressKey" && args.key != nil && Self.named[args.key!] == nil
-            let currentLayout = needsLayout ? try layout() : [:]
-            let specs = try Self.plan(request.method, args, layout: currentLayout, strategy: strategy, held: held)
+            let specs = try Self.plan(request.operation, args, layout: currentLayout, strategy: strategy, held: held)
+            let menuMatch: DriverKeyboardMenuMatch?
+            if openLocation {
+                menuMatch = try core.keyboardOpenCommandMatch(args, layout: currentLayout, bound: bound, pid: pid, request: request)
+            } else if request.operation == "pressKey", !args.keys.isEmpty {
+                menuMatch = try core.keyboardMenuEquivalent(args, layout: currentLayout, bound: bound, pid: pid, request: request)
+            } else { menuMatch = nil }
+            let appCommand = menuMatch != nil
+            func observedOutcome(_ result: DriverObject) -> DriverObject {
+                var result = result
+                if let sendTrace { result["keySendPhases"] = sendTrace.receipt }
+                result["keysDelivered"] = keysDelivered
+                if let match = menuMatch { result["ownMenuTitle"] = match.title; result["appCommand"] = true }
+                return result
+            }
+            // A layout change may turn the previously unmodified letter into a chord.
+            if select?.sequenced == true, specs.count != 2 || specs.contains(where: { $0.flags != 0 }) {
+                throw DriverKeyboardIssue("KEY_UNMAPPABLE")
+            }
             try Self.refuseClipboardKeys(specs, layout: currentLayout)
             try request.check()
-            if request.method == "pressKey", args.key != nil, request.params["read"] as? String == "full", !map.truncated {
-                shortcutText = map.text
-            }
-            if request.method == "pressKey", args.key != nil, held.isEmpty,
-               !Self.undoChord(args, layout: currentLayout), request.params["read"] as? String == "full",
-               !map.truncated, let text = map.text {
-                try focus?.preflight()
-                let previous = try focus?.providers.snapshot(request.remaining)
-                do {
-                    if let item = Self.singleMatch(try menuItems(request, core, pid), args: args, layout: currentLayout) {
-                        try Self.refuseClipboardMenu(Self.menuAttributes(item), layout: currentLayout)
-                        fallback = Fallback(args: args, layout: currentLayout, pid: pid, text: text,
-                            focus: previous, menu: item, started: callStarted)
-                    }
-                } catch {
-                    guard Self.menuReadFailure(error) else { throw error }
-                }
+            if !appCommand, request.operation == "pressKey", args.key != nil {
+                shortcutText = map?.text
             }
             var prefixes = [[Send]](), stopPrefixes = [[Send]](), posts = [Send]()
             // Prepare both ordinary events and every possible unwind before input.
@@ -481,7 +693,7 @@ final class DriverKeyboard {
             var callPending = [Pending](), plannedHeld = inheritedHeld
             var inheritedPrefixes = [inheritedHeld], heldPrefixes = [[Send]]()
             heldPrefixes.append(try Self.releases(pending, stop: true).map(makeEvent))
-            for spec in specs {
+            func prepare(_ spec: DriverKeyboardEvent) throws {
                 try request.check()
                 posts.append(try makeEvent(spec)); Self.update(&pending, spec)
                 let inheritedCode = inheritedHeld.contains { Self.modifiers[$0]!.0 == spec.keyCode }
@@ -495,32 +707,50 @@ final class DriverKeyboard {
                 prefixes.append(try Self.releases(callPending, preserving: Self.flags(plannedHeld)).map(makeEvent))
                 stopPrefixes.append(try Self.releases(pending, stop: true).map(makeEvent))
             }
-            cleanup = prefixes[0]; stopCleanup = stopPrefixes[0]; survivingRelease = heldPrefixes[0]
+            for spec in specs { try prepare(spec) }; cleanup = prefixes[0]; stopCleanup = stopPrefixes[0]; survivingRelease = heldPrefixes[0]
+            // A select key's whole permitted sequence was reserved by the original click (closedSelect).
+            if gateEdge.active, select == nil { try DriverKeyboardGateEdge.reserve(specs, for: request) }
             let originalPid = pid
-            var identity: () throws -> Void = {
-                let current = try core.inventory.bound(request.params)
-                guard driverInteger(current["pid"]) == Int(originalPid) else { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=keyboard-pid") }
-            }
+            // A release may only ask whether this is still the same process. Stop cancels the request before it releases, so
+            // the interval's own identity check, which asks the request first, would refuse every release Stop needs.
+            let releaseIdentity: () throws -> Void = { try core.inventory.checkProcess(originalPid, start: start) }
+            var identity = releaseIdentity
             var check = { [self] in try request.check(); try beforeInput(request, core); try request.check() }
             var next = 0
             // Only fake-active guards feed post costs. Keep measured transport,
             // pacing and cleanup costs across the call's intervals.
             var largestGuardMs = 0.0, largestPostMs = 0.0, largestPauseMs = 4.0, largestCleanupMs = 20.0
-            var emptyRetries = 0, intervalCount = 0
+            var intervalCount = 0
             var intervalProjection: DriverObject = [:]
-            if request.method == "typeText" { callFocus = try focus?.providers.snapshot(request.remaining) }
             func dispatch(_ guardInput: () throws -> Void, _ fakeActiveMs: () -> Double = { 0 }) throws -> DriverObject {
                 let intervalFirst = next
                 func guarded() throws {
                     let began = fakeActiveMs()
                     defer { largestGuardMs = max(largestGuardMs, fakeActiveMs() - began) }
-                    try guardInput(); try request.check()
+                    try guardInput()
+                    try request.check()
                 }
                 do {
+                    // Activation can return before the app handles it. Leave 180 ms of the 400 ms
+                    // interval for the posts, guards, menu hold and release. An answer is optional.
+                    let activeMs = fakeActiveMs()
+                    let activatingChord = activeMs > 0 && request.operation == "pressKey"
+                    if let focus, activatingChord {
+                        let until = focus.providers.now() + min((220 - activeMs) / 1000, request.remaining - 0.5)
+                        for _ in 0..<110 {
+                            try guarded()
+                            // A person pause gave up this activation. Leave the unsent chord
+                            // for the outer loop to sample the foreground and activate anew.
+                            if next == 0 && !request.focusBeliefActive { return [:] }
+                            let left = until - focus.providers.now()
+                            if left <= 0 || (try? focus.providers.belief(pid, min(left, 0.005))) == true { break }
+                            let pause = until - focus.providers.now()
+                            if pause <= 0 { break }
+                            focus.providers.pause(min(pause, 0.002))
+                        }
+                    }
                     while next < posts.count {
-                        if request.method == "typeText", cleanup.isEmpty {
-                            // One guard precedes each post. The final guard is
-                            // reserved separately, followed by measured cleanup.
+                        if request.operation == "typeText", cleanup.isEmpty {
                             let strokeEnd = (next..<posts.count).first { prefixes[$0 + 1].isEmpty } ?? (posts.count - 1)
                             let postCount = strokeEnd - next + 1
                             let pauses = specs[next...strokeEnd].filter { $0.type == "keyUp" }.count
@@ -530,65 +760,174 @@ final class DriverKeyboard {
                             intervalProjection = ["estimatedKeyMs": estimatedKeyMs, "projectedMs": projectedMs,
                                 "cleanupReserveMs": largestCleanupMs, "finalGuardMs": largestGuardMs,
                                 "strokePosts": postCount, "yielded": yieldInterval]
-                            if yieldInterval {
-                                if next == intervalFirst {
-                                    guard emptyRetries < 1 else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=active-interval") }
-                                    emptyRetries += 1
-                                }
-                                break
+                            if yieldInterval && next != intervalFirst { break }
+                        }
+                        let index = next, keyEvent = posts[index]
+                        let modifier = Self.modifiers.values.contains(where: { $0.0 == specs[index].keyCode })
+                        let keyDown = specs[index].type == "keyDown" && !modifier
+                        let down = DriverKeyboardGateEdge.isDown(specs[index])
+                        tracePhase = modifier ? (down ? .modifierDown : .modifierUp) : (down ? .keyDown : .keyUp)
+                        let releasedBefore = gateEdge.released
+                        try guarded()
+                        if cleanup.isEmpty { try request.beginPersonUnit() }
+                        // The last guard or beginPersonUnit can pause after the app answered.
+                        if next == 0 && activatingChord && !request.focusBeliefActive {
+                            request.inputRelease?.endUnit()
+                            tracePhase = nil
+                            return [:]
+                        }
+                        let postStarted = fakeActiveMs()
+                        if gateEdge.active && request.inputAdmitted {
+                            try request.checkRepeatedKeyAdmission()
+                        } else {
+                            try request.admitInput()
+                        }
+                        var gateDown: (intent: Intent, ticket: DriverGateTicket)?
+                        if gateEdge.active, DriverKeyboardGateEdge.isDown(specs[index]) {
+                            if select != nil {
+                                gateDown = (.selectKey(.init(planned: specs[index])), try request.requireGateTicket())
+                            } else {
+                                gateDown = (DriverKeyboardGateEdge.intent(specs[index], receiver: .unsampled), try request.requireGateTicket())
                             }
                         }
-                        let index = next, post = posts[index]
-                        try guarded()
-                        let postStarted = fakeActiveMs()
-                        // Track the attempted down before invoking a fallible transport.
-                        try request.admitInput()
-                        cleanup = prefixes[index + 1]; survivingHeld = inheritedPrefixes[index + 1]; survivingRelease = heldPrefixes[index + 1]; stopCleanup = stopPrefixes[index + 1]; uncertain = true
-                        // Stop releases modifiers with reduced flagsChanged then
-                        // explicit key-up. Ordinary unwind preserves its strategy.
-                        let release = stopPrefixes[index] + stopPrefixes[index + 1]
+                        // Until the gate claims this down, its planned up must not
+                        // spend the ready stroke. The gate bank owns any posted down
+                        // under the same release lock, including the gap before retain.
+                        let typingDown = request.operation == "typeText" && gateDown != nil
+                        let release = typingDown ? stopPrefixes[index] : stopPrefixes[index] + stopPrefixes[index + 1]
                         let releaseInput = {
-                            try identity()
+                            if !openStage { try releaseIdentity() }
                             var failure: Error?
                             for send in release { do { try send(originalPid) } catch { failure = failure ?? error } }
                             if let failure = failure { throw failure }
                         }
+                        let send = {
+                            // A refused registry post owns no new down or release.
+                            cleanup = prefixes[index + 1]; survivingHeld = inheritedPrefixes[index + 1]; survivingRelease = heldPrefixes[index + 1]; stopCleanup = stopPrefixes[index + 1]; uncertain = true
+                            do {
+                                if gateDown == nil {
+                                    try keyEvent(originalPid)
+                                    request.recordBrowserPost()
+                                }
+                            }
+                            catch {
+                                // A failed up keeps its release owned until unwind confirms cleanup.
+                                if specs[index].type == "keyUp" || stopPrefixes[index + 1].count < stopPrefixes[index].count {
+                                    releaseFailed = true
+                                    cleanup = prefixes[index]; stopCleanup = stopPrefixes[index]
+                                    survivingHeld = inheritedPrefixes[index]; survivingRelease = heldPrefixes[index]
+                                }
+                                throw error
+                            }
+                        }
+                        // The gated down, after the legacy dispatch and outside its lock. The select proof and the
+                        // focus interval are renewed nearest the gate's reads. A refused or failed gate call sent
+                        // nothing and holds nothing, so the route returns to its state before this down (Astra r1 #4).
+                        func sendGateDown(_ gateDown: (intent: Intent, ticket: DriverGateTicket)) throws {
+                            do {
+                                try gateEdge.send(gateDown.intent, keyCode: specs[index].keyCode, ticket: gateDown.ticket, belief: nil)
+                            } catch {
+                                cleanup = prefixes[index]; stopCleanup = stopPrefixes[index]
+                                survivingHeld = inheritedPrefixes[index]; survivingRelease = heldPrefixes[index]; uncertain = false
+                                // The dispatch's registered release (earlier held keys plus this down's up, which has
+                                // no Hold and sends nothing) stays; it is only withdrawn when nothing else is held. No
+                                // earlier release is reinstalled, so a lane Stop or person yield released stays released.
+                                if stopPrefixes[index].isEmpty { request.inputRelease?.clear("keyboard") }
+                                throw error
+                            }
+                            request.recordBrowserPost()
+                        }
                         if let registry = request.inputRelease {
-                            try registry.post("keyboard", release: releaseInput) { try post(originalPid) }
                             let retained = stopPrefixes[index + 1]
+                            if openStage, let gateDown {
+                                try registry.prepareGatedKeyboardDown(release: releaseInput)
+                                try send()
+                                try sendGateDown(gateDown)
+                            } else if openStage {
+                                try registry.runGatedKeyboardRelease(finishing: retained.isEmpty, send)
+                            } else {
+                                do {
+                                    try registry.runLegacyDispatch("keyboard", release: releaseInput, finishing: retained.isEmpty, send)
+                                } catch let fault as DriverFault where typingDown && cleanup.isEmpty && !uncertain &&
+                                    fault.code == "PERSON_TOOK_OVER" && request.gatePersonHistory?.verdict != .takenOver {
+                                    // A touch between beginUnit and the registry's first
+                                    // check. No send ran and the plan still owns this down.
+                                    guard let watch = request.personWatch else { throw fault }
+                                    watch.touch()
+                                    registry.preparePersonWait()
+                                    try request.resumePersonInput()
+                                    continue
+                                }
+                                if let gateDown { try sendGateDown(gateDown) }
+                            }
                             if retained.isEmpty { registry.clear("keyboard") }
                             else {
                                 try registry.retain("keyboard") {
-                                    try identity()
+                                    if !openStage { try releaseIdentity() }
                                     var failure: Error?
                                     for send in retained { do { try send(originalPid) } catch { failure = failure ?? error } }
                                     if let failure = failure { throw failure }
                                 }
                             }
-                        } else { try post(originalPid) }
+                        } else {
+                            try send()
+                            if let gateDown = gateDown { try sendGateDown(gateDown) }
+                        }
+                        if let tracePhase {
+                            let posted = gateDown != nil || !gateEdge.active || gateEdge.released > releasedBefore
+                            sendTrace?.record(tracePhase, posted ? .posted : .refused)
+                        }
+                        tracePhase = nil
                         largestPostMs = max(largestPostMs, fakeActiveMs() - postStarted)
                         uncertain = false; sent += 1; next += 1
-                        emptyRetries = 0
-                        if request.method == "typeText" {
+                        if cleanup.isEmpty {
+                            if request.operation == "typeText" {
+                                let start = (0...index).reversed().first { specs[$0].type == "keyDown" }
+                                if let start = start { request.deliveredCharacter(specs[start].unicode ?? "") }
+                            }
+                            request.inputRelease?.endUnit()
+                            // Refresh identity even when AX gave no notification.
+                        }
+                        if keyDown {
+                            keysDelivered += 1
+                            select?.didPostKey()
+                            responderCache.typed = request.operation == "typeText"
+                        }
+                        if request.operation == "typeText" {
                             if specs[index].type == "keyDown" {
                                 charactersDelivered! += specs[index].unicode?.unicodeScalars.count ?? 0
                             }
-                            if specs[index].type == "keyUp" {
+                            // Pace the address in eight-character bursts. Every
+                            // down still takes the ordinary guard and gate.
+                            if specs[index].type == "keyUp" && (!request.addressBurst || keysDelivered % 8 == 0) {
                                 let began = fakeActiveMs(); pause()
                                 largestPauseMs = max(largestPauseMs, fakeActiveMs() - began)
                             }
                         }
-                        // Typing shares the next post's admission guard with
-                        // this post's outcome. The final guard covers yield/end.
-                        if request.method != "typeText" { try guarded() }
+                        // The next typing guard covers admission and outcome. Yield and end have a final guard.
+                        if request.operation != "typeText" { try guarded() }
+                    }
+                    // A web page can get a Command key before the app's menu does, and the menu runs its command only while the
+                    // app still believes it is active. Safari's Select All took 24 to 50 ms (2026-12-25). Select All gets up
+                    // to 400 ms while the focused field has text and shows no selection.
+                    if let focus, fakeActiveMs() > 0, !openLocation, specs.contains(where: { $0.flags & 0x100000 != 0 }) {
+                        let began = focus.providers.now(), selectAll = args.key?.lowercased() == "a" && Self.textEditingChord(args, layout: currentLayout)
+                        func unselected() -> Bool {
+                            guard selectAll, let field = try? textSnapshot(pid, windowId, 0.1, true, bound.root.ax) else { return false }
+                            return field.value?.isEmpty == false && field.selection?.length == 0
+                        }
+                        for step in 1...40 {
+                            focus.providers.pause(0.01); try guarded()
+                            if step >= 10, request.remaining < 0.5 || focus.providers.now() - began >= 0.4 || !unselected() { break }
+                        }
                     }
                     try guarded()
-                    if request.method == "modifiers" {
+                    if request.operation == "modifiers" {
                         held = args.state == "down" ? Self.sorted(held + args.keys) : held.filter { !args.keys.contains($0) }
-                        heldBinding = held.isEmpty ? nil : binding
+                        heldBinding = held.isEmpty ? nil : start
                         let release = stopCleanup
                         heldRelease = held.isEmpty ? nil : {
-                            try identity()
+                            try releaseIdentity()
                             var failure: Error?
                             for send in release {
                                 do { try send(originalPid) } catch { if failure == nil { failure = error } }
@@ -596,13 +935,13 @@ final class DriverKeyboard {
                             if let failure = failure { throw failure }
                         }
                     }
-                    var result: DriverObject = ["window": bound.window, "delivery": sent == 0 ? "not-sent" : "sent-unverified",
-                            "retry": sent == 0 ? "safe" : "read-first", "personTookOver": false, "settled": false, "menuFallbackCount": 0]
+                    request.inputRelease?.endUnit()
+                    var result: DriverObject = ["window": bound.window, "delivery": request.keyboardSentNothing(sent) ? "not-sent" : "sent-unverified",
+                            "retry": request.keyboardSentNothing(sent) ? "safe" : "read-first", "personTookOver": false, "settled": false, "menuFallbackCount": 0]
                     if let count = charactersDelivered { result["charactersDelivered"] = count }
                     return result
                 } catch {
-                    // Admission can fail without a post. Preserve held modifiers
-                    // and do not send cleanup for that refused action.
+                    request.inputRelease?.endUnit()
                     if request.inputAdmitted { unwind(stop: (error as? DriverFault)?.code == "USER_STOPPED") }
                     throw error
                 }
@@ -610,289 +949,161 @@ final class DriverKeyboard {
             if let focus = focus, !posts.isEmpty {
                 var result: DriverObject = [:]
                 repeat {
+                    let witnessStarted = focus.providers.now()
+                    request.launchAdmission = fullLaunchAdmission
+                    try fullLaunchAdmission?()
                     if let intervalGuards = intervalGuards {
                         let guards = try intervalGuards(request, core)
                         check = { try request.check(); try guards.check(); try request.check() }
                         identity = guards.identity
                     }
-                    // Keep the first interval's owner identity across the call.
-                    // A person switching apps between chunks is never a new baseline.
-                    if intervalCount > 0 {
-                        try check(); try identity(); try focus.preflight()
-                        if focus.providers.personInputSince(callStarted) { throw DriverFault("PERSON_TOOK_OVER") }
-                        if let previous = callFocus, !(try focus.providers.snapshot(request.remaining)).same(previous) {
-                            focusChanged = true
-                            throw DriverFault("PERSON_TOOK_OVER")
-                        }
-                    }
                     intervalProjection = [:]
                     intervalCount += 1
+                    // Plain keys and text stay pid-only. A key equivalent needs
+                    // AppKit's activation belief, with the real owner guarded.
+                    let needsBelief = !openStage && request.operation == "pressKey" &&
+                        specs.contains { $0.flags & (0x100000 | 0x40000) != 0 }
                     do {
-                        result = try focus.run(pid: originalPid, check: check, identity: identity, remaining: { request.remaining },
+                        result = try focus.run(pid: originalPid, background: !needsBelief, realForeground: openLocation, safari: nil,
+                                               check: check, identity: identity,
+                            cheapCheck: intervalGuards == nil ? nil : check,
+                            witnessStarted: !needsBelief && intervalGuards == nil ? nil : witnessStarted,
+                            cleanupIdentity: releaseIdentity,
+                            launchCheck: { try request.launchAdmission?() }, remaining: { request.remaining },
                             guardCost: { largestGuardMs = max(largestGuardMs, $0) },
                             cleanupCost: { largestCleanupMs = max(largestCleanupMs, $0) },
                             cleanupReserve: { largestCleanupMs / 1000 },
+                            cleanupAfterInterval: true, keyInterval: true, retryUnsentChord: true, inputRelease: request.inputRelease,
+                            stopRequested: { request.stopRequested },
                             projection: { intervalProjection },
-                            admit: { try request.admitInput() }, body: dispatch)
-                    } catch let failure as DriverFocusFault {
-                        // A belief failure before all key posts can use the menu
-                        // path only after cleanup proved safe. Never retry a chord
-                        // whose transport may already have accepted a key.
-                        guard failure.beliefUnconfirmed, fallback != nil, sent == 0, !uncertain,
-                              cleanupComplete, !failure.unhealthy, !failure.focusChanged,
-                              ["KEY_FOCUS_UNAVAILABLE", "AX_UNAVAILABLE"].contains((failure.cause as? DriverFault)?.code ?? "") else { throw failure }
-                        fallback?.deliveryUnconfirmed = true
-                        result = ["window": bound.window, "delivery": "not-sent", "retry": "safe",
-                            "personTookOver": false, "settled": false, "menuFallbackCount": 0,
-                            "focusChanged": failure.focusChanged, "focusRestored": failure.focusRestored,
-                            "fakeActiveMs": failure.fakeActiveMs]
-                        return result
-                    }
+                            willActivate: { beliefRecovery?("begin") },
+                            intervalState: { request.focusBeliefActive = $0 },
+                            admit: { try request.admitInput() },
+                            gateTicket: { try request.requireGateTicket() }, keySendTrace: sendTrace, body: dispatch)
+                    } catch { throw error }
+                    beliefRecovery?("cleared")
                     maxFakeActiveMs = max(maxFakeActiveMs, result["fakeActiveMs"] as? Double ?? 0)
-                    focusChanged = focusChanged || result["focusChanged"] as? Bool == true
-                    focusRestored = focusRestored || result["focusRestored"] as? Bool == true
-                    if next < posts.count && result["focusChanged"] as? Bool == true { throw DriverFault("PERSON_TOOK_OVER") }
+                    focusChanged = focusChanged || result["focusChanged"] as? Bool == true; focusRestored = focusRestored || result["focusRestored"] as? Bool == true
                 } while next < posts.count
                 result["fakeActiveMs"] = maxFakeActiveMs
                 result["focusChanged"] = focusChanged; result["focusRestored"] = focusRestored
-                return result
+                return observedOutcome(result)
             }
-            return try dispatch({ try check(); try identity() })
-
+            return observedOutcome(try dispatch({ try check(); try identity() }))
         } catch {
             if let failure = error as? DriverKeyboardFault { throw failure }
-            fallback = nil
             shortcutText = nil
             let focusFailure = error as? DriverFocusFault
-            let cause = focusFailure?.cause ?? error
-            let failure = cause as? DriverFault
+            if focusFailure?.beliefCleared == true || focusFailure?.activationCancelled == true { beliefRecovery?("cleared") }
+            let cause = focusFailure?.cause ?? error; if let already = cause as? DriverTextAlreadyPresent, focusFailure?.unhealthy != true { return already.receipt(try core.inventory.bound(request.params)) }
+            let originalFailure = cause as? DriverFault
+            sendTrace?.record(tracePhase ?? .check, uncertain ? .failed : .refused, cause)
+            if focusFailure?.focusChanged == true, focusFailure?.unhealthy == false { textDivergence?.receiver = true }
+            if textDivergence != nil { unwind(stop: originalFailure?.code == "USER_STOPPED" || cause is DriverPersonPause) }
+            let failure = textDivergence?.describeReceiverStop(textDivergence?.classify(originalFailure), core: core, request: request, count: charactersDelivered ?? 0, mayHaveSent: sent > 0 || uncertain) ?? originalFailure
+            let textReadFirst = failure?.disposition["step"] as? String ?? ""
+            let divergentText = textReadFirst.hasPrefix("text-") && failure?.code == "TARGET_CHANGED" ||
+                textDivergence != nil && failure?.code == "PERSON_TOOK_OVER"
+            let valueReadback = failure?.disposition["valueReadback"] as? String
+            if let pause = cause as? DriverPersonPause { unwind(stop: true); throw pause }
             if !request.inputAdmitted, let failure = failure,
-               failure.code == "CLIPBOARD_CHANGED" || failure.disposition["reason"] as? String == "clipboard-count-unavailable" {
+               failure.disposition["reason"] as? String == "clipboard-count-unavailable" {
                 throw failure
             }
             unwind(stop: failure?.code == "USER_STOPPED")
-            throw DriverKeyboardFault(code: failure?.code ?? (cause as? DriverKeyboardIssue)?.code ?? "KEYBOARD_INTERNAL",
-                delivery: uncertain || !cleanupComplete ? "unknown" : sent == 0 ? "not-sent" : "sent-unverified",
+            throw DriverKeyboardFault(code: releaseFailed && !cleanupComplete ? "ACTION_UNCONFIRMED" : failure?.code ?? (cause as? DriverKeyboardIssue)?.code ?? "KEYBOARD_INTERNAL",
+                delivery: uncertain || !cleanupComplete || (divergentText || valueReadback != nil) && !request.keyboardSentNothing(sent) ? "unknown" : request.keyboardSentNothing(sent) ? "not-sent" : "sent-unverified",
                 cleanupComplete: cleanupComplete, unhealthy: !cleanupComplete || (failure?.unhealthy ?? false) || focusFailure?.unhealthy == true,
-                focusChanged: focusChanged || focusFailure?.focusChanged == true,
-                focusRestored: focusRestored || focusFailure?.focusRestored == true,
+                focusChanged: focusChanged || driverBoolean(failure?.disposition["focusChanged"]) == true || focusFailure?.focusChanged == true,
+                focusRestored: focusRestored || driverBoolean(failure?.disposition["focusRestored"]) == true || focusFailure?.focusRestored == true,
                 fakeActiveMs: max(maxFakeActiveMs, focusFailure?.fakeActiveMs ?? 0), charactersDelivered: charactersDelivered,
-                personTookOver: driverBoolean(failure?.disposition["personTookOver"]), reason: failure?.disposition["reason"] as? String, message: ["KEY_FOCUS_UNAVAILABLE", "IDENTITY_CHANGED"].contains(failure?.code ?? "") ? failure?.message : nil)
+                personTookOver: driverBoolean(failure?.disposition["personTookOver"]), reason: failure?.disposition["reason"] as? String, message: ["KEY_FOCUS_UNAVAILABLE", "IDENTITY_CHANGED", "TARGET_CHANGED", "AX_UNAVAILABLE"].contains(failure?.code ?? "") ? failure?.message : nil, step: failure?.disposition["step"] as? String,
+                focusedNamedElement: focusedNamedElement, refusalOrigin: failure, valueReadback: valueReadback,
+                valueNow: failure?.disposition["valueNow"] as? String, keySendPhases: sendTrace?.receipt)
         }
     }
-
     static func unicodeTextPlan(_ text: String) throws -> [DriverKeyboardEvent] {
         _ = try validText(text)
         guard !text.contains(where: { $0 == "\r" || $0 == "\n" || $0 == "\t" || $0 == "\r\n" }) else {
-            throw DriverFault("ACTION_UNSUPPORTED")
+            throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardActionUnsupported3)
         }
-        var result = [DriverKeyboardEvent](), chunk = ""
-        for scalar in text.unicodeScalars {
-            let char = String(scalar)
-            if chunk.utf16.count + char.utf16.count > 32 {
-                result += stroke(0, [], unicode: chunk); chunk = ""
-            }
-            chunk += char
+        var result = [DriverKeyboardEvent]()
+        for character in text {
+            guard String(character).utf16.count <= 32 else { throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardActionUnsupported4) }
+            result += stroke(0, [], unicode: String(character))
         }
-        if !chunk.isEmpty { result += stroke(0, [], unicode: chunk) }
         return result
     }
 
-    private func verifiedText(_ text: String, request: DriverRequest, core: DriverCore,
-                              window: DriverObject, pid: Int32) throws -> DriverObject {
-        var sent = 0, posted = 0, delivered = 0, uncertain = false, cleanupComplete = true
-        var changed = false, restored = false, maxActiveMs = 0.0, beliefFallback = false, bypassed = false
-        var originalOwner: DriverFocusSnapshot?, restorationUnhealthy = false
-        let started = focus?.providers.now() ?? 0
-        var release: Send?
-        do {
-            let specs = try Self.unicodeTextPlan(text)
-            guard let focus = focus, let windowID = window["windowId"] as? String else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-context") }
-            func identity() throws {
-                let current = try core.inventory.bound(request.params)
-                guard driverInteger(current["pid"]) == Int(pid) else { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=keyboard-pid") }
-            }
-            func basic() throws {
-                try request.check(); try beforeInput(request, core); try request.check()
-                try identity(); try focus.preflight()
-                if focus.providers.personInputSince(started) { throw DriverFault("PERSON_TOOK_OVER") }
-            }
-            try basic()
-            let owner = try focus.providers.snapshot(request.remaining)
-            originalOwner = owner
-            let target = try textSnapshot(pid, windowID, request.remaining, true)
-            var baseline = target
-            func guardInput() throws {
-                try basic()
-                if !(try focus.providers.snapshot(request.remaining)).same(owner) {
-                    changed = true; throw DriverFault("PERSON_TOOK_OVER")
-                }
-                if !(try textSnapshot(pid, windowID, request.remaining, false)).sameTarget(target) {
-                    changed = true; throw DriverFault("PERSON_TOOK_OVER")
-                }
-                try request.check()
-            }
-            try guardInput()
-            bypassed = inputMethod()
-            // Missing readback is detected before any post. It can select the
-            // old belief mechanism, but an attempted Unicode chunk never can.
-            beliefFallback = target.inserting("") == nil
-            let posts = try specs.map(makeEvent)
-            // Prepare all cleanup events before the first down, as for chords.
-            let releases = try specs.filter { $0.type == "keyUp" }.map(makeEvent)
-            var next = 0
-            func dispatch(_ beliefGuard: () throws -> Void, _ activeMs: () -> Double) throws -> DriverObject {
-                repeat {
-                    try guardInput(); try beliefGuard()
-                    // Verify the previous value and selection again immediately
-                    // before the next down. A changed caret is not a new baseline.
-                    if !beliefFallback, let value = baseline.value, let selection = baseline.selection {
-                        let fresh = try textSnapshot(pid, windowID, request.remaining, true)
-                        guard fresh.sameTarget(target), fresh.matches((value, selection)) else {
-                            changed = true; throw DriverFault("PERSON_TOOK_OVER")
-                        }
-                    }
-                    let index = next, chunk = specs[index].unicode!
-                    try guardInput(); try beliefGuard(); try request.check()
-                    try request.admitInput()
-                    release = releases[index / 2]; uncertain = true
-                    try posts[index](pid); uncertain = false; sent += 1; posted += chunk.unicodeScalars.count
-                    try guardInput(); try beliefGuard(); try request.check()
-                    try request.admitInput(); uncertain = true
-                    try posts[index + 1](pid); uncertain = false; sent += 1; release = nil; next += 2
-                    pause()
-                    try guardInput(); try beliefGuard()
-                    if beliefFallback { delivered = posted }
-                    else {
-                        guard let expected = baseline.inserting(chunk) else { throw DriverFault("ACTION_UNCONFIRMED") }
-                        let until = focus.providers.now() + min(0.15, request.remaining)
-                        var after = baseline
-                        while true {
-                            try guardInput(); try beliefGuard()
-                            after = try textSnapshot(pid, windowID, request.remaining, true)
-                            guard after.sameTarget(target) else { changed = true; throw DriverFault("PERSON_TOOK_OVER") }
-                            if after.matches(expected) { break }
-                            guard focus.providers.now() < until else { break }
-                            focus.providers.pause(min(0.01, max(0, until - focus.providers.now())))
-                        }
-                        guard after.matches(expected) else {
-                            // A length-limited field may prove a strict prefix.
-                            // Neither that prefix nor an unchanged value grants
-                            // permission to resend the remainder of this chunk.
-                            var prefix = "", count = 0
-                            for scalar in chunk.unicodeScalars {
-                                prefix += String(scalar); count += 1
-                                if let partial = baseline.inserting(prefix), after.matches(partial) { delivered += count; break }
-                            }
-                            throw DriverFault("ACTION_UNCONFIRMED")
-                        }
-                        delivered += chunk.unicodeScalars.count; baseline = after
-                    }
-                    if activeMs() >= 200 { break }
-                } while next < posts.count
-                return [:]
-            }
-            if !posts.isEmpty {
-                if beliefFallback {
-                    repeat {
-                        try guardInput()
-                        let result = try focus.run(pid: pid, check: guardInput, identity: identity,
-                            remaining: { request.remaining }, admit: { try request.admitInput() }, body: dispatch)
-                        maxActiveMs = max(maxActiveMs, result["fakeActiveMs"] as? Double ?? 0)
-                        changed = changed || result["focusChanged"] as? Bool == true
-                        restored = restored || result["focusRestored"] as? Bool == true
-                        if changed && next < posts.count { throw DriverFault("PERSON_TOOK_OVER") }
-                    } while next < posts.count
-                } else { _ = try dispatch({}, { 0 }) }
-            }
-            return ["window": window, "delivery": sent == 0 ? "not-sent" : beliefFallback ? "sent-unverified" : "sent-verified",
-                "retry": sent == 0 ? "safe" : "read-first", "settled": false, "personTookOver": false,
-                "focusChanged": changed, "focusRestored": restored, "fakeActiveMs": maxActiveMs, "menuFallbackCount": 0,
-                "charactersDelivered": delivered, "charactersPosted": posted,
-                "compositionBypassed": bypassed, "textBeliefFallback": beliefFallback]
-        } catch {
-            let focusFailure = error as? DriverFocusFault
-            let cause = focusFailure?.cause ?? error
-            let fault = cause as? DriverFault
-            if !request.inputAdmitted, let fault = fault,
-               fault.code == "CLIPBOARD_CHANGED" || fault.disposition["reason"] as? String == "clipboard-count-unavailable" { throw fault }
-            if let release = release {
-                // A failed down may already have been accepted. Release only,
-                // and only while the original process still owns the binding.
-                if let current = try? core.inventory.bound(request.params), driverInteger(current["pid"]) == Int(pid) {
-                    do { try release(pid) } catch { cleanupComplete = false }
-                } else { cleanupComplete = false }
-            }
-            if !beliefFallback, let owner = originalOwner, let focus = focus, sent > 0 || uncertain {
-                do {
-                    let final = try focus.restoreAfterAction(owner, pid: pid, started: started, attempted: true, budget: request.remaining)
-                    changed = changed || final.changed; restored = final.restored
-                    restorationUnhealthy = final.snapshotFailed
-                } catch { restorationUnhealthy = true }
-            }
-            throw DriverKeyboardFault(code: fault?.code ?? (cause as? DriverKeyboardIssue)?.code ?? "KEYBOARD_INTERNAL",
-                delivery: uncertain || !cleanupComplete ? "unknown" : sent == 0 ? "not-sent" : "sent-unverified",
-                cleanupComplete: cleanupComplete, unhealthy: !cleanupComplete || restorationUnhealthy || fault?.unhealthy == true || focusFailure?.unhealthy == true,
-                focusChanged: changed || focusFailure?.focusChanged == true,
-                focusRestored: restored || focusFailure?.focusRestored == true,
-                fakeActiveMs: max(maxActiveMs, focusFailure?.fakeActiveMs ?? 0), charactersDelivered: delivered,
-                personTookOver: driverBoolean(fault?.disposition["personTookOver"]), reason: fault?.disposition["reason"] as? String,
-                charactersPosted: posted, compositionBypassed: bypassed, textBeliefFallback: beliefFallback, message: ["KEY_FOCUS_UNAVAILABLE", "IDENTITY_CHANGED"].contains(fault?.code ?? "") ? fault?.message : nil)
+    static func sampleTextSnapshot(_ pid: Int32, _ windowID: String, _ budget: Double, _ includeValue: Bool,
+                                   root: CFTypeRef?, access: DriverTextAccess,
+                                   cache: DriverKeyboardResponderCache? = nil, exactField: CFTypeRef? = nil) throws -> DriverTextSnapshot {
+        let until = ProcessInfo.processInfo.systemUptime + budget
+        do { return try readTextSnapshot(pid, windowID, budget, includeValue, root: root, access: access, cache: cache, exactField: exactField) }
+        catch let fault as DriverFault where fault.code == "AX_UNAVAILABLE" {
+            let left = until - ProcessInfo.processInfo.systemUptime
+            guard left > 0 else { throw DriverFault("DEADLINE_EXCEEDED", site: .keyboardDeadlineExceeded) }
+            return try readTextSnapshot(pid, windowID, left, includeValue, root: root, access: access, cache: cache, exactField: exactField)
         }
     }
-
-    static func systemInputMethod() -> Bool {
-        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let type = TISGetInputSourceProperty(source, kTISPropertyInputSourceType) else { return false }
-        return CFEqual(Unmanaged<CFString>.fromOpaque(type).takeUnretainedValue(), kTISTypeKeyboardInputMode)
-    }
-
-    static func systemTextSnapshot(_ pid: Int32, _ windowID: String, _ budget: Double, _ includeValue: Bool) throws -> DriverTextSnapshot {
-        try sampleTextSnapshot(pid, windowID, budget, includeValue, access: .system)
-    }
-    static func sampleTextSnapshot(_ pid: Int32, _ windowID: String, _ budget: Double, _ includeValue: Bool,
-                                   access: DriverTextAccess) throws -> DriverTextSnapshot {
+    private static func readTextSnapshot(_ pid: Int32, _ windowID: String, _ budget: Double, _ includeValue: Bool,
+                                        root: CFTypeRef?, access: DriverTextAccess,
+                                        cache: DriverKeyboardResponderCache?, exactField: CFTypeRef?) throws -> DriverTextSnapshot {
         let until = ProcessInfo.processInfo.systemUptime + budget
         func copy(_ element: CFTypeRef, _ name: String) throws -> CFTypeRef? {
             let remaining = until - ProcessInfo.processInfo.systemUptime
-            guard remaining.isFinite, remaining > 0 else { throw DriverFault("DEADLINE_EXCEEDED") }
+            guard remaining.isFinite, remaining > 0 else { throw DriverFault("DEADLINE_EXCEEDED", site: .keyboardDeadlineExceeded2) }
             return try access.copy(element, name, remaining)
         }
         func element(_ value: CFTypeRef?) throws -> CFTypeRef {
-            guard let value = value, access.isElement(value) else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-element") }
+            guard let value = value, access.isElement(value) else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-element", site: .keyboardKeyFocusUnavailable6) }
             return value
         }
-        let app = access.application(pid)
-        let field = try element(copy(app, kAXFocusedUIElementAttribute))
-        var current = field, found: CFTypeRef?
+        guard let root = root else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-window", site: .keyboardKeyFocusUnavailable7) }
+        let field = try element(exactField ?? DriverKeyboardTarget.focusedResponder(pid, root: root, access: access, cache: cache, copy: copy))
+        var current = field, found: CFTypeRef?, fields = [(CFTypeRef, String)]()
         for depth in 0..<66 {
-            guard access.pid(current) == pid else { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=keyboard-field-pid") }
+            guard access.pid(current) == pid else { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=keyboard-field-pid", site: .keyboardIdentityChanged9) }
             let role = try copy(current, kAXRoleAttribute) as? String
             let subrole = try copy(current, kAXSubroleAttribute) as? String
-            guard let role = role else { throw DriverFault("AX_UNAVAILABLE") }
-            if role == "AXSecureTextField" || subrole == "AXSecureTextField" { throw DriverFault("SECURE_FIELD") }
+            guard let role = role else { throw DriverFault("AX_UNAVAILABLE", "AX_UNAVAILABLE step=text-role", site: .keyboardAxUnavailable3) }
+            if [role, subrole].contains("AXSecureTextField") { throw DriverFault("SECURE_FIELD", site: .keyboardSecureField2) }
+            fields.append((current, role))
             if depth == 0 {
                 guard [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role),
-                      driverBoolean(try copy(current, kAXEnabledAttribute)) == true else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-role") }
+                      driverBoolean(try copy(current, kAXEnabledAttribute)) == true else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-role", site: .keyboardKeyFocusUnavailable8) }
             }
             if role == kAXWindowRole {
-                guard let number = driverInteger(try copy(current, "AXWindowNumber")), String(number) == windowID else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-window") }
+                guard CFEqual(current, root) else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-window", site: .keyboardKeyFocusUnavailable9) }
+                if let exposed = try copy(current, "AXWindowNumber"), driverInteger(exposed).map({ String($0) == windowID }) != true {
+                    throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-window", site: .keyboardKeyFocusUnavailable10)
+                }
                 found = current; break
             }
             current = try element(copy(current, kAXParentAttribute))
         }
-        guard let window = found else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-ancestry") }
+        guard let window = found else { throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=text-ancestry", site: .keyboardKeyFocusUnavailable11) }
+        cache?.maskTarget(field, window)
+        for (node, role) in fields where !includeValue || !CFEqual(node, field) {
+            try DriverKeyboardTarget.refuseMaskedText(node, role: role, copy: copy, cache: cache)
+        }
         guard includeValue else { return DriverTextSnapshot(element: field, window: window, value: nil, selection: nil) }
         // Refuse oversized readback before requesting value when a count exists.
         if let count = driverInteger(try copy(field, kAXNumberOfCharactersAttribute)), count > 1_048_576 {
             return DriverTextSnapshot(element: field, window: window, value: nil, selection: nil)
         }
         let value = try copy(field, kAXValueAttribute) as? String
+        if fields.first?.1 != "AXTextArea" {
+            if cache?.typed != true || cache?.plainMasks.contains(where: { CFEqual($0, field) }) != true {
+                try DriverKeyboardTarget.refuseMaskedValue(value)
+            }
+            if let cache = cache, !cache.plainMasks.contains(where: { CFEqual($0, field) }) { cache.plainMasks.append(field) }
+        }
         var selected: NSRange?
         if let raw = try copy(field, kAXSelectedTextRangeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
             var range = CFRange()
             guard AXValueGetType(raw as! AXValue) == .cfRange, AXValueGetValue(raw as! AXValue, .cfRange, &range),
-                  range.location >= 0, range.length >= 0 else { throw DriverFault("AX_UNAVAILABLE") }
+                  range.location >= 0, range.length >= 0 else { throw DriverFault("AX_UNAVAILABLE", "AX_UNAVAILABLE step=text-selection", site: .keyboardAxUnavailable4) }
             selected = NSRange(location: range.location, length: range.length)
         }
         let bounded = value.flatMap { $0.utf16.count <= 1_048_576 ? $0 : nil }
@@ -922,15 +1133,15 @@ final class DriverKeyboard {
         return attrs
     }
     static func validateMenuAttributes(_ current: DriverObject, original: DriverObject) throws {
-        guard NSDictionary(dictionary: current).isEqual(to: original) else { throw DriverFault("STALE_ELEMENT") }
+        guard NSDictionary(dictionary: current).isEqual(to: original) else { throw DriverFault("STALE_ELEMENT", site: .keyboardStaleElement2) }
     }
-    // Advisory title layer. Menu equivalents and planned codes are independent
-    // of these finite words. The list matches the parent's existing 26 entries.
+    // Advisory title layer. Menu equivalents and planned codes have their own checks.
+    private static let clipboardCommandStart = "^[^\\p{L}\\p{N}]*(?:(?:click|tap) to )?"
     private static let clipboardCamel = try! NSRegularExpression(pattern: "([a-z]{2,})([A-Z])")
     private static let clipboardIgnorable = try! NSRegularExpression(pattern: "[\\p{Cf}\\p{Default_Ignorable_Code_Point}]")
     private static let clipboardSpacing = try! NSRegularExpression(pattern: "[\\p{Z}\\p{Pd}_\\s\\u2212]+")
     private static let clipboardWords = try! NSRegularExpression(pattern:
-        "(?<![\\p{L}\\p{N}])(?:copy|cut|copiar|cortar|copier|couper|kopieren|ausschneiden|recortar|copia|copiare|taglia|tagliare)(?![\\p{L}\\p{N}])|コピー|切り取り|切取|复制|複製|拷贝|拷貝|剪切|剪下|복사|잘라내기")
+        "\(clipboardCommandStart)(?:copy|cut)(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])(?:copiar|cortar|copier|couper|kopieren|ausschneiden|recortar|copia|copiare|taglia|tagliare)(?![\\p{L}\\p{N}])|コピー|切り取り|切取|复制|複製|拷贝|拷貝|剪切|剪下|복사|잘라내기")
     private static let clipboardLocale = Locale(identifier: "en_US_POSIX")
     private static func clipboardReplace(_ pattern: NSRegularExpression, _ text: String, _ template: String) -> String {
         pattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: text.utf16.count), withTemplate: template)
@@ -939,8 +1150,7 @@ final class DriverKeyboard {
         let camel = clipboardReplace(clipboardCamel, title, "$1 $2")
         let folded = camel.precomposedStringWithCompatibilityMapping
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: clipboardLocale)
-        let visible = clipboardReplace(clipboardIgnorable, folded, "")
-        let label = clipboardReplace(clipboardSpacing, visible, " ")
+        let label = clipboardReplace(clipboardSpacing, clipboardReplace(clipboardIgnorable, folded, ""), " ")
         if clipboardWords.firstMatch(in: label, range: NSRange(location: 0, length: label.utf16.count)) != nil {
             throw clipboardRefusal()
         }
@@ -955,16 +1165,20 @@ final class DriverKeyboard {
             if [8, 7].contains(code) { throw clipboardRefusal() }
             if try clipboardKeyCodes(layout ?? systemLayout()).contains(code) { throw clipboardRefusal() }
         }
+        try refusePasteEquivalent(char, attrs: attrs, layout: layout)
     }
     static func refuseClipboardMenu(_ attrs: DriverObject, layout: [String: DriverKeyboardMapping]? = nil, checkLabels: Bool = true) throws {
         if attrs[kAXRoleAttribute] as? String == kAXMenuItemRole { try refuseClipboardEquivalent(attrs, layout: layout) }
-        guard checkLabels else { return }
+        if checkLabels { try refuseClipboardLabels(attrs) }
+    }
+    static func refuseClipboardLabels(_ attrs: DriverObject) throws {
         for name in [kAXTitleAttribute, kAXDescriptionAttribute] {
             if let title = attrs[name] as? String { try refuseClipboardLabel(title) }
         }
+        try refusePasteLabels(attrs)
     }
     static func clipboardRefusal() -> DriverFault {
-        var fault = DriverFault("ACTION_UNSUPPORTED")
+        var fault = DriverFault("ACTION_UNSUPPORTED", site: .keyboardActionUnsupported5)
         fault.disposition = ["delivery": "not-sent", "retry": "safe", "clipboard": "untouched"]
         return fault
     }
@@ -982,25 +1196,18 @@ final class DriverKeyboard {
                 throw clipboardRefusal()
             }
             if command && (quit.contains(spec.keyCode) || spec.keyCode == 53 && spec.flags & 0x80000 != 0) {
-                throw DriverFault("ACTION_UNSUPPORTED")
+                throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardActionUnsupported6)
             }
         }
     }
-    private static func undoChord(_ args: Arguments, layout: [String: DriverKeyboardMapping]) -> Bool {
-        guard args.key?.lowercased() == "z", let map = try? mapping(args.key!, layout) else { return false }
-        let keys = Set(args.keys + map.modifiers)
-        return keys == Set(["meta"]) || keys == Set(["meta", "shift"])
+    static func fixedBrowserCommand(_ chord: [String]?, bundle: String?) -> Bool {
+        switch bundle {
+        case "org.mozilla.firefox": return chord == ["super+t"]
+        case "com.apple.Safari": return chord == ["super+l"] || chord == ["super+t"]
+        default: return false
+        }
     }
-    private static func menuReadFailure(_ error: Error) -> Bool {
-        guard let code = (error as? DriverFault)?.code else { return false }
-        return ["AX_UNAVAILABLE", "IDENTITY_CHANGED"].contains(code)
-    }
-    private static func singleMatch(_ items: [DriverKeyboardMenuItem], args: Arguments,
-                                    layout: [String: DriverKeyboardMapping]) -> DriverKeyboardMenuItem? {
-        let candidates = items.filter { !$0.metadataValid || matches($0, args: args, layout: layout) }
-        guard candidates.count == 1, candidates[0].metadataValid, candidates[0].enabled else { return nil }
-        return candidates[0]
-    }
+
     static func matches(_ item: DriverKeyboardMenuItem, args: Arguments, layout: [String: DriverKeyboardMapping]) -> Bool {
         guard item.metadataValid, let key = args.key, let mods = item.modifiers, mods >= 0, mods <= 15,
               let map = try? mapping(key, layout) else { return false }
@@ -1052,125 +1259,26 @@ final class DriverKeyboard {
         return evidence
     }
     func completeObservation(_ request: DriverRequest, core: DriverCore, observed: DriverObject) throws -> DriverObject {
-        let candidate = fallback; fallback = nil
         let previousText = shortcutText; shortcutText = nil
-        func noPress() throws -> DriverObject {
-            guard candidate?.deliveryUnconfirmed == true else { return observed }
-            throw DriverKeyboardFault(code: observed["personTookOver"] as? Bool == true ? "PERSON_TOOK_OVER" : "KEY_FOCUS_UNAVAILABLE",
-                delivery: "not-sent", cleanupComplete: true,
-                unhealthy: false, focusChanged: observed["focusChanged"] as? Bool == true,
-                focusRestored: observed["focusRestored"] as? Bool == true,
-                fakeActiveMs: observed["fakeActiveMs"] as? Double ?? 0,
-                message: observed["personTookOver"] as? Bool == true ? nil : "KEY_FOCUS_UNAVAILABLE step=menu-fallback")
-        }
-        guard let previousText = previousText, request.method == "pressKey", request.params["read"] as? String == "full",
-              observed["settled"] as? Bool == true, observed["reason"] as? String == "quiet",
-              observed["focusChanged"] as? Bool != true,
-              observed["personTookOver"] as? Bool != true, observed["truncated"] as? Bool == false,
-              observed["text"] as? String == previousText else { return try noPress() }
-        if observed["delivery"] as? String == "sent-unverified" {
+        if observed["keyTarget"] as? String == "container" {
             var result = observed
-            result["note"] = "shortcut delivered with no visible change"
+            result["note"] = driverContainerKeyNote
             return result
         }
-        guard let candidate = candidate, candidate.deliveryUnconfirmed, previousText == candidate.text else { return try noPress() }
-        var changed = false, restored = false, pressing = false, pressed = false, unhealthy = false
-        var result = observed, failure: Error?
-        let started = candidate.started
-        do {
-            func guardMenu() throws {
-                try request.check(); try beforeInput(request, core); try request.check(); try focus?.preflight()
-                let current = try core.inventory.bound(request.params)
-                guard driverInteger(current["pid"]) == Int(candidate.pid) else { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=keyboard-pid") }
-                if let previous = candidate.focus, let focus = focus, !(try focus.providers.snapshot(request.remaining)).same(previous) {
-                    changed = true; throw DriverFault("PERSON_TOOK_OVER")
-                }
-            }
-            try guardMenu()
-            guard let item = Self.singleMatch(try menuItems(request, core, candidate.pid), args: candidate.args, layout: candidate.layout),
-                  item.title == candidate.menu.title, item.mark == candidate.menu.mark,
-                  item.enabled == candidate.menu.enabled else { return try noPress() }
-            try Self.refuseClipboardMenu(Self.menuAttributes(item), layout: candidate.layout)
-            try item.press(candidate.pid) {
-                try guardMenu(); try request.admitInput(); pressing = true
-            }
-            pressed = true
-            // The returned tree must follow the AX press. Do not return the quiet
-            // pre-fallback tree as though it observed this second action.
-            let binding: DriverObject = ["windowId": request.params["windowId"]!, "processStart": request.params["processStart"]!]
-            result.merge(try core.readTree(binding, request: request)) { _, new in new }
-            result["settled"] = false; result["menuFallbackCount"] = 1; result["note"] = "pressed the matching menu item"
-            result.removeValue(forKey: "reason")
-            result["delivery"] = "sent-unverified"; result["retry"] = "read-first"
-        } catch {
-            if let failure = error as? DriverKeyboardFault { throw failure }
-            if !pressing && Self.menuReadFailure(error) { return try noPress() }
-            failure = error
-        }
-        if pressing, let previous = candidate.focus, let focus = focus {
-            do {
-                let final = try focus.restoreAfterAction(previous, pid: candidate.pid, started: started, attempted: true, budget: request.remaining)
-                changed = changed || final.changed; restored = final.restored
-                if final.snapshotFailed { unhealthy = true; if failure == nil { failure = DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=restore") } }
-            } catch { unhealthy = true; if failure == nil { failure = error } }
-        }
-        if let failure = failure {
-            let coreFailure = failure as? DriverFault
-            throw DriverKeyboardFault(code: coreFailure?.code ?? "KEYBOARD_INTERNAL",
-                delivery: pressing ? "unknown" : observed["delivery"] as? String ?? "sent-unverified", cleanupComplete: true,
-                unhealthy: unhealthy || coreFailure?.unhealthy == true,
-                focusChanged: changed || observed["focusChanged"] as? Bool == true,
-                focusRestored: restored || observed["focusRestored"] as? Bool == true,
-                fakeActiveMs: observed["fakeActiveMs"] as? Double ?? 0,
-                menuFallbackCount: pressing ? 1 : 0,
-                menuNote: pressing ? (pressed ? "pressed the matching menu item" : "matching menu item press was attempted") : nil,
-                personTookOver: driverBoolean(coreFailure?.disposition["personTookOver"]), reason: coreFailure?.disposition["reason"] as? String, message: ["KEY_FOCUS_UNAVAILABLE", "IDENTITY_CHANGED"].contains(coreFailure?.code ?? "") ? coreFailure?.message : nil)
-        }
-        result["focusChanged"] = changed || observed["focusChanged"] as? Bool == true
-        result["focusRestored"] = restored || observed["focusRestored"] as? Bool == true
+        guard let previousText = previousText, request.operation == "pressKey",
+              observed["settled"] as? Bool == true, observed["reason"] as? String == "quiet",
+              observed["focusChanged"] as? Bool != true, observed["personTookOver"] as? Bool != true,
+              observed["truncated"] as? Bool == false, observed["text"] as? String == previousText,
+              observed["delivery"] as? String == "sent-unverified" else { return observed }
+        var result = observed
+        result["note"] = "shortcut delivered with no visible change"
         return result
     }
 
-    static func systemMenuItems(_ request: DriverRequest, pid: Int32) throws -> [DriverKeyboardMenuItem] {
-        func copy(_ element: AXUIElement, _ name: String) throws -> CFTypeRef? {
-            try request.check(); AXUIElementSetMessagingTimeout(element, Float(min(0.01, request.remaining)))
-            var value: CFTypeRef?
-            let status = AXUIElementCopyAttributeValue(element, name as CFString, &value)
-            if status == .noValue || status == .attributeUnsupported { return nil }
-            guard status == .success else { throw DriverFault("AX_UNAVAILABLE") }
-            return value
-        }
-        let app = AXUIElementCreateApplication(pid)
-        guard let value = try copy(app, kAXMenuBarAttribute), CFGetTypeID(value) == AXUIElementGetTypeID() else { return [] }
-        var stack: [(AXUIElement, Int)] = [(value as! AXUIElement, 0)], count = 0, result = [DriverKeyboardMenuItem]()
-        let names = [kAXMenuItemCmdCharAttribute, kAXMenuItemCmdVirtualKeyAttribute, kAXMenuItemCmdModifiersAttribute, kAXMenuItemCmdGlyphAttribute, kAXTitleAttribute, kAXMenuItemMarkCharAttribute]
-        while let (element, depth) = stack.popLast() {
-            count += 1; guard count <= 3000, depth <= 64 else { throw DriverFault("AX_UNAVAILABLE") }
-            guard let role = try copy(element, kAXRoleAttribute) as? String else { throw DriverFault("AX_UNAVAILABLE") }
-            if role == kAXMenuItemRole {
-                var attrs: DriverObject = [:]
-                for name in names { attrs[name] = try copy(element, name) }
-                let enabled = try copy(element, kAXEnabledAttribute)
-                result.append(DriverKeyboardMenuItem(attributes: attrs, enabled: enabled, press: { expected, beforePress in
-                        var actual: pid_t = 0
-                        guard AXUIElementGetPid(element, &actual) == .success, actual == expected,
-                              try copy(element, kAXRoleAttribute) as? String == kAXMenuItemRole,
-                              DriverKeyboardMenuItem.enabledValue(try copy(element, kAXEnabledAttribute)) else { throw DriverFault("STALE_ELEMENT") }
-                        var current: DriverObject = [:]
-                        for name in names { current[name] = try copy(element, name) }
-                        try Self.validateMenuAttributes(current, original: attrs)
-                        try beforePress(); try request.check()
-                        guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else { throw DriverFault("ACTION_UNCONFIRMED") }
-                    }))
-            }
-            if let value = try copy(element, kAXChildrenAttribute) {
-                guard CFGetTypeID(value) == CFArrayGetTypeID(), let children = value as? [AXUIElement] else { throw DriverFault("AX_UNAVAILABLE") }
-                guard stack.count + count + children.count <= 3000 else { throw DriverFault("AX_UNAVAILABLE") }
-                for child in children.reversed() { stack.append((child, depth + 1)) }
-            }
-        }
-        return result
-    }
+    // Only the deterministic translation table is reusable. Sample TIS and
+    // hardware on every lookup, including the gate's checks before a post.
+    private static let layoutLock = NSLock()
+    private static var lastLayout: (type: UInt32, bytes: CFData, mappings: [String: DriverKeyboardMapping])?
 
     static func systemLayout() throws -> [String: DriverKeyboardMapping] {
         // The selected layout, including the underlying layout for an IME. Never
@@ -1182,7 +1290,10 @@ final class DriverKeyboard {
         let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
         return withExtendedLifetime(data) {
             let keyboardType = UInt32(LMGetKbdType())
-            return layoutMappings { code, carbon in
+            if let hit = layoutLock.withLock({ lastLayout }), hit.type == keyboardType, CFEqual(hit.bytes, data) {
+                return hit.mappings
+            }
+            let mappings = layoutMappings { code, carbon in
                 var dead: UInt32 = 0, length = 0, chars = [UniChar](repeating: 0, count: 8)
                 let status = UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDown), carbon >> 8,
                     keyboardType, OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, chars.count, &length, &chars)
@@ -1191,6 +1302,13 @@ final class DriverKeyboard {
                 }
                 return nil
             }
+            // Keep a private copy, never a TIS-owned pointer or a source ID.
+            // Unusually large layouts still translate, without retaining them.
+            let size = CFDataGetLength(data)
+            if size <= 1_048_576, let snapshot = CFDataCreate(nil, bytes, size) {
+                layoutLock.withLock { lastLayout = (keyboardType, snapshot, mappings) }
+            }
+            return mappings
         }
     }
     // The same injected translator builds fixture and system layouts. The first
@@ -1219,16 +1337,315 @@ final class DriverKeyboard {
         event.setIntegerValueField(.keyboardEventAutorepeat, value: 0)
         event.setIntegerValueField(.keyboardEventKeyboardType, value: Int64(LMGetKbdType()))
         if let text = spec.unicode {
-            let units = Array(text.utf16)
+            let units = Array((text == "\r\n" ? "\n" : text).utf16)
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
         }
         return event
     }
-    static func systemEvent(_ spec: DriverKeyboardEvent, source: CGEventSource) throws -> Send {
-        let event = try systemCGEvent(spec, source: source)
-        return { pid in
-            event.timestamp = DispatchTime.now().uptimeNanoseconds
-            event.postToPid(pid)
+    // Paste, Paste and Match Style and their translations. D18 treats a leading English command as a
+    // clipboard control and keeps the existing localized label checks.
+    private static let pasteWords = try! NSRegularExpression(pattern:
+        "\(clipboardCommandStart)paste(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])(?:pegar|coller|einf\u{00FC}gen|colar|incolla|incollare)(?![\\p{L}\\p{N}])|\u{30DA}\u{30FC}\u{30B9}\u{30C8}|\u{8CBC}\u{308A}\u{4ED8}\u{3051}|\u{7C98}\u{8D34}|\u{8CBC}\u{4E0A}|\u{BD99}\u{C5EC}\u{B123}\u{AE30}")
+    static func refusePasteLabel(_ title: String) throws {
+        let camel = clipboardReplace(clipboardCamel, title, "$1 $2")
+        let folded = camel.precomposedStringWithCompatibilityMapping
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: clipboardLocale)
+        let label = clipboardReplace(clipboardSpacing, clipboardReplace(clipboardIgnorable, folded, ""), " ")
+        let original = title.precomposedStringWithCompatibilityMapping.lowercased()
+        for text in [label, original] where pasteWords.firstMatch(in: text, range: NSRange(location: 0, length: text.utf16.count)) != nil {
+            throw clipboardRefusal()
         }
     }
+    // Standard text editing: Command+A, C, X, V, Z, Shift+Command+Z, and the
+    // arrow and Delete combinations with Command or Option (Shift optional).
+    static func textEditingChord(_ args: Arguments, layout: [String: DriverKeyboardMapping]) -> Bool {
+        guard let key = args.key else { return false }
+        if ["Left", "Right", "Up", "Down", "BackSpace", "Delete"].contains(key) {
+            let keys = Set(args.keys)
+            return !keys.isEmpty && !keys.contains("control") && (keys.contains("meta") || keys.contains("alt"))
+        }
+        guard let map = try? mapping(key, layout) else { return false }
+        let keys = Set(args.keys + map.modifiers)
+        switch key.lowercased() {
+        case "a", "c", "x", "v": return keys == ["meta"]
+        case "z": return keys == ["meta"] || keys == ["meta", "shift"]
+        default: return false
+        }
+    }
+}
+
+// The owner requires a witnessed person event for takeover attribution.
+// A receiver change ends the batch, and a change to a field's value or
+// selection can end the batch without changing the receiver's identity.
+// The stop record carries bounded flags and counts. Toolbar readback keeps
+// its existing final verification and D5 display filter.
+//
+// Keep the source coordinates of subsequent refusal sites stable.
+extension DriverTextDivergence {
+    func diagnostic(call: Int, delivered count: Int) -> DriverObject {
+        let input = stopDecision?.source ?? source(false)
+        return ["event": "guarded-text", "version": 2, "call": call,
+            "personInput": input.witnessed || observedTapInput() ? 1 : 0, "inputSource": input.rawValue,
+            "receiverChanged": receiver ? 1 : 0, "valueChanged": value ? 1 : 0,
+            "selectionChanged": selection ? 1 : 0, "charactersDelivered": delivered ?? count]
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+    // shown: a value that already passed shownValue (D5), or nil.
+    static func finalValueNote(_ shown: String?) -> String {
+        guard let shown = shown else { return "The field changed by itself while typing (for example autocomplete), so delivery is unverified." }
+        return "The field changed by itself while typing (for example autocomplete), so delivery is unverified. Its value is now \"\(quoted(shown))\"."
+    }
+    // A value quoted into a note keeps its own quotes and backslashes escaped,
+    // so it never reads as part of the sentence.
+    static func quoted(_ value: String) -> String {
+        value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+    // D5 words for identity documents. The card, account, expiry and secret
+    // words are DriverCompoundBoundary.sensitiveLabel, the compound gate's list.
+    static let identityLabel = #"\b(?:tax|licen[cs]e|passport)"#
+    static func sensitive(label raw: String) -> Bool {
+        // NFKC, case and whitespace folded (fullwidth and spaced labels match).
+        [DriverCompoundBoundary.normalize(raw), raw.lowercased()].contains { label in
+            label.range(of: DriverCompoundBoundary.sensitiveLabel, options: .regularExpression) != nil ||
+                label.range(of: identityLabel, options: .regularExpression) != nil
+        }
+    }
+    // D5: a field whose labels are unreadable or name a card, account, ID
+    // number, expiry or secret, or whose value holds an ID-length digit run
+    // (any separators, URLs included) or a secret-named URL parameter, never
+    // has its value echoed.
+    static func shownValue(_ value: String?, labels: [String]?) -> String? {
+        guard let value = value, let labels = labels else { return nil }
+        if labels.contains(where: { sensitive(label: $0) }) { return nil }
+        let folded = value.precomposedStringWithCompatibilityMapping
+        if folded.range(of: #"(?:\d[\s\p{Pd}./]*){9,}"#, options: .regularExpression) != nil { return nil }
+        if folded.range(of: #"[?&#;][^=&#;]*(?:token|key|auth|session|sig|code|secret|passw|pin|otp|ssn|account|card)[^=&#;]*="#,
+            options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+        let clean = String(value.filter { !$0.isNewline })
+        return clean.utf16.count > 200 ? String(clean.prefix(200)) + "…" : clean
+    }
+    // nil when any label read fails or the budget runs out: the value is then
+    // withheld. Each read takes from the request's remaining time.
+    static func labels(_ element: CFTypeRef, access: DriverTextAccess, remaining: () -> Double) -> [String]? {
+        guard access.isElement(element) else { return nil }
+        var out = [String]()
+        for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXIdentifierAttribute, kAXHelpAttribute] {
+            let left = min(0.05, remaining())
+            guard left > 0 else { return nil }
+            let raw: CFTypeRef?
+            do { raw = try access.copy(element, name, left) } catch { return nil }
+            if let text = raw as? String { out.append(text) }
+        }
+        return out
+    }
+}
+
+// How a field's value compares with the typed text inserted at the original
+// selection. An inline completion is the app's suggestion inserted at the
+// caret and selected, with the typed text otherwise intact (Safari's address
+// field: typed "h" reads "howsweeteats.com/…" with "owsweeteats.com/…"
+// selected, gint27-run1/safari-haiku-shipping-link-G-r1, read #9).
+// moved: the exact text with the caret or selection elsewhere.
+enum DriverTypedShape: Equatable {
+    case exact, moved, completion, different
+    static func of(_ observed: DriverTextSnapshot, _ expected: (String, NSRange)) -> DriverTypedShape {
+        if observed.matches(expected) { return .exact }
+        guard let value = observed.value else { return .different }
+        if expected.1.length == 0, let selection = observed.selection,
+           selection.length > 0, selection.location == expected.1.location,
+           selection.location + selection.length <= value.utf16.count {
+            let rest = (value as NSString).replacingCharacters(in: selection, with: "")
+            if rest.utf16.elementsEqual(expected.0.utf16) { return .completion }
+        }
+        return value.utf16.elementsEqual(expected.0.utf16) ? .moved : .different
+    }
+}
+
+// The app's selected completion is still in a toolbar field after the last
+// key. The driver clears it with one Forward Delete before verifying.
+private struct DriverToolbarTail: Error {
+    let observed: DriverTextSnapshot
+}
+
+struct DriverKeyboardEvent {
+    let type: String
+    let keyCode: Int
+    let flags: UInt64
+    var unicode: String? = nil
+    var json: DriverObject {
+        var out: DriverObject = ["type": type, "keyCode": keyCode, "flags": flags]
+        if let unicode = unicode { out["unicode"] = unicode }
+        return out
+    }
+}
+
+extension DriverKeyboard {
+    static func systemTextSnapshot(_ pid: Int32, _ windowID: String, _ budget: Double, _ includeValue: Bool, _ root: CFTypeRef?) throws -> DriverTextSnapshot {
+        try sampleTextSnapshot(pid, windowID, budget, includeValue, root: root, access: .system)
+    }
+
+    private static func refusePasteEquivalent(_ char: String, attrs: DriverObject, layout: [String: DriverKeyboardMapping]?) throws {
+        // Paste makes the app read the clipboard (GDP1C, sleight-arch; LAWS: no clipboard reads or overwrites):
+        // a Command-V equivalent refuses as Command-C and X do, in both flag states.
+        if ["v", "V"].contains(char) { throw clipboardRefusal() }
+        if let code = driverInteger(attrs[kAXMenuItemCmdVirtualKeyAttribute]) {
+            if code == 9 { throw clipboardRefusal() }
+            if try safetyKeyCodes(layout ?? systemLayout(), characters: ["v", "V"], physical: [9]).contains(code) { throw clipboardRefusal() }
+        }
+    }
+
+    private static func refusePasteLabels(_ attrs: DriverObject) throws {
+        for name in [kAXTitleAttribute, kAXDescriptionAttribute] {
+            if let title = attrs[name] as? String { try refusePasteLabel(title) }
+        }
+    }
+
+    static func refuseClipboardAction(_ action: String) throws {
+        if ["axcopy", "axcut", "axpaste", "copy", "cut", "paste"].contains(action.lowercased()) { throw clipboardRefusal() }
+    }
+}
+
+extension DriverKeyboard {
+    func registeredSemantic(_ request: DriverRequest, core: DriverCore, semantic: DriverSemantic) throws -> DriverObject {
+        guard request.params["rowFill"] != nil else { return try semantic.handle(request, core: core) }
+        gateEdge.enterCall(); defer { gateEdge.leaveCall() }
+        do { return try fillRow(request, core: core, semantic: semantic) }
+        catch let pause as DriverPersonPause { throw pause }
+        catch { throw semantic.disposition(error, request: request) }
+    }
+
+    func fillRow(_ request: DriverRequest, core: DriverCore, semantic: DriverSemantic) throws -> DriverObject {
+        guard driverBoolean(request.params["rowFill"]) == true,
+              let args = request.params["args"] as? [Any], args.count == 2,
+              let number = driverInteger(args[0]), number >= 0 else { throw DriverFault("INVALID_PARAMS", site: .keyboardInvalidParams13) }
+        let text = try Self.validText(args[1])
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, ![".", ".."].contains(text),
+              !text.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) ||
+                  [0x2F, 0x2028, 0x2029].contains($0.value) || (0xF700...0xF8FF).contains($0.value) }),
+              held.isEmpty, !nativeTransport || core.inventory.fixture == nil else { throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardActionUnsupported7) }
+        let bound = try core.boundWindow(request.params, request: request)
+        guard let pid = driverInteger(bound.window["pid"]), pid > 0, pid <= Int(Int32.max), let start = bound.window["processStart"] as? String,
+              let registry = request.inputRelease else { throw DriverFault("IDENTITY_UNVERIFIED", site: .keyboardIdentityUnverified2) }
+        let enter = try Self.plan("pressKey", Self.parse("pressKey", ["Return"]), layout: [:], strategy: "flags-only", held: [])
+        let escape = try Self.plan("pressKey", Self.parse("pressKey", ["Escape"]), layout: [:], strategy: "flags-only", held: [])
+        // Every keystroke of the fill is planned in order before the first post (open, each character, the Escape that ends a failed one),
+        // so each occurrence has its own events and gate stroke; a repeated character never reuses an earlier stroke.
+        // nat2: no commit Return. The caller's own Return commits the name (DriverRowEditor.swift fillRow).
+        var fillPlan: [(label: String, posts: [Send], down: DriverKeyboardEvent?)] = []
+        for (label, specs) in [("open", enter)] + (try text.map { ("text:\($0)", try Self.unicodeTextPlan(String($0))) }) + [("cancel", escape)] {
+            fillPlan.append((label, try specs.map(makeEvent), specs.first))
+        }
+        try beforeInput(request, core)
+        if gateEdge.active {
+            // The whole row fill's downs, before its first effect.
+            let downs = [enter.first] + text.map { try? Self.unicodeTextPlan(String($0)).first } + [escape.first]
+            guard downs.allSatisfy({ $0 != nil }) else { throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardRowFillIncompletePlan) }
+            try DriverKeyboardGateEdge.reserve(downs.compactMap { $0 }, for: request)
+        }
+        try core.fillRow(request, text: text, number: number) { key in
+            let label: String
+            switch key {
+            case .open: label = "open"
+            case let .select(row, on):
+                try request.admitInput()
+                _ = try DriverGate.post(.ax(row, .setSelected(on)), request.requireGateTicket())
+                return
+            case let .selectAll(field, range):
+                try request.admitInput()
+                _ = try DriverGate.post(.ax(field, .setSelectedRange(range)), request.requireGateTicket())
+                return
+            case .cancel: label = "cancel"; fillPlan.removeFirst(fillPlan.count - 1)
+            case .text(let character): label = "text:" + character
+            }
+            guard let planned = fillPlan.first, planned.label == label else {
+                throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardActionUnsupported8)
+            }
+            fillPlan.removeFirst()
+            let posts = planned.posts, down = planned.down
+            guard posts.count == 2 else { throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardRowFillPairBuild) }
+            try request.beginPersonUnit()
+            defer { registry.endUnit() }
+            try request.admitInput()
+            try request.personWatch?.admitPIDRoute()
+            let ticket = gateEdge.active ? try request.requireGateTicket() : nil
+            var gateDown: (intent: Intent, keyCode: Int, ticket: DriverGateTicket)?
+            if let ticket = ticket {
+                guard let spec = down, DriverKeyboardGateEdge.isDown(spec) else { throw DriverFault("ACTION_UNSUPPORTED", site: .keyboardRowFillUnboundDown) }
+                gateDown = (DriverKeyboardGateEdge.intent(spec, receiver: .unsampled), spec.keyCode, ticket)
+            }
+            let release = {
+                try core.inventory.checkProcess(Int32(pid), start: start)
+                try posts[1](Int32(pid))
+            }
+            var attempted = false
+            do {
+                try registry.runLegacyDispatch("keyboard", release: release) {
+                    attempted = true
+                    if gateDown == nil {
+                        try posts[0](Int32(pid))
+                        request.recordBrowserPost()
+                    }
+                }
+                if let gateDown = gateDown {
+                    try gateEdge.send(gateDown.intent, keyCode: gateDown.keyCode, ticket: gateDown.ticket)
+                    request.recordBrowserPost()
+                }
+                try registry.runLegacyDispatch("keyboard", release: nil, finishing: true) {
+                    try posts[1](Int32(pid))
+                    request.recordBrowserPost()
+                }
+            } catch {
+                if attempted { try registry.unwind("keyboard", release) }
+                throw error
+            }
+            pause()
+        }
+        var result = semantic.result(bound.window, verified: false)
+        result["clipboard"] = "untouched"
+        return result
+    }
+}
+
+extension DriverTextDivergence {
+    private enum StopBasis: Int {
+        case witnessed = 1, observedTap, strictEffect, epochInput, missingEpoch, explicitStop, targetChanged
+    }
+
+    // Preserve the takeover predicate's original order. The basis explains
+    // which evidence won when the witness itself reported an unknown source.
+    private func stopBasis(_ input: DriverTextInputSource, changed: Bool) -> StopBasis {
+        let basis: StopBasis
+        if input.witnessed { basis = .witnessed }
+        else if observedTapInput() { basis = .observedTap }
+        else if changed && strict() { basis = .strictEffect }
+        else if personInput(true) { basis = hasEpoch() ? .epochInput : .missingEpoch }
+        else { basis = changed ? .targetChanged : .explicitStop }
+        stopDecision = (input, basis)
+        return basis
+    }
+
+    func emitDiagnostics(call: Int, delivered: Int, trace: (DriverObject) -> Void) {
+        trace(diagnostic(call: call, delivered: delivered))
+        if let decision = stopDecision {
+            trace(["event": "guarded-text-stop", "version": 1, "call": call, "basis": decision.basis.rawValue])
+        }
+    }
+}
+
+extension DriverRequest {
+    // gcell1 review round 1 (Astra 6): a keyboard reply is not-sent only when no key went out and no post of the request
+    // cleared its input ticket (a focus write or an activation before the first key is a post too).
+    func keyboardSentNothing(_ sent: Int) -> Bool { sent == 0 && !inputTicketPosted() }
 }

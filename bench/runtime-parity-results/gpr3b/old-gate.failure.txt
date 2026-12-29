@@ -1,0 +1,478 @@
+Expected negative control for gpr3b.
+Source and tests committed as c2f9fa494fa9b3fda0b8a8a31293bdf0032c4250 after this run.
+The test fixture changes only the native retry predicate from getAXState to getApp.
+Command: CLAUDE_CONFIG_DIR=$(mktemp -d /tmp/lane-claude-XXXXXX) SLEIGHT_PARITY_OLD_GATE=1 nice -n 20 node --test --test-reporter=tap tests/runtime-parity-native.test.mjs
+Exit 1. Tests 41, passed 27, failed 14, skipped 0.
+Repository paths become <repo> and the home directory becomes ~.
+Test SHA-256: d65e5cac47086f6f6781b89863afd223f7687443510b1d1f19e84bbc64aeead1
+
+TAP version 13
+# Subtest: RT19 rows 33 and 35, real Swift core with fake AX and event providers
+    # Subtest: row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 1 - row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 227.2635
+      type: 'test'
+      ...
+    # Subtest: row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 2 - row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 118.886333
+      type: 'test'
+      ...
+    # Subtest: row 33: unavailable activation reports its recovery limitation without writes
+    ok 3 - row 33: unavailable activation reports its recovery limitation without writes
+      ---
+      duration_ms: 15.216125
+      type: 'test'
+      ...
+    # Subtest: row 33: a tree that stays at 11 nodes explicitly reports it
+    ok 4 - row 33: a tree that stays at 11 nodes explicitly reports it
+      ---
+      duration_ms: 14.736125
+      type: 'test'
+      ...
+    # Subtest: row 33: raw getApp does not retry a running app
+    ok 5 - row 33: raw getApp does not retry a running app
+      ---
+      duration_ms: 11.463166
+      type: 'test'
+      ...
+    # Subtest: row 33: launched Electron reaches 509 nodes through createMacSafety and the real driver client
+    not ok 6 - row 33: launched Electron reaches 509 nodes through createMacSafety and the real driver client
+      ---
+      duration_ms: 39.847166
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:185:57'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        1 !== 2
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 2
+      actual: 1
+      operator: 'strictEqual'
+      stack: |-
+        file://<repo>/tests/runtime-parity-native.test.mjs:197:20
+        dispatched (file://<repo>/tests/runtime-parity-native.test.mjs:181:35)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async request (file://<repo>/plugins/sleight/lib/repl/cua.mjs:67:15)
+        async Object.getApp (file://<repo>/plugins/sleight/lib/repl/cua.mjs:243:22)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:205:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:185:49)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: launched Chromium reaches 509 nodes through createMacSafety and the real driver client
+    not ok 7 - row 33: launched Chromium reaches 509 nodes through createMacSafety and the real driver client
+      ---
+      duration_ms: 31.071166
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:185:57'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        1 !== 2
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 2
+      actual: 1
+      operator: 'strictEqual'
+      stack: |-
+        file://<repo>/tests/runtime-parity-native.test.mjs:197:20
+        dispatched (file://<repo>/tests/runtime-parity-native.test.mjs:181:35)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async request (file://<repo>/plugins/sleight/lib/repl/cua.mjs:67:15)
+        async Object.getApp (file://<repo>/plugins/sleight/lib/repl/cua.mjs:243:22)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:205:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:185:49)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+# sleight: Glide first host ancestry lookup 0 ms
+    # Subtest: row 33: createOwnRuntime retains its renderer lease through the delayed production read
+    not ok 8 - row 33: createOwnRuntime retains its renderer lease through the delayed production read
+      ---
+      duration_ms: 20.4575
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:210:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        two existing renderer walks, then one delayed plain read
+        
+        2 !== 3
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 3
+      actual: 2
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:213:14)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:210:5)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: scope {"stopped":false} returns the first read
+    ok 9 - row 33: scope {"stopped":false} returns the first read
+      ---
+      duration_ms: 13.7675
+      type: 'test'
+      ...
+    # Subtest: row 33: scope {"launchReread":false} returns the first read
+    ok 10 - row 33: scope {"launchReread":false} returns the first read
+      ---
+      duration_ms: 13.365125
+      type: 'test'
+      ...
+    # Subtest: row 33: an explicit read after acquisition does not repeat the launch wait
+    not ok 11 - row 33: an explicit read after acquisition does not repeat the launch wait
+      ---
+      duration_ms: 17.72175
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:220:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        1 !== 2
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 2
+      actual: 1
+      operator: 'strictEqual'
+      stack: |-
+        file://<repo>/tests/runtime-parity-native.test.mjs:226:16
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async dispatched (file://<repo>/tests/runtime-parity-native.test.mjs:181:29)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:222:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:220:5)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: 19 nodes obey the engine's below-20 retry threshold
+    not ok 12 - row 33: 19 nodes obey the engine's below-20 retry threshold
+      ---
+      duration_ms: 16.125125
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:229:43'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        1 !== 2
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 2
+      actual: 1
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:234:14)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:229:35)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: 20 nodes obey the engine's below-20 retry threshold
+    ok 13 - row 33: 20 nodes obey the engine's below-20 retry threshold
+      ---
+      duration_ms: 15.353625
+      type: 'test'
+      ...
+    # Subtest: row 33: a small field tree follows the engine count threshold too
+    not ok 14 - row 33: a small field tree follows the engine count threshold too
+      ---
+      duration_ms: 17.772916
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:237:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        1 !== 2
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 2
+      actual: 1
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:239:14)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:237:5)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: pid changes during the wait refuse instead of rebinding
+    not ok 15 - row 33: pid changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 15.947208
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:242:15'
+      failureType: 'testCodeFailure'
+      error: 'Missing expected rejection.'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      stack: |-
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:244:9)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:242:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: processStart changes during the wait refuse instead of rebinding
+    not ok 16 - row 33: processStart changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 19.020042
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:242:15'
+      failureType: 'testCodeFailure'
+      error: 'Missing expected rejection.'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      stack: |-
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:244:9)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:242:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: bundleId changes during the wait refuse instead of rebinding
+    not ok 17 - row 33: bundleId changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 14.594375
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:242:15'
+      failureType: 'testCodeFailure'
+      error: 'Missing expected rejection.'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      stack: |-
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:244:9)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:242:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: windowId changes during the wait refuse instead of rebinding
+    not ok 18 - row 33: windowId changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 14.409083
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:242:15'
+      failureType: 'testCodeFailure'
+      error: 'Missing expected rejection.'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      stack: |-
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:244:9)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:242:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: root changes during the wait refuse instead of rebinding
+    not ok 19 - row 33: root changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 13.872709
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:242:15'
+      failureType: 'testCodeFailure'
+      error: 'Missing expected rejection.'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      stack: |-
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:244:9)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:242:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: title drift returns the first read
+    not ok 20 - row 33: title drift returns the first read
+      ---
+      duration_ms: 13.954791
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:247:55'
+      failureType: 'testCodeFailure'
+      error: 'the fixture drift happened during the population wait'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:252:14)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:247:47)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: bounds drift returns the first read
+    not ok 21 - row 33: bounds drift returns the first read
+      ---
+      duration_ms: 14.526917
+      type: 'test'
+      location: '<repo>/tests/runtime-parity-native.test.mjs:247:55'
+      failureType: 'testCodeFailure'
+      error: 'the fixture drift happened during the population wait'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:252:14)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async TestContext.<anonymous> (file://<repo>/tests/runtime-parity-native.test.mjs:247:47)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: row 33: a 3500 ms budget returns the first read and retains the helper
+    ok 22 - row 33: a 3500 ms budget returns the first read and retains the helper
+      ---
+      duration_ms: 30.296458
+      type: 'test'
+      ...
+    # Subtest: row 33: a 5000 ms budget returns the first read and retains the helper
+    ok 23 - row 33: a 5000 ms budget returns the first read and retains the helper
+      ---
+      duration_ms: 23.028708
+      type: 'test'
+      ...
+    # Subtest: row 33: no growth returns the original read and native map
+    ok 24 - row 33: no growth returns the original read and native map
+      ---
+      duration_ms: 17.090625
+      type: 'test'
+      ...
+    # Subtest: row 33: the reread has a 5.5 second cap even with a longer caller budget
+    ok 25 - row 33: the reread has a 5.5 second cap even with a longer caller budget
+      ---
+      duration_ms: 13.37325
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space clicks refuse before posting
+    ok 26 - row 35: off-Space clicks refuse before posting
+      ---
+      duration_ms: 9.332958
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space typing refuses before focus belief or keys
+    ok 27 - row 35: off-Space typing refuses before focus belief or keys
+      ---
+      duration_ms: 14.025583
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space drag refuses noWindowsAvailable before posting
+    ok 28 - row 35: off-Space drag refuses noWindowsAvailable before posting
+      ---
+      duration_ms: 10.760875
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 7, including identical titles
+    ok 29 - row 35: Split View click refuses window 7, including identical titles
+      ---
+      duration_ms: 13.207083
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 7
+    ok 30 - row 35: Split View typing refuses window 7
+      ---
+      duration_ms: 12.61225
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 7
+    ok 31 - row 35: current-Space Split View drag refuses window 7
+      ---
+      duration_ms: 12.729125
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 7 with identical titles
+    ok 32 - row 35: ordinary current-Space click binds window 7 with identical titles
+      ---
+      duration_ms: 29.613875
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 7 with identical titles
+    ok 33 - row 35: ordinary current-Space typeText binds window 7 with identical titles
+      ---
+      duration_ms: 20.383042
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 7 with identical titles
+    ok 34 - row 35: ordinary current-Space drag binds window 7 with identical titles
+      ---
+      duration_ms: 1241.403333
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 8, including identical titles
+    ok 35 - row 35: Split View click refuses window 8, including identical titles
+      ---
+      duration_ms: 15.43225
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 8
+    ok 36 - row 35: Split View typing refuses window 8
+      ---
+      duration_ms: 8.8285
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 8
+    ok 37 - row 35: current-Space Split View drag refuses window 8
+      ---
+      duration_ms: 8.96475
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 8 with identical titles
+    ok 38 - row 35: ordinary current-Space click binds window 8 with identical titles
+      ---
+      duration_ms: 24.909041
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 8 with identical titles
+    ok 39 - row 35: ordinary current-Space typeText binds window 8 with identical titles
+      ---
+      duration_ms: 10.137584
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 8 with identical titles
+    ok 40 - row 35: ordinary current-Space drag binds window 8 with identical titles
+      ---
+      duration_ms: 1248.02825
+      type: 'test'
+      ...
+    1..40
+not ok 1 - RT19 rows 33 and 35, real Swift core with fake AX and event providers
+  ---
+  duration_ms: 38644.938791
+  type: 'test'
+  location: '<repo>/tests/runtime-parity-native.test.mjs:42:1'
+  failureType: 'subtestsFailed'
+  error: '13 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# fake-only helper: 4224920 bytes
+1..1
+# tests 41
+# suites 0
+# pass 27
+# fail 14
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 38761.774083

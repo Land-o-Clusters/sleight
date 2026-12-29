@@ -190,7 +190,7 @@ for (const mode of [undefined, '0']) test(`a worker lost on the first call retur
     ? 'Input outcome is unconfirmed. Read state before retrying; use the engine browser path if needed.'
     : 'Input outcome is unconfirmed. Read state before retrying.');
   assert.equal(f.messages[0].result.isError, false);
-  assert.equal(f.text(1), 'Turbo is unavailable for this turn. Use the engine browser path.');
+  assert.equal(f.text(1), 'Turbo is unavailable for this turn. Use the engine browser path instead of browser_* tools. With js: let app = await cua.getApp("<browser>")');
   assert.equal(f.messages[1].result.isError, true);
   assert.equal(starts, 1); assert.equal(worker.forks.length, 1); assert.deepEqual(f.failures, []);
   await f.protocol.close();

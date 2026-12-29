@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { createMacDriverReader } from './mac-driver/reader.mjs';
 
 const HEALTH_SUPERVISOR = fileURLToPath(new URL('./probe-supervisor.mjs', import.meta.url));
 
@@ -73,26 +74,63 @@ export function spawnAppHealthHelper(kind) {
 
 // Lazy independent lanes: 2 s probes and hand geometry, 30 s targets and taps. Hand work cannot delay admission.
 export function createAppHealthHelper({ timeoutMs = 2000, operationTimeoutMs = 30000,
-  spawnHelper = spawnAppHealthHelper } = {}) {
+  spawnHelper = spawnAppHealthHelper, personDriver, personQuiet } = {}) {
   const probe = helperLane('probe', timeoutMs, spawnHelper);
   const target = helperLane('target', operationTimeoutMs, spawnHelper);
   const taps = helperLane('taps', operationTimeoutMs, spawnHelper);
   const hand = helperLane('hand', 2000, spawnHelper);
+  // DriverPerson supplies scoped quiet and the listening coverage used by Escape.
+  let quietDriver = personDriver, quietClosed = false;
+  const ownQuietDriver = spawnHelper === spawnAppHealthHelper && !personDriver;
+  const quiet = async observed => {
+    if (personQuiet) return { state: { quietSeconds: await personQuiet(observed) } };
+    if (!Number.isSafeInteger(observed?.windowNumber) || observed.windowNumber <= 0 || observed.pid <= 0) return undefined;
+    if (quietClosed) return undefined;
+    if (!quietDriver && ownQuietDriver) quietDriver = createMacDriverReader();
+    const driver = quietDriver;
+    if (!driver) return undefined;
+    const { windows } = await driver.request('listWindows', {});
+    const matches = windows.filter(row => row.windowId === String(observed.windowNumber) && row.pid === observed.pid);
+    if (matches.length !== 1) return undefined;
+    const row = matches[0];
+    const state = await driver.request('personState', { windowId: row.windowId, processStart: row.processStart });
+    const driverIdentity = row.identityVerified === true && row.bundleId === observed.appId &&
+      typeof row.title === 'string' && row.title === observed.title &&
+      typeof row.processStart === 'string' && row.processStart.length > 0
+      ? { windowId: row.windowId, pid: row.pid, processStart: row.processStart, bundleId: row.bundleId,
+        title: row.title, identityVerified: true } : undefined;
+    return { state, driverIdentity };
+  };
+  const quietSeconds = seconds => Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
   return {
     probe: (app, { deadlineSeconds = 0.5 } = {}) => probe.request({ app, deadlineSeconds }, { status: 'unknown' },
       deadlineSeconds > 0.5 ? Math.max(timeoutMs, deadlineSeconds * 1000 + 1500) : timeoutMs),
     frontRestore: request => probe.request({ ...request, op: 'front-restore' }, { status: 'unknown' }),
     handLocate: request => hand.request({ op: 'hand-locate', request }, { ok: false }),
     // Leave room for dispatch and IPC beyond the helper's 150 ms metadata deadline.
-    windowIdentity: window => target.request({ op: 'window-identity', window },
-      { status: 'unknown', ...(window?.closeCount ? { unknownReason: 'helper-error' } : {}) }, window?.closeCount ? 400 : undefined),
+    windowIdentity: async window => {
+      const observed = await target.request({ op: 'window-identity', window },
+        { status: 'unknown', ...(window?.closeCount ? { unknownReason: 'helper-error' } : {}) }, window?.closeCount ? 400 : undefined);
+      if (observed.status !== 'ok' || !quietDriver && !ownQuietDriver && !personQuiet) return observed;
+      try {
+        const quietResult = await quiet(observed);
+        const state = quietResult?.state;
+        return { ...observed, targetQuietSeconds: quietSeconds(state?.quietSeconds),
+          escapeQuietSeconds: quietSeconds(state?.escapeQuietSeconds),
+          ...quietResult?.driverIdentity ? { driverIdentity: quietResult.driverIdentity } : {} };
+      } catch { return { ...observed, targetQuietSeconds: null, escapeQuietSeconds: null }; }
+    },
     // On the probe lane with a short deadline: a result waits for it (offscreen-click.mjs).
     elementVisibility: request => probe.request({ ...request, op: 'element-visibility' }, { status: 'unknown' }, 1500),
     target: args => target.request({ op: 'lease-target', app: args.app }, { ok: false,
       error: `Lease-target resolution failed: its helper was unavailable or did not answer within ${operationTimeoutMs / 1000} s. Stop this local action; reading the app again won't help.` }),
     keyboardTaps: async () => { const r = await taps.request({ op: 'keyboard-taps' }, { ok: false }); return r.ok ? r.taps : []; },
     keyboardTapState: () => taps.request({ op: 'keyboard-taps' }, { ok: false, error: 'Keyboard tap scan unavailable' }),
-    close: () => Promise.all([probe.close(), target.close(), taps.close(), hand.close()]),
+    close: () => {
+      quietClosed = true;
+      return Promise.all([probe.close(), target.close(), taps.close(), hand.close(),
+        Promise.resolve().then(() => quietDriver?.close())]);
+    },
   };
 }
 

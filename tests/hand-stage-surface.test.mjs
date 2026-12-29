@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -332,7 +333,7 @@ if mode == "crash" { raise(SIGKILL); exit(99) }
 if let number = Int32(mode) { DispatchQueue.main.async { Darwin.kill(getpid(), number) }; RunLoop.main.run() }
 exit(0)
 `);
-    const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
+    const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
       { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
     assertChildStatus(build, 0, build.stderr);
     for (const mode of ['bounds', 'deadline', 'repeat', 'restore-original', 'already-returned']) {

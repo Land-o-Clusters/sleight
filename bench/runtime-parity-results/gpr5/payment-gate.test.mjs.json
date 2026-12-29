@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "90e36bdd40cd0dba6c84fde9d66f173dff19cc5e",
+  "dirty": false,
+  "testFile": "tests/payment-gate.test.mjs",
+  "testSha256": "25845ca3f925541949e154830333ab1aca3f821c221baaea5aaee1bd1261bee9",
+  "exitCode": 0,
+  "output": "payment-gate.test.mjs.tap",
+  "outputSha256": "b424d4caf218896d1f6144d9bedd276cab5a27a9c72f2fd8f3f0cdb999aed629",
+  "rawOutputSha256": "b424d4caf218896d1f6144d9bedd276cab5a27a9c72f2fd8f3f0cdb999aed629",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

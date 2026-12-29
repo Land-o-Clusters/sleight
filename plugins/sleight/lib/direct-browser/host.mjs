@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { writeFileAtomic } from '../atomic-write.mjs';
 import { closeSync, constants, existsSync, fstatSync, futimesSync, lstatSync, openSync, readdirSync, realpathSync, readFileSync, mkdirSync, mkdtempSync, writeFileSync, chmodSync, renameSync, rmSync } from 'node:fs';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { Socket } from 'node:net';
 import { userInfo } from 'node:os';
-import { dirname, isAbsolute, join, normalize } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -12,8 +13,8 @@ import { immutableJSON } from './ipc.mjs';
 import { runOnceMore } from './transient.mjs';
 import { darwinEnvironment } from '../platform/paths.mjs';
 import { defaultHelperCache, ordinary, helperSourceHashes, helperBuildKey, helperBuildRecipes, helperCompileArgs, helperSettingsFlags, nativeHelpersBuilt, handInventory, handHostBuilt,
-  scheduleHelperCacheCleanup } from './host-cache.mjs';
-import { helperToolchainKey, helperCompileFailure, helperCompileDuration } from './host-cache.mjs';
+  verifiedHelperBank, helperDirectory, recordStage, recordPublication, recordedBank, scheduleHelperCacheCleanup, sweepCompilerCaches } from './host-cache.mjs';
+import { helperInputFiles, helperToolchainKey, helperCompileFailure, helperCompileDuration } from './host-cache.mjs';
 import { createUiChannel } from './ui-channel.mjs';
 import { compilerDiagnostics, compilerDiagnosticLine } from './compiler-diagnostics.mjs';
 export { nativeHelpersBuilt, handHostBuilt, createUiChannel };
@@ -79,6 +80,7 @@ function validateBuild(build) {
 }
 function touchBuild(build) {
   build.lastUsedAt = Date.now();
+  if (!recordedBank(build.directory)) return;
   // Last use is advisory. A failed marker write must preserve a verified build.
   try {
     const fd = openSync(build.directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -98,7 +100,7 @@ function executable(name, receipt) {
   // Selection happens at launch, never by replacing a running host or its bank.
   if (name === 'consent-host' && build.recipe === 'default') {
     try {
-      const directory = join(build.cacheRoot, helperBuildKey(build.sources, 'optimized')), record = join(directory, 'build.json');
+      const directory = helperDirectory(build.cacheRoot, helperBuildKey(build.sources, 'optimized')), record = join(directory, 'build.json');
       const bytes = ordinary(record, 0o600), data = JSON.parse(bytes);
       if (data.protocol !== 1 || data.arch !== process.arch || JSON.stringify(data.sources) !== JSON.stringify(build.sources) ||
           JSON.stringify(data.recipes) !== JSON.stringify(helperBuildRecipes(build.sources, 'optimized')) ||
@@ -120,15 +122,21 @@ export const consentEnvironment = () => ({ ...environment(),
   SLEIGHT_CONSENT_ICON: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)) });
 
 // A cold module cache rebuilds AppKit's modules: over 120 s at load 31 to 38 (2026-10-14), so first use allows 300 s.
-async function compileNative({ name, source, binary, moduleCache, bank, signal, recipe = 'optimized', background = false, automatic = false }) {
+async function compileNative({ name, source, stageSource, binary, moduleCache, bank, signal, recipe = 'optimized', background = false, automatic = false }) {
   const sealed = name === 'consent-host' && existsSync(join(bank, 'SealedSettings.swift'));
   const settingsFlags = helperSettingsFlags(sealed);
-  if (sealed) {
-    const combined = join(bank, 'settings-consent.swift');
-    writeFileSync(combined, Buffer.concat([readFileSync(join(bank, 'SealedSettings.swift')), Buffer.from('\n'), readFileSync(source)]), { mode: 0o600, flag: 'wx' });
-    source = combined;
+  if (stageSource) {
+    // Swift reserves main.swift for top-level entry code in a multi-file executable.
+    const main = join(bank, 'main.swift'), entry = readFileSync(source);
+    const bytes = sealed ? Buffer.concat([readFileSync(join(bank, 'SealedSettings.swift')), Buffer.from('\n'), entry]) : entry;
+    writeFileSync(main, bytes, { mode: 0o600, flag: 'wx' });
+    source = main;
   }
-  const args = helperCompileArgs(name, { sources: [source], binary, moduleCache, settingsFlags, recipe });
+  const args = helperCompileArgs(name, { sources: stageSource ? [source, stageSource] : [source], binary, moduleCache, settingsFlags, recipe });
+  if (name === 'glide-engine') {
+    const { validateMacDriverCompilerArguments } = await import('../mac-driver/build.mjs');
+    validateMacDriverCompilerArguments(args.slice(1));
+  }
   // Abort can reject before close. Keep the bank and lock until the compiler has closed its pipes.
   await new Promise((resolve, reject) => {
     signal?.throwIfAborted();
@@ -200,7 +208,8 @@ function processStart(pid) {
   } catch { return Infinity; }
 }
 function staleLock(lock) {
-  const stat = lstatSync(lock);
+  const stat = lstatSync(lock, { throwIfNoEntry: false });
+  if (!stat) return false; // The owner released between mkdir and inspection.
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('HOST_CACHE_UNSAFE');
   let owner;
   try { owner = JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8')); } catch {}
@@ -239,7 +248,28 @@ function releaseLock(lock) {
 
 async function discardModuleCache(directory) {
   // Compiler inputs are unnecessary at runtime. Failure leaves the verified build usable; a cache hit retries later.
-  try { await rm(join(directory, 'module-cache'), { recursive: true, force: true }); } catch {}
+  try {
+    if (recordedBank(directory)) await rm(join(directory, 'module-cache'), { recursive: true, force: true });
+  } catch {}
+}
+
+function processNames() {
+  const names = execFileSync('/bin/ps', ['-A', '-ww', '-o', 'comm='], {
+    env: environment(), timeout: 2000, encoding: 'utf8', killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024,
+  }).trim();
+  if (!names) throw Error('PROCESS_INVENTORY_UNPROVED');
+  return names.split('\n').map(name => name.trim());
+}
+
+// Only repair a corrupt publication in place if this very builder made
+// it, it is still intact as a directory, and no helper is running from it.
+function canRepair(directory, compilerProcesses) {
+  try {
+    if (!recordedBank(directory) || existsSync(join(directory, 'module-cache'))) return false;
+    const owner = JSON.parse(ordinary(join(directory, 'owner.json'), 0o600));
+    if (owner.pid !== process.pid || !(Math.abs(owner.started - ownStart()) < 2000)) return false;
+    return !compilerProcesses().some(path => path.normalize('NFC').startsWith((directory + '/').normalize('NFC')));
+  } catch { return false; }
 }
 
 // Internal loader options, never exposed as tool arguments. Compile staged exact
@@ -262,24 +292,43 @@ function optimizationBackoff(cacheRoot, key) {
   } catch { return false; }
 }
 function rememberOptimizationFailure(cacheRoot, key) {
-  const partial = join(cacheRoot, key + '.failed-' + randomBytes(6).toString('hex'));
   try {
     privateDirectory(cacheRoot);
-    writeFileSync(partial, JSON.stringify({ key, failedAt: Date.now() }), { mode: 0o600, flag: 'wx' });
-    renameSync(partial, join(cacheRoot, key + '.failed.json'));
+    writeFileAtomic(join(cacheRoot, key + '.failed.json'), JSON.stringify({ key, failedAt: Date.now() }), { mode: 0o600 });
   } catch { /* Failure memory must not affect the verified default host. */ }
-  finally { try { rmSync(partial, { force: true }); } catch {} }
 }
 function rememberCompileFailure(cacheRoot, key, toolchain, stderr) {
-  const partial = join(cacheRoot, key + '.startup-failed-' + randomBytes(6).toString('hex'));
   try {
     privateDirectory(cacheRoot);
     const diagnostic = compilerDiagnosticLine(stderr);
-    writeFileSync(partial, JSON.stringify({ key, toolchain, failedAt: Date.now(), code: 'HOST_COMPILE_FAILED', diagnostic }), { mode: 0o600, flag: 'wx' });
-    renameSync(partial, join(cacheRoot, key + '.startup-failed.json'));
+    writeFileAtomic(join(cacheRoot, key + '.startup-failed.json'),
+      JSON.stringify({ key, toolchain, failedAt: Date.now(), code: 'HOST_COMPILE_FAILED', diagnostic }), { mode: 0o600 });
   } catch { /* Diagnostics must preserve the original build outcome. */ }
-  finally { try { rmSync(partial, { force: true }); } catch {} }
 }
+function maintainBank(cacheRoot, directory, peer, retryModules) {
+  scheduleHelperCacheCleanup({ cacheRoot, key: basename(directory),
+    cleanup: retryModules ? () => discardModuleCache(directory) : undefined, processes: async () => {
+      const { stdout } = await promisify(execFile)(peer(), ['--cache-processes'], {
+        env: environment(), timeout: 5000, maxBuffer: 4 * 1024 * 1024 });
+      return JSON.parse(stdout);
+    } });
+}
+
+// Glide can verify the installed inputs directly, without a temporary source directory.
+export function reuseGlideBank(options, checkSources) {
+  const bank = verifiedHelperBank(options);
+  if (!bank) return;
+  touchBuild(bank);
+  maintainBank(options.cacheRoot, bank.directory, () => {
+    checkSources();
+    const current = verifiedHelperBank(options);
+    if (process.platform !== 'darwin' || current?.record !== bank.record || current.recordHash !== bank.recordHash)
+      throw Error('HOST_PACKAGE_MISMATCH');
+    return join(bank.directory, 'peer-host');
+  }, true);
+  return bank;
+}
+
 export async function prepareNativeHelpers(options = {}, selectedSources = helperSources) {
   if ((options.recipe && options.recipe !== 'auto') || !Object.hasOwn(selectedSources, 'consent-host')) return prepareHelpers(options, selectedSources);
   // Cache-only still performs all source, recipe and binary checks before issuing a receipt.
@@ -310,7 +359,7 @@ export async function prepareNativeHelpers(options = {}, selectedSources = helpe
       running = true;
       try {
         if ((options.compile ?? compileNative) === compileNative && !await (options.tools ?? appleToolsPresent)()) return;
-        await prepareHelpers({ ...options, signal, recipe: 'optimized', background: true, onProgress: options.onUpgradeProgress }, selectedSources);
+        await prepareHelpers({ ...options, signal, recipe: 'optimized', background: true, waitForBuild: false, onProgress: options.onUpgradeProgress }, selectedSources);
       } catch { /* A failed optional upgrade leaves the foreground recipe usable. */ }
       finally { finish(); }
     }); } catch { finish(); }
@@ -323,7 +372,7 @@ export function preparePdfHelper(options = {}) { return prepareHelpers(options, 
 async function prepareHelpers({ inventory, cacheRoot = defaultHelperCache(),
   sourceRoot = sources, compile = compileNative, onProgress = () => {}, signal,
   recipe = 'optimized', background = false, cacheOnly = false, automatic = false, waitForBuild = false,
-  toolchain = helperToolchainKey } = {}, selectedSources) {
+  toolchain = helperToolchainKey, compilerProcesses = processNames } = {}, selectedSources) {
   if (inventory?.accepted !== true || inventory.protocol !== 1 || inventory.helperMode !== 'source' ||
       inventory.node !== process.version || !Array.isArray(inventory.files)) throw Error('DISTRIBUTION_ACCEPTANCE_REQUIRED');
   const hashes = helperSourceHashes(inventory, selectedSources), recipes = helperBuildRecipes(hashes, recipe);
@@ -350,8 +399,8 @@ async function prepareHelpers({ inventory, cacheRoot = defaultHelperCache(),
     const bytes = sourceBytes(sourceRoot, hashes);
     stage = 'cache'; progress();
     createPrivateCache(cacheRoot);
-    const directory = join(cacheRoot, key), record = join(directory, 'build.json');
     const cached = () => {
+      const directory = helperDirectory(cacheRoot, key), record = join(directory, 'build.json');
       const contents = ordinary(record, 0o600), data = JSON.parse(contents);
       if (data.protocol !== 1 || data.arch !== process.arch || JSON.stringify(data.sources) !== JSON.stringify(hashes) ||
           JSON.stringify(data.recipes) !== JSON.stringify(recipes)) throw Error();
@@ -363,32 +412,31 @@ async function prepareHelpers({ inventory, cacheRoot = defaultHelperCache(),
       const receipt = Object.freeze({}); nativeBuilds.set(receipt, build);
       return Object.freeze({ status: 'ready', directory, record, receipt, recipe });
     };
-    const maintain = (result, retryModules = false) => scheduleHelperCacheCleanup({ cacheRoot, key,
-      cleanup: retryModules ? () => discardModuleCache(directory) : undefined, processes: async () => {
-      const binary = executable('peer-host', result.receipt);
-      const { stdout } = await promisify(execFile)(binary, ['--cache-processes'], {
-        env: environment(), timeout: 5000, maxBuffer: 4 * 1024 * 1024 });
-      return JSON.parse(stdout);
-    } });
+    const maintain = (result, retryModules = false) => maintainBank(cacheRoot, result.directory,
+      () => executable('peer-host', result.receipt), retryModules);
     try {
       const result = cached();
       maintain(result, true); progress({ status: 'ready', cached: true }); return result;
     } catch {}
     if (cacheOnly) return unavailable('HOST_RECIPE_NOT_CACHED');
-    compilerKey = automatic ? toolchain() : undefined;
-    expectedCompileMs = automatic ? helperCompileDuration({ cacheRoot, toolchain: compilerKey }) : undefined;
+    // Foreground hand and consent builds share an estimate, without opting
+    // into the driver's automatic compiler priority or failure backoff.
+    const measure = automatic || waitForBuild && recipe === 'default' && Object.hasOwn(selectedSources, 'consent-host');
+    compilerKey = measure ? toolchain() : undefined;
+    expectedCompileMs = measure ? helperCompileDuration({ cacheRoot, toolchain: compilerKey }) : undefined;
     const backoff = () => automatic && helperCompileFailure({ cacheRoot, key, toolchain: compilerKey });
     let failure = backoff();
     if (failure?.retryAfterMs > 0) { stage = 'backoff'; return unavailable('HOST_COMPILE_BACKOFF', failure); }
     if (background && optimizationBackoff(cacheRoot, key)) return unavailable('HOST_OPTIMIZATION_BACKOFF');
-    stage = 'lock'; progress();
-    const deadline = performance.now() + 600000;
+    stage = 'lock'; progress({ expectedCompileMs });
+    const deadline = performance.now() + lockLimit;
     while (!takeLock(lock)) {
       if (!waitForBuild || performance.now() >= deadline) return unavailable('HOST_BUILD_BUSY');
       // The other process may publish before dropping its lock. Verify the whole
       // bank again rather than granting input from a lock or an unchecked file.
       await delay(250, undefined, { signal });
       signal?.throwIfAborted();
+      if (performance.now() >= deadline) return unavailable('HOST_BUILD_BUSY');
       try {
         const result = cached();
         maintain(result, true); progress({ status: 'ready', cached: true }); return result;
@@ -403,9 +451,18 @@ async function prepareHelpers({ inventory, cacheRoot = defaultHelperCache(),
     failure = backoff();
     if (failure?.retryAfterMs > 0) { stage = 'backoff'; return unavailable('HOST_COMPILE_BACKOFF', failure); }
     if (background && optimizationBackoff(cacheRoot, key)) return unavailable('HOST_OPTIMIZATION_BACKOFF');
+    let directory = helperDirectory(cacheRoot, key), repair = false;
+    if (lstatSync(directory, { throwIfNoEntry: false })) {
+      privateDirectory(directory);
+      repair = canRepair(directory, compilerProcesses);
+      if (!repair) directory = helperDirectory(cacheRoot, key, true);
+    }
+    if (!repair && lstatSync(directory, { throwIfNoEntry: false })) throw Error('HOST_CACHE_UNSAFE');
+    sweepCompilerCaches(cacheRoot, lock, key, compilerProcesses);
     bank = mkdtempSync(join(cacheRoot, 'build-')); chmodSync(bank, 0o700);
     writeFileSync(join(bank, 'owner.json'), JSON.stringify({ pid: process.pid, started: ownStart(), created: Date.now() }), { mode: 0o600, flag: 'wx' });
     const moduleCache = join(bank, 'module-cache'); mkdirSync(moduleCache, { mode: 0o700 });
+    try { recordStage(bank, selectedSources); } catch { /* Without a record, retain the output. */ }
     const binaries = {};
     if (bytes['../../mac-driver/native/SealedSettings.swift'])
       writeFileSync(join(bank, 'SealedSettings.swift'), bytes['../../mac-driver/native/SealedSettings.swift'], { mode: 0o600, flag: 'wx' });
@@ -413,30 +470,30 @@ async function prepareHelpers({ inventory, cacheRoot = defaultHelperCache(),
     for (const [name, filename] of Object.entries(selectedSources)) {
       signal?.throwIfAborted();
       stage = 'compile'; helper = name; progress({ expectedCompileMs });
-      const source = join(bank, filename), binary = join(bank, name);
-      writeFileSync(source, bytes[filename], { mode: 0o600, flag: 'wx' });
-      await compile({ name, source, binary, moduleCache, bank, signal, recipe, background, automatic });
+      const inputs = helperInputFiles(filename), binary = join(bank, name);
+      for (const input of inputs) writeFileSync(join(bank, input), bytes[input], { mode: 0o600, flag: 'wx' });
+      const [source, stageSource] = inputs.map(input => join(bank, input));
+      await compile({ name, source, stageSource, binary, moduleCache, bank, signal, recipe, background, automatic });
       signal?.throwIfAborted();
       chmodSync(binary, 0o700); binaries[name] = digest(ordinary(binary, 0o700));
-      if (digest(ordinary(source, 0o600)) !== hashes[filename]) throw Error('HOST_SOURCE_MISMATCH');
+      for (const input of inputs)
+        if (digest(ordinary(join(bank, input), 0o600)) !== hashes[input]) throw Error('HOST_SOURCE_MISMATCH');
     }
     const compileMs = performance.now() - compileStart;
     stage = 'publish'; helper = undefined; progress();
     sourceBytes(sourceRoot, hashes);
     writeFileSync(join(bank, 'build.json'), JSON.stringify({ protocol: 1, arch: process.arch, sources: hashes, recipes, binaries }), { mode: 0o600, flag: 'wx' });
-    // Replacement is limited to our validated private bank, never a linked or
-    // external directory. Running processes retain their old executable inode.
-    try { privateDirectory(directory); rmSync(directory, { recursive: true }); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (repair) {
+      if (!canRepair(directory, compilerProcesses)) throw Error('HOST_CACHE_UNSAFE');
+      rmSync(directory, { recursive: true });
+    } else if (lstatSync(directory, { throwIfNoEntry: false })) throw Error('HOST_CACHE_UNSAFE');
+    try { recordPublication(bank, directory); } catch { /* Without a record, retain the output. */ }
     renameSync(bank, directory); bank = undefined;
     const result = cached();
-    if (automatic && compileMs > 0 && compileMs <= 600000) {
-      const partial = join(cacheRoot, 'startup-compile-' + randomBytes(6).toString('hex'));
+    if (measure && compileMs > 0 && compileMs <= 600000) {
       try {
-        writeFileSync(partial, JSON.stringify({ toolchain: compilerKey, compileMs }), { mode: 0o600, flag: 'wx' });
-        renameSync(partial, join(cacheRoot, 'startup-compile.json'));
+        writeFileAtomic(join(cacheRoot, 'startup-compile.json'), JSON.stringify({ toolchain: compilerKey, compileMs }), { mode: 0o600 });
       } catch { /* Estimates never affect a verified publication. */ }
-      finally { try { rmSync(partial, { force: true }); } catch {} }
     }
     try { rmSync(join(cacheRoot, key + '.failed.json'), { force: true }); } catch {}
     try { rmSync(join(cacheRoot, key + '.startup-failed.json'), { force: true }); } catch {}
@@ -454,7 +511,7 @@ async function prepareHelpers({ inventory, cacheRoot = defaultHelperCache(),
       ...error.stderr ? { stderr: scrub(error.stderr) } : {},
     });
   } finally {
-    if (bank) try { rmSync(bank, { recursive: true, force: true }); } catch {}
+    if (bank && recordedBank(bank, true)) try { rmSync(bank, { recursive: true, force: true }); } catch {}
     if (locked) releaseLock(lock);
   }
 }
@@ -522,11 +579,12 @@ export async function appleToolsPresent({ run = promisify(execFile), exists = ex
 }
 export const handCursorStyles = Object.freeze(['glove', 'ring', 'seam', 'sprite']);
 async function handBuild({ cacheRoot = defaultHelperCache(), sourceRoot = sources, compile = compileNative,
-  tools = appleToolsPresent, onProgress, signal, recipe, scheduleUpgrade, onUpgradeProgress, upgradeSignal } = {}) {
+  tools = appleToolsPresent, onProgress, signal, recipe, scheduleUpgrade, onUpgradeProgress, upgradeSignal, waitForBuild } = {}) {
   let inventory;
   try { inventory = handInventory(sourceRoot); } catch { return Object.freeze({ status: 'unavailable', code: 'HOST_SOURCE_MISMATCH' }); }
   if (!nativeHelpersBuilt({ inventory, cacheRoot }) && !await tools()) return Object.freeze({ status: 'unavailable', code: 'APPLE_TOOLS_MISSING' });
-  const built = await prepareNativeHelpers({ inventory, cacheRoot, sourceRoot, compile, tools, onProgress, signal, recipe, scheduleUpgrade, onUpgradeProgress, upgradeSignal });
+  const built = await prepareNativeHelpers({ inventory, cacheRoot, sourceRoot, compile, tools, onProgress, signal, recipe,
+    scheduleUpgrade, onUpgradeProgress, upgradeSignal, waitForBuild });
   return built.status === 'ready' ? built : Object.freeze({ status: built.status, code: built.code, detail: built.detail });
 }
 export async function prepareHandHost(options = {}) {
@@ -537,11 +595,12 @@ export async function prepareHandHost(options = {}) {
   // session's: hand frames on stdin and control events on stdout. Session clients open fds 3 and 4 at first use, then
   // pass those consent pipes to each turbo worker. --menu remains available to standalone hand clients. cursorStyle is the
   // glove, the Split Seam+ ring or plain Split Seam ('seam', for comparison).
-  return Object.freeze({ status: 'ready', spawn: ({ capture = 'hidden', consent = false, cursorStyle = 'glove', menuOnly = false } = {}) => {
+  return Object.freeze({ status: 'ready', spawn: ({ capture = 'hidden', consent = false, cursorStyle = 'glove', menuOnly = false, report = false } = {}) => {
     if (!['hidden', 'visible'].includes(capture) || typeof consent !== 'boolean' || typeof menuOnly !== 'boolean' || menuOnly && consent) throw Error('HAND_CAPTURE_INVALID');
     if (!handCursorStyles.includes(cursorStyle)) throw Error('HAND_CURSOR_STYLE_INVALID');
     return spawn(executable('consent-host', receipt), ['--hand', '--capture=' + capture, '--cursor-style=' + cursorStyle, menuOnly ? '--settings-menu' : consent ? '--consent' : '--menu'],
-      { env: consentEnvironment(), stdio: ['pipe', 'pipe', 'ignore', ...consent ? ['pipe', 'pipe'] : []] });
+      { env: { ...consentEnvironment(), ...report ? { SLEIGHT_STOP_REPORT: '1' } : {} },
+        stdio: ['pipe', 'pipe', 'ignore', ...consent ? ['pipe', 'pipe'] : []] });
   }, checkCharacter: (frame, options) => checkCharacterInHost(executable('consent-host', receipt), frame, options) });
 }
 // The live host's own checks for a character frame (hand/character-frame.mjs), through the same sandboxed decode child:
@@ -649,8 +708,9 @@ export function createNativeUi(receipt, onLoss) {
   return channel;
 }
 
-export async function prepareHandoffUi() {
-  const built = await prepareNativeHelpers({ inventory: handInventory(sources) });
+export async function prepareHandoffUi({ signal } = {}) {
+  const built = await prepareNativeHelpers({ inventory: handInventory(sources), signal, waitForBuild: true });
+  signal?.throwIfAborted();
   if (built.status !== 'ready') throw Error('TRUSTED_UI_UNAVAILABLE');
   return createNativeUi(built.receipt);
 }

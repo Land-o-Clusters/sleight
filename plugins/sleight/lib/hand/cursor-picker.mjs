@@ -21,6 +21,7 @@ const slug = id => id.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 const title = name => typeof name === 'string' && name.length > 0 && name.length <= 60;
 const menuTitle = (name, fallback) => [...name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '')].slice(0, 60).join('') || fallback;
 const pluginWarning = ' (warning: check plugin)';
+const selected = id => `Selected ${id}. If Ghost Hand is unchecked, check it in sleight's menu and start a new session.`;
 const skippedRow = (name, reason) => ({ title: [...menuTitle(name, 'Plugin')].slice(0, 50).join('') + ' (skipped)', op: 'skipped',
   reason: skippedCharacterReason(reason) });
 export function cursorMenuModel({ installed = [], found = [], plugins = [], style = 'glove', character, lines = 'on', size = DEFAULT_CHARACTER_SIZE } = {}) {
@@ -122,7 +123,7 @@ export function createCursorPicker({ home = userInfo().homedir, env = process.en
             const text = `Plugin: ${group.pluginId}\n${group.warning ? group.warning + '\n' : ''}${characterCallout(checked, { installed: true })}`;
             try { await writeSetting({ style: 'sprite', character: checked.manifest.id }); }
             catch (error) { return { ok: false, text: `Imported, but could not select it: ${error.message}\n${text}` }; }
-            return { ok: true, text, style: 'sprite', character: checked.manifest.id };
+            return { ok: true, text: selected(checked.manifest.id) + '\n' + text, style: 'sprite', character: checked.manifest.id };
           }
           const pet = offered.get(event.key); if (!pet) throw Error('That pet is no longer in this menu. Open Cursor again.');
           const pack = prepareCharacterImport(pet.folder, { uid });
@@ -130,7 +131,7 @@ export function createCursorPicker({ home = userInfo().homedir, env = process.en
           installCharacter(pack, { root, uid });
           try { await writeSetting({ style: 'sprite', character: pack.manifest.id }); }
           catch (error) { return { ok: false, text: `Imported, but could not select it: ${error.message}\n${characterCallout(pack, { installed: true })}` }; }
-          return { ok: true, text: characterCallout(pack, { installed: true }), style: 'sprite', character: pack.manifest.id };
+          return { ok: true, text: selected(pet.id) + '\n' + characterCallout(pack, { installed: true }), style: 'sprite', character: pet.id };
         }
         if (event.op === 'size' && Object.keys(event).sort().join() === 'op,size' && CHARACTER_SIZES.includes(event.size)) {
           await writeSetting({ size: event.size }); return { ok: true, size: event.size };
@@ -144,7 +145,8 @@ export function createCursorPicker({ home = userInfo().homedir, env = process.en
             checkCharacter(event.character, { root, uid, builtinRoot });
           }
           const setting = { style: event.style, ...event.character ? { character: event.character } : {} };
-          await writeSetting(setting); return { ok: true, ...setting };
+          await writeSetting(setting);
+          return { ok: true, ...setting, ...event.character ? { text: selected(event.character) } : {} };
         }
         throw Error('That choice is no longer in this menu. Open Cursor again.');
       } catch (error) { return { ok: false, text: `Character import or selection failed: ${error.message}` }; }

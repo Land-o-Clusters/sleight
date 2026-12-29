@@ -160,7 +160,7 @@ function cached(character, folder, key, { receipt = true } = {}) {
     if (fs.readdirSync(folder).sort().join() !== 'receipt.json,stage,stage.json') throw Error('STAGE_CACHE_FILES');
   }
   const manifest = { ...character.manifest, stage }, warnings = [];
-  const resolved = resolveStageStates(manifest, files, warnings, character.perch);
+  const resolved = resolveStageStates(manifest, files, warnings, character.perch, true);
   if (warnings.length || Object.values(resolved.states).some(s => !s.own)) throw Error('STAGE_CACHE_INVALID');
   return { ...character, manifest, stage: resolved, stageFolder: folder, stageKey: key, stagePins: pins, stageManifestHash };
 }
@@ -176,13 +176,13 @@ function reusable(character, folder, key) {
 }
 
 // The only executable path is shipped code. Seatbelt denies network. sips also uses the user's system temporary bank.
-export function spawnStageRender({ id, output, timeoutMs = STAGE_RENDER_TIMEOUT_MS }) {
+export function spawnStageRender({ id, output, timeoutMs = STAGE_RENDER_TIMEOUT_MS, medium = false }) {
   if (process.platform !== 'darwin' || !BUILTIN_CHARACTER_IDS.includes(id)) return Promise.reject(Error('STAGE_RENDER_PLATFORM'));
   const imageTemp = fs.realpathSync(execFileSync('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL' }).trim());
   directoryParent(imageTemp);
   const profile = `(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (literal "/dev/null") (subpath ${JSON.stringify(output)}) (subpath ${JSON.stringify(imageTemp)}))`;
   return new Promise((done, fail) => {
-    const child = spawn('/usr/bin/nice', ['-n', '20', '/usr/bin/sandbox-exec', '-p', profile, process.execPath, worker, id, output], {
+    const child = spawn('/usr/bin/nice', ['-n', '20', '/usr/bin/sandbox-exec', '-p', profile, process.execPath, worker, id, output, medium ? 'medium' : 'stage'], {
       stdio: ['ignore', 'ignore', 'pipe'], detached: true, cwd: output,
       env: { PATH: '/usr/bin:/bin', TMPDIR: output, HOME: output },
     });
@@ -201,14 +201,16 @@ export function spawnStageRender({ id, output, timeoutMs = STAGE_RENDER_TIMEOUT_
 export function createCharacterStageCache({ root = characterStageDirectory(), render = spawnStageRender, fingerprint = characterStageHash,
   timeoutMs = STAGE_RENDER_TIMEOUT_MS, log = line => process.stderr.write(line + '\n') } = {}) {
   const requests = new Map();
-  return { ensure(character) {
+  return { ensure(character, { medium = false } = {}) {
     const id = character.manifest.id;
     if (!character.builtin || !BUILTIN_CHARACTER_IDS.includes(id)) return Promise.resolve(null);
-    if (requests.has(id)) return requests.get(id);
+    const request = medium ? id + '/medium' : id;
+    if (requests.has(request)) return requests.get(request);
     const work = (async () => {
       let lock, temp, damaged, ownerStamp;
       try {
-        const key = fingerprint(character); if (!hex(key)) throw Error('STAGE_CACHE_KEY');
+        const fingerprintKey = fingerprint(character); if (!hex(fingerprintKey)) throw Error('STAGE_CACHE_KEY');
+        const key = medium ? hash('medium/' + fingerprintKey) : fingerprintKey;
         directory(root, true); const bank = join(root, id); directory(bank, true);
         const output = join(bank, key); lock = join(bank, `.${key}.lock`);
         const deadline = Date.now() + timeoutMs + 5000;
@@ -230,7 +232,7 @@ export function createCharacterStageCache({ root = characterStageDirectory(), re
           fs.renameSync(output, join(damaged, 'damaged'));
         }
         temp = fs.mkdtempSync(join(bank, `.${key}-`)); fs.chmodSync(temp, 0o700);
-        await render({ id, output: temp, timeoutMs });
+        await render({ id, output: temp, timeoutMs, medium });
         const built = cached(character, temp, key, { receipt: false });
         writePrivateFileAtomic(join(temp, 'receipt.json'), JSON.stringify({ key, stage: built.stageManifestHash, pins: built.stagePins }));
         cached(character, temp, key);
@@ -248,6 +250,6 @@ export function createCharacterStageCache({ root = characterStageDirectory(), re
         if (ownerStamp) try { if (sameDirectory(lock, ownerStamp)) fs.rmSync(lock, { recursive: true }); } catch {}
       }
     })();
-    requests.set(id, work); return work;
+    requests.set(request, work); return work;
   } };
 }

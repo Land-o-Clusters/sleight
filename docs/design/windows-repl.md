@@ -27,10 +27,9 @@ The [permission documentation](https://nodejs.org/api/permissions.html) describe
 `--permission` is stable since Node 22.13 and 23.5. Network denial arrived in Node 25.0, so this worker refuses runtimes
 without `--allow-net` support before forking. It also checks its permissions before accepting cells.
 See the [network permission flag](https://nodejs.org/api/cli.html#--allow-net).
-The Windows launcher still discovers Node 24 or later in the account's Program Files known folders, then absolute PATH
+The Windows launcher discovers Node 25 or later in the account's Program Files known folders, then absolute PATH
 entries, rejecting reparse points and project ancestors. It doesn't search OpenAI app bundles. The worker inherits that exact
-executable through `fork()`. A selected Node 24 can run the launcher but the JavaScript worker refuses it.
-The launcher does not search again for a newer Node after that refusal.
+executable through `fork()`. Discovery skips Node 24 and keeps looking for a compatible version.
 
 Production routes native requests through the parent-side `createWindowsSafety()` dispatcher. Before the first tree
 or capture, it checks the target, obtains session approval and reserves an executable-wide lease, including popups.

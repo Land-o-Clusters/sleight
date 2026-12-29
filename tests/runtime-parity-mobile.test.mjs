@@ -33,7 +33,7 @@ function fixture(t, appName, { fakeInput = false, contentTree = false, moving = 
     if (method === 'getScreenshot' || method === 'getAXStateAndScreenshot') {
       const data = frames.shift() ?? png(moving ? String(captures.length) : 'before'); captures.push(data);
       return { window, ...(method === 'getAXStateAndScreenshot' ? { text: tree, readId: ++readId, truncated: false } : {}),
-        capture: { note: 'Screenshot frame: 400x1000 pixels; window bounds (50, 80, 400, 1000) points; scale 1x1 pixels per point; origin top-left; window-only, overlays excluded.' },
+        capture: { note: 'Screenshot frame: click positions in this 400x1000 window picture as they are, top left 0,0. Not for clicks: window on screen 50,80 400x1000, scale 1x1.' },
         screenshot: { data, mimeType: 'image/png' } };
     }
     if (fakeInput && ['drag', 'scroll', 'click', 'typeText'].includes(method))
@@ -204,10 +204,10 @@ for (const name of ['iPhone Mirroring', 'Simulator']) {
   });
 }
 
-test('row 34: numeric scroll targets still pass through the retained-number guard', mobile, async t => {
+test('row 34: numeric scroll rejects an absent row', mobile, async t => {
   const f = fixture(t, 'Simulator', { fakeInput: true }); await acquire(f, 'Simulator');
   const result = await f.js('await app.scroll(999, "down", 0.5); void 0;');
-  assert.equal(result.isError, true); assert.match(textOf(result), /STALE_READ/);
+  assert.equal(result.isError, true); assert.match(textOf(result), /ELEMENT_NOT_FOUND/);
   assert.equal(f.requests.some(request => ['scroll', 'drag'].includes(request.method)), false);
 });
 

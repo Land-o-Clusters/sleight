@@ -1,0 +1,26 @@
+    ok 2 - retained recording feedback audit DP1 # SKIP Retained benchmark recording is not installed
+    ok 3 - retained recording feedback audit DP2 # SKIP Retained benchmark recording is not installed
+    ok 4 - retained recording feedback audit DP7 # SKIP Retained benchmark recording is not installed
+    ok 5 - retained recording feedback audit CK2 # SKIP Retained benchmark recording is not installed
+    ok 6 - retained recording feedback audit CK3 # SKIP Retained benchmark recording is not installed
+    ok 7 - retained recording feedback audit MC1 # SKIP Retained benchmark recording is not installed
+    ok 8 - retained recording feedback audit MS1 # SKIP Retained benchmark recording is not installed
+    ok 9 - retained recording feedback audit LB1 # SKIP Retained benchmark recording is not installed
+    ok 4 - DPm explains all ten retained DP1d failures without claiming the old campaign passed # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped
+    ok 18 - retained DP1 first-call images match structurally while changed notices still diverge # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped
+    ok 29 - the CLI wires switch comparisons to continuation and leaves single-arm plans strict # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped
+    ok 30 - all ten retained DP1c open_file results continue offline while retaining their text differences # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped
+    ok 31 - the retained six-call DP1 stream uses the fresh acquired handle after changed open_file wording # SKIP SLEIGHT_RETAINED_BANKS is unset; retained evidence test skipped
+ok 4210 - FS1: with the recorded engine copies, the pins match and apply only with SLEIGHT_FS=1 # SKIP no ENGINE_JS_COPIES
+ok 5099 - every native broken variant fails its named case # SKIP
+ok 6155 - CHV6 recorded bank changes only the four valid size CPU bars # SKIP
+ok 7535 - the shipping pin accepts the bundled helper for the current source # SKIP
+ok 7572 - live qualification: selection replacement # SKIP Needs real fixture apps in a disposable login or VM; this lane is offline and has no qualified targets.
+ok 7573 - live qualification: non-BMP Unicode # SKIP Needs real fixture apps in a disposable login or VM; this lane is offline and has no qualified targets.
+ok 7574 - live qualification: combining text # SKIP Needs real fixture apps in a disposable login or VM; this lane is offline and has no qualified targets.
+ok 7575 - live qualification: IME composition # SKIP Needs real fixture apps in a disposable login or VM; this lane is offline and has no qualified targets.
+ok 7576 - live qualification: multiline # SKIP Needs real fixture apps in a disposable login or VM; this lane is offline and has no qualified targets.
+ok 7577 - live qualification: undo # SKIP Needs real fixture apps in a disposable login or VM; this lane is offline and has no qualified targets.
+ok 7578 - live qualification: app input events # SKIP Needs real fixture apps in a disposable login or VM; this lane is offline and has no qualified targets.
+ok 14983 - with the engine's own document, the rewrite applies and no line asks for a trailing read # SKIP no ENGINE_CORE_DOC
+ok 14990 - with the engine's own document, the relay delivers the rewritten Workflow on the computer surface only # SKIP no ENGINE_CORE_DOC

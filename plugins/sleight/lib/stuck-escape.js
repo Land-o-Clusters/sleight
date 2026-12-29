@@ -44,10 +44,27 @@ function run(argv) {
     return JSON.stringify({ ok: true, posted: true, selected: menuState(request.pid).selected });
   } catch (error) { return JSON.stringify({ ok: false, posted, error: String(error.message || error) }); }
 }
-// No key or mouse input for `quiet` seconds (HID state, any event type), waiting up to `wait` seconds for it.
+// Standalone JXA helpers share this read (checked by presence-clocks). Quartz HID answers unless it is stuck: over 5 s
+// older than both HIDIdleTime and the session. sleight's typing restarts HIDIdleTime but not the session, and other
+// software's posts do the opposite (live, 2026-12-22), so a stuck Mac takes the older of the two.
+function deviceIdleSeconds(type = 0xFFFFFFFF) {
+  const age = (state, of = 0xFFFFFFFF) => $.CGEventSourceSecondsSinceLastEventType(state, of);
+  const hid = age(1), session = age(0), own = type === 0xFFFFFFFF ? hid : age(1, type);
+  const seen = type === 0xFFFFFFFF ? session : age(0, type);
+  let device; // left unread, the answer is 0: input now
+  try {
+    ObjC.import('IOKit');
+    const service = $.IOServiceGetMatchingService(0, $.IOServiceMatching('IOHIDSystem'));
+    if (service) try { device = (ObjC.unwrap($.IORegistryEntryCreateCFProperty(service, $('HIDIdleTime'), null, 0)) ?? NaN) / 1e9; }
+    finally { $.IOObjectRelease(service); }
+  } catch (_) {}
+  if (![hid, session, device, own, seen].every(n => Number.isFinite(n) && n >= 0)) return 0;
+  return hid > session + 5 && hid > device + 5 ? Math.max(device, seen) : own;
+}
+
 function waitForQuiet(quiet, wait) {
   for (let waited = 0; ;) {
-    const idle = Number($.CGEventSourceSecondsSinceLastEventType(1, 0xFFFFFFFF));
+    const idle = deviceIdleSeconds();
     if (idle >= quiet) return;
     const step = Math.max(0.1, quiet - (Number.isFinite(idle) ? idle : 0));
     if (waited + step > wait) throw new Error('User input at the Mac');

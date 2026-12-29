@@ -22,6 +22,9 @@ createInterface({ input: process.stdin }).on('line', async line => {
     const { name, arguments: args } = msg.params;
     if (name === 'turn_ended' || name === 'js_reset') { send({ id: msg.id, result: { content: [] } }); return; }
     if (name !== 'js') throw Error('Unsupported fake engine tool: ' + name);
+    if (/^sleight-(?:native-)?warm-\d+$/.test(msg.id)) {
+      send({ id: msg.id, result: { content: [] } }); return;
+    }
     log('call');
     if (args.code.includes('dieNow')) process.exit(25);
     if (version === '2.0' && mode === 'exit-call') process.exit(24);
@@ -34,7 +37,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
       send({ id: msg.id, result: { isError: true, content: [{ type: 'text', text: 'Sky Computer Use native pipe startup failed' }] } });
     } else {
       pending = msg.id;
-      send({ id: 'approval', method: 'elicitation/create', params: { message: 'Allow Example?',
+      send({ id: 'approval', method: 'elicitation/create', params: { message: 'Allow Computer Use to use "Example"?',
         _meta: { connector_id: 'computer-use', persist: ['session'], tool_params: { app: 'Example' }, riskLevel: 'low' } } });
     }
   } else if (msg.method === undefined && msg.id === 'approval') {

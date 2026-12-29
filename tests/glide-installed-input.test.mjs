@@ -7,6 +7,9 @@ import { registerHooks } from 'node:module';
 import { macDriverBuildInfo } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { DRIVER_CORE_METHODS, DRIVER_ACTION_METHODS } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
 import { hasMacInputRegistrar } from '../plugins/sleight/lib/mac-driver/input-registrar.mjs';
+import { runtimeDoctorSection } from '../plugins/sleight/lib/runtime-doctor.mjs';
+import { runDoctor } from '../bench/compat.mjs';
+import { prepareGlideSetup } from '../plugins/sleight/lib/setup.mjs';
 
 const mutations = {
   startup: ['runtime-select.mjs', 'await prepareMacInputRegistrar(host.driver, macDriverBuildInfo().build)', 'undefined'],
@@ -34,7 +37,7 @@ const window = { windowId: '42', pid: 321, processStart: '1.25', bundleId: 'org.
 
 // The transport and registrar are production code. The child has only in-memory
 // streams, so neither startup nor diagnosis can reach a desktop provider.
-function helper({ enabled = true, build = macDriverBuildInfo().build } = {}) {
+function helper({ enabled = true, build = macDriverBuildInfo().build, hostApp } = {}) {
   const calls = [], child = new EventEmitter();
   let active, onInput;
   const reply = (frame, result, error) => queueMicrotask(() => child.stdout.write(JSON.stringify({
@@ -53,7 +56,7 @@ function helper({ enabled = true, build = macDriverBuildInfo().build } = {}) {
     const result = frame.method === 'ping' ? { protocol: 'sleight.driver/1', platform: 'darwin', apiVersion: 2,
       build, methods: [...DRIVER_CORE_METHODS, ...DRIVER_ACTION_METHODS, 'inputGateState', 'personState', 'rendererRestore'] }
       : frame.method === 'inputGateState' ? { enabled }
-        : frame.method === 'health' ? { accessibility: true, screenRecording: false }
+        : frame.method === 'health' ? { accessibility: true, screenRecording: false, build, hostApp }
           : frame.method === 'resolveApp' ? { app: { id: window.bundleId, name: window.app, pid: window.pid,
             processStart: window.processStart }, windows: [window] }
             : frame.method === 'personState' ? { token: 'fixture-person', personTookOver: false }
@@ -75,9 +78,13 @@ test('installed startup prepares an input capability against the current helper 
   assert.equal(hasMacInputRegistrar(structuredClone(prepared.inputRegistrar), prepared.driver), false);
   assert.ok(f.calls.includes('inputGateState'));
   const source = readFileSync(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url), 'utf8');
-  const start = source.slice(source.indexOf('export async function run('), source.indexOf('await recoverClipboard();'));
+  const end = source.indexOf('(await loadLegacyEngine()).runLegacyEngine(');
+  assert.ok(end > 0);
+  const start = source.slice(source.indexOf('export async function run('), end);
   assert.match(start, /await own\.prepareOwnRuntimeHost\(/);
-  assert.match(start, /runOwnRuntime\(\{[^\n]*\.\.\.host/);
+  // The prepared host must win over caller options. Keep shell isolation, remote approvals and Glide's session cursor.
+  const call = start.match(/await own\.runOwnRuntime\(\{([^;]*)\}\);/)?.[1];
+  assert.match(call, /\.\.\.prepared, \.\.\.ownRuntimeOptions, \.\.\.host,\s*relayOptions: ownRuntimeOptions\.relayOptions \?\? \{\s*\.\.\.\(shellRoute \? \{\} : remoteApprovalOptions\(\)\),\s*cursor: [^{}]+\.sessionCursorEvents\(\) \}\s*$/);
 });
 
 test('installed startup closes a helper that refuses input or reports another build', async () => {
@@ -93,8 +100,28 @@ test('doctor reads both native grants and collects its helper', async () => {
   assert.equal(typeof diagnosis.runtimeGrantState, 'function');
   const f = helper();
   const grants = await diagnosis.runtimeGrantState({ driverOptions: f.options });
-  assert.deepEqual(grants, { accessibility: true, screenRecording: false });
+  assert.deepEqual(grants, { accessibility: true, screenRecording: false, build: macDriverBuildInfo().build });
   assert.ok(f.calls.includes('health')); assert.equal(f.closes, 1);
+});
+
+test('doctor carries an app name reported by the helper', async () => {
+  const f = helper({ hostApp: 'Fixture Host' });
+  const grants = await diagnosis.runtimeGrantState({ driverOptions: f.options });
+  assert.equal(grants.hostApp, 'Fixture Host');
+  assert.equal(f.closes, 1);
+});
+
+test('Glide setup checks grants through the real driver client and closes without input or capture', async () => {
+  const f = helper(), lines = [];
+  assert.equal(await prepareGlideSetup({ selectNode: () => ({ execPath: '/fixture/node', version: 'v26.0.0' }), log: line => lines.push(line),
+    prepare: async () => ({ status: 'ready', origin: 'source', build: macDriverBuildInfo().build }),
+    consent: async () => ({ status: 'ready' }),
+    grants: () => diagnosis.runtimeGrantState({ driverOptions: f.options }),
+  }), 2);
+  assert.deepEqual([...new Set(f.calls)].sort(), ['health', 'inputGateState', 'ping']);
+  assert.equal(f.closes, 1);
+  assert.match(lines.join('\n'), /Accessibility granted; Screen Recording not granted/);
+  assert.match(lines.join('\n'), /for this terminal in System Settings/);
 });
 
 test('installed helper retains Stop wiring while typing', { timeout: 10000 }, async t => {
@@ -139,6 +166,26 @@ test('own doctor renders actual preflight grants and reports unavailable helpers
       assert.ok(line.includes('Accessibility: ' + (grants.accessibility ? 'granted' : 'not granted')));
       assert.ok(line.includes('Screen Recording: ' + (grants.screenRecording ? 'granted' : 'not granted')));
     }
+    assert.equal(result.ok, false);
     assert.doesNotMatch(line, /unknown/);
   }
+});
+
+test('doctor and watch preserve build identity through the real driver client', async () => {
+  const f = helper(), grants = await diagnosis.runtimeGrantState({ driverOptions: f.options });
+  const build = macDriverBuildInfo().build;
+  const section = runtimeDoctorSection({ env: { SLEIGHT_RUNTIME: 'own' }, platform: 'darwin', grants,
+    exists: () => false, selectNode: () => ({ execPath: '/fixture/node', version: 'v26.0.0' }),
+    buildState: () => ({ build, status: 'compiled (fixture)' }), compilerState: () => 'found',
+    lastProbe: () => 'none', rendererRecords: () => '0 record(s)', consentRecipe: () => 'default' });
+  assert.ok(section.lines.includes(`Glide helper build ${build}`));
+  assert.equal(section.ok, false);
+  const watched = await runDoctor('/fixture/launcher', {}, async () => {
+    throw Object.assign(Error('fixture doctor failed'), { code: 1, stdout: section.lines.join('\n') });
+  });
+  assert.equal(watched.result.status, 'fail');
+  assert.match(watched.result.detail, /Missing host grants: Screen Recording/);
+  assert.equal(watched.helperBuild, build); assert.equal(watched.driverApiVersion, '2');
+  assert.deepEqual([...new Set(f.calls)].sort(), ['health', 'inputGateState', 'ping']);
+  assert.equal(f.closes, 1);
 });

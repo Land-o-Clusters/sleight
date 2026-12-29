@@ -98,4 +98,10 @@ export function webpCases() {
   }
   return cases;
 }
-export function fixtureWebP() { return webpCases().find(c=>c.name==='lz77-512x192').bytes; }
+// The LZ77 decoder vector has ink only in column zero. A character needs ink in every used cell.
+export function fixtureWebP() {
+  const width = 512, height = 192;
+  const pixels = Array.from({ length: width * height }, (_, i) =>
+    i % 64 < 10 && Math.floor(i / width) % 64 < 8 ? pack(160,80,240) : 0);
+  return encodeWebPLossless({ width, height, data: rgba(pixels) });
+}

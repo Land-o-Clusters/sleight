@@ -1,3 +1,4 @@
+import { tableTest } from './helpers/table-test.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateAppPolicy } from '../plugins/sleight/lib/app-policy.mjs';
@@ -77,7 +78,7 @@ test('mac-safety maps known system executables to the explicit non-app sentinel'
     assert.equal((await h.safety.request('getApp', { selector: 'Editor' })).readId, 1);
     assert.equal(h.reads(), 1);
     assert.equal(h.approvals(), 1);
-    assert.equal(h.chains.length, 4);
+    assert.equal(h.chains.length, 3);
     for (const chain of h.chains) assert.deepEqual(chain,
       [{ kind: 'non-app' }, { kind: 'non-app' }, { bundleId: 'test.host' }]);
   } finally { h.safety.close(); }
@@ -146,12 +147,12 @@ test('mac-safety refuses a thrown ancestry lookup before policy, approvals or co
   } finally { h.safety.close(); }
 });
 
-test('mac-safety keeps a verified app ancestor refused under the override', async () => {
+test('mac-safety asks for a verified app ancestor under the override', async () => {
   const h = fixture(() => [{ pid: 90, path: '/Applications/Editor.app/Contents/MacOS/Editor', bundleId: 'test.editor' }]);
   try {
-    await assert.rejects(h.safety.request('getApp', { selector: 'Editor' }), { code: 'FORBIDDEN_TARGET' });
-    assert.equal(h.reads(), 0);
-    assert.equal(h.approvals(), 0);
+    await h.safety.request('getApp', { selector: 'Editor' });
+    assert.equal(h.reads(), 1);
+    assert.equal(h.approvals(), 1);
   } finally { h.safety.close(); }
 });
 
@@ -169,6 +170,7 @@ test('the ancestry sentinel shares exactly the 13 reviewed pass-through names', 
   assert.deepEqual([...PASS_THROUGH].sort(), [...passThrough].sort());
 });
 
+tableTest("app-policy-mac-safety table 172", test => {
 for (const directory of ['/bin', '/sbin', '/usr/bin', '/usr/sbin']) {
   for (const name of passThrough) test(`only pass-through launcher ${directory}/${name} gets the sentinel`, async () => {
     const path = `${directory}/${name}`;
@@ -180,7 +182,9 @@ for (const directory of ['/bin', '/sbin', '/usr/bin', '/usr/sbin']) {
     } finally { h.safety.close(); }
   });
 }
+}, 52);
 
+tableTest("app-policy-mac-safety table 184", test => {
 for (const path of [
   ...['python3', 'ruby', 'perl', 'osascript', 'ssh', 'sshd', 'script', 'expect', 'node', 'tclsh']
     .flatMap(name => ['/bin', '/sbin', '/usr/bin', '/usr/sbin'].map(directory => `${directory}/${name}`)),
@@ -193,6 +197,7 @@ for (const path of [
     assert.deepEqual(h.chains[0], [{ kind: 'non-app' }]);
   } finally { h.safety.close(); }
 });
+}, 45);
 for (const path of ['/usr/bin/../bin/zsh', '/usr/bin/..', '/usr/bin/.', '/usr/bin/./zsh',
   '/usr//bin/zsh', '//usr/bin/zsh', 'usr/bin/zsh', '/usr/bin/zsh/']) {
   test(`malformed executable ${path} remains unknown`, async () => {
@@ -205,6 +210,7 @@ for (const path of ['/usr/bin/../bin/zsh', '/usr/bin/..', '/usr/bin/.', '/usr/bi
   });
 }
 
+tableTest("app-policy-mac-safety table 208", test => {
 for (const method of ['getState', 'listApps']) {
   for (const identity of [{ bundleId: 'test.good' }, { bundleId: 'test.good', id: 'test.driver-alias' }]) {
     test(`${method} identifies an eligible app by its resolved bundle id ${JSON.stringify(identity)}`, async () => {
@@ -225,7 +231,7 @@ for (const method of ['getState', 'listApps']) {
       const apps = [{ id: 'test.good', name: 'Good', pid: 51 },
         { ...identity, name: 'Private name', pid: 53, path: '/Private/app', title: 'Private title' }];
       const h = fixture(() => [{ pid: 90, path: '/bin/zsh' }], bundleId =>
-        evaluateAppPolicy({ bundleId, processAncestry: [{ kind: 'non-app' }], executableName: bundleId === 'test.bad' ? '2.1.5' : 'Editor',
+        evaluateAppPolicy({ bundleId, processAncestry: [{ kind: 'non-app' }], executableName: 'Editor', executablePath: bundleId === 'test.bad' ? '' : '/Editor',
           windowTitle: '', operation: 'getState' }), apps);
       try {
         const result = await h.safety.request(method, {});
@@ -271,9 +277,9 @@ for (const method of ['getState', 'listApps']) {
       const apps = [{ id: 'test.first', name: 'First', pid: 51 },
         { id: 'test.last', name: 'Last', pid: 52 }];
       apps.splice(badIndex, 0, { id: 'test.bad', name: 'Private name', pid: 53,
-        path: '/Private/app', title: 'Private title', executableName: '2.1.5' });
+        path: '/Private/app', title: 'Private title', executablePath: '' });
       const h = fixture(() => [{ pid: 90, path: '/bin/zsh' }], bundleId =>
-        evaluateAppPolicy({ bundleId, processAncestry: [{ kind: 'non-app' }], executableName: bundleId === 'test.bad' ? '2.1.5' : 'Editor',
+        evaluateAppPolicy({ bundleId, processAncestry: [{ kind: 'non-app' }], executableName: 'Editor', executablePath: bundleId === 'test.bad' ? '' : '/Editor',
           windowTitle: '', operation: 'getState' }), apps);
       try {
         const result = await h.safety.request(method, {});
@@ -314,3 +320,4 @@ for (const method of ['getState', 'listApps']) {
     });
   }
 }
+}, 26);

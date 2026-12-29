@@ -76,7 +76,7 @@ test('the thirteen packs rebuild with the approved manifests, states, dimensions
 });
 test('native built-in pins match the package hash manifest', () => {
   const manifest = JSON.parse(fs.readFileSync(join(builtinCharactersDirectory(), 'manifest.json')));
-  const source = fs.readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/character-stage.swift', import.meta.url), 'utf8');
   assert.ok(source.includes(swiftPins(manifest)));
 });
 

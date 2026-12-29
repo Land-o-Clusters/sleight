@@ -7,7 +7,8 @@ import { skillRules } from '../plugins/sleight/lib/launch.mjs';
 const baseline = JSON.parse(readFileSync(new URL('fixtures/prompt-default.json', import.meta.url)));
 test('host-discovered Mac skill has no Windows section', () => {
   const mac = readFileSync(new URL('../plugins/sleight/skills/drive-mac-apps/SKILL.md', import.meta.url), 'utf8');
-  assert.equal(createHash('sha256').update(mac).digest('hex'), '28ad25bf3b90a1754635ab8c8c90199a4a46824cd8643efd276937e6a56464c3', 'INT27W raw Mac source, Windows leaves it unchanged');
+  const chatgpt = mac.replace(/\n## Glide engine\n[\s\S]*$/, '');
+  assert.equal(createHash('sha256').update(chatgpt).digest('hex'), 'f4eede4656df3ac2e09f597e5f82e2d5656aa70553f3b98ea8c674825b39ddd3', 'ChatGPT source includes the gint29 window acquisition line');
   assert.doesNotMatch(mac, /Windows only|Driving Windows|CHORD_NEEDS_FOREGROUND|physical client pixels/);
 });
 
@@ -17,12 +18,12 @@ test('Windows rules come from a private skill outside host discovery', () => {
 });
 
 test('Windows rules stay out of every macOS skill variant', () => {
-  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_LEAN_CALLS: '1' }, { SLEIGHT_SCREENSHOT_READS: '0' }]) {
-    const mac = skillRules(undefined, env, 'darwin');
+  for (const env of [{}, { SLEIGHT_PROMPT: 'lean' }, { SLEIGHT_SCREENSHOT_READS: '0' }]) {
+    const mac = skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', ...env }, 'darwin');
     assert.ok(mac.startsWith(env.SLEIGHT_PROMPT === 'lean' ? '# sleight\n' : '# Driving Mac apps with sleight\n'));
     assert.doesNotMatch(mac, /Windows only|Driving Windows|CHORD_NEEDS_FOREGROUND|physical client pixels/);
   }
-  assert.equal(createHash('sha256').update(skillRules(undefined, { SLEIGHT_RS: '0' }, 'darwin')).digest('hex'), baseline.skill);
+  assert.equal(createHash('sha256').update(skillRules(undefined, { SLEIGHT_RUNTIME: 'engine', SLEIGHT_RS: '0' }, 'darwin')).digest('hex'), baseline.skill);
 });
 
 test('Windows selects the same bounded skill in default and lean modes', () => {
@@ -43,6 +44,5 @@ test('Windows selects the same bounded skill in default and lean modes', () => {
   assert.match(skill, /Protected values are `<redacted>`/);
   assert.doesNotMatch(skill, /super\+shift\+g|app_handoff|open_file|Cmd\+|ChatGPT app's engine/);
   assert.equal(skillRules(undefined, { SLEIGHT_PROMPT: 'lean' }, 'win32'), skill);
-  assert.equal(skillRules(undefined, { SLEIGHT_LEAN_CALLS: '1' }, 'win32'), skill);
   assert.equal(skillRules(undefined, { SLEIGHT_SKILL: 'none' }, 'win32'), undefined);
 });

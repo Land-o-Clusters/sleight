@@ -1,0 +1,261 @@
+TAP version 13
+# Subtest: UC2B waiting/person reaches the cursor feed without consuming the action receipt
+ok 1 - UC2B waiting/person reaches the cursor feed without consuming the action receipt
+  ---
+  duration_ms: 5.42875
+  type: 'test'
+  ...
+# Subtest: click projects an ordered per-action aim, act and outcome using cursor/1
+ok 2 - click projects an ordered per-action aim, act and outcome using cursor/1
+  ---
+  duration_ms: 1.190333
+  type: 'test'
+  ...
+# Subtest: typeText projects an ordered per-action aim, act and outcome using cursor/1
+ok 3 - typeText projects an ordered per-action aim, act and outcome using cursor/1
+  ---
+  duration_ms: 0.758917
+  type: 'test'
+  ...
+# Subtest: pressKey projects an ordered per-action aim, act and outcome using cursor/1
+ok 4 - pressKey projects an ordered per-action aim, act and outcome using cursor/1
+  ---
+  duration_ms: 2.389541
+  type: 'test'
+  ...
+# Subtest: drag projects an ordered per-action aim, act and outcome using cursor/1
+ok 5 - drag projects an ordered per-action aim, act and outcome using cursor/1
+  ---
+  duration_ms: 0.788834
+  type: 'test'
+  ...
+# Subtest: same-cell indices increment and concurrent cells have independent opaque calls
+ok 6 - same-cell indices increment and concurrent cells have independent opaque calls
+  ---
+  duration_ms: 1.041875
+  type: 'test'
+  ...
+# Subtest: native pre-input refusal has one failed outcome and no act
+ok 7 - native pre-input refusal has one failed outcome and no act
+  ---
+  duration_ms: 0.57625
+  type: 'test'
+  ...
+# Subtest: clipboard count changes survive the internal receipt without entering cursor records
+ok 8 - clipboard count changes survive the internal receipt without entering cursor records
+  ---
+  duration_ms: 0.518083
+  type: 'test'
+  ...
+# Subtest: reads and metadata without an approval callback emit no records
+ok 9 - reads and metadata without an approval callback emit no records
+  ---
+  duration_ms: 0.612917
+  type: 'test'
+  ...
+# Subtest: privacy projection strips secure values, document text, names, titles, labels and keys
+ok 10 - privacy projection strips secure values, document text, names, titles, labels and keys
+  ---
+  duration_ms: 0.689875
+  type: 'test'
+  ...
+# Subtest: slow, throwing and backpressured consumers are dropped without delaying actions
+ok 11 - slow, throwing and backpressured consumers are dropped without delaying actions
+  ---
+  duration_ms: 0.886666
+  type: 'test'
+  ...
+# Subtest: a stalled event loop bounds the queue and disabled feeds do no projection
+ok 12 - a stalled event loop bounds the queue and disabled feeds do no projection
+  ---
+  duration_ms: 0.125459
+  type: 'test'
+  ...
+# Subtest: bad, missing and oversized side-channel frames never affect the action result
+ok 13 - bad, missing and oversized side-channel frames never affect the action result
+  ---
+  duration_ms: 1.089416
+  type: 'test'
+  ...
+# Subtest: the nonce, request id and terminal boundary reject stray or late events
+ok 14 - the nonce, request id and terminal boundary reject stray or late events
+  ---
+  duration_ms: 0.507083
+  type: 'test'
+  ...
+# Subtest: geometry accepts only bounded finite numeric tuples and thinned paths
+ok 15 - geometry accepts only bounded finite numeric tuples and thinned paths
+  ---
+  duration_ms: 0.059667
+  type: 'test'
+  ...
+# Subtest: ordinary engine-native records keep scheduled timing without an explicit runtime stamp
+ok 16 - ordinary engine-native records keep scheduled timing without an explicit runtime stamp
+  ---
+  duration_ms: 0.45225
+  type: 'test'
+  ...
+# Subtest: a reply before the in-flight helper terminal preserves the helper receipt
+ok 17 - a reply before the in-flight helper terminal preserves the helper receipt
+  ---
+  duration_ms: 2.540917
+  type: 'test'
+  ...
+# Subtest: a helper timeout after act ends according to its reply and hides the hand
+ok 18 - a helper timeout after act ends according to its reply and hides the hand
+  ---
+  duration_ms: 1002.493416
+  type: 'test'
+  ...
+# Subtest: a helper crash after act ends according to its reply and hides the hand
+ok 19 - a helper crash after act ends according to its reply and hides the hand
+  ---
+  duration_ms: 1.901458
+  type: 'test'
+  ...
+# Subtest: a helper full-pipe after act ends according to its reply and hides the hand
+ok 20 - a helper full-pipe after act ends according to its reply and hides the hand
+  ---
+  duration_ms: 1.003709
+  type: 'test'
+  ...
+# Subtest: successful replies without any helper events stay done across 40 direct requests
+ok 21 - successful replies without any helper events stay done across 40 direct requests
+  ---
+  duration_ms: 14.552125
+  type: 'test'
+  ...
+# Subtest: later replies on a closed helper event channel still hide with a missing-record done
+ok 22 - later replies on a closed helper event channel still hide with a missing-record done
+  ---
+  duration_ms: 2.71675
+  type: 'test'
+  ...
+# Subtest: parent terminal dedupes late helper records and releases pending slots after lost records
+ok 23 - parent terminal dedupes late helper records and releases pending slots after lost records
+  ---
+  duration_ms: 23.222
+  type: 'test'
+  ...
+# Subtest: direct local-service driver requests get a fallback after full-pipe
+ok 24 - direct local-service driver requests get a fallback after full-pipe
+  ---
+  duration_ms: 1.180792
+  type: 'test'
+  ...
+# Subtest: direct local-service driver requests get a fallback after crash
+ok 25 - direct local-service driver requests get a fallback after crash
+  ---
+  duration_ms: 1.255417
+  type: 'test'
+  ...
+# Subtest: direct local-service driver requests get a fallback after timeout
+ok 26 - direct local-service driver requests get a fallback after timeout
+  ---
+  duration_ms: 1002.094125
+  type: 'test'
+  ...
+# Subtest: detaching mid-call ends every observed action and hides only that consumer
+ok 27 - detaching mid-call ends every observed action and hides only that consumer
+  ---
+  duration_ms: 1.438792
+  type: 'test'
+  ...
+# Subtest: backpressure detach clears an observed action without waiting for the slow consumer
+ok 28 - backpressure detach clears an observed action without waiting for the slow consumer
+  ---
+  duration_ms: 0.863334
+  type: 'test'
+  ...
+# Subtest: closing the feed ends an action already delivered to its hand
+ok 29 - closing the feed ends an action already delivered to its hand
+  ---
+  duration_ms: 0.723417
+  type: 'test'
+  ...
+# Subtest: a consumer whose terminal write returns false still gets a cleanup attempt
+ok 30 - a consumer whose terminal write returns false still gets a cleanup attempt
+  ---
+  duration_ms: 0.8095
+  type: 'test'
+  ...
+# Subtest: a consumer whose terminal write returns throw still gets a cleanup attempt
+ok 31 - a consumer whose terminal write returns throw still gets a cleanup attempt
+  ---
+  duration_ms: 0.765084
+  type: 'test'
+  ...
+# Subtest: a consumer whose terminal write returns reject still gets a cleanup attempt
+ok 32 - a consumer whose terminal write returns reject still gets a cleanup attempt
+  ---
+  duration_ms: 0.714958
+  type: 'test'
+  ...
+# Subtest: an absent undefined reply stays failed even when the event pipe was opened
+ok 33 - an absent undefined reply stays failed even when the event pipe was opened
+  ---
+  duration_ms: 0.534625
+  type: 'test'
+  ...
+# Subtest: an absent null reply stays failed even when the event pipe was opened
+ok 34 - an absent null reply stays failed even when the event pipe was opened
+  ---
+  duration_ms: 0.451667
+  type: 'test'
+  ...
+# Subtest: no consumer means no helper event pipe or emission work
+ok 35 - no consumer means no helper event pipe or emission work
+  ---
+  duration_ms: 1.177875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: real driver client wires a fake helper event pipe and preserves native refusals
+ok 36 - real driver client wires a fake helper event pipe and preserves native refusals
+  ---
+  duration_ms: 0.780625
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: own runtime parent emits preview refusals while reads stay silent and input stays disabled
+ok 37 - own runtime parent emits preview refusals while reads stay silent and input stays disabled
+  ---
+  duration_ms: 12.924125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: real getApp approval callback emits waiting and declined for session scope
+ok 38 - real getApp approval callback emits waiting and declined for session scope
+  ---
+  duration_ms: 3.497
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: real getApp approval callback emits waiting and declined for once scope
+ok 39 - real getApp approval callback emits waiting and declined for once scope
+  ---
+  duration_ms: 1.417458
+  type: 'test'
+  ...
+# Subtest: real session approval accepts once and later reads emit no records
+ok 40 - real session approval accepts once and later reads emit no records
+  ---
+  duration_ms: 2.526042
+  type: 'test'
+  ...
+# Subtest: fake per-action feed cost, five interleaved rounds with 1000 actions per arm
+ok 41 - fake per-action feed cost, five interleaved rounds with 1000 actions per arm
+  ---
+  duration_ms: 596.714583
+  type: 'test'
+  ...
+# {"actionsPerArm":5000,"events":10000,"publicEvents":20000,"frames":5000,"droppedConsumers":0,"samples":[{"baselineUs":48.38024999999971,"enabledUs":71.1817920000003,"addedUs":22.801542000000588},{"baselineUs":45.638833999999854,"enabledUs":77.68116699999972,"addedUs":32.042332999999864},{"baselineUs":41.31812500000023,"enabledUs":65.23191700000007,"addedUs":23.913791999999837},{"baselineUs":40.2846669999999,"enabledUs":63.47779200000013,"addedUs":23.19312500000023},{"baselineUs":43.20462499999986,"enabledUs":91.20074999999997,"addedUs":47.99612500000011}]}
+1..41
+# tests 41
+# suites 0
+# pass 41
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2832.875833

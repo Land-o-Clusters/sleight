@@ -1,0 +1,154 @@
+TAP version 13
+# Subtest: document guard setup and reuse allow browser calls when getApp is absent
+ok 1 - document guard setup and reuse allow browser calls when getApp is absent
+  ---
+  duration_ms: 10.616875
+  type: 'test'
+  ...
+# Subtest: setValue on a text area sends no modifier-only key, which the engine refuses
+ok 2 - setValue on a text area sends no modifier-only key, which the engine refuses
+  ---
+  duration_ms: 16.146542
+  type: 'test'
+  ...
+# Subtest: headers require one exact identity, including a document URL
+ok 3 - headers require one exact identity, including a document URL
+  ---
+  duration_ms: 0.156125
+  type: 'test'
+  ...
+# Subtest: a Safari title with a raw inch mark is one window, and a different title is not
+ok 4 - a Safari title with a raw inch mark is one window, and a different title is not
+  ---
+  duration_ms: 0.229167
+  type: 'test'
+  ...
+# Subtest: file-only guard refuses another file while cached read and cancel paths remain usable
+ok 5 - file-only guard refuses another file while cached read and cancel paths remain usable
+  ---
+  duration_ms: 17.704541
+  type: 'test'
+  ...
+# Subtest: Escape cancellation does not depend on a successful window read
+ok 6 - Escape cancellation does not depend on a successful window read
+  ---
+  duration_ms: 6.646459
+  type: 'test'
+  ...
+# Subtest: the advisory guard checks the cached app before mutating it
+ok 7 - the advisory guard checks the cached app before mutating it
+  ---
+  duration_ms: 7.644708
+  type: 'test'
+  ...
+# Subtest: a newly acquired app handle is guarded before its first action
+ok 8 - a newly acquired app handle is guarded before its first action
+  ---
+  duration_ms: 6.861541
+  type: 'test'
+  ...
+# Subtest: const and alternate handles acquired by reads still receive the action guard
+ok 9 - const and alternate handles acquired by reads still receive the action guard
+  ---
+  duration_ms: 62.020958
+  type: 'test'
+  ...
+# Subtest: a bare acquisition restores app and a later full read lets its guard recover
+ok 10 - a bare acquisition restores app and a later full read lets its guard recover
+  ---
+  duration_ms: 23.269041
+  type: 'test'
+  ...
+# Subtest: a bare read works after const app, and post-action state follows the acted handle
+ok 11 - a bare read works after const app, and post-action state follows the acted handle
+  ---
+  duration_ms: 59.045917
+  type: 'test'
+  ...
+# Subtest: Claude's read doubles as the guard's: one engine read per read, none extra after the call
+ok 12 - Claude's read doubles as the guard's: one engine read per read, none extra after the call
+  ---
+  duration_ms: 23.959333
+  type: 'test'
+  ...
+# Subtest: a window that only gains a URL mid-call stays the same window, unless document scope or change review is on
+ok 13 - a window that only gains a URL mid-call stays the same window, unless document scope or change review is on
+  ---
+  duration_ms: 22.590959
+  type: 'test'
+  ...
+# Subtest: a guarded call that declares app itself runs, and its app is still guarded
+ok 14 - a guarded call that declares app itself runs, and its app is still guarded
+  ---
+  duration_ms: 13.467208
+  type: 'test'
+  ...
+# Subtest: an element given by its AX ID is found in the read before each action, even after a renumber
+ok 15 - an element given by its AX ID is found in the read before each action, even after a renumber
+  ---
+  duration_ms: 28.907959
+  type: 'test'
+  ...
+# Subtest: a click given a bare name finds the one element with that label, else that ID
+ok 16 - a click given a bare name finds the one element with that label, else that ID
+  ---
+  duration_ms: 12.602166
+  type: 'test'
+  ...
+# Subtest: labels match a description or a title, whole, never part of one
+ok 17 - labels match a description or a title, whole, never part of one
+  ---
+  duration_ms: 0.091041
+  type: 'test'
+  ...
+# Subtest: an untitled sheet the call opened in the same app passes the lease, but not document scope
+ok 18 - an untitled sheet the call opened in the same app passes the lease, but not document scope
+  ---
+  duration_ms: 16.441667
+  type: 'test'
+  ...
+# Subtest: a batch stops when an earlier action in the call renumbers its target
+ok 19 - a batch stops when an earlier action in the call renumbers its target
+  ---
+  duration_ms: 13.497
+  type: 'test'
+  ...
+# Subtest: a lease stop for a retitled window carries the header it read, except under document scope
+ok 20 - a lease stop for a retitled window carries the header it read, except under document scope
+  ---
+  duration_ms: 18.949042
+  type: 'test'
+  ...
+# Subtest: an un-awaited action that fails leaves no unhandled rejection, and the call says it failed
+ok 21 - an un-awaited action that fails leaves no unhandled rejection, and the call says it failed
+  ---
+  duration_ms: 46.00775
+  type: 'test'
+  ...
+# Subtest: acquisition prior belongs only to its handle, not a stale Other Editor handle
+ok 22 - acquisition prior belongs only to its handle, not a stale Other Editor handle
+  ---
+  duration_ms: 16.805125
+  type: 'test'
+  ...
+# Subtest: acquisition prior belongs only to its handle, not a stale Fixture Editor handle
+ok 23 - acquisition prior belongs only to its handle, not a stale Fixture Editor handle
+  ---
+  duration_ms: 0.768625
+  type: 'test'
+  ...
+# Subtest: two aliases of the acquired handle may reuse its prior read
+ok 24 - two aliases of the acquired handle may reuse its prior read
+  ---
+  duration_ms: 16.55425
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 481.810708

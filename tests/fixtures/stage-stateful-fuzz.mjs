@@ -1,7 +1,11 @@
 // Stateful geometry oracle adapted from the ST4 review. This helper launches only the headless stage dump.
-import { spawnSync } from 'node:child_process';
+import { nativeLaunchWaitMs, spawnSync } from '../helpers/native-launch.mjs';
+import assert from 'node:assert/strict';
 
-export function runStageFuzz(host, { seed0 = 1, cases = 100, maxSteps = 14, stepBudget = 2400, aimRadius = 48 } = {}) {
+const union = (a, b) => { const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; };
+
+export function runStageFuzz(host, { seed0 = 1, cases = 100, maxSteps = 14, stepBudget = 2400, aimRadius = 48,
+  useDump = (_request, launch) => launch() } = {}) {
 const nonce = 'b'.repeat(64);
 function rng(seed) {
   let a = seed >>> 0;
@@ -12,7 +16,6 @@ const ov = (a, b) => a[0] < b[0] + b[2] - EPS && a[0] + a[2] > b[0] + EPS && a[1
 const exp = (a, n) => [a[0] - n, a[1] - n, a[2] + 2 * n, a[3] + 2 * n];
 const inside = (o, i) => i[0] >= o[0] - 1e-6 && i[1] >= o[1] - 1e-6 && i[0] + i[2] <= o[0] + o[2] + 1e-6 && i[1] + i[3] <= o[1] + o[3] + 1e-6;
 const dist = (p, r) => Math.hypot(Math.max(r[0] - p[0], 0, p[0] - (r[0] + r[2])), Math.max(r[1] - p[1], 0, p[1] - (r[1] + r[3])));
-const union = (a, b) => { const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; };
 
 const topologies = [
   [{ f: [0, 0, 1512, 982], top: 37, bottom: 70 }],
@@ -23,9 +26,12 @@ const topologies = [
 ];
 const displayRects = d => ({ frame: d.f, visible: [d.f[0], d.f[1] + d.top, d.f[2], d.f[3] - d.top - d.bottom] });
 
-function run(lines, frame) {
+function run(lines, frame, reduced) {
   const input = [frame, ...lines].map(x => JSON.stringify(x)).join('\n') + '\n';
-  const r = spawnSync(host, ['--stage-dump', ...(globalThis.__REDUCED ? ['--reduce-motion'] : [])], { input, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 60000, killSignal: 'SIGKILL' });
+  const args = ['--stage-dump', ...(reduced ? ['--reduce-motion'] : [])];
+  const r = useDump({ host, args, input }, () => spawnSync(host, args, {
+    input, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 60000, killSignal: 'SIGKILL',
+  }));
   if (r.status !== 0) return { error: `exit ${r.error?.code ?? r.signal ?? r.status} ${r.stderr.slice(0, 200)}`, rows: [] };
   return { rows: r.stdout.trim().split('\n').filter(Boolean).map(JSON.parse).filter(x => x.effect !== 'end') };
 }
@@ -35,7 +41,7 @@ const violations = {};
 const samples = {};
 function violate(kind, detail) { violations[kind] = (violations[kind] || 0) + 1; if (!samples[kind]) samples[kind] = detail; }
 
-function genCase(seed) {
+function genCase(seed, desktop = false) {
   const R = rng(seed), rnd = (a, b) => a + R() * (b - a), pick = a => a[Math.floor(R() * a.length)], chance = p => R() < p;
   const topo = topologies[(seed - seed0) % topologies.length]; const ds = topo.map(displayRects);
   if (ds.length > 1) stats.multi++;
@@ -54,7 +60,7 @@ function genCase(seed) {
     size: opt.size, ...(opt.stageFrontSit ? { stageFrontSit: true } : {}), ...(opt.stageAttention === false ? { stageAttention: false } : {}),
   };
   const art = opt.art;
-  const reduced = !!opt.__reduced;
+  const reduced = !desktop && !!opt.__reduced;
   const dispOf = () => pick(ds);
   function genWindow(id, pid) {
     const d = dispOf(), df = d.frame; const roll = R();
@@ -106,12 +112,21 @@ function genCase(seed) {
   };
   const snapshot = () => JSON.parse(JSON.stringify({ T: model.T, T2: model.T2, above: model.above, person: model.person, pointer: model.pointer, cards: model.cards, ds, order: model.order, locked: model.locked, sleeping: model.sleeping, call: model.call, paused: model.paused, sampled: model.sampled, inputAge: model.inputAge, pointerAway: model.pointerAway, clock: model.clock, art, reduced, opt }));
   const push = (lines, tag, meta = {}) => { steps.push({ lines, tag, meta, snap: snapshot() }); };
-  if (seed === seed0) {
+  if (seed === seed0 || desktop) {
     opt.size = 'medium'; frame.size = 'medium'; frame.perch.anchor = [96, 208];
     model.T = { id: 7, pid: 42, frame: [100, 600, 500, 250] };
     model.T2 = { id: 9, pid: 42, frame: [900, 600, 500, 250] };
     model.above = []; model.cards = []; model.person = [1400, 700, 80, 80];
     model.pointer = [1500, 900]; model.order = true;
+    if (desktop) {
+      // Finder owns the desktop but has no window. The document above
+      // both endpoints bisects the flight without obscuring either seat.
+      model.person = null;
+      // Put the destination in front of the source so the source sill
+      // cannot veto takeoff independently of the document.
+      model.order = false;
+      model.above = [{ id: 20, pid: 55, frame: [rnd(510, 610), 20, rnd(200, 260), 960] }];
+    }
     push([{ dumpStageArt: art }, worldLine()], 'init');
     for (const [id, at, time] of [[7, [300, 800], 0], [9, [1100, 800], 1]]) {
       model.clock = time; push([{ dumpClock: time }], 'clock');
@@ -120,7 +135,7 @@ function genCase(seed) {
         { at, rect: null, grab: null, windowId: id, wasPaused: false, window: [...w.frame], gone: false });
       stats.aims++;
     }
-    return { frame, steps, art, reduced, opt: { ...opt, size: 'medium' }, ds };
+    return { frame, steps, art, reduced, opt: { ...opt, size: 'medium' }, ds, desktop };
   }
   if (seed > seed0 && seed <= seed0 + 4) {
     const scenario = ['minimize/restore', 'Space away/back', 'move away/back', 'window ID reused by different PID'][seed - seed0 - 1];
@@ -208,7 +223,13 @@ function visible(w) { return w.onScreen !== false && w.minimized !== true; }
 
 function check(c, seed) {
   const state = { shown: false, seatWindow: null, turn: [], eventWindow: null, hasEvent: false, lastSnapWindow: null, prevRects: null, paused: false, lockedAt: null };
-  let prevCount = 0, prevLines = []; const P = rng(seed ^ 0xabc123), wide = stageWideOracle();
+  // An empty metadata query emits one stage-census row without advancing the
+  // clock or touching the runtime. Group known steps up to the next pointer
+  // that needs an observed box, then replay the prefix with that pointer.
+  const boundary = { dumpWindowMetadata: { windows: [], appPids: [] } };
+  const prefix = [];
+  let batch = [], start = 0;
+  const P = rng(seed ^ 0xabc123), wide = stageWideOracle();
   for (let k = 0; k < c.steps.length; k++) {
     if (c.steps[k].meta.lazy) {
       const st = c.steps[k];
@@ -223,11 +244,23 @@ function check(c, seed) {
       }
     }
     if (c.steps[k].lines.some(l => l.dumpWorld)) state.lastWorld = c.steps[k].lines.find(l => l.dumpWorld);
-    prevLines = prevLines.concat(c.steps[k].lines);
-    globalThis.__REDUCED = c.reduced; const res = run(prevLines, c.frame);
     stats.steps++; if (stats.steps > stepBudget) throw Error(`fuzz exceeded ${stepBudget} steps`);
-    if (res.error) { violate('dump-crash', `seed ${seed} step ${k} ${c.steps[k].tag}: ${res.error}`); return; }
-    const rows = res.rows.slice(prevCount); prevCount = res.rows.length;
+    if (k === batch.length) {
+      let end = k + 1;
+      while (end < c.steps.length && !c.steps[end].meta.lazy) end++;
+      for (let i = k; i < end; i++) prefix.push(...c.steps[i].lines, boundary);
+      const res = run(prefix, c.frame, c.reduced);
+      if (res.error) { violate('dump-crash', `seed ${seed} step ${k} ${c.steps[k].tag}: ${res.error}`); return; }
+      batch = [];
+      start = 0;
+      for (const [i, row] of res.rows.entries()) {
+        if (row.effect !== 'stage-census') continue;
+        batch.push(res.rows.slice(start, i));
+        start = i + 1;
+      }
+      if (batch.length !== end || start !== res.rows.length) throw Error(`incomplete stage replay at seed ${seed} step ${k}`);
+    }
+    const rows = batch[k];
     const step = c.steps[k], snap = step.snap, clock = snap.clock;
     const info = `seed ${seed} step ${k} ${step.tag}`;
     if (false) console.error(info, 'T=', JSON.stringify(snap.T.frame), snap.T.onScreen, snap.T.fullScreen, 'clock', clock.toFixed(2), 'rows', rows.map(r => r.effect + ':' + (r.reason || r.seat?.kind) + (r.box ? ':' + r.box.map(Math.round) : '')).join(' '), step.tag === 'aim' ? 'AIM ' + JSON.stringify(step.meta.at) + ' win ' + step.meta.windowId : '');
@@ -242,7 +275,9 @@ function check(c, seed) {
         if (rect) tg.push(exp(rect, aimRadius));
         if (step.meta.grab) { const g = step.meta.grab; tg.push(exp([...g, 0, 0], aimRadius)); if (wr && g[1] >= wr[1] && g[1] <= wr[1] + 56) tg.push([g[0] - 72, wr[1], 144, 56]); }
         if (wr && at[1] >= wr[1] && at[1] <= wr[1] + 56) tg.push([at[0] - 72, wr[1], 144, 56]);
-        state.turn.push(...tg.map(rect => ({ rect, pid: win.pid, window: step.meta.windowId })));
+        state.turn = state.turn.filter(o => o.until > clock);
+        const until = step.lines[0].hand === 'act' && !step.meta.grab ? clock + 2 : Infinity;
+        state.turn.push(...tg.map(rect => ({ rect, pid: win.pid, window: step.meta.windowId, until })));
         state.aimAt = at; state.aimRect = rect;
       }
     }
@@ -308,12 +343,19 @@ function check(c, seed) {
         if (faded) stats.pointerFaded++;
         // overlap with the target window only for the seats that may
         const overlapT = ov(box, wf);
-        if (overlapT && !['edge-lie', 'edge-sit', 'front-sit', 'edge-hang', 'floor-stand'].includes(d.seat.kind)) violate('box-overlaps-target-window', `${tag}: box ${box} win ${wf}`);
+        if (['titlebar-perch', 'near-corner'].includes(d.seat.kind)) {
+          if (!inside(wf, box)) violate('interior-seat-outside-window', tag);
+        } else if (overlapT && !(snap.paused && d.seat.kind === 'paused') && !['edge-lie', 'edge-sit', 'front-sit', 'edge-hang', 'floor-stand'].includes(d.seat.kind)) violate('box-overlaps-target-window', tag);
         if (['edge-hang', 'floor-stand'].includes(d.seat.kind)) {
           if (!inside(disp.visible, box)) violate('screen-edge-outside-usable', tag);
           const edge = d.seat.kind === 'edge-hang' ? box[1] : box[1] + box[3];
           const wanted = d.seat.kind === 'edge-hang' ? disp.visible[1] + 1.01 : disp.visible[1] + disp.visible[3] - 1.01;
-          if (Math.abs(edge - wanted) > EPS) violate('screen-edge-not-aligned', tag);
+          if (d.kind === 'tuck') {
+            // An interrupted plan contracts in place, possibly in midair.
+            const [, x, y] = d.positions[0], k = d.scales[0][1];
+            const start = [x, y, ...d.metricSize.map(n => n * k)];
+            if (!inside(box, start) || !inside(start, box)) violate('tuck-not-at-presented-cell', tag);
+          } else if (Math.abs(edge - wanted) > EPS) violate('screen-edge-not-aligned', tag);
         }
         if (['edge-lie', 'edge-sit'].includes(d.seat.kind)) { const dip = box[1] + box[3] - wf[1]; if (dip > 0.36 * d.height + 0.01) violate('edge-seat-dip-too-deep', `${tag}: dip ${dip} h ${d.height}`); }
         {
@@ -328,35 +370,44 @@ function check(c, seed) {
         // panel bounds
         const p = d.panel;
         if (!inside(usable, p)) violate('panel-outside-usable', `${tag}: panel ${p} usable ${usable}`);
-        for (const [name, r] of f) if (p[0] <= r[0] + r[2] && r[0] <= p[0] + p[2] && p[1] <= r[1] + r[3] && r[1] <= p[1] + p[3])
+        const travel = ['leap', 'run', 'hop'].includes(d.kind);
+        const transit = travel || d.kind === 'tuck' ? f.filter(([name]) => name !== 'controls' && (name !== 'above-window' || !personR)) : f;
+        if (travel) stats.flown++;
+        if (d.kind === 'tuck' || d.kind === 'catch' && state.lastKind !== 'tuck') stats.blocked++;
+        if (c.desktop && d.kind === 'tuck') stats.desktopTucks++;
+        // Only empty travel corners may cover located obstacles. Wide
+        // windows still require clearance of the entire physical panel.
+        for (const [name, r] of transit) if ((!travel || name === 'wide-window') &&
+          p[0] <= r[0] + r[2] && r[0] <= p[0] + p[2] && p[1] <= r[1] + r[3] && r[1] <= p[1] + p[3])
           violate('panel-contacts-' + name, `${tag}: panel ${p} vs ${r}`);
         // motion
-        const pos = d.positions;
+        const pos = d.positions, endX = box[0] + (box[2] - d.metricSize[0]) / 2;
         if (pos.length > 1) {
           stats.motion++;
           if (pos.at(-1)[0] > 0.6 + 1e-6) violate('motion-over-600ms', `${tag}: ${pos.at(-1)[0]}`);
           if (snap.reduced && pos.length > 2) violate('reduced-motion-arc', tag);
           for (let i = 0; i + 1 < pos.length; i++) {
             stats.segments++;
-            const a = [pos[i][1], pos[i][2], box[2], box[3]], b = [pos[i + 1][1], pos[i + 1][2], box[2], box[3]];
+            const foot = j => [pos[j][1], pos[j][2], ...d.metricSize.map(n => n * (d.scales?.[j][1] ?? 1))];
+            const a = foot(i), b = foot(i + 1);
             const sw = union(a, b);
-            for (const [name, r] of f) if (ov(sw, r)) violate('path-overlaps-' + name, `${tag}: seg ${i} ${sw} vs ${r}`);
-            if (dist(snap.pointer, sw) < 100 - 1e-6) violate('path-within-100-of-pointer', `${tag}: seg ${i} dist ${dist(snap.pointer, sw).toFixed(1)}`);
-            if (T && ov(sw, wf) && !['edge-sit', 'front-sit'].includes(d.seat.kind)) violate('path-crosses-target-window', `${tag}: seg ${i}`);
+            for (const [name, r] of transit) if (ov(sw, r)) violate('path-overlaps-' + name, `${tag}: seg ${i} ${sw} vs ${r}`);
+            if (travel && ov(exp([...snap.pointer, 0, 0], 100), sw)) violate('path-within-100-of-pointer', tag);
+            if (!inside(p, sw)) violate('motion-outside-panel', tag);
           }
-          if (Math.abs(pos.at(-1)[1] - box[0]) > 0.01 || Math.abs(pos.at(-1)[2] - box[1]) > 0.01) {
+          if (d.kind !== 'tuck' && (Math.abs(pos.at(-1)[1] - endX) > 0.01 || Math.abs(pos.at(-1)[2] - box[1]) > 0.01)) {
             if (!state.paused) violate('path-ends-away-from-box', `${tag}: ${pos.at(-1)} box ${box}`);
           }
         } else if (pos.length === 1) {
-          if (!state.paused && (Math.abs(pos[0][1] - box[0]) > 0.01 || Math.abs(pos[0][2] - box[1]) > 0.01)) violate('single-position-not-box', tag);
+          if (!state.paused && (Math.abs(pos[0][1] - endX) > 0.01 || Math.abs(pos[0][2] - box[1]) > 0.01)) violate('single-position-not-box', tag);
         }
         // sizes
         const ladder = new Set([184, 92]); ladder.add(snap.opt.size === 'stage' || typeof snap.opt.size === 'number' ? d.height : d.height);
-        if (snap.opt.size === 'small' && d.height !== 92) violate('small-not-small', tag);
+        if (snap.opt.size === 'small' && d.height !== 92 && d.seat.kind !== 'paused') violate('small-not-small', tag);
         if (snap.opt.size === 'medium' && d.height > 184 + 1e-6) violate('medium-too-big', tag);
         if (typeof snap.opt.size === 'number' && d.height > snap.opt.size + 1e-6) violate('numeric-size-exceeded', tag);
         if (!snap.art && d.height > 184 + 1e-6) violate('large-without-art', tag);
-        if (!snap.paused && !state.paused && snap.art && snap.opt.size === 'stage' && snap.opt.stageAttention !== false && (snap.inputAge + clock - snap.sampled) < 8 && !(snap.person && JSON.stringify(snap.person) === JSON.stringify(wf)) && d.height > 184 + 1e-6) violate('attention-not-shrunk', `${tag}: inputAge ${snap.inputAge + clock - snap.sampled}`);
+        if (!snap.paused && !state.paused && snap.art && ['stage', 'medium'].includes(snap.opt.size) && snap.opt.stageAttention !== false && (snap.inputAge + clock - snap.sampled) < 8 && !(snap.person && JSON.stringify(snap.person) === JSON.stringify(wf)) && d.height > 92 + 1e-6) violate('attention-not-shrunk', `${tag}: inputAge ${snap.inputAge + clock - snap.sampled}`);
         if (![0, 0.35, 0.85, 1].includes(opacityEnd)) violate('odd-opacity', `${tag}: ${opacityEnd}`);
         if (d.hitAreas !== 0 || d.capture !== 'none') violate('capture-or-hit', tag);
       }
@@ -377,7 +428,7 @@ function check(c, seed) {
     }
     // update shown state in row order
     for (const r of rows) {
-      if (r.effect === 'stage') { state.shown = true; state.seatWindow = r.seat.window; state.seatKind = r.seat.kind; state.lastBox = r.box; }
+      if (r.effect === 'stage') { state.shown = true; state.seatWindow = r.seat.window; state.seatKind = r.seat.kind; state.lastBox = r.box; state.lastKind = r.kind; }
       else if (r.effect === 'stage-hide') { state.shown = false; state.lastBox = null; }
     }
     state.paused = snap.paused;
@@ -387,14 +438,17 @@ function check(c, seed) {
 
 }
 
-const t0 = performance.now();
+// The replay budget measures the oracle and helper work. The Node test deadline includes launch waits.
+const t0 = performance.now(), wait0 = nativeLaunchWaitMs();
+stats.flown = stats.blocked = stats.desktopTucks = 0;
 for (let i = 0; i < cases; i++) {
   const seed = seed0 + i;
   const c = genCase(seed);
   stats.cases++;
   check(c, seed);
+  if (i < 5) check(genCase(seed, true), seed);
 }
-return { seed0, cases, ms: performance.now() - t0, stats, violations, samples };
+return { seed0, cases, ms: performance.now() - t0 - (nativeLaunchWaitMs() - wait0), stats, violations, samples };
 }
 
 // This inventory comes from input admissions. It never uses a host generation, target list,
@@ -424,14 +478,21 @@ export function auditStageObligations(obligations, row, world, wide = null) {
   const active = world.windows[index]?.frame;
   const controls = active ? [[active[0], active[1], Math.min(80, active[2]), 32],
     [Math.max(active[0], active[0] + active[2] - 80), active[1], Math.min(80, active[2]), 32]] : [];
-  const protectedRects = [...obligations.flatMap(o => o.rects), ...expectedWide, ...(world.person ? [world.person] : []), ...world.cards, ...controls,
-    ...(world.above ?? world.windows.slice(0, Math.max(0, index)).filter(w => w.onScreen !== false && !w.minimized).map(w => w.frame)),
-    [world.pointer[0] - 40, world.pointer[1] - 40, 80, 80]];
-  const check = (box, panel = false) => { for (const r of protectedRects) { pairs++;
+  const travel = ['leap', 'hop', 'run'].includes(draw.kind);
+  const transit = travel || draw.kind === 'tuck', radius = travel ? 100 : 40;
+  const protectedRects = [...obligations.flatMap(o => o.rects), ...expectedWide, ...(world.person ? [world.person] : []), ...world.cards,
+    [world.pointer[0] - radius, world.pointer[1] - radius, 2 * radius, 2 * radius]];
+  const above = draw.kind === 'tuck' ? undefined : world.above;
+  const stack = above ?? world.windows.slice(0, Math.max(0, index)).filter(w => w.onScreen !== false && !w.minimized).map(w => w.frame);
+  if (!world.person) protectedRects.push(...stack);
+  const seatOnly = world.person ? [...controls, ...stack] : controls;
+  const check = (box, panel = false, seat = false) => { for (const r of transit && !seat ? protectedRects : [...protectedRects, ...seatOnly]) { pairs++;
     const hit = panel ? box[0] <= r[0] + r[2] && r[0] <= box[0] + box[2] && box[1] <= r[1] + r[3] && r[1] <= box[1] + box[3] : overlap(box, r);
-    if (hit) errors.push(`protected intersection ${box} with ${r}`);
+    // Travel panels are broad bounds. Check their contents below for each
+    // obstacle, retaining the physical-panel rule for every wide window.
+    if (hit && (!panel || !travel || expectedWide.includes(r))) errors.push(`protected intersection ${box} with ${r}`);
   } };
-  check(draw.box);
+  check(draw.box, false, true);
   if (!Array.isArray(draw.panel) || draw.panel.length !== 4 || !draw.panel.every(Number.isFinite) || draw.panel[2] <= 0 || draw.panel[3] <= 0)
     errors.push('missing panel rectangle');
   else check(draw.panel, true);
@@ -449,7 +510,10 @@ export function auditStageObligations(obligations, row, world, wide = null) {
     if (Math.max(opacity(begin), opacity(b[0]), ...draw.opacity.filter(p => p[0] >= begin && p[0] <= b[0]).map(p => p[1])) <= 0) continue;
     const f = (begin - a[0]) / (b[0] - a[0]), x = a[1] + (b[1] - a[1]) * f, y = a[2] + (b[2] - a[2]) * f;
     segments++;
-    check([Math.min(x, b[1]), Math.min(y, b[2]), Math.abs(b[1] - x) + draw.box[2], Math.abs(b[2] - y) + draw.box[3]]);
+    const size = draw.metricSize ?? draw.box.slice(2), k = draw.scales?.[i][1] ?? 1, prior = draw.scales?.[i-1][1] ?? 1;
+    const sweep = union([x, y, ...size.map(n => n * (prior + (k - prior) * f))], [b[1], b[2], ...size.map(n => n * k)]);
+    if (draw.panel && !contains(draw.panel, sweep)) errors.push(`sweep outside panel ${sweep}`);
+    check(sweep);
   }
   return { errors, segments, pairs, visible: 1 };
 }
@@ -494,7 +558,7 @@ export function stageWideOracle() {
         return;
       }
       const k = key(o), w = world?.windows.find(w => key(w) === k && w.onScreen !== false && !w.minimized);
-      if (o.kind === 'scroll') { this.scrolled = true; if (seen.has(k)) mark(k); }
+      if (o.kind === 'scroll') this.scrolled = true;
       if (o.kind === 'drag') {
         mark(k);
         const p = o.end ?? o.at;
@@ -518,11 +582,37 @@ export function stageWideOracle() {
   };
 }
 
-export function runStageObligationFuzz(host, { frame, seed0 = 0xc4e72000, cases = 248, wide = false, area = false } = {}) {
+function obligationSnapshots(host, sequences, batch) {
+  const args = batch ? ['--stage-batch', String(sequences.length)] : ['--stage-dump'];
+  const input = sequences.map(s => s.lines.map(JSON.stringify).join('\n') + '\n').join('\n');
+  const r = spawnSync(host, args, { input, encoding: 'utf8', maxBuffer: (batch ? 128 : 16) * 1024 * 1024,
+    timeout: 60000, killSignal: 'SIGKILL' });
+  assert.equal(r.status, 0, `seed ${sequences[0].seed}: ${r.error ?? r.signal ?? r.status} ${r.stderr}`);
+  const snapshots = [];
+  let rows = [];
+  for (const line of r.stdout.trim().split('\n')) {
+    const row = JSON.parse(line);
+    if (row.effect === 'stage-stats') rows.push(row);
+    if (row.effect === 'end') { snapshots.push(rows); rows = []; }
+  }
+  assert.equal(rows.length, 0);
+  assert.equal(snapshots.length, sequences.length, 'one dump end per sequence');
+  return snapshots;
+}
+
+// Swift dictionaries and sets enumerate exclusions and compacted keys in arbitrary order.
+function comparable(rows) {
+  const byValue = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b));
+  return rows.map(row => ({ ...row, forbidden: row.forbidden.toSorted(byValue),
+    compactedWindows: row.compactedWindows.toSorted(byValue) }));
+}
+
+export function runStageObligationFuzz(host, { frame, seed0 = 0xc4e72000, cases = 248, wide = false, area = false,
+  batchSize = 1, compareFresh = false } = {}) {
   const nonce = frame.nonce, stats = { cases: 0, steps: 0, segments: 0, pairs: 0, visible: 0, visibleAfterScroll: 0, visibleByMode: {}, terminalReleases: 0, intersections: 0 };
   const violations = [], scenarios = {}, distinct = new Set();
   const expand = r => [r[0] - 48, r[1] - 48, r[2] + 96, r[3] + 96];
-  for (let index = 0; index < cases; index++) {
+  function sequence(index) {
     const { seed, mode, jitter } = area ? { seed: seed0 + index, mode: index % 22, jitter: Math.floor(index / 22) } : stageObligationCase(index, seed0, wide);
     scenarios[mode] = (scenarios[mode] ?? 0) + 1; distinct.add(`${mode}:${jitter}`);
     let seq = 10, time = 0;
@@ -609,15 +699,19 @@ export function runStageObligationFuzz(host, { frame, seed0 = 0xc4e72000, cases 
     clock(633); action(windows.at(-1), 'done', false, true); clock(635);
     push({ hand: 'status', nonce, seq: ++seq, pid: windows[0].pid, windowId: windows[0].id, at: [350, 800], state: 'done' }, null, true);
     const lines = [frame, { dumpStageArt: true }, ...steps.flatMap(s => [s.line, { dumpStats: true }])];
-    const r = spawnSync(host, ['--stage-dump'], { input: lines.map(JSON.stringify).join('\n') + '\n', encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 60000, killSignal: 'SIGKILL' });
-    if (r.status !== 0) { violations.push({ seed, error: `host exit ${r.status}: ${r.stderr}` }); break; }
-    const rows = r.stdout.trim().split('\n').map(JSON.parse).filter(r => r.effect === 'stage-stats');
-    if (rows.length !== steps.length) { violations.push({ seed, error: 'missing snapshots' }); break; }
+    return { seed, mode, steps, lines };
+  }
+  function audit({ seed, mode, steps }, rows) {
+    if (rows.length !== steps.length) { violations.push({ seed, error: 'missing snapshots' }); return; }
     let obligations = [], model = wide ? stageWideOracle() : null;
     for (const [i, step] of steps.entries()) {
       const observed = step.world.missing ? null : step.world;
       model?.observe(observed);
-      if (step.admission) { model?.admit(step.admission, observed); obligations.push(step.admission); }
+      if (step.admission) {
+        model?.admit(step.admission, observed);
+        obligations.push({ ...step.admission, until: step.line.hand === 'act' && step.line.kind !== 'drag' ? step.time + 2 : Infinity });
+      }
+      obligations = obligations.filter((o, i) => o.until > step.time || i === obligations.length - 1);
       if (step.terminal) { obligations = []; model = wide ? stageWideOracle() : null; stats.terminalReleases++; if (rows[i].turnTargets !== 0) violations.push({ seed, step: i, error: 'terminal did not release' }); }
       const audit = auditStageObligations(obligations, rows[i], step.world, model);
       stats.steps++; stats.segments += audit.segments; stats.pairs += audit.pairs; stats.visible += audit.visible;
@@ -627,14 +721,28 @@ export function runStageObligationFuzz(host, { frame, seed0 = 0xc4e72000, cases 
       if (audit.errors.length) { violations.push({ seed, step: i, errors: audit.errors.slice(0, 4) }); break; }
     }
     stats.cases++;
-    if (violations.length) break;
+  }
+  assert.ok(Number.isInteger(batchSize) && batchSize > 0);
+  for (let index = 0; index < cases && !violations.length; index += batchSize) {
+    const batch = Array.from({ length: Math.min(batchSize, cases - index) }, (_, offset) => sequence(index + offset));
+    const snapshots = obligationSnapshots(host, batch, batchSize > 1);
+    if (batchSize > 1) stats.launches = (stats.launches ?? 0) + 1;
+    for (const [i, script] of batch.entries()) {
+      if (compareFresh) {
+        const [fresh] = obligationSnapshots(host, [script], false);
+        assert.deepEqual(comparable(snapshots[i]), comparable(fresh), 'snapshot mismatch at seed ' + script.seed);
+        stats.compared = (stats.compared ?? 0) + 1;
+      }
+      audit(script, snapshots[i]);
+      if (violations.length) break;
+    }
   }
   return { seed0, seedEnd: seed0 + cases - 1, distinctSequences: distinct.size, scripts: area ? 22 : wide ? 18 : 8, offsets: wide ? Math.ceil(cases / (area ? 22 : 18)) : 31, stats, scenarios, violations };
 }
 
 
-// A second geometry audit for recorded runtime inputs. Frame obligations survive completion
-// markers and time; only the existing terminal boundary clears them.
+// A second geometry audit for recorded runtime inputs. Only known, superseded
+// actions and their matching aims can age out. Uncertainty survives to terminal.
 export function auditStageTrace(trace) {
   const expand = r => [r[0] - 48, r[1] - 48, r[2] + 96, r[3] + 96];
   let obligations = [], world, wide = stageWideOracle();
@@ -657,10 +765,19 @@ export function auditStageTrace(trace) {
       const rects = points.map(p => expand([...p, 0, 0]));
       if (input.rect) rects.push(expand(input.rect));
       if (world) for (const p of points) if (p[1] >= world.window[1] && p[1] <= world.window[1] + 56) rects.push([p[0] - 72, world.window[1], 144, 56]);
-      const o = { seq: input.seq, pid: e.pid, window: e.window, rects, kind: e.state, area: e.area, end: e.state === 'drag' ? e.at : null, windowRect: e.windowRect };
+      const o = { seq: input.seq, pid: e.pid, window: e.window, rects, at: e.at, kind: e.state, area: e.area, end: e.state === 'drag' ? e.at : null, windowRect: e.windowRect };
+      if (['click', 'type', 'key', 'double', 'right', 'scroll'].includes(e.state) && !e.area && input.world) {
+        o.until = input.now + 2;
+        const aim = obligations.findLast(a => a.kind === 'aim' && a.until === undefined);
+        if (aim && aim.pid === o.pid && aim.window === o.window && String(aim.at) === String(o.at)) {
+          aim.until = o.until; aim.action = o.seq;
+        }
+      }
       wide.admit(o, Object.hasOwn(input, 'world') && input.world === null ? null : world);
       obligations.push(o);
     }
+    const active = obligations.at(-1)?.seq;
+    obligations = obligations.filter(o => o.until === undefined || o.until > input.now || o.seq === active || o.action === active);
     if (row.shown && !world) { result.errors.push('visible without world'); continue; }
     if (!world) continue;
     const audit = auditStageObligations(obligations, { ...row, time: input.now, presented: row.draw },

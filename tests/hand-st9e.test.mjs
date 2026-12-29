@@ -92,6 +92,13 @@ test('ST9E first report line names a recurring window from failed and discarded 
   for (const value of ['ContinuityCaptureOnboardingUI', 'pid 48748', 'window 634121', 'level 200',
     '"x":516,"y":232,"width":482,"height":546', 'first seen 1970-01-01T00:00:00.100Z']) assert.ok(line.includes(value), value);
 });
+test('CHR3 the baseline and a failed bracketed control identify the same covering window', () => {
+  const cover = { owner: 'Notification Center', windowId: 22, pid: 1081 };
+  const first = boundary(100, cover), second = boundary(200, cover);
+  const bank = failedBank(first, { controlFailure: { kind: 'fixture-seat', evidence: second } });
+  assert.deepEqual(surface.stageRecurringWindows(bank).map(w => w.windowId), [22]);
+  assert.match(first.reason, /Notification Center.*window 22/);
+});
 test('ST9E recurrence needs the same owner and window id at distinct boundaries', () => {
   for (const other of [boundary(200, { owner: 'other app' }), boundary(200, { windowId: 634122 })])
     assert.deepEqual(surface.stageRecurringWindows(failedBank(boundary(), other)), []);

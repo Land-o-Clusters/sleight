@@ -12,6 +12,13 @@
 #   starts Cua's daemon when it isn't running and stops it afterwards (bench/fowl/real-gate.mjs, arm-prep.json).
 # Usage: bench/fowl/rounds.sh --surface sleight|fowlbrowser|fowl+sleight|browser-use [rounds.mjs options]
 set -eu
+# The cloud queue supplies a clean environment and a pinned, prepared site
+# checkout. Exec directly: env -i NAME=value would put the key in argv.
+for option in "$@"; do
+  if [ "$option" = --cloud ]; then
+    exec node --import ./bench/release-ab/v200/instrument.mjs bench/fowl/real-gate.mjs "$@"
+  fi
+done
 PIN=6a12d60
 DIR="$HOME/Library/Caches/sleight-bench/fowlbrowser"
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
@@ -31,6 +38,19 @@ hub_refresh() {
 for a in "$@"; do
   [ "$a" != --plan ] || exec node "$REPO/bench/fowl/accounting.mjs" "$@"
 done
+# Runs a round's runner with `env -i`: the arguments are its environment and command, and each product switch listed in
+# bench/fowl/forwarded-flags.txt that is set here goes too (nonempty, or any value on a `set` row). real-gate-setup.mjs
+# reads the same file, so a switch cannot reach one and miss the other (gfw1: the 2026-11-22 speed3 canaries' browser
+# slots lost SLEIGHT_GLIDE_DIRECT and SLEIGHT_GLIDE_VERIFY_AFTER here). It ends in exec, so call it in the background
+# (the runner keeps that subshell's pid for signals) or in ( ).
+clean_run() {
+  while read -r name values _; do
+    case "$name" in ''|'#'*) continue ;; *[!A-Z0-9_]*) echo "rounds.sh: bad name in forwarded-flags.txt: $name" >&2; exit 1 ;; esac
+    eval "flag_set=\${$name+1} flag_value=\${$name-}"
+    if [ -n "$flag_value" ] || { [ -n "$flag_set" ] && [ "$values" = set ]; }; then set -- "$name=$flag_value" "$@"; fi
+  done < "$REPO/bench/fowl/forwarded-flags.txt"
+  exec env -i "$@"
+}
 REAL=""; DRY=""
 MODEL=opus; SURFACE=""; TASKS=""; OUT=""; ONLY=""; GUI=""; REMOTE=""; prev=""; for a in "$@"; do
   [ "$prev" = --real-browser ] && REAL="$a"
@@ -45,6 +65,8 @@ MODEL=opus; SURFACE=""; TASKS=""; OUT=""; ONLY=""; GUI=""; REMOTE=""; prev=""; f
   prev="$a"
 done
 if [ "$SURFACE" = cursor-cu ]; then
+  # Node resolves the module URL physically, but leaves a symlink in argv[1].
+  REPO=$(cd "$REPO" && pwd -P)
   exec node "$REPO/bench/world/arms/cursor-cu/suite.mjs" --chrome "$@"
 fi
 MODEL=$(node "$REPO/bench/fowl/accounting.mjs" --model-id "$MODEL")
@@ -65,13 +87,12 @@ if [ -n "$REAL" ]; then
   # The runner is a background child, so a TERM, INT or HUP to this shell is passed on to it, and this shell waits for its cleanup.
   stop_child() { if [ -n "${CHILD:-}" ]; then kill -"$1" "$CHILD" 2>/dev/null || true; wait "$CHILD" 2>/dev/null || true; fi; exit 130; }
   trap 'stop_child INT' INT; trap 'stop_child TERM' TERM; trap 'stop_child HUP' HUP
-  env -i HOME="$HOME" USER="$USER" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" \
-    ${FOWLBROWSER_ROUNDS_CONFIG:+FOWLBROWSER_ROUNDS_CONFIG="$FOWLBROWSER_ROUNDS_CONFIG"} \
-    SLEIGHT_REPO="$REPO" ${SLEIGHT_TRACE:+SLEIGHT_TRACE="$SLEIGHT_TRACE"} ${SLEIGHT_TS3:+SLEIGHT_TS3="$SLEIGHT_TS3"} ${SLEIGHT_FS:+SLEIGHT_FS="$SLEIGHT_FS"} ${SLEIGHT_SF4:+SLEIGHT_SF4="$SLEIGHT_SF4"} ${SLEIGHT_RS+SLEIGHT_RS="$SLEIGHT_RS"} \
+  clean_run ${H2H_SUPERVISED:+H2H_SUPERVISED="$H2H_SUPERVISED"} HOME="$HOME" USER="$USER" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" \
+    ${FOWLBROWSER_ROUNDS_CONFIG:+FOWLBROWSER_ROUNDS_CONFIG="$FOWLBROWSER_ROUNDS_CONFIG"} SLEIGHT_REPO="$REPO" \
     ${SLEIGHT_HOLD_WAIT_MAX_MS:+SLEIGHT_HOLD_WAIT_MAX_MS="$SLEIGHT_HOLD_WAIT_MAX_MS"} ${SLEIGHT_HOLD_RETRIES:+SLEIGHT_HOLD_RETRIES="$SLEIGHT_HOLD_RETRIES"} \
-    ${SLEIGHT_BENCH_HAND:+SLEIGHT_BENCH_HAND="$SLEIGHT_BENCH_HAND"} ${SLEIGHT_BROWSER_CORE:+SLEIGHT_BROWSER_CORE="$SLEIGHT_BROWSER_CORE"} ${AS3_WINDOW_PROMPT:+AS3_WINDOW_PROMPT="$AS3_WINDOW_PROMPT"} \
-    ${SLEIGHT_WORKFLOW_DOCS:+SLEIGHT_WORKFLOW_DOCS="$SLEIGHT_WORKFLOW_DOCS"} ${SLEIGHT_LB12:+SLEIGHT_LB12="$SLEIGHT_LB12"} ${SLEIGHT_MT:+SLEIGHT_MT="$SLEIGHT_MT"} \
-    ${SLEIGHT_MC1:+SLEIGHT_MC1="$SLEIGHT_MC1"} ${SLEIGHT_REMOTE_APPROVALS:+SLEIGHT_REMOTE_APPROVALS="$SLEIGHT_REMOTE_APPROVALS"} node tools/rounds.mjs "$@" --model "$MODEL" &
+    ${SLEIGHT_BENCH_HAND:+SLEIGHT_BENCH_HAND="$SLEIGHT_BENCH_HAND"} ${AS3_WINDOW_PROMPT:+AS3_WINDOW_PROMPT="$AS3_WINDOW_PROMPT"} \
+    ${SLEIGHT_MT:+SLEIGHT_MT="$SLEIGHT_MT"} \
+    ${SLEIGHT_REMOTE_APPROVALS:+SLEIGHT_REMOTE_APPROVALS="$SLEIGHT_REMOTE_APPROVALS"} node tools/rounds.mjs "$@" --model "$MODEL" &
   CHILD=$!
   wait "$CHILD" && RC=0 || RC=$?
   hub_refresh
@@ -100,10 +121,10 @@ trap 'rmdir /tmp/sleight-live.lock; [ "$AUTH" = api ] && [ -n "$OUT" ] && [ -d "
 # --out writes to FowlBrowser's own temporary folder and records no version.
 [ -z "$OUT" ] || node "$REPO/bench/engine-version.mjs" record "$OUT" || echo "rounds.sh: engine version at the start not recorded in $OUT" >&2
 RC=1
-env -i HOME="$HOME" USER="$USER" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" \
+(clean_run HOME="$HOME" USER="$USER" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" \
   CLAUDE_CONFIG_DIR="$HOME/Library/Caches/sleight-bench/fowl-claude-config" \
   ${FOWLBROWSER_ROUNDS_CONFIG:+FOWLBROWSER_ROUNDS_CONFIG="$FOWLBROWSER_ROUNDS_CONFIG"} \
   SLEIGHT_REPO="$REPO" SLEIGHT_TRACE="${SLEIGHT_TRACE:-}" SLEIGHT_PROMPT="${SLEIGHT_PROMPT:-}" SLEIGHT_ENGINE_DOCS="${SLEIGHT_ENGINE_DOCS:-}" ${KEY:+ANTHROPIC_API_KEY="$KEY"} \
-  node tools/rounds.mjs --effort medium "$@" --model "$MODEL" && RC=0 || RC=$?
+  node tools/rounds.mjs --effort medium "$@" --model "$MODEL") && RC=0 || RC=$?
 [ -z "$OUT" ] || [ ! -d "$OUT" ] || node "$REPO/bench/engine-version.mjs" record "$OUT" --end || echo "rounds.sh: engine version at the end not recorded in $OUT" >&2
 exit "$RC"

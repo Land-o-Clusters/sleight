@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ function build() {
     assert.ok(text.includes(original)); text = text.replace(original, 'let protection = valid && windows != nil ? status : nil');
   }
   writeFileSync(main, text);
-  const result = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', join(root, 'sampler')],
+  const result = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', join(root, 'sampler')],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   assertChildStatus(result, 0, result.stderr); return binary = join(root, 'sampler');
 }

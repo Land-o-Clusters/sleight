@@ -1,0 +1,267 @@
+{
+  "task": "calculator-menu",
+  "run": 1,
+  "runtime": "own",
+  "runNonce": "glc1-r1-own-calculator-menu",
+  "code": 0,
+  "signal": null,
+  "pid": 61930,
+  "cancelled": false,
+  "log": "OUT/r1-own-calculator-menu/command.log",
+  "resultFile": "FIXTURE/results/2026-11-08T07-28-30-413Z.json",
+  "result": {
+    "stamp": "2026-11-08T07-28-30-413Z",
+    "suite": "world",
+    "surfaces": "computer",
+    "ownerAway": true,
+    "ownerPresent": false,
+    "fixturePolicy": "retained app observers for every arm",
+    "arms": [
+      "sleight"
+    ],
+    "sleight": {
+      "commit": "bbe567e83717c039f5572f44407daaf5ae9436a3",
+      "dirty": false
+    },
+    "ghostHand": "off",
+    "engine": {
+      "version": "26.1027.51404",
+      "startedAt": "2026-11-08T07:28:30.417Z",
+      "endedAt": "2026-11-08T07:30:14.645Z",
+      "start": {
+        "version": "26.1027.51404",
+        "source": "codex-plugin-cache",
+        "at": "2026-11-08T07:28:30.417Z",
+        "chatgptApp": "26.1027.51404",
+        "chatgptBuild": "23880"
+      },
+      "end": {
+        "version": "26.1027.51404",
+        "source": "codex-plugin-cache",
+        "at": "2026-11-08T07:30:14.645Z",
+        "chatgptApp": "26.1027.51404",
+        "chatgptBuild": "23880"
+      },
+      "changed": false
+    },
+    "world": true,
+    "armMetadata": {
+      "sleight": {
+        "name": "sleight",
+        "claudeVersion": "2.1.289",
+        "configSource": "isolated world suite config"
+      }
+    },
+    "model": "claude-haiku-5-5",
+    "effort": "high",
+    "claude": "~/Library/Caches/sleight-bench/world-cli/node_modules/.bin/claude",
+    "auth": "login",
+    "armSetup": "clean",
+    "results": [
+      {
+        "arm": "sleight",
+        "task": "calculator-menu",
+        "run": 1,
+        "inputReleased": 2,
+        "stamps": {
+          "spawnAt": 1794122915696,
+          "loadStart": [
+            5.77294921875,
+            3.96337890625,
+            3.47412109375
+          ],
+          "loadCores": 10,
+          "stdoutAt": 1794123013044,
+          "exitAt": 1794123013125,
+          "loadEnd": [
+            5.501953125,
+            4.244140625,
+            3.62451171875
+          ],
+          "closeAt": 1794123013125,
+          "groupGoneAt": 1794123013125
+        },
+        "agentSeconds": 96.717,
+        "agentTiming": {
+          "start": "system/init",
+          "end": "final-result-event",
+          "startupIncluded": false
+        },
+        "groupClean": true,
+        "timedOut": false,
+        "cancelled": false,
+        "loadStart": [
+          5.77294921875,
+          3.96337890625,
+          3.47412109375
+        ],
+        "loadEnd": [
+          5.501953125,
+          4.244140625,
+          3.62451171875
+        ],
+        "loadCores": 10,
+        "loadExceededHalfCores": true,
+        "loadExceededCores": false,
+        "footprint": {
+          "cpuSeconds": 40.35,
+          "group": {
+            "claude": 2.85,
+            "engine node": 1.78,
+            "glide-engine": 4.41,
+            "node": 0.19,
+            "(lsof)": 0.1,
+            "consent-host": 0.24,
+            "lsof": 0
+          },
+          "outside": {
+            "engine helper": 22.67,
+            "Calculator": 8.11
+          },
+          "split": {
+            "sleight": 0.19,
+            "engine": 24.45,
+            "client": 2.85,
+            "other": 4.75
+          }
+        },
+        "appWindows": {
+          "samples": 20,
+          "onScreen": 20,
+          "offScreenOnly": 0,
+          "none": 0
+        },
+        "timing": {
+          "totalMs": 96738,
+          "modelMs": 65792,
+          "glideCells": 30,
+          "glideActions": 11,
+          "glideActionFailures": 3,
+          "glideNativeTimingMissingActions": 1,
+          "glideActionPhases": {
+            "admissionMs": 670.1762059999837,
+            "admissionReadMs": 4973.596625999999,
+            "personMs": 245.85645699998622,
+            "policyMs": 152.21945800001413,
+            "sendMs": 2746.08925008215,
+            "settleMs": 116.79416662082076,
+            "postReadMs": 0,
+            "driverMs": 3244.4504170000073,
+            "observeMs": 275.58412699998007,
+            "totalMs": 9562.142246999996
+          },
+          "glideCellMs": 36538.91820500002,
+          "glidePreparation": {
+            "compileMs": 0,
+            "elapsedMs": 174.576417,
+            "waitMs": 3.6836230000058094,
+            "preparingCalls": 0
+          },
+          "calls": 31,
+          "refused": 0,
+          "toolMs": 36885,
+          "toolWallMs": 36885,
+          "engineMs": 36553,
+          "relayMs": 102,
+          "localMs": 230,
+          "outsideToolsMs": 59853,
+          "elapsedMs": 97674,
+          "harnessMs": 936,
+          "tailStamps": {
+            "stdoutMs": 97350,
+            "exitMs": 97431,
+            "closeMs": 97431,
+            "groupGoneMs": 97431
+          }
+        },
+        "passed": true,
+        "taskPassed": true,
+        "seconds": 97.7,
+        "secondsTiming": {
+          "start": "outer-drive",
+          "end": "task-check",
+          "startupIncluded": true
+        },
+        "fixtureDiagnostics": [
+          {
+            "app": "Calculator",
+            "bundle": "com.apple.calculator",
+            "retries": [
+              {
+                "code": -25204,
+                "waitMs": 103,
+                "totalWaitMs": 103,
+                "setupCase": "cold-launch"
+              }
+            ],
+            "totalWaitMs": 103,
+            "actionTaken": false,
+            "running": false,
+            "setupCase": "cold-launch",
+            "launched": true,
+            "pid": 62010,
+            "observedBundle": "com.apple.calculator",
+            "processStartedAtMs": 1794122914842.339,
+            "pids": [
+              62010
+            ],
+            "readWait": {
+              "reason": "ready",
+              "setupCase": "cold-launch",
+              "elapsedMs": 168,
+              "code": -25204,
+              "attribute": "AXFocusedWindow"
+            },
+            "readiness": {
+              "finished": true,
+              "simulatorBooted": false,
+              "pid": 62010,
+              "inheritReady": "focused-window"
+            },
+            "fixtureWindow": null,
+            "fresh": true,
+            "inheritReady": "focused-window",
+            "windowCleanupConfirmed": true,
+            "helperCollectionConfirmed": true,
+            "quitWait": {
+              "reason": "exited",
+              "accepted": true,
+              "elapsedMs": 140,
+              "finishedLaunching": true
+            },
+            "appQuit": true
+          }
+        ],
+        "sleightCommit": "bbe567e83717c039f5572f44407daaf5ae9436a3",
+        "sleightDirty": false,
+        "engineVersion": "26.1027.51404",
+        "finishedAt": "2026-11-08T07:30:13.708Z",
+        "half": "native",
+        "timeoutMs": 300000,
+        "turns": 33,
+        "costUsd": 0.0431085,
+        "reportedCostUsd": 1.3435042,
+        "models": [
+          "claude-haiku-5-5"
+        ],
+        "usage": {
+          "input": 64,
+          "cacheRead": 1904181,
+          "cacheWrite": 94524,
+          "output": 10311
+        },
+        "exitCode": 0,
+        "answer": "Calculator is in Basic mode and shows 42 × 42 = 1764 in the input field, with the expression \"42 × 42\" above it.\n\nI switched to Basic with the View menu's Basic item, which Calculator's accessibility tree reported as pressed, then cleared the input and entered 42 × 42 using the keypad buttons. The r"
+      }
+    ],
+    "heldAttempts": [],
+    "hygiene": {
+      "planned": [],
+      "leftWindows": [],
+      "errors": [],
+      "trackingErrors": [],
+      "trackingErrorCount": 0
+    },
+    "leftWindows": []
+  }
+}

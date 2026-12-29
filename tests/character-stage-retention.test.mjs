@@ -1,6 +1,8 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
+import { consentHostInputs, cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -63,9 +65,9 @@ test('four bounded Mabel image cases keep obligations through content and lifecy
   const frame = { ...characterFrame(loadCharacter(folder), { nonce: 'c'.repeat(64), seq: 0, resolve: resolveCharacterStates }), size: 'stage' };
   const outsideFrame = { ...characterFrame(loadCharacter(outsideFolder), { nonce: 'd'.repeat(64), seq: 0, resolve: resolveCharacterStates }), size: 'stage' };
   const binary = join(root, 'host');
-  const productSource = readFileSync(hostSource, 'utf8');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
-    hostSource.pathname, '-o', binary],
+  const productSource = readConsentHostSource(hostSource);
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', ...cursorTestFlags, '-module-cache-path', join(root, 'modules'),
+    ...consentHostInputs(root, hostSource), '-o', binary],
   { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const refused = spawnSync(binary, ['--stage-dump'], {
@@ -121,7 +123,7 @@ test('four bounded Mabel image cases keep obligations through content and lifecy
   const widenedSwift = join(root, 'widened-allowlist.swift');
   writeFileSync(widenedSwift, widenedSource);
   const widenedBinary = join(root, 'widened-host');
-  const widenedBuild = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'),
+  const widenedBuild = cachedSwiftc('/usr/bin/xcrun', ['swiftc', ...cursorTestFlags, '-module-cache-path', join(root, 'modules'),
     widenedSwift, '-o', widenedBinary],
   { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(widenedBuild, 0, widenedBuild.stderr);

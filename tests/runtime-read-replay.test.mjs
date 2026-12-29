@@ -7,9 +7,10 @@ test('UC2E recorded Calculator and Excel repeat reads save at least 40 percent w
   const results = replayReadBanks();
   assert.deepEqual(results.map(row => row.bank), ['Calculator', 'Excel']);
   assert.deepEqual(results.map(row => [row.reads, row.repeatReads, row.fullCharacters, row.glideCharacters, row.slicedPrints]),
-    // RRD1: GLS2C removal diffs withhold shifted numbers, whose admission must refuse below.
-    [[20, 10, 22328, 6795, 0], [5, 4, 22701, 11229, 2]]);
-  assert.deepEqual(results.map(row => row.refusedRenumberedLines), [157, 0]);
+    // Stable public numbers keep shifted Calculator rows out of the diff.
+    // Excel's two partial prints still require a complete recovery view.
+    [[20, 10, 22328, 5809, 0], [5, 4, 22701, 11365, 2]]);
+  assert.deepEqual(results.map(row => row.refusedRenumberedLines), [0, 0]);
   for (const row of results) {
     t.diagnostic(JSON.stringify(row));
     assert.ok(row.repeatReads > 0);
@@ -21,7 +22,7 @@ test('UC2E recorded Calculator and Excel repeat reads save at least 40 percent w
   // it does not replay the ChatGPT relay's guard reads or real options.
   assert.deepEqual(results.map(row => row.chatgptCompactorCharacters), [10818, 5493]);
   assert.ok(results[0].glideCharacters < results[0].chatgptCompactorCharacters,
-    'GLS2C removal diffs omit only previously seen rows whose shifted numbers refuse');
+    'stable Calculator numbers avoid reprinting unchanged controls');
   assert.ok(results[1].glideCharacters > results[1].chatgptCompactorCharacters,
     'Excel partial prints require a full recovery read');
 });
@@ -45,7 +46,6 @@ function observed(text, display) {
   return { state, snapshot };
 }
 for (const [name, current, shown, display, expected] of [
-  ['refused shifted rows', shifted, header + '\n+ \t1 text New', 'compact', [0, 0, 2]],
   ['admitted shifted rows hidden from the print', shifted, header + '\n+ \t1 text New', 'full', [0, 2, 0]],
   ['a hidden new value', before.replace('button First', 'button Changed'), header, 'compact', [0, 1, 0]],
   ['refused new content', shifted.replace('button Second', 'button Changed'),

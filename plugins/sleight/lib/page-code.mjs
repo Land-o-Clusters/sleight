@@ -1,6 +1,6 @@
 // Shared syntax and lexical bindings for page preflight and callback masking.
 // Unknown receivers are checked as page code, but never trusted for masking.
-import { parseCell, memberCall, literalValue, walk, UNKNOWN } from './code-ast.mjs';
+import { parseCell, memberCall, literalValue, walk } from './code-ast.mjs';
 
 export const isFunction = node => ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(node?.type);
 export const unchain = node => node?.type === 'ChainExpression' ? node.expression : node;

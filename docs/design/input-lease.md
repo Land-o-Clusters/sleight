@@ -119,6 +119,42 @@ not exit, but collecting that process leaves the shared native helper's health
 unverified. The owner cleared the earlier helper timeouts by restarting ChatGPT.
 We have no measurement that attributes that wedge to a shutdown.
 
+## Glide
+
+Glide leases each window under its number and process (`macLeaseTarget`). `lib/call-lease.mjs` keeps it. A call asks before
+each input. With 10 s or more left, that compares two times and checks that the lease file is still the one this session
+wrote (one `stat`). With less, the call renews the lease first. While the call runs, a timer renews every window it used at
+five-second intervals, through payment cards and pauses too. The end of the call, a Stop or an Escape ends that.
+
+A lease that ran out is taken back at the next read or input if no other session holds the window. Otherwise the
+refusal names the holder. A call that slept while another session used its window sends nothing more until it reads
+the window again. A lock another process holds is retried for up to about 20 ms. That wait counts: with less than 1 s
+left afterwards, only a successful renewal lets the input through.
+
+The driver asks once more in `send` (`driver-client.mjs`), the one place every request to the helper passes. The question comes
+after the wait for the Stop control and any menu recovery, right before the line is written. Local tools ask there too, about
+their windows and the app or desktop they reserved. A request that only cancels or releases skips the question. The cleanup
+of a menu that a retired helper left open posts to the app, so it asks as well. After a turn has ended, the answer is no.
+
+`select_window` and `open_file` can raise any window of the app. They reserve the whole app once its name is resolved,
+before the approval card, and keep it until the window they end up with has its own lease. `menu_bar` reserves the desktop.
+A failed call frees it, and a successful one keeps it for the next step until it runs out.
+
+`node bench/call-lease.mjs` measures the cost offline.
+
+## Clocks
+
+On macOS a lease ends by the kernel's continuous clock, which every process reads alike. It counts sleep, and setting the
+Mac's clock doesn't move it. `process.hrtime` is that clock: libuv calls `mach_continuous_time`, from 1.48 (Node 22.5) to
+1.52 (Node 24.24 and 26.15). The record has the deadline (`until`) and the boot it belongs to (`boot`, from
+`kern.bootsessionuuid`). A record from another boot is over. On other systems leases use the wall clock.
+
+Each record also has a wall-clock `expires`, for sleight 1.6 and earlier 2.0 builds, the guard inside the ChatGPT engine
+and Glide's helper. During an update, old and new sessions refuse each other as before. A new session goes by an old
+record's `expires`, since it has nothing else. If the wall clock is set forward, an old
+session can take a new session's window. The new session sees that the file was replaced, and its next input is refused. An old Glide
+session doesn't check while it types, so it can still type over a new one until it is restarted.
+
 ## Windows a call opens itself
 
 In the default mode, a call may move to a window its own action produced in the same app (owner's
@@ -140,7 +176,7 @@ Then the helper checks twice, after the stop and just before the rest goes to th
 and process must be the ones from the call's start, and the window must still be focused. It must
 have no sheet and a non-password field in focus with no web area above it, and no HID input since
 the call began. A click on a new-tab button still stops, since its
-focus stayed off the address field (4 of 4). `SLEIGHT_TAB_CONTINUATION=0` stops at the tab as before.
+focus stayed off the address field (4 of 4).
 Replaying the round's 12 stops through the tree checks continues the 8 Cmd+T calls and refuses the 4
 clicks. It hasn't run live.
 
@@ -148,8 +184,7 @@ clicks. It hasn't run live.
 
 A dialog, sheet, palette, gallery, floating window or popover (`0 window`, `0 floating window`, `0 popover`) the lease moved to
 remembers the standard window it covered. A call whose own action closes it goes on there (`dialogRemainder`).
-`SLEIGHT_POPOVER_CONTINUATION=0` restores the earlier behavior: popovers aren't remembered, and an untitled palette closed
-by a button isn't refused.
+An untitled palette closed by a button is refused, since the helper can't show it gone.
 
 When such a window closed between calls and a degraded read dropped the lease, the next call's recovery re-acquisition used
 to refuse it as stale ("it was Insert Table": 7 calls in the 2026-10-17 office runs). The covered window becomes the lease
@@ -164,6 +199,5 @@ instead (`parentLeaseRefusal`) only if all of these hold:
 - The dialog had a title (or was a sheet), and the rest has no literal element numbers.
 
 The rest is then admitted pinned to the native window just observed, for that call only. At that admission an unavailable
-or ambiguous identity stops the call. `SLEIGHT_PARENT_LEASE=0` keeps the
-refusal. LA1 adopted a window inside a call and failed two reviews for typing into a window it hadn't verified, so this applies
+or ambiguous identity stops the call. LA1 adopted a window inside a call and failed two reviews for typing into a window it hadn't verified, so this applies
 only between calls and only to the window the relay recorded under the dialog.

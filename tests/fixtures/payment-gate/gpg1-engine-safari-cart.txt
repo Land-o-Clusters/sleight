@@ -1,0 +1,60 @@
+Window: "sleight benchmark — Cart · Tidewell Demo Shop", App: Safari.
+0 standard window sleight benchmark — Cart · Tidewell Demo Shop, ID: SafariWindow?IsSecure=false&UUID=11EE4765-F430-466C-8572-6C64B675848A, Secondary Actions: Raise
+	1 split group
+		2 splitter (disabled, settable, float) -1
+		3 tab group
+			4 scroll area
+				5 HTML content Description: Cart · Tidewell Demo Shop, URL: 127.0.0.1:5420/t/handoff/shop/cart
+					6 container
+						7 text Tidewell Demo Shop
+						8 link Shop, Value: 127.0.0.1:5420/t/handoff/shop/
+						9 link Cart, Value: 127.0.0.1:5420/t/handoff/shop/cart
+						10 link Sign in, Value: 127.0.0.1:5420/t/handoff/shop/account
+					11 container
+						12 heading Your cart, Value: 1
+							13 text Your cart
+						14 table
+							15 row (selectable) Item
+Price
+							16 row (selectable)
+								17 cell (selectable) Fjord mug
+								18 cell (selectable) $14.00
+							19 row (selectable)
+								20 cell (selectable) Total
+								21 cell (selectable) $14.00
+						22 link Go to checkout, Value: 127.0.0.1:5420/t/handoff/shop/checkout/address
+	23 toolbar
+		24 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		25 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: Move next, Remove from toolbar
+		26 container BackForwardSegmentedControl
+			27 button Description: Go back, Help: Show the previous page, ID: BackButton
+			28 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton
+		29 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			30 button Page Menu, ID: AssistantButton
+			31 button Add page to Reading List, ID: OneStepBookmarkingButton
+			32 text field (settable) Description: smart search field, Value: 127.0.0.1:5420/t/handoff/shop/cart, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD
+			33 button Stop loading this page, ID: ReloadButton
+		34 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		35 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		36 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	37 tab group Description: Tab bar, 2 tabs, ID: TabBar?isSeparate=false
+		38 tab Sleight Gate 4a410444-1574-4d51-ab4d-f7a7aff69ad2, Value: off, Secondary Actions: close tab, ID: TabBarTab?isNarrow=false&isExpanded=false&tabCount=&isPinned=false&isCluster=false&clusterID=&isActive=false
+			39 image Description: favorite, ID: FaviconImageView
+			40 text Value: Sleight Gate 4a410444-1574-4d51-ab4d-f7a7aff69ad2, ID: UnifiedTabBarButton._titleTextField
+		41 tab Cart · Tidewell Demo Shop, Help: To interact with the items in this button, press Control-Option-Shift-Down Arrow., Value: on, Secondary Actions: close tab, ID: TabBarTab?isNarrow=false&isExpanded=false&tabCount=&isPinned=false&isCluster=false&clusterID=&isActive=true
+			42 image FaviconImageView
+			43 text Value: Cart · Tidewell Demo Shop, ID: UnifiedTabBarButton._titleTextField
+	44 close button
+	45 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	46 minimize button
+47 menu bar
+	48 Safari
+	49 File
+	50 Edit
+	51 View, ID: SafariViewMenu
+	52 History
+	53 Bookmarks, ID: SafariBookmarksMenu
+	54 Window, ID: SafariWindowMenu
+	55 Help, ID: SafariHelpMenu
+
+The focused UI element is 5 HTML content Description: Cart · Tidewell Demo Shop, URL: 127.0.0.1:5420/t/handoff/shop/cart

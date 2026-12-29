@@ -1,0 +1,144 @@
+TAP version 13
+# Subtest: Swift keyboard dispatch over stdin with fake layout and sink
+    # Subtest: mapped chords, bare modifiers, named keys and ladder match the pure planner
+    ok 1 - mapped chords, bare modifiers, named keys and ladder match the pure planner
+      ---
+      duration_ms: 242.047667
+      type: 'test'
+      ...
+    # Subtest: text at the caret uses mapped keys and Unicode chunks with no target
+    ok 2 - text at the caret uses mapped keys and Unicode chunks with no target
+      ---
+      duration_ms: 22.348917
+      type: 'test'
+      ...
+    # Subtest: all arguments validate before preparing an event or accessing the sink
+    ok 3 - all arguments validate before preparing an event or accessing the sink
+      ---
+      duration_ms: 5.915541
+      type: 'test'
+      ...
+    # Subtest: stale read, changed binding and pre-input takeover refuse without delivery
+    ok 4 - stale read, changed binding and pre-input takeover refuse without delivery
+      ---
+      duration_ms: 6.133417
+      type: 'test'
+      ...
+    # Subtest: every event and cleanup release is prepared before the first post
+    ok 5 - every event and cleanup release is prepared before the first post
+      ---
+      duration_ms: 5.572708
+      type: 'test'
+      ...
+    # Subtest: mid-chord takeover releases pending modifier and never sends the character
+    ok 6 - mid-chord takeover releases pending modifier and never sends the character
+      ---
+      duration_ms: 5.301875
+      type: 'test'
+      ...
+    # Subtest: an uncertain post cleans up key and modifiers without replaying
+    ok 7 - an uncertain post cleans up key and modifiers without replaying
+      ---
+      duration_ms: 5.230208
+      type: 'test'
+      ...
+    # Subtest: held modifiers persist only for the exact binding and release explicitly
+    ok 8 - held modifiers persist only for the exact binding and release explicitly
+      ---
+      duration_ms: 5.445917
+      type: 'test'
+      ...
+    # Subtest: held state refuses text and a different window without sending
+    ok 9 - held state refuses text and a different window without sending
+      ---
+      duration_ms: 5.841125
+      type: 'test'
+      ...
+    # Subtest: a pre-input takeover preserves modifiers held by an earlier call
+    ok 10 - a pre-input takeover preserves modifiers held by an earlier call
+      ---
+      duration_ms: 5.619125
+      type: 'test'
+      ...
+    # Subtest: mid-chord cleanup releases only this call downs and preserves earlier modifier flags
+    ok 11 - mid-chord cleanup releases only this call downs and preserves earlier modifier flags
+      ---
+      duration_ms: 5.542375
+      type: 'test'
+      ...
+    # Subtest: an explicit earlier hold release remains released if a person interrupts after its key up
+    ok 12 - an explicit earlier hold release remains released if a person interrupts after its key up
+      ---
+      duration_ms: 5.345458
+      type: 'test'
+      ...
+    # Subtest: a failed cleanup is unknown and does not strand later calls in held state
+    ok 13 - a failed cleanup is unknown and does not strand later calls in held state
+      ---
+      duration_ms: 5.336667
+      type: 'test'
+      ...
+    # Subtest: repeated holds are idempotent and a bare pulse preserves an existing hold
+    ok 14 - repeated holds are idempotent and a bare pulse preserves an existing hold
+      ---
+      duration_ms: 5.729083
+      type: 'test'
+      ...
+    # Subtest: a deadline expiring inside the guard stops before the next post
+    ok 15 - a deadline expiring inside the guard stops before the next post
+      ---
+      duration_ms: 5.130333
+      type: 'test'
+      ...
+    # Subtest: expiry during final text pacing retains partial-delivery disposition
+    ok 16 - expiry during final text pacing retains partial-delivery disposition
+      ---
+      duration_ms: 5.4905
+      type: 'test'
+      ...
+    # Subtest: a fixture cannot reach the native layout or posting adapters
+    ok 17 - a fixture cannot reach the native layout or posting adapters
+      ---
+      duration_ms: 5.638584
+      type: 'test'
+      ...
+    # Subtest: each request uses a fresh layout snapshot
+    ok 18 - each request uses a fresh layout snapshot
+      ---
+      duration_ms: 5.672875
+      type: 'test'
+      ...
+    # Subtest: broken variant detected: cleanup releases an earlier call modifier during person refusal
+    ok 19 - broken variant detected: cleanup releases an earlier call modifier during person refusal
+      ---
+      duration_ms: 5.427417
+      type: 'test'
+      ...
+    # Subtest: broken variant detected: ordinal guard fires before the named modifier-down boundary
+    ok 20 - broken variant detected: ordinal guard fires before the named modifier-down boundary
+      ---
+      duration_ms: 5.244333
+      type: 'test'
+      ...
+    # Subtest: PID identity change during a chord stops before the next post
+    ok 21 - PID identity change during a chord stops before the next post
+      ---
+      duration_ms: 5.22625
+      type: 'test'
+      ...
+    1..21
+ok 1 - Swift keyboard dispatch over stdin with fake layout and sink
+  ---
+  duration_ms: 1517.057916
+  type: 'test'
+  ...
+# binaryBytes=781080
+1..1
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1553.842334

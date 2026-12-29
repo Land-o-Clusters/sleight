@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -602,11 +603,11 @@ test('forced collection samples top-level metadata after the child has actually 
 });
 
 test('the compiled Firefox quit helper checks start time and the exact -profile pair before AppKit', async t => {
-  const compiler = spawnSync('/usr/bin/xcrun', ['--find', 'swiftc'], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const compiler = cachedSwiftc('/usr/bin/xcrun', ['--find', 'swiftc'], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   if (compiler.status !== 0 || !existsSync(compiler.stdout.trim())) return t.skip('swiftc is unavailable; JS refusal path is covered');
   const dir = mkdtempSync(join(tmpdir(), 'br2c-swift-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const helper = join(dir, 'quit-firefox');
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
     join(repo, 'bench/fowl/firefox-quit.swift'), '-o', helper], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   // A plain child, not an app: the checks before AppKit decide each refusal.

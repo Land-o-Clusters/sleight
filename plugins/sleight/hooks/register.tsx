@@ -1,5 +1,5 @@
 import { createNarrationCache } from './narration.mjs'
-import { stopRecovery, stopRefusal } from './stop-notice.mjs'
+import { relaySilent, replayStopped, resumeByCardOnly, stopRecovery, stopRecoveryCard, stopRefusal } from './stop-notice.mjs'
 import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface } from 'claude-code'
 
@@ -85,6 +85,12 @@ async function tracePrompt($: Pick<EngineInterface, 'env' | 'ui'>, kind: string 
   } catch { /* A trace failure changes no prompt or permission. */ }
 }
 
+function directPurchaseRequest(text: string) {
+  if (/[?\r\n]|\b(?:not|never|unless|if|don't|don’t|without|before)\b/i.test(text)) return false
+  const request = text.trim().replace(/^(?:on|in) (?:that |this |the )?(?:page|site|safari|firefox|chrome)(?: in (?:safari|firefox|chrome))?,?\s+/i, '')
+  return /^(?:please\s+)?(?:buy|purchase|pay|order)\b/i.test(request)
+}
+
 async function beginTurboTurn($: Pick<EngineInterface, 'process' | 'plugin' | 'ui'>, state: ModState, text: string, origin: UserPromptOrigin): Promise<{ context?: string; bound: boolean }> {
   if (state.turboSequence >= Number.MAX_SAFE_INTEGER) return { bound: false }
   const turn = `turbo-${++state.turboSequence}`
@@ -109,7 +115,10 @@ async function beginTurboTurn($: Pick<EngineInterface, 'process' | 'plugin' | 'u
       if (origin === 'desktop' && turnBusy(state)) return
       // Desktop frames clear any preceding trusted turn even for ordinary text.
       // They may supply typed app grants, never a turbo trusted prompt.
-      if (origin !== 'desktop' && !enabled && present && !/^[ \t]*allow\b/i.test(text)) return
+      // Keep ordinary local prompts private. A direct purchase request needs
+      // the same authenticated turn envelope even when Turbo is off.
+      const paymentOnly = origin === 'composer' && !enabled && present && !/^[ \t]*allow\b/i.test(text)
+      if (paymentOnly && !directPurchaseRequest(text)) return
       for (let attempt = 0; attempt < 2; attempt++) {
         if (!state.turboEnvelope) {
           const response = await call($, 'turn_ended', { sleight_turbo: { event: 'bootstrap' } })
@@ -125,17 +134,20 @@ async function beginTurboTurn($: Pick<EngineInterface, 'process' | 'plugin' | 'u
         }
         if (origin === 'desktop' && turnBusy(state)) return
         let response
-        try { response = await call($, 'turn_ended', { sleight_turbo: { ...state.turboEnvelope, event: 'begin', turn, text, origin, turbo: origin !== 'desktop' && enabled } }) }
+        try { response = await call($, 'turn_ended', { sleight_turbo: { ...state.turboEnvelope, event: 'begin', turn, text, origin,
+          turbo: origin !== 'desktop' && enabled, ...(paymentOnly ? { paymentOnly: true } : {}) } }) }
         catch { refused = true; state.turboEnvelope = undefined; continue }
         if (response.isError) { refused = true; state.turboEnvelope = undefined; continue }
         refused = false
         bound = true
-        if (origin === 'bridge' || origin === 'desktop') state.remoteTurnBound = true
+        if (origin === 'bridge' || origin === 'desktop' || paymentOnly) state.remoteTurnBound = true
         try {
           const remote = JSON.parse(response.content?.[0]?.text ?? '')?.sleightRemote
+          if (paymentOnly && remote?.paymentOnly === true)
+            context = "sleight: For a requested purchase click its numbered control once. Let sleight ask by card. Do not ask in chat. Obey refusals."
           if (origin !== 'desktop' && remote?.turboBound === true) state.turboTurnBound = true
           if (typeof remote?.context === 'string' && remote.context.length <= 4096 &&
-              /^sleight: Ask the user to reply: allow [^\r\n]+$/.test(remote.context)) context = remote.context
+              /^sleight: (?:Ask the user to reply: allow |That "allow" line )[^\r\n]+$/.test(remote.context)) context = remote.context
         } catch { /* A missing context line changes no authority. */ }
         break
       }
@@ -160,6 +172,12 @@ function createModState() {
     replayCancelled: false,
     replaySequence: 0,
     stopGeneration: 0,
+    // T3 Code only: this turn, the last frame's order, the relay that answered it, and a name for the Stop this mod holds.
+    turnId: '',
+    frameOrder: 0,
+    relayName: undefined as string | undefined,
+    stopId: undefined as string | undefined,
+    cardHost: undefined as boolean | undefined,
     personPromptAttributable: false,
     statsTurn: undefined as StatsTurn | undefined,
     latestStatsOwner: undefined as StatsTurn | undefined,
@@ -285,7 +303,8 @@ async function replayCurrent($: any, state: ModState, file: string) {
   let engineStarted = false
   let handoff: string | undefined
   try {
-    if (await read($, stopped) || state.replayCancelled) return { text: stopRefusal(state.personPromptAttributable) }
+    // In T3 Code the relay knows whether the Stop this mod holds has ended, and is asked below.
+    if (!await resumesByCard($, state) && await read($, stopped) || state.replayCancelled) return { text: stopRefusal(state.personPromptAttributable) }
     const path = fileArgument(file)
     const script: ReplayScript = JSON.parse(await $.fs.read(path))
     if (state.replayCancelled) return { text: 'Replay stopped before starting.' }
@@ -296,9 +315,11 @@ async function replayCurrent($: any, state: ModState, file: string) {
     await update($, log, list => [...list, { id, title: `Replaying ${path}`, status: 'running', at: now() } as LogEntry].slice(-LOG_LIMIT))
     const conn = await $.mcp.connect(SERVER)
     if (!conn.isConnected) throw new Error(conn.message)
-    if (await read($, stopped) || state.replayCancelled) {
+    // The same check as a tool call's, right before the replay goes out.
+    const denial = await resumesByCard($, state) ? await syncStop($, state, replayStopped).catch(() => relaySilent) : undefined
+    if (denial || await read($, stopped) || state.replayCancelled) {
       await update($, log, list => list.map(entry => entry.id === id ? { ...entry, title: 'Replay stopped before starting.', status: 'refused' } : entry))
-      return { text: 'Replay stopped before starting.' }
+      return { text: denial ?? 'Replay stopped before starting.' }
     }
     engineStarted = true
     const outcome = outcomeOf(await $.mcp.call(conn.server, 'replay', { script }))
@@ -360,13 +381,27 @@ async function replayCurrent($: any, state: ModState, file: string) {
   }
 }
 
+// Claude Code joins the blocks of a failed reply into one text. Cut it where the relay's own data begins, so the person
+// never reads it and the stats still arrive.
+const splitFailed = (reply: any) => !reply.isError ? reply : { ...reply, content: (reply.content ?? []).flatMap((block: { text?: string }) =>
+  String(block.text ?? '').split(/(?=sleight-(?:turn-stats|receipt): \{)|(?=\{"directBrowser":)/).map(text => ({ type: 'text', text }))) }
+
+// What the person is told when an Escape's release came back unconfirmed: nobody else shows them the relay's report. The
+// one detail left out means the release was checked and something else, such as a browser page, was not.
+function escapeWarning(content: { text?: string }[]): string | undefined {
+  const report = content.map(block => block.text ?? '').find(text => text.startsWith('sleight stop: Input cleanup unconfirmed.'))
+  if (!report || report.includes(' Detail: resource inspection unavailable.')) return undefined
+  const way = report.match(/ Claude is stopped\. (?:Type|In a terminal|Start a new session|Reconnect|The next time).*?(?= Session approvals| In flight:)/)?.[0] ?? ''
+  return `Input cleanup unconfirmed. A key or button may still be held.${way}`
+}
+
 // Tells the engine the turn is over so it releases what it holds, as Codex
 // does at the end of each turn. The relay fills in the session and turn ids.
 async function endEngineTurn($: any, state: ModState, event: 'Stop' | 'Interrupt', checked = false, completed?: TurnSummary, owner?: StatsTurn) {
   try {
-    const ended = await call($, 'turn_ended', { hook_event_name: event,
+    const ended = splitFailed(await call($, 'turn_ended', { hook_event_name: event,
       ...(state.turboEnvelope ? { sleight_turbo: { ...state.turboEnvelope, event: 'end' } } : {}),
-      ...(checked ? { sleight_stop: true } : {}), ...(owner?.used && (completed || checked) ? { sleight_stats: owner.id } : {}) })
+      ...(checked ? { sleight_stop: true, ...(state.cardHost ? { sleight_stop_id: state.stopId } : {}) } : {}), ...(owner?.used && (completed || checked) ? { sleight_stats: owner.id } : {}) }))
     const collected = owner?.statsUnavailable ? null : statsFromReply(ended)
     if (checked && owner) owner.stoppedStats = collected
     if (completed) await storeStats($, state, { ...completed, stats: collected }, owner)
@@ -393,6 +428,8 @@ async function endEngineTurn($: any, state: ModState, event: 'Stop' | 'Interrupt
       const text = typeof block?.text === 'string' ? block.text : ''
       if (text.startsWith('sleight-warning: ')) $.ui.toast(plainText(text.slice('sleight-warning: '.length), 400))
     }
+    const warning = !checked && event === 'Interrupt' ? escapeWarning(ended.content ?? []) : undefined
+    if (warning) $.ui.toast(plainText(warning, 400))
     if (checked) {
       return (ended.content ?? []).map((block: { text?: string }) => block.text ?? '')
         .find((text: string) => text.startsWith('sleight stop:')) ?? 'sleight stop unconfirmed: the engine returned no checked receipt.'
@@ -404,7 +441,57 @@ async function endEngineTurn($: any, state: ModState, event: 'Stop' | 'Interrupt
   }
 }
 
+// T3 Code can't show that a person typed a message, so the relay's own card in the thread ends a Stop there (LAWS D209).
+// Calls go through to the relay, which holds them for the person's answer.
+async function resumesByCard($: any, state: ModState) {
+  try { return state.cardHost ??= await $.env.get('CLAUDE_CODE_ENTRYPOINT') === 't3-code' } catch { return false }
+}
+
+// The relay only compares it, and a Stop must not wait or fail for a name.
+const stopName = (state: ModState) => `stop-${now()}-${state.stopGeneration}`
+
+// Before each call, tells the relay which turn this is, since a refused card comes back only in a new one, and which Stop
+// this mod holds. A glove or corner Stop is the relay's alone, so a relay that was replaced may have lost one. Nobody can
+// tell, so that counts as a Stop. Returns why the call may not go to the relay, if it may not. A stopped relay holds a tool
+// call for the card. A caller that can't wait for one passes ifStopped, its refusal.
+async function syncStop($: any, state: ModState, ifStopped?: string) {
+  const stopGeneration = state.stopGeneration, turn = state.turnId || 'unknown'
+  const tell = async (held: boolean, restarted = false) => {
+    state.frameOrder = Math.max(state.frameOrder + 1, Date.now())
+    const reply = await call($, 'turn_ended', { sleight_resume_turn: { turn, order: state.frameOrder,
+      ...(held ? { held: state.stopId ??= stopName(state) } : {}), ...(restarted ? { restarted } : {}) } }, true)
+    const text = reply.content?.[0]?.text
+    // The relay's own no: this session can't show the card (no form support, or split across engines).
+    if (reply.isError) return text === 'Trusted turn binding unavailable.' ? 'no card' as const : undefined
+    try {
+      const { sleightStopped, relay } = JSON.parse(text)
+      return typeof sleightStopped === 'boolean' && typeof relay === 'string' && relay ? { sleightStopped, relay } : undefined
+    } catch { return undefined }
+  }
+  const held = await read($, stopped)
+  let answer = await tell(held)
+  if (answer === 'no card' && state.relayName === undefined) return held ? stopRefusal(false) : undefined
+  if (!answer || answer === 'no card') return relaySilent
+  if (!held && state.relayName !== undefined && answer.relay !== state.relayName) {
+    state.stopId = stopName(state)
+    await update($, stopped, () => true)
+    answer = await tell(true, true)
+    if (!answer || answer === 'no card') return relaySilent
+  }
+  state.relayName = answer.relay
+  if (held && answer.sleightStopped === false) await update($, stopped, value => state.stopGeneration === stopGeneration ? false : value)
+  return answer.sleightStopped ? ifStopped : undefined
+}
+
+// Why Claude's call may not run now, if a Stop holds.
+async function stopDenial($: any, state: ModState) {
+  // Claude Code skips a hook that throws and sends the call, so a check that throws has to refuse it here.
+  if (await resumesByCard($, state)) return await syncStop($, state).catch(() => relaySilent)
+  return await read($, stopped) ? stopRefusal(state.personPromptAttributable) : undefined
+}
+
 function stopEngineTurn($: any, state: ModState) {
+  state.stopId = stopName(state)
   state.runningAgents.clear()
   state.turnRunning = false
   const owner = state.statsTurn
@@ -412,6 +499,25 @@ function stopEngineTurn($: any, state: ModState) {
   const pending = endEngineTurn($, state, 'Interrupt', true, undefined, owner)
   if (owner) owner.stopping = pending
   return pending
+}
+
+// Claude Code stamps each run of a command. composer is Enter in the terminal and bridge is the person's phone. Claude's
+// Skill tool can't run this command, and another mod, claude -p or a scheduled prompt gets a stamp of its own.
+async function resumeSleight($: any, state: ModState, origin: string | undefined) {
+  if (await resumesByCard($, state)) return resumeByCardOnly
+  if (origin !== 'composer' && origin !== 'bridge') return "sleight can't tell that you ran this yourself. Start a new session to continue."
+  const stopGeneration = state.stopGeneration, wasStopped = await read($, stopped)
+  let reply: any
+  try { reply = await call($, 'turn_ended', { sleight_person_resume: origin }) }
+  catch (err) { return `sleight could not be reached (${(err as Error).message}). Any Stop still holds.` }
+  const text = (reply.content ?? []).map((block: { text?: string }) => block.text ?? '').join(' ')
+  if (reply.isError) return text
+  await update($, stopped, value => state.stopGeneration === stopGeneration ? false : value)
+  if (state.stopGeneration !== stopGeneration) return 'A newer Stop holds. Type /sleight resume again.'
+  state.personPromptAttributable = true
+  setStatus($, state)
+  // This mod can hold a Stop the relay never had, such as one from before a reconnect.
+  return wasStopped ? 'sleight resumed.' : text
 }
 
 function decodeBase64(value: string): string {
@@ -430,7 +536,7 @@ function decodeBase64(value: string): string {
   return result
 }
 
-function frameFrom(text: string, token: string, app: string): Omit<Frame, 'at'> | undefined {
+function frameFrom(text: string, token: string, app: string, content: any[] = []): Omit<Frame, 'at'> | undefined {
   const prefix = FRAME_MARKER + token + ' '
   const lines = text.split('\n').filter(line => line.startsWith(prefix))
   if (lines.length !== 1 || lines[0]!.length > 105000) return
@@ -442,6 +548,13 @@ function frameFrom(text: string, token: string, app: string): Omit<Frame, 'at'> 
   const base64 = (s: unknown, max: number) => typeof s === 'string' && s.length <= max &&
     /^[A-Za-z0-9+/]+={0,2}$/.test(s) && s.length % 4 === 0
   let image: Frame['image'], cells: string | undefined
+  if (value.imageBlock === true) {
+    const images = content.filter(block => block.type === 'image')
+    if (images.length !== 1 || value.image !== undefined || value.cells !== undefined) return
+    const block = images[0]
+    if (!['image/png', 'image/jpeg'].includes(block.mimeType) || !base64(block.data, 16000)) return
+    image = { mime: block.mimeType, base64: block.data }
+  }
   if (value.image !== undefined) {
     if (!value.image || !['image/png', 'image/jpeg'].includes(value.image.mime) || !base64(value.image.base64, 24000)) return
     image = { mime: value.image.mime, base64: value.image.base64 }
@@ -471,7 +584,7 @@ async function snapshot($: any, state: ModState, app: string) {
     if (excluded.isError || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw Error('pane stats exclusion unavailable')
     const result = await call($, 'js', { code, title: 'sleight pane snapshot', sleight_stats: { internal: token } }).finally(() => { state.snapshotInFlight = undefined })
     const text = result.content.map((block: { text?: string }) => block.text ?? '').join('\n')
-    const shot = frameFrom(text, frameToken, app)
+    const shot = frameFrom(text, frameToken, app, result.content)
     if (result.isError || !shot) {
       throw new Error(result.isError ? text.slice(0, 200) : 'no frame in the result')
     }
@@ -642,7 +755,10 @@ export const register: Register = on => {
     // frame lands here as a re-entry, decided from e and next alone. The host's published
     // HookFailure kind union is 'throw' | 'timeout' only, so the kind reads through a widening.
     .catch(($, e, next) => ((next.error?.kind as string | undefined) === 're-entry' ? ownCallVerdict(state, e, next.origin) : undefined) ?? next(e))
+  let stopRetries: string[] = []
   on('session.start', async ($, e, next) => {
+    stopRetries = []
+    void resumesByCard($, state)
     state.runningAgents.clear()
     state.shellUsers.clear()
     state.turnRunning = false
@@ -651,8 +767,8 @@ export const register: Register = on => {
     state.narration.configure('off')
     await $.command.register({
       name: 'sleight',
-      description: 'Open the sleight pane; show turn stats, replay, record, or stop computer use',
-      argumentHint: '[stats | replay <file> | record [file] | stop | prompt]',
+      description: 'Open the sleight pane; show turn stats, replay, record, stop or resume computer use',
+      argumentHint: '[stats | replay <file> | record [file] | stop | resume | prompt]',
       immediate: true,
     })
     return next(e)
@@ -665,14 +781,27 @@ export const register: Register = on => {
     // Capture before environment reads and RPCs. A later Stop wins even if the
     // host delays invoking the atom updater after the acknowledgment arrives.
     const stopGeneration = state.stopGeneration
+    // Snapshot before any await. A delayed submission cannot use a reply
+    // received during this hook. Each stopped runtime issues its own retry.
+    const retries = stopRetries
     // Child prompts consume only their own baseline notice and never lift Stop.
     const child = (e as { agentId?: string }).agentId !== undefined
     let decision = child ? { reason: 'child', origin: undefined } : await userPromptOrigin($, e.origin?.kind)
-    const person = decision.origin === 'composer' || decision.origin === 'bridge'
+    // In T3 Code no stamp makes a message end a Stop. Only its card does (LAWS D209).
+    const person = (decision.origin === 'composer' || decision.origin === 'bridge') && !await resumesByCard($, state)
     if (!child && e.origin?.kind === 'sdk') state.personPromptAttributable = false
     // The host-protected mod call attributes a person boundary independently of
     // turbo, presence and typed approvals. It carries no prompt text.
-    const personBoundary = person && state.stopGeneration === stopGeneration ? await call($, 'turn_ended', { sleight_person_prompt: decision.origin }).catch(() => undefined) : undefined
+    const boundary = retries.length ? { origin: decision.origin, retries } : decision.origin
+    const personBoundary = person && state.stopGeneration === stopGeneration ? await call($, 'turn_ended', { sleight_person_prompt: boundary }).catch(() => undefined) : undefined
+    if (personBoundary && retries === stopRetries) {
+      const nextRetries: string[] = []
+      for (const item of personBoundary.content ?? []) {
+        const match = /\{"sleightStopRetry":"([a-f0-9]{32})"\}$/.exec(item.text ?? '')
+        if (match) nextRetries.push(match[1]!)
+      }
+      stopRetries = nextRetries
+    }
     if (personBoundary && !personBoundary.isError && await read($, stopped) && state.stopGeneration === stopGeneration) {
       // A failed collection keeps the relay alive. Lift its closing flag only at this user boundary.
       await call($, 'turn_ended', { sleight_resume: true }).catch(() => undefined)
@@ -706,6 +835,7 @@ export const register: Register = on => {
     const agentId = (e as { agentId?: string }).agentId
     if (agentId !== undefined) { state.runningAgents.add(agentId); return next(e) }
     state.turnRunning = true
+    state.turnId = e.turnId
     const owner: StatsTurn = { id: e.turnId, used: false, forwarded: 0, stoppedStats: null }
     state.statsTurn = owner
     // Never hold up a turn for the ledger, including turns that never use sleight.
@@ -718,9 +848,8 @@ export const register: Register = on => {
     const owner = state.statsTurn
     if (next.origin?.plugin === 'sleight') return next(e)
     if (state.replayActive) return { deny: 'A replay is running. Wait for it to stop before sending another tool call.' }
-    if (await read($, stopped)) {
-      return { deny: stopRefusal(state.personPromptAttributable) }
-    }
+    const denial = await stopDenial($, state)
+    if (denial) return { deny: denial }
     state.usedThisTurn = true
     state.shellUsers.add(loopKey(e))
     snapshotApps(state, e).clear()
@@ -751,7 +880,8 @@ export const register: Register = on => {
   on('tool.call', { tool: REPLAY_TOOL as never }, async ($, e, next) => {
     const owner = state.statsTurn
     if (next.origin?.plugin === 'sleight') return next(e)
-    if (await read($, stopped)) return { deny: stopRefusal(state.personPromptAttributable) }
+    const denial = await stopDenial($, state)
+    if (denial) return { deny: denial }
     if (state.replayActive) return { deny: 'A replay is running. Wait for it to stop before sending another tool call.' }
     state.usedThisTurn = true
     state.shellUsers.add(loopKey(e))
@@ -764,11 +894,12 @@ export const register: Register = on => {
   for (const name of [...BROWSER_TOOLS, ...APP_TOOLS]) on('tool.call', { tool: `mcp__plugin_sleight_computer__${name}` as never }, async ($, e, next) => {
     const owner = state.statsTurn
     if (next.origin?.plugin === 'sleight') return next(e)
-    if (await read($, stopped)) return { deny: stopRefusal(state.personPromptAttributable) }
+    const denial = await stopDenial($, state)
+    if (denial) return { deny: denial }
     if (state.replayActive) return { deny: 'A replay is running. Wait for it to stop before sending another tool call.' }
     state.shellUsers.add(loopKey(e))
-    // These tools historically do not own turn stats or engine cleanup.
-    if (APP_TOOLS.includes(name)) return next(e)
+    // These tools historically do not own turn stats or engine cleanup. In T3 Code the turn's end also withdraws the card.
+    if (APP_TOOLS.includes(name)) { if (state.cardHost) state.usedThisTurn = true; return next(e) }
     state.usedThisTurn = true
     if ((e as { agentId?: string }).agentId !== undefined) return forward($, state, e, owner, next)
     const entry: LogEntry = { id: (e as { tool_use_id: string }).tool_use_id, title: name, status: 'running', at: now() }
@@ -779,6 +910,15 @@ export const register: Register = on => {
     await update($, log, list => list.map(one => one.id === entry.id ? { ...one, status } : one))
     setStatus($, state)
     return ran
+  })
+
+  // In T3 Code these ask too, and tell the relay which turn it is. Other hosts leave them to the relay.
+  for (const name of ['js_reset', 'document_scope', 'review_changes', 'flow_exception']) on('tool.call', { tool: `mcp__plugin_sleight_computer__${name}` as never }, async ($, e, next) => {
+    if (next.origin?.plugin === 'sleight' || !await resumesByCard($, state)) return next(e)
+    const denial = await stopDenial($, state)
+    if (denial) return { deny: denial }
+    state.usedThisTurn = true
+    return next(e)
   })
 
   // turn_ended stays listed so this mod can call it; Claude may not.
@@ -803,6 +943,8 @@ export const register: Register = on => {
         state.turboTurnBound = false
         state.remoteTurnBound = false
         const owner = state.statsTurn?.id === e.turnId ? state.statsTurn : undefined
+        // A yes on the card reached only the relay. Without this the pane would go on saying stopped.
+        if (state.cardHost && await read($, stopped)) await syncStop($, state)
         if (owner) state.statsTurn = undefined
         if (needsEnd || owner?.used) {
           const baseline = owner?.baseline
@@ -836,6 +978,7 @@ export const register: Register = on => {
       const result = await recordCurrent($, state, args.slice(6).trim() || undefined)
       return { text: plainText(result.text, 400) }
     }
+    if (args === 'resume') return { text: plainText(await resumeSleight($, state, e.origin?.kind), 400) }
     if (e.args.trim() === 'stop') {
       state.stopGeneration++
       if (state.replayActive) state.replayCancelled = true
@@ -848,7 +991,7 @@ export const register: Register = on => {
       $.ui.status('sleight · stopped')
       // The interrupted call usually ends Claude's turn at once (desktop app, 2026-10-11), so Esc
       // is only for a turn that goes on without sleight.
-      return { text: plainText(`${receipt} If Claude keeps working, press Esc to end its turn.`, 400) }
+      return { text: `${plainText(String(receipt), 400)} If Claude keeps working, press Esc to end its turn.` }
     }
     await $.ui.open({ id: PANE, title: 'sleight' })
     if (args === 'replay' || args.startsWith('replay ')) {
@@ -912,13 +1055,17 @@ export const register: Register = on => {
     // Size the log to the rows the pane shows, not the whole terminal: picture,
     // status line, buttons and the "Actions" heading take the rest.
     const bodyRows = e.props.scroll?.bodyRows ?? e.viewport?.rows ?? 30
-    const room = Math.max(3, bodyRows - (shot?.rows ?? 1) - 6)
+    const root = $.plugin.root
+    const characters = root?.startsWith('/') && !/[\p{C}\p{Zl}\p{Zp}]/u.test(root)
+      ? `Characters: in your terminal, run '${root.replaceAll("'", "'\\''")}/bin/sleight-mcp' menu. Pick one under Cursor and check Ghost Hand.`
+      : undefined
+    const room = Math.max(3, bodyRows - (shot?.rows ?? 1) - 6 - (characters ? Math.ceil(characters.length / state.paneColumns) : 0))
     const mark = { running: '…', done: '✓', error: '✗', refused: '⊘' } as const
 
     return (
       <Box flexDirection="column">
         {picture}
-        <Text dimColor>{plainText(isStopped ? `Stopped. ${stopRecovery(state.personPromptAttributable, true)}` : statusLine, 400)}</Text>
+        <Text dimColor>{plainText(isStopped ? `Stopped. ${state.cardHost ? stopRecoveryCard : stopRecovery(state.personPromptAttributable, true)}` : statusLine, 400)}</Text>
         <Box flexDirection="row">
           <Button
             key="refresh"
@@ -945,6 +1092,7 @@ export const register: Register = on => {
             }}
           />
         </Box>
+        {characters && <Text>{characters}</Text>}
         {'Input' in els && (() => {
           const { Input } = els as any
           return <Input key="replay-file" value={file} placeholder="Replay JSON file" onInput={(value: string) => update($, replayFile, () => value)} onSubmit={(value: string) => update($, replayFile, () => value)} />

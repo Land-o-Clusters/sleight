@@ -1,9 +1,6 @@
 {
   "version": 1,
   "userSetting": "ComputerUseAllowForbiddenTargets",
-  "openaiBundlePrefixes": [
-    "com.openai."
-  ],
   "keyInputMethods": [
     "pressKey",
     "typeText",
@@ -15,7 +12,6 @@
     "selectText",
     "performSecondaryAction"
   ],
-  "terminalSettingsTitlePattern": "^(?:general|profiles|window groups|encodings|advanced)$",
   "readMethods": [
     "read",
     "ping",
@@ -37,99 +33,6 @@
     "rightClick",
     "scroll",
     "drag"
-  ],
-  "agentHostBundlePrefixes": [
-    "com.anthropic.claudefordesktop",
-    "com.todesktop.230313mzl4w4u92"
-  ],
-  "categoryPriority": [
-    "settings-windows",
-    "password-managers",
-    "authentication-agents",
-    "protected-system-surfaces",
-    "agent-hosts",
-    "terminals"
-  ],
-  "exactIdentities": {
-    "terminals": {
-      "bundleIds": ["co.zeit.hyper", "net.kovidgoyal.kitty"],
-      "helperBundlePrefixes": ["co.zeit.hyper.helper", "net.kovidgoyal.kitty.helper"],
-      "executableNames": ["hyper", "kitty"]
-    },
-    "agent-hosts": {
-      "bundleIds": ["com.todesktop.230313mzl4w4u92", "com.anthropic.claudefordesktop"],
-      "executableNames": ["atlas", "cursor", "claude", "codex"]
-    }
-  },
-  "identityShapes": {
-    "password-managers": [
-      "password",
-      "keychain",
-      "bitwarden",
-      "dashlane",
-      "lastpass",
-      "keepass",
-      "enpass",
-      "protonpass"
-    ],
-    "terminals": [
-      "terminal",
-      "iterm",
-      "ghostty",
-      "warp",
-      "wezterm",
-      "alacritty",
-      "tabby"
-    ],
-    "agent-hosts": [
-      "chatgpt",
-      "windsurf",
-      "antigravity",
-      "opencode",
-      "t3code",
-      "zcode"
-    ]
-  },
-  "settingsWindowSubroles": [
-    "AXSettingsWindow",
-    "AXPreferencesWindow"
-  ],
-  "settingsIdentifierPattern": "settings|preferences|prefs",
-  "settingsTitleWords": [
-    "settings",
-    "preferences",
-    "réglages",
-    "préférences",
-    "einstellungen",
-    "impostazioni",
-    "configuración",
-    "ajustes",
-    "preferencias",
-    "設定",
-    "设置",
-    "設置",
-    "偏好设置",
-    "偏好設定",
-    "설정",
-    "configurações",
-    "preferências",
-    "instellingen",
-    "voorkeuren",
-    "настройки",
-    "параметры",
-    "ayarlar",
-    "ustawienia",
-    "inställningar",
-    "إعدادات",
-    "nastavení",
-    "asetukset",
-    "innstillinger",
-    "indstillinger",
-    "ρυθμίσεις",
-    "การตั้งค่า",
-    "pengaturan",
-    "cài đặt",
-    "הגדרות"
   ],
   "titleConfusables": {
     "a": "аαɑᴀⱥ",
@@ -158,5 +61,9 @@
     "x": "хχⅹ",
     "y": "уγʏɏ",
     "z": "ᴢƶƻƾ"
-  }
+  },
+  "terminalHelperPrefixes": [
+    "co.zeit.hyper.helper",
+    "net.kovidgoyal.kitty.helper"
+  ]
 }

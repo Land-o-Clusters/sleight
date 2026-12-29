@@ -7,7 +7,7 @@ import { spawn, execFile } from 'node:child_process';
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { userInfo, tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
@@ -27,12 +27,28 @@ const pendingApprovalError = status => status.state === 'preparing'
   : approvalError(status.app);
 export const socketDirectory = () => platformJoin()(platformPaths().cache, 'shell');
 
-// Caller settings must never weaken a persistent session's guards or load caller code.
-export function sessionEnvironment(env = process.env) {
+// CODEX_HOME names the engine command the session runs, so it must be a folder only this user
+// can change: a real directory (not a link) owned by this user with no group or other write bit,
+// under ancestors that pass checkDirectory's rule.
+export function privateCodexHome(value, { uid = process.getuid(), lstat = lstatSync } = {}) {
+  if (typeof value !== 'string' || !isAbsolute(value)) return false;
+  try {
+    const stat = lstat(value);
+    if (!stat.isDirectory() || stat.uid !== uid || (stat.mode & 0o022)) return false;
+    checkAncestors(value, { uid, lstat });
+    return true;
+  } catch { return false; }
+}
+
+// Caller settings must never weaken a persistent session's guards or load caller code. No Node
+// folder goes on PATH: helpers run by absolute path, and a fallback Node's folder can be writable.
+export function sessionEnvironment(env = process.env, { codexHome = privateCodexHome } = {}) {
   const user = userInfo();
-  return { HOME: user.homedir, USER: user.username, PATH: `${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
+  return { HOME: user.homedir, USER: user.username, PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
     TMPDIR: '/private/tmp', LANG: 'en_US.UTF-8',
-    ...(env.SLEIGHT_CHATGPT_APP ? { SLEIGHT_CHATGPT_APP: env.SLEIGHT_CHATGPT_APP } : {}) };
+    ...(env.SLEIGHT_CHATGPT_APP ? { SLEIGHT_CHATGPT_APP: env.SLEIGHT_CHATGPT_APP } : {}),
+    ...(['own', 'engine'].includes(env.SLEIGHT_RUNTIME) ? { SLEIGHT_RUNTIME: env.SLEIGHT_RUNTIME } : {}),
+    ...(codexHome(env.CODEX_HOME) ? { CODEX_HOME: env.CODEX_HOME } : {}) };
 }
 
 export function enterSessionContext(directory = socketDirectory()) {
@@ -51,16 +67,19 @@ function owned(path, kind, mode) {
   return stat;
 }
 
-function checkDirectory(directory, create = false) {
-  // Check each existing ancestor before mkdir can follow it. Root-owned system ancestors are allowed.
-  const uid = process.getuid();
+function checkAncestors(directory, { uid = process.getuid(), lstat = lstatSync } = {}) {
   for (let path = dirname(directory); path !== dirname(path); path = dirname(path)) {
     let stat;
-    try { stat = lstatSync(path); } catch (err) { if (err.code === 'ENOENT') continue; throw err; }
+    try { stat = lstat(path); } catch (err) { if (err.code === 'ENOENT') continue; throw err; }
     if (!stat.isDirectory() || ![0, uid].includes(stat.uid) || (stat.mode & 0o022 && !(stat.mode & 0o1000))) {
       throw new Error(`Shell bridge parent must be an owned directory: ${path}`);
     }
   }
+}
+
+function checkDirectory(directory, create = false) {
+  // Check each existing ancestor before mkdir can follow it. Root-owned system ancestors are allowed.
+  checkAncestors(directory);
   if (create) {
     try { mkdirSync(directory, { recursive: true, mode: 0o700 }); }
     catch (err) { if (err.code !== 'EEXIST') throw err; }

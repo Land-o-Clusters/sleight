@@ -20,7 +20,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 
 export const TIMELINE_FILE = fileURLToPath(new URL('./engine-versions.json', import.meta.url));
 const VERSION = /^\d+(\.\d+)+$/;

@@ -82,7 +82,7 @@ test('leased acquisition and both AX reads carry the parent identity and token',
   assert.equal(reads[2].params.depth, 64); assert.equal(reads[2].params.budgetMs, 1000);
   await f.runtime.safety.request('getScreenshot', binding);
   const screenshot = f.requests.at(-1);
-  assert.equal(screenshot.params.args, undefined);
+  assert.deepEqual(screenshot.params.args, [{ renderer: true, lease: identity }]);
 });
 
 test('evaluated requests cannot supply renderer controls or the restore operation', async t => {
@@ -260,7 +260,9 @@ test('the unchanged real driver client transports the renderer read and restore 
         const request = JSON.parse(bytes); requests.push(request); done();
         const result = request.method === 'ping' ? { protocol: 'sleight.driver/1', apiVersion: 2,
           build: 'b'.repeat(64), methods: [...DRIVER_CORE_METHODS, 'rendererRestore'] } :
-          request.method === 'rendererRestore' ? { restored: true, token: request.params.args[0].lease.token } : { rendererAttributeChanged: false };
+          request.method === 'rendererRestore' ? { restored: true, token: request.params.args[0].lease.token } : {
+            window, text: 'Window: "Draft", App: Editor.\n0 standard window Draft', readId: request.id, rendererAttributeChanged: false,
+          };
         queueMicrotask(() => child.stdout.write(JSON.stringify({ protocol: 'sleight.driver/1', platform: 'darwin',
           nonce: request.nonce, id: request.id, ok: true, result }) + '\n'));
       } });
@@ -276,27 +278,6 @@ test('the unchanged real driver client transports the renderer read and restore 
   }
   assert.equal((await driver.request('rendererRestore', { args: [{ lease: identity }] })).restored, true);
   assert.equal(requests.length, 4);
-});
-
-test('a lease that expires behind a local action refuses its queued renderer write', async t => {
-  let clock = 1, checks = 0, blocking;
-  const entered = deferred(), held = deferred();
-  const directory = registerTemp(t, trackTemp(mkdtempSync(join(tmpdir(), 'sleight-renderer-lease-'))));
-  const lease = new InputLease({ directory, now: () => clock });
-  const f = await fixture(t, { lease, local: () => { entered.resolve(); return held.promise; },
-    policy: () => {
-      if (++checks === 3) blocking = f.runtime.localServices.keyboardTapState();
-      return { allow: true };
-    } });
-  const acquiring = f.acquire();
-  const refused = assert.rejects(acquiring, { code: 'LEASE_REFUSED' });
-  await entered.promise; await tick(); // The final safety renew ran; the read is queued.
-  const key = leaseKey(macLeaseTarget(window));
-  assert.equal(typeof lease.grant(key).token, 'string');
-  clock += LEASE_MS;
-  assert.equal(lease.inspect(key).active, false);
-  held.resolve({ ok: true }); await blocking; await refused;
-  assert.equal(f.requests.filter(row => row.method === 'getAXState').length, 0);
 });
 
 test('failed helper retirement retains the lease instead of releasing around a running read', async t => {

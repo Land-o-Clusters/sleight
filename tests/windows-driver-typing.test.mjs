@@ -50,7 +50,7 @@ test('Notepad: four UIA focus claims resolve only to the native RichEdit focus H
   assert.equal(nodes.length, 4); assert.ok(editor);
   assert.equal(resolve(nodes, focus), editor);
   assert.equal(resolve([...nodes].reverse(), focus), editor);
-  assert.match(actions, /node = FocusedTarget\(latest.Values, candidate => \{\s*try \{ FocusHandle\(candidate\); return true; \}/);
+  assert.match(actions, /node = FocusedTarget\(latest.Values, candidate => \{\s*try \{ focus = FocusHandle\(candidate\); return true; \}/);
 });
 
 test('focus selection refuses zero, stale, ambiguous and unreadable matches', () => {
@@ -78,7 +78,7 @@ test('WPF checks the focused editor UIA element while retaining native HWND pass
   assert.match(focus, /Password\(\(property, ignore\) => element.GetCurrentPropertyValueEx\(property, ignore\), \(int\)type\)/);
   assert.match(focus, /node.Element.GetCurrentPropertyValueEx\(HasKeyboardFocus, true\)/);
   assert.doesNotMatch(focus, /element.GetCurrentPropertyValueEx\(HasKeyboardFocus/);
-  assert.match(focus, /DriverInput.Check\(node.Host, focus\);\s*if \(DriverInput.Focus\(node.Host\) != focus\)/);
+  assert.match(focus, /DriverInput.Check\(node.Host, focus\);\s*return focus;/);
   assert.match(fixture, /\$window.Add_ContentRendered\(\{ \[void\]\$editor.Focus\(\) \}\)/);
 });
 
@@ -98,7 +98,7 @@ test('the selected background route refuses person input before identity work an
   assert.deepEqual(calls, ['person', 'identity', 'person', 'identity']);
   assert.match(type, /\}, check, \(\) =>/);
   assert.match(body(input, 'internal static void PumpText('), /if \(TextCheckpoint\(i, units, nextCheck\)\) \{ check\(\); nextCheck = i \+ 64; \}/);
-  assert.match(actions, /case "typeText": return DriverInput.Type\(node.Host, FocusHandle\(node\), plan.Text\);/);
+  assert.match(actions, /case "typeText": return DriverInput.Type\(node.Host, focus, plan.Text\);/);
 });
 
 function withActions(source, run) {

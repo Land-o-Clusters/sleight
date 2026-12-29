@@ -1,0 +1,8 @@
+{"t":"2026-12-06T17:27:53.555Z","direction":"native-input","msg":{"event":"fill-readback","version":1,"call":32,"grant":0,"samples":[2,2],"verdict":1}}
+{"t":"2026-12-06T17:27:53.795Z","direction":"verb-envelope-stop","msg":{"verb":"open","rung":"return","reason":"other-role","role":"AXScrollArea","subrole":"absent","axModal":null}}
+{"t":"2026-12-06T17:46:54.193Z","direction":"native-input","msg":{"event":"fill-readback","version":1,"call":32,"grant":0,"samples":[2,2],"verdict":1}}
+{"t":"2026-12-06T17:46:54.355Z","direction":"verb-envelope-stop","msg":{"verb":"open","rung":"return","reason":"other-role","role":"AXScrollArea","subrole":"absent","axModal":null}}
+{"t":"2026-12-06T17:47:11.008Z","direction":"native-input","msg":{"event":"fill-readback","version":1,"call":125,"grant":0,"samples":[2,2],"verdict":1}}
+{"t":"2026-12-06T17:47:11.125Z","direction":"verb-envelope-stop","msg":{"verb":"open","rung":"return","reason":"other-role","role":"AXScrollArea","subrole":"absent","axModal":null}}
+{"t":"2026-12-06T18:03:40.308Z","direction":"native-input","msg":{"event":"fill-readback","version":1,"call":32,"grant":0,"samples":[2,2],"verdict":1}}
+{"t":"2026-12-06T18:03:40.439Z","direction":"verb-envelope-stop","msg":{"verb":"open","rung":"return","reason":"other-role","role":"AXScrollArea","subrole":"absent","axModal":null}}

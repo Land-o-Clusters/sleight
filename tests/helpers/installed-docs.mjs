@@ -12,8 +12,11 @@ export function installedBrowserRenderer(app = process.env.SLEIGHT_CHATGPT_APP |
   const source = readFileSync(existsSync(core) ? core : join(root, 'scripts/browser-service.mjs'), 'utf8');
   // Independent oracle: execute only the installed pure document renderer in an
   // empty VM, with fixture browser metadata and file reads. No service is imported.
-  const counter = /id:String\((\w+)\+\+\)/.exec(source)?.[1];
-  assert.ok(counter && new RegExp(`\\b${counter}=1[,;]`).test(source), 'installed IDs start at 1 and increment');
+  // The 26.1209 minifier chose $7e. Compare the entire identifier literally,
+  // including the leading dollar, to the variable initialized to one.
+  const counter = /id:String\(([A-Za-z_$][\w$]*)\+\+\)/.exec(source)?.[1];
+  const ones = source.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)=1[,;]/g);
+  assert.ok(counter && [...ones].some(match => match[1] === counter), 'installed IDs start at 1 and increment');
   assert.match(source, /id:"dot",name:"Dot",type:"iab"/);
   const selectedAt = source.indexOf('"# Selected Browser"');
   const classAt = source.lastIndexOf('var ', selectedAt);
@@ -22,16 +25,21 @@ export function installedBrowserRenderer(app = process.env.SLEIGHT_CHATGPT_APP |
   const support = /new Set\((\w+)\(\{apiManifest:r,browserInfo:t/.exec(classText)?.[1];
   const start = source.indexOf(`function ${support}({apiManifest:e,browserInfo:t,disabledMemberIds:r})`);
   const capAt = source.indexOf('let r=e==="browser"?', selectedAt);
-  // The next declaration can be var or function. Stop before the initializer
-  // call instead of including unrelated service code up to a later function.
-  // The minifier renames that initializer between releases (26.1117: c(); 26.1212: d();).
+  // Stop before the first initializer call after the capability renderer. Never evaluate the service.
+  // The minifier renames it and what follows between releases (c(); d();Pr();xt(); d();Me();mr(); and 26.1212's
+  // d();Me();sr();), so the first `}name();` is the edge and that name is stubbed.
   const init = /\}([A-Za-z_$][\w$]*)\(\);/.exec(source.slice(capAt));
-  const end = init ? capAt + init.index + 1 : -1;
+  const end = init ? capAt + init.index + 1 : 0;
   const globals = /let r=e==="browser"\?(\w+):(\w+),/.exec(source.slice(capAt));
-  assert.ok(start > 0 && end > start && className && globals);
+  assert.ok(start > 0 && start < classAt && capAt > selectedAt && end > capAt && className && globals,
+    'installed browser document renderer has an unrecognized shape');
   const infos = new Map([...source.matchAll(/\{id:"([A-Za-z]+)",description:"((?:\\.|[^"\\])*)"\}/g)].map(m => [m[1], JSON.parse(`"${m[2]}"`)]));
   const caps = ids => ids.map(id => ({ id, info: { description: infos.get(id) } }));
-  const Renderer = runInNewContext(source.slice(start, end) + `;${className}`, { [init[1]]() {}, [globals[1]]: caps(['management', 'visibility', 'viewport']), [globals[2]]: caps(['cdp', 'botDetection', 'browserAuth', 'pageAssets', 'webmcp']) }, { timeout: 1000 });
+  const Renderer = runInNewContext(source.slice(start, end) + `;${className}`, {
+    [init?.[1] ?? 'c']() {},
+    [globals[1]]: caps(['management', 'visibility', 'viewport']),
+    [globals[2]]: caps(['cdp', 'botDetection', 'browserAuth', 'pageAssets', 'webmcp']),
+  }, { timeout: 1000 });
   const dir = join(root, 'environment-docs/codex-app');
   const renderer = new Renderer({ apiManifest: JSON.parse(readFileSync(join(dir, 'api.json'), 'utf8')),
     documentManifest: JSON.parse(readFileSync(join(dir, 'documents.json'), 'utf8')),

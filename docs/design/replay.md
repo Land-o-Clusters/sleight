@@ -100,7 +100,7 @@ the host's 4 MiB output limit. Omitting the file argument uses `sleight-<session
 
 `/sleight replay <file>` opens the pane, reads the script and calls `replay` on the session's connected
 MCP server. It starts only while Claude is idle and the user's Stop is not in force.
-Replay never clears Stop, which remains until a new prompt. There is one replay call for the whole script;
+Replay never clears Stop, which holds until `/sleight resume` or two messages. There is one replay call for the whole script;
 the relay retains its concurrency, waiting and cancellation checks across steps. The pane shows that
 it is running and keeps Stop available. When the call returns it lists every attempted step's outcome
 and `waitedMs`, newest first. The file field starts empty, and both pane buttons require a filename.

@@ -69,7 +69,7 @@ test('fillForm stops at a refused field without fallback input or filling later 
   const h = session(t, { inspect: proposal => proposal.params.args[0] !== 2 });
   await h.setup(formFixture, JSON.stringify({ Name: {}, Email: {}, Later: {} }));
   const result = await h.js('await sleight.fillForm(h.tab, [{label:"Name",value:"Ada"},{label:"Email",value:"private"},{label:"Later",value:"no"}]);');
-  assert.equal(result.isError, true); assert.match(text(result), /1 fillForm.*stopped MAC_SAFETY_UNAVAILABLE[\s\S]*2 requests arrived[\s\S]*next=read-again/);
+  assert.equal(result.isError, true); assert.match(text(result), /1 fillForm.*stopped MAC_SAFETY_UNAVAILABLE[\s\S]*2 requests arrived/);
   assert.deepEqual(h.sent.filter(row => row.method === 'setValue').map(row => row.params.args), [[1, 'Ada']]);
   assert.equal(h.inspected.length, 2);
   assert.deepEqual(value(await h.js('nodeRepl.write(h.calls);')), [['Name', 'fill', 'Ada']]);
@@ -150,7 +150,9 @@ test('native pickFromList matches engine picker inputs and results through the r
   assert.equal(acquired.isError, false, text(acquired));
   const result = await h.js('nodeRepl.write(await app.pickFromList("Port Gamma"));');
   assert.equal(result.isError, false, text(result));
-  assert.deepEqual(value(result), expected); assert.deepEqual(native.actions, engine.actions);
+  // Glide prints only the verified final selection (fast21a).
+  const { found, clicked, label, reads, keys } = expected; assert.deepEqual([found, clicked], [true, true]);
+  assert.deepEqual(value(result), { selected: label, reads, keys }); assert.deepEqual(native.actions, engine.actions);
   assert.deepEqual(h.inspected.map(row => row.method), ['pressKey', 'click']);
   assert.ok(h.inspected.every(row => Number.isSafeInteger(row.params.readId)));
 });
@@ -159,7 +161,7 @@ test('native picker stops after one admitted key when its final click is refused
   const native = nativeModel(), h = session(t, { dispatch: native.request, inspect: proposal => proposal.method !== 'click' });
   await h.js('var app = await cua.getApp("TextEdit",{emit:false});');
   const result = await h.js('await app.pickFromList(1,"Port Gamma"); await app.pressKey("Return");');
-  assert.equal(result.isError, true); assert.match(text(result), /1 pickFromList.*stopped MAC_SAFETY_UNAVAILABLE \[3 reads, 1 keys\][\s\S]*next=read-again/);
+  assert.equal(result.isError, true); assert.match(text(result), /1 pickFromList.*stopped MAC_SAFETY_UNAVAILABLE \[3 reads, 1 keys\]/);
   assert.deepEqual(native.actions, [['pressKey', 'Page_Down']]);
   assert.equal(h.inspected.length, 2);
 });

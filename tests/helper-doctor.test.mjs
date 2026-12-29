@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as fs from 'node:fs';
 import { doctor as runDoctor } from '../plugins/sleight/lib/launch.mjs';
-import { probeHelper, staleHelperJobs } from '../plugins/sleight/lib/helper-health.mjs';
+import { probeHelper, staleHelperJobs } from '../plugins/sleight/lib/legacy-engine/helper-health.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const STALE_LISTING = 'PID\tStatus\tLabel\n-\t0\tapplication.com.openai.sky.CUAService.1.2\n83422\t0\tapplication.com.openai.codex.3.4\n';
@@ -16,7 +16,7 @@ const STALE_LISTING = 'PID\tStatus\tLabel\n-\t0\tapplication.com.openai.sky.CUAS
 const empty = () => [];
 const doctor = options => runDoctor({ hand: empty, permissions: empty, settings: empty,
   codex: empty, cursor: empty, grok: empty, grokbot: empty, documentation: () => {}, forbiddenTargets: () => '0',
-  runtime: () => ({ selected: 'engine', ok: true, lines: ['runtime (opt-in preview)', 'selected  engine (preview off)'] }), ...options });
+  runtime: () => ({ selected: 'engine', ok: true, lines: ['runtime', 'selected  engine (SLEIGHT_RUNTIME=engine)'] }), ...options, env: { ...options.env, SLEIGHT_RUNTIME: 'engine' } });
 
 for (const [mode, code, message] of [
   ['ok', 0, /live read.*ok/i],
@@ -51,6 +51,7 @@ for (const [mode, code, message] of [
 
 for (const [mode, entries, auditFails, expected] of [
   ['app-preapproved', [{ app: 'com.apple.calculator', riskLevel: 'low' }], false, 'ok'],
+  ['app-preapproved-action', [{ app: 'com.apple.calculator', riskLevel: 'low' }], false, 'skipped'],
   ['app-preapproved-name', [{ app: 'Calculator', riskLevel: 'medium' }], false, 'ok'],
   ['app-preapproved', [], false, 'skipped'],
   ['app-preapproved-high', [{ app: 'com.apple.calculator', riskLevel: 'low' }], false, 'skipped'],

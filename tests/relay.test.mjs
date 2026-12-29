@@ -1,4 +1,5 @@
 import { fixtureDocumentation } from './helpers/canonical-docs.mjs';
+import { MOD_META } from './fixtures/mod-attribution.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
@@ -54,6 +55,13 @@ function harness(options = {}) {
 }
 
 const tick = () => new Promise(r => setImmediate(r));
+// The person's next message, as Claude Code's mod reports it. The reply to it is left out of what a test counts.
+const personMessage = async h => {
+  h.fromClient({ jsonrpc: '2.0', id: 'message', method: 'tools/call', params: { name: 'turn_ended', _meta: MOD_META, arguments: { sleight_person_prompt: 'composer' } } });
+  await tick(); await tick();
+  const at = h.toClient.findIndex(m => m.id === 'message');
+  assert.notEqual(h.toClient.splice(at, 1)[0].result.isError, true);
+};
 
 test('browser-first routing defers native docs and a later native call receives them once', () => {
   const h=harness({changeReview:false, documentationTrust: fixtureDocumentation('## Computer Use\n\nNative API reference.\n\n# Computer Use Confirmations Policy\nKeep this confirmation policy.')});
@@ -1050,22 +1058,22 @@ test('Always allow in sleight\'s dialog adds the app to the user\'s list, termin
   once.fromServer(appApproval(3, undefined, 'com.apple.TextEdit')); await tick(); await tick();
 });
 
-test('Claude Code\'s form offers Always; only an accepted Always adds the app, and the engine never sees the field', async () => {
-  for (const [remember, action, adds] of [['Always', 'accept', true], ['This session', 'accept', false], ['Always', 'decline', false]]) {
+test('Claude Code\'s form never offers or honors Always', async () => {
+  for (const [remember, action] of [['Always', 'accept'], ['This session', 'accept'], ['Always', 'decline']]) {
     const added = [];
     const h = harness({ alwaysAllow: (app, risk) => added.push([app, risk]) });
     h.fromServer(appApproval(1, undefined, 'com.apple.TextEdit', 'medium')); await tick();
     const forwarded = h.toClient.find(m => m.id === 1);
-    assert.deepEqual(forwarded.params.requestedSchema.properties.remember.enum, ['This session', 'Always']);
+    assert.deepEqual(forwarded.params.requestedSchema.properties.remember, undefined);
     h.fromClient({ jsonrpc: '2.0', id: 1, result: { action, content: { remember } } }); await tick();
-    assert.deepEqual(added, adds ? [['com.apple.TextEdit', 'medium']] : []);
+    assert.deepEqual(added, []);
     const answer = h.toServer.find(m => m.id === 1).result;
     assert.equal('remember' in (answer.content ?? {}), false);
   }
   for (const app of ['com.apple.Terminal', 'com.openai.codex']) {
     const offered = harness({ alwaysAllow: () => {} });
     offered.fromServer(appApproval(1, undefined, app)); await tick();
-    assert.deepEqual(offered.toClient.find(m => m.id === 1).params.requestedSchema.properties.remember.enum, ['This session', 'Always'], app);
+    assert.deepEqual(offered.toClient.find(m => m.id === 1).params.requestedSchema.properties.remember, undefined, app);
   }
 });
 
@@ -1180,7 +1188,7 @@ test('scopes an accepted app approval to the session', async () => {
   assert.deepEqual(h.toServer[0].result, { action: 'accept', content: {}, _meta: { persist: 'session' } });
 });
 
-test('never changes a decline, a cancel, or a scope the client chose', async () => {
+test('preserves declines and cancels and clamps persistent replies to session', async () => {
   const h = harness();
   for (const id of [1, 2, 3]) h.fromServer(appApproval(id));
   await tick();
@@ -1189,7 +1197,7 @@ test('never changes a decline, a cancel, or a scope the client chose', async () 
   h.fromClient({ jsonrpc: '2.0', id: 3, result: { action: 'accept', _meta: { persist: 'always' } } });
   await tick();
   assert.deepEqual(h.toServer.map(m => m.result), [
-    { action: 'decline' }, { action: 'cancel' }, { action: 'accept', _meta: { persist: 'always' } },
+    { action: 'decline' }, { action: 'cancel' }, { action: 'accept', _meta: { persist: 'session' } },
   ]);
 });
 
@@ -1248,12 +1256,13 @@ test('still asks for a different app or a riskier request', async () => {
   assert.deepEqual(h.toClient.map(m => m.id), [1, 2, 3]);
 });
 
-test('never remembers a decline', async () => {
+test('a decline lasts until the next message', async () => {
   const h = harness();
   h.fromServer(appApproval(1));
   await tick();
   h.fromClient({ jsonrpc: '2.0', id: 1, result: { action: 'decline' } });
   await tick();
+  await personMessage(h);
   h.fromServer(appApproval(2));
   await tick();
   assert.deepEqual(h.toClient.map(m => m.id), [1, 2]);
@@ -1311,7 +1320,7 @@ test('with ask, answers app approvals itself and never forwards them', async () 
   assert.deepEqual(h.toServer[0], { jsonrpc: '2.0', id: 1, result: { action: 'accept', content: {}, _meta: { persist: 'session' } } });
 });
 
-test('with ask, an accepted app is not asked again, a declined one is', async () => {
+test('with ask, an accepted app is not asked again, and a decline lasts until the next message', async () => {
   const a = asker('accept', 'decline', 'cancel');
   const h = harness({ ask: a.ask });
   h.fromServer(appApproval(1));
@@ -1319,6 +1328,7 @@ test('with ask, an accepted app is not asked again, a declined one is', async ()
   await tick(); await tick(); await tick();
   h.fromServer(appApproval(3, undefined, 'com.apple.TextEdit'));
   await tick(); await tick();
+  await personMessage(h);
   h.fromServer(appApproval(4, undefined, 'com.apple.TextEdit'));
   await tick(); await tick();
   assert.equal(a.asked.length, 3);
@@ -1380,13 +1390,18 @@ test('answers a local tool call itself and never forwards it', async () => {
   assert.deepEqual(h.toClient[0], { jsonrpc: '2.0', id: 7, result: { content: [{ type: 'text', text: 'did apps' }] } });
 });
 
-test('local approvals go through ask, are remembered when accepted, never when declined', async () => {
+test('local approvals go through ask, are remembered when accepted, and a decline lasts until the next message', async () => {
   const a = asker('accept', 'decline', 'accept');
   const h = harness({ ask: a.ask, localTools: localTools() });
   const call = (id, app) => h.fromClient({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'menu_bar', arguments: { op: 'open', app } } });
   call(1, 'Magnet'); await settle();
   call(2, 'Magnet'); await settle();
   call(3, 'LogiJuice'); await settle();
+  // The same turn: no question goes out, and the reply says it was declined.
+  call('same turn', 'LogiJuice'); await settle();
+  assert.equal(a.asked.length, 2);
+  assert.deepEqual(h.toClient.pop(), { jsonrpc: '2.0', id: 'same turn', result: { content: [{ type: 'text', text: 'declined' }], isError: true } });
+  await personMessage(h);
   call(4, 'LogiJuice'); await settle();
   assert.deepEqual(a.asked.map(q => q.message), [
     "Allow Claude to use Magnet's menu bar item?",
@@ -1974,7 +1989,7 @@ test('without rules configured, the first-call docs pass unchanged', async () =>
   assert.equal(h.toClient.find(m => m.id === 1).result.content.length, 1);
 });
 
-test('sleight\'s tools load up front, so Claude needs no tool-search turn; turn_ended stays internal', async () => {
+test('Claude can start with js and search for reset and drag, while turn_ended stays internal', async () => {
   const h = harness({ changeReview: false, localTools: { tools: [{ name: 'drag', description: 'Drag.', inputSchema: {} }], call: async () => ({}) } });
   h.fromClient({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }); await tick();
   h.fromServer({ jsonrpc: '2.0', id: 1, result: { tools: [
@@ -1983,8 +1998,8 @@ test('sleight\'s tools load up front, so Claude needs no tool-search turn; turn_
     { name: 'turn_ended', description: 'End.', inputSchema: {} }] } }); await tick();
   const tools = h.toClient.find(m => m.id === 1).result.tools;
   assert.deepEqual(tools.find(t => t.name === 'js')._meta, { other: 1, 'anthropic/alwaysLoad': true });
-  assert.equal(tools.find(t => t.name === 'js_reset')._meta?.['anthropic/alwaysLoad'], true);
-  assert.equal(tools.find(t => t.name === 'drag')._meta?.['anthropic/alwaysLoad'], true, 'local tools too: Claude searched before its first drag');
+  assert.equal(tools.find(t => t.name === 'js_reset')._meta?.['anthropic/alwaysLoad'], false);
+  assert.equal(tools.find(t => t.name === 'drag')._meta?.['anthropic/alwaysLoad'], false);
   assert.equal(tools.find(t => t.name === 'turn_ended')?._meta?.['anthropic/alwaysLoad'], undefined);
 });
 

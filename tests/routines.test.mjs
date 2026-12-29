@@ -1,3 +1,4 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync, mkdirSync, realpathSync, symlinkSync, lstatSync } from 'node:fs';
@@ -14,13 +15,161 @@ function fixture(t, options = {}) {
   const home = trackTemp(mkdtempSync(join(realpathSync(tmpdir()), 'sleight-routines-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const calls = [], notices = [];
-  const store = new RoutineStore({ home, confirm: async () => true,
+  const store = new RoutineStore({ home, launcher: () => '/fixture/bin/sleight-mcp', confirm: async () => true,
     idle: async () => 120,
     host: async () => ({ state: async () => ({ idleSeconds: 120, apps: [{ name: 'Calculator', bundle: 'com.apple.calculator', pid: 123, windows: [{ title: 'Calculator' }] }] }) }),
     launchctl: async args => calls.push(args),
     preapproved: () => grants, replay: async () => ({ ok: true, steps: 2 }), notify: async value => notices.push(value), ...options });
   return { home, store, calls, notices };
 }
+
+import { replay, recordSteps } from '../plugins/sleight/lib/replay.mjs';
+
+const draft = { title: 'Draft', url: 'file:///tmp/a.txt' };
+const view = ({ title, url }) => 'Window: ' + JSON.stringify(title) + ', App: Calculator.\n' +
+  (url ? 'URL: ' + url + '\n' : '') + '0 standard window ' + title + '\n\t1 button Seven, ID: Seven';
+const recording = () => ({ sleightReplay: 1, ...recordSteps(task.steps.flatMap(({ args }, id) => [
+  { message: { content: [{ type: 'tool_use', id, name: 'mcp__plugin_sleight_computer__js', input: args }] } },
+  { message: { content: [{ type: 'tool_result', tool_use_id: id, content: view(draft) }] } },
+])) });
+
+// Run the installed script through the real guard, stdio protocol and replay loop.
+async function scheduled(t, script = recording(), current = draft) {
+  const trace = { idle: 120, checks: 0, attempts: 0, writes: [], current };
+  const { store, notices } = fixture(t, {
+    replay,
+    host: async () => ({ state() {
+      trace.checks++;
+      return { idleSeconds: trace.idle, apps: [{ name: 'Calculator', bundle: 'com.apple.calculator', pid: 123, windows: [trace.current] }] };
+    } }),
+    server() {
+      let receive;
+      return { onMessage(fn) { receive = fn; }, close() {}, send({ id, method, params }) {
+        if (id === undefined) return;
+        if (method !== 'tools/call') return receive({ id, result: {} });
+        const { code } = params.arguments;
+        let text = view(trace.current), isError = false;
+        try {
+          if (code.includes('cua.getApp')) trace.acquire?.(++trace.attempts);
+          else if (code.includes('getAXState')) trace.read?.();
+          else trace.writes.push(trace.resolve ? trace.resolve(code) : code);
+        } catch (error) { text = error.message; isError = true; }
+        receive({ id, result: { isError, content: [{ type: 'text', text }] } });
+      } };
+    },
+  });
+  const plan = await store.add(script, '1m');
+  return Object.assign(trace, { notices, plan, tick: () => store.run(plan.id, { scheduled: true }) });
+}
+
+test('scheduled replay checks the recorded title and URL even when both live readers agree', async t => {
+  const script = recording();
+  assert.equal(script.window.url, draft.url);
+  for (const current of [{ ...draft, title: 'Other' }, { ...draft, url: 'file:///tmp/b.txt' }]) {
+    const run = await scheduled(t, script, current);
+    const result = await run.tick();
+    assert.deepEqual(run.writes, []);
+    assert.match(result.error, /title or URL/);
+  }
+  for (const saved of [script, task]) {
+    const run = await scheduled(t, saved);
+    assert.equal((await run.tick()).ok, true);
+    assert.equal(run.writes.length, 1);
+  }
+});
+
+import { normalizeMacAction } from '../plugins/sleight/lib/repl/arguments.mjs';
+import { createMacReadState, resolveMacPolicyTargets } from '../plugins/sleight/lib/mac-driver/diff.mjs';
+import { replaySteps } from '../plugins/sleight/lib/replay.mjs';
+
+test('old direct and scheduled line selectors use exactly one row of the newest full Glide read', async t => {
+  const line = 'button Seven, Help: digit';
+  const script = { ...task, steps: [task.steps[0], step('await app.click(' + JSON.stringify({ line }) + ');')] };
+  const window = { windowId: '101', pid: 123, processStart: '100.25', bundleId: 'com.apple.calculator',
+    app: 'Calculator', title: draft.title, identityVerified: true };
+  const header = 'Window: "Draft", App: Calculator.\n0 standard window Draft';
+  for (const count of [1, 0, 2]) {
+    const reads = createMacReadState();
+    reads.read({ window, readId: 1, text: header + '\n\t1 ' + line, truncated: false });
+    const text = header + '\n\t1 button Seven, Help: other' + Array.from({ length: count }, (_, i) => '\n\t' + (i + 2) + ' ' + line).join('');
+    const latest = { window, readId: 2, text, truncated: false };
+    reads.read(latest);
+    const resolve = code => {
+      const { args } = normalizeMacAction('click', [JSON.parse(code.slice(code.indexOf('(') + 1, code.lastIndexOf(')')))]);
+      const params = { windowId: '101', processStart: '100.25', readId: 1, args };
+      assertCurrent(reads, 'click', params);
+      assert.deepEqual(resolveMacPolicyTargets('click', [{ line }], text, latest), params.args);
+      return params.args[0];
+    };
+    const run = await scheduled(t, script);
+    run.resolve = resolve;
+    const writes = [];
+    const direct = await replaySteps(script, { waitMs: 0, call: async (_, { code }) => {
+      if (code.includes('.click(')) writes.push(resolve(code));
+      return { result: { content: [{ type: 'text', text }] } };
+    } });
+    for (const [result, sent] of [[direct, writes], [await run.tick(), run.writes]]) {
+      assert.deepEqual(sent, count === 1 ? [2] : [], result.error);
+      assert.equal(result.ok, count === 1);
+      if (count !== 1) assert.match(result.error, new RegExp('stopped before click: ' + (count ? '2 elements' : 'no element') + ' with line'));
+    }
+  }
+});
+
+import { macPreparingError } from '../plugins/sleight/lib/mac-driver/input-registrar.mjs';
+
+test('a spaced const acquisition can wait for Glide before the first input', async t => {
+  const run = await scheduled(t, { ...task, steps: [step('const app = await cua.getApp( "com.apple.calculator" );'), task.steps[1]] });
+  run.acquire = n => { if (n === 1) throw macPreparingError(); };
+  assert.equal((await run.tick()).ok, true);
+  assert.equal(run.attempts, 2);
+  assert.equal(run.writes.length, 1);
+});
+
+test('routine retries only first acquisition preparation with a fresh idle check and a bound', async t => {
+  const run = await scheduled(t);
+  let first;
+  run.acquire = n => {
+    if (n === 1) { first = run.checks; throw macPreparingError(2000); }
+    assert.ok(run.checks > first);
+  };
+  assert.equal((await run.tick()).ok, true);
+  assert.equal(run.attempts, 2);
+  assert.equal(run.writes.length, 1);
+  assert.equal((await run.tick()).ok, true);
+  assert.equal(run.writes.length, 2);
+  for (const error of [macPreparingError(), Error('DRIVER_FAILED')]) {
+    const stuck = await scheduled(t);
+    stuck.acquire = () => { throw error; };
+    assert.equal((await stuck.tick()).ok, false);
+    assert.equal(stuck.attempts, error.code === 'DRIVER_PREPARING' ? 2 : 1);
+    assert.deepEqual(stuck.writes, []);
+  }
+  const late = await scheduled(t);
+  let inputs = 0;
+  late.resolve = () => { inputs++; throw macPreparingError(); };
+  assert.equal((await late.tick()).ok, false);
+  assert.equal(inputs, 1);
+});
+
+test('return during the pre-input read skips once and never repeats sent input', async t => {
+  for (const sent of [0, 1]) {
+    const script = recording();
+    script.steps.push(step('await app.click({"id":"Eight"});'));
+    const run = await scheduled(t, script);
+    run.read = () => { if (run.writes.length === sent) run.idle = 0; };
+    const result = await run.tick();
+    assert.equal(result.skipped, 'active');
+    assert.equal(result.interrupted, true);
+    assert.equal(run.writes.length, sent);
+    assert.deepEqual(run.notices.map(n => n.status), ['skipped: active']);
+    assert.equal(JSON.parse(readFileSync(run.plan.logPath, 'utf8')).result.step, sent + 2);
+    run.idle = 120;
+    run.read = undefined;
+    assert.equal((await run.tick()).ok, true);
+    assert.equal(run.writes.length, sent + 2);
+  }
+});
 
 test('intervals are bounded whole seconds and plans escape XML without writing', t => {
   assert.equal(intervalSeconds('15m'), 900);

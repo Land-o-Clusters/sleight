@@ -1,10 +1,16 @@
 // Offline providers only. The sink refuses every posted pointer event.
 let data = try DriverJSON.decode(Data(readLine()!.utf8))
 let core = DriverCore(fixture: data, personProviders: DriverPersonProviders(sample: {
-    DriverPersonSample(at: 100, hidIdle: 10, frontmostPID: 99, pointerPID: nil)
+    DriverPersonSample(at: ProcessInfo.processInfo.systemUptime, quietAge: 10, frontmostPID: 99, pointerPID: nil)
 }, inputSequence: { 0 }))
 let runtime = DriverRuntime(core: core, nonce: String(repeating: "a", count: 64))
 var presses = 0
+// strip1a: a menu leaf press goes through the input gate's AX effect, not DriverSemantic.
+DriverGateFixtureCounter.shared.setAXEffect { _, action, _ in
+    guard action == kAXPressAction else { return }
+    presses += 1
+    if let after = data["after"] as? DriverObject { core.inventory.fixture = after; _ = core.inventory.state() }
+}
 let semantic = DriverSemantic(access: DriverSemanticAccess(attributes: { try $0.attributes($1, request: $2) },
     isSettable: { _, _, _ in false }, set: { _, _, _, _ in throw DriverFault("DRIVER_INTERNAL") },
     actionNames: { node, _ in node.fake?["actions"] as? [String] ?? [] }, secondaryActions: { try $0.secondaryActions($1) },
@@ -18,12 +24,14 @@ let semantic = DriverSemantic(access: DriverSemanticAccess(attributes: { try $0.
     }, children: { try $0.children($1, limit: 256).0 }, focused: { _, _ in nil }), beforeInput: { _, _ in })
 final class RefusingSink: DriverPointerSink, DriverPointerPrepared {
     func prepare(_ steps: [DriverPointerStep], window: DriverPointerWindow) throws -> DriverPointerPrepared { throw DriverFault("DRIVER_INTERNAL") }
-    func post(_ index: Int) throws { throw DriverFault("DRIVER_INTERNAL") }
+    func send(_ index: Int) throws { throw DriverFault("DRIVER_INTERNAL") }
     func release(_ index: Int) throws {}
 }
-runtime.register(method: "settle") { _, _ in
+var settleParams: DriverObject?
+runtime.register(method: "settle") { request, _ in
+    settleParams = request.params
     if let code = data["settleFailure"] as? String { throw DriverFault(code) }
-    return ["settled": true, "reason": "quiet"]
+    return ["settled": true, "reason": "quiet", "personTookOver": data["settlePerson"] as? Bool ?? false]
 }
 runtime.registerRuntimeInputs(pointerSink: RefusingSink(), semantic: semantic)
 runtime.register(method: "getAXState") { request, core in try core.readTree(request.params, request: request) }
@@ -44,6 +52,7 @@ while let line = readLine() {
     catch let fault as DriverFault { reply = runtime.replyEnvelope(request, error: fault) }
     catch { reply = runtime.replyEnvelope(request, error: DriverFault("DRIVER_INTERNAL")) }
     reply["presses"] = presses
+    reply["settleParams"] = settleParams
     reply["menuCacheHit"] = core.maps["7"]?.menuCache?.wasHit ?? false
     reply["paths"] = core.maps["7"]?.elements.values.sorted { $0.number < $1.number }.map { $0.node.path } ?? []
     print(String(data: try JSONSerialization.data(withJSONObject: reply), encoding: .utf8)!)

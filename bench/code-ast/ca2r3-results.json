@@ -73,6 +73,12 @@
     "deltaFromCA2R2": -46
   },
   "liveActions": 0,
+  "sourceHashSnapshots": {
+    "tests/ca2r2-review.test.mjs": {
+      "revision": "0c8e74f62c7a22ec74c15431900b0513e3bd1c78",
+      "scope": "Historical source at this revision; not a hash of the current checkout."
+    }
+  },
   "sourceHashes": {
     "plugins/sleight/lib/call-inspection.mjs": "96ce3701d9388bba2d3e4110377a73673fd0eead8ae3e139d7a60d375b36c9aa",
     "plugins/sleight/lib/flow-rules.mjs": "a2c1cdb3cedf5999a285e317a74c7fe0506c12da4876fd7e78a339bf120a3812",

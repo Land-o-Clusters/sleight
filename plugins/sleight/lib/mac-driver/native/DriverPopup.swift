@@ -1,45 +1,44 @@
 import Foundation
+import ApplicationServices
 
-// Session provenance, independent of the cell's acted set. The parent still
-// admits only numbers from a delivered, expanded, byte-equal menu subtree.
-final class DriverPopupBank {
-    struct Record {
-        let window: String
-        let root: DriverNode
-        let owner: DriverNode
-        let menu: DriverNode
-        let sequence: UInt64
+enum DriverSafariPopupActionCensus: Int {
+    case unsampled = 0, cancelOnly, empty, cancelAndOther, other, unsupported, unreadable, malformed, webPlaceholder
+
+    // The empty owner child in the recorded Safari Country and survey reads
+    // advertises these four actions. Preserve the existing wire census.
+    private static let webPlaceholderNames: Set<String> = ["AXPress", "AXShowMenu", "AXScrollToVisible", kAXCancelAction]
+    private static let webPlaceholderSecondary = [
+        "cancel": kAXCancelAction, "show menu": "AXShowMenu", "AXScrollToVisible": "AXScrollToVisible",
+    ]
+
+    var diagnosticCode: Int { self == .webPlaceholder ? Self.cancelAndOther.rawValue : rawValue }
+
+    static func allowsPlaceholder(_ menu: DriverElement) -> Bool {
+        if menu.popupRawActions == .webPlaceholder { return menu.secondary == webPlaceholderSecondary }
+        return menu.secondary == ["cancel": kAXCancelAction]
     }
-    struct Input {
-        let map: DriverReadMap
-        let sequence: UInt64
+
+    static func matchesPlaceholder(_ names: [String], census: Self?) -> Bool {
+        classify(names) == (census == .webPlaceholder ? .webPlaceholder : .cancelOnly)
     }
-    private var records: [String: [Record]] = [:]
-    private var pending: [String: Input] = [:]
-    func began(_ map: DriverReadMap, window: String, sequence: UInt64) {
-        pending[window] = Input(map: map, sequence: sequence)
+
+    static func classify(_ names: [String]) -> Self {
+        if names == [kAXCancelAction] { return .cancelOnly }
+        if names.isEmpty { return .empty }
+        if names.count == webPlaceholderNames.count, Set(names) == webPlaceholderNames { return .webPlaceholder }
+        return names.contains(kAXCancelAction) ? .cancelAndOther : .other
     }
-    func cancel(window: String) { pending.removeValue(forKey: window) }
-    func observe(_ map: DriverReadMap, window: String, sequence: UInt64) throws {
-        let input = pending.removeValue(forKey: window)
-        guard !map.truncated else { records.removeValue(forKey: window); return }
-        let menus = map.elements.values.filter { $0.role == "AXMenu" && $0.expanded && $0.root.same(map.root) }
-        var kept = (records[window] ?? []).filter { record in
-            record.root.same(map.root) && record.sequence == sequence && menus.contains { $0.node.same(record.menu) } &&
-                map.elements.values.contains { $0.node.same(record.owner) }
-        }
-        if let input = input, !input.map.truncated, input.map.root.same(map.root), input.sequence == sequence {
-            for menu in menus where !input.map.elements.values.contains(where: { $0.expanded && $0.node.same(menu.node) }) {
-                guard let owner = menu.parent, let control = map.elements.values.first(where: { $0.node.same(owner) }),
-                      !["AXMenu", "AXMenuItem", "AXMenuBar", "AXMenuBarItem", "AXWindow"].contains(control.role),
-                      control.root.same(map.root), !control.secure else { continue }
-                kept.append(Record(window: window, root: map.root, owner: owner, menu: menu.node, sequence: sequence))
-            }
-        }
-        records[window] = kept
-        if records.count > 16 { records = [window: kept] }
+
+    static func classify(status: AXError, values: CFArray?) -> Self {
+        if status == .attributeUnsupported { return .unsupported }
+        guard status == .success else { return .unreadable }
+        guard let names = values as? [String] else { return .malformed }
+        return classify(names)
     }
-    func record(menu: DriverNode, window: String, root: DriverNode, sequence: UInt64) -> Record? {
-        (records[window] ?? []).first { $0.window == window && $0.root.same(root) && $0.menu.same(menu) && $0.sequence == sequence }
+
+    static func projected(_ secondary: [String: String]) -> Self {
+        if secondary == ["cancel": kAXCancelAction] { return .cancelOnly }
+        if secondary.isEmpty { return .empty }
+        return secondary["cancel"] == kAXCancelAction ? .cancelAndOther : .other
     }
 }

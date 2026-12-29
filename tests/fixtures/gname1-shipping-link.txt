@@ -1,0 +1,113 @@
+Window: "sleight benchmark — Tidewell Demo Shop", App: Safari.
+0 standard window sleight benchmark — Tidewell Demo Shop, ID: SafariWindow?IsSecure=false&UUID=fixture, Secondary Actions: raise
+	1 split group
+		2 splitter (disabled, collapsed, settable, float) Value: -1
+		3 tab group
+			4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=90406
+				5 container
+					6 scroll area (collapsed)
+						7 web area (collapsed) Description: Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/shipping-link/shop/
+							8 container (collapsed)
+								9 text (collapsed) Tidewell Demo Shop
+								10 link (collapsed) Shop, URL: http://127.0.0.1:5420/t/shipping-link/shop/
+									11 text (collapsed) Shop
+								12 link (collapsed) Cart, URL: http://127.0.0.1:5420/t/shipping-link/shop/cart
+									13 text (collapsed) Cart
+								14 link (collapsed) Sign in, URL: http://127.0.0.1:5420/t/shipping-link/shop/account
+									15 text (collapsed) Sign in
+							16 container (collapsed)
+								17 heading (collapsed) Mugs, Value: 1
+									18 text (collapsed) Mugs
+								19 container (collapsed)
+									20 link (collapsed) Shipping rates, URL: http://127.0.0.1:5420/t/shipping-link/shop/shipping
+										21 text (collapsed) Shipping rates
+								22 container (collapsed)
+									23 container (collapsed) Value: blue · $18.00
+										24 link (collapsed) Harbor mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/harbor
+											25 text (collapsed) Harbor mug
+										26 container (collapsed)
+											27 text (collapsed) blue · $18.00
+									28 container (collapsed) Value: blue · $14.00
+										29 link (collapsed) Fjord mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/fjord
+											30 text (collapsed) Fjord mug
+										31 container (collapsed)
+											32 text (collapsed) blue · $14.00
+									33 container (collapsed) Value: blue · $22.00
+										34 link (collapsed) Lagoon mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/lagoon
+											35 text (collapsed) Lagoon mug
+										36 container (collapsed)
+											37 text (collapsed) blue · $22.00
+									38 container (collapsed) Value: red · $16.00
+										39 link (collapsed) Ember mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/ember
+											40 text (collapsed) Ember mug
+										41 container (collapsed)
+											42 text (collapsed) red · $16.00
+									43 container (collapsed) Value: green · $15.00
+										44 link (collapsed) Moss mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/moss
+											45 text (collapsed) Moss mug
+										46 container (collapsed)
+											47 text (collapsed) green · $15.00
+									48 container (collapsed) Value: green · $19.00
+										49 link (collapsed) Pine mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/pine
+											50 text (collapsed) Pine mug
+										51 container (collapsed)
+											52 text (collapsed) green · $19.00
+									53 container (collapsed) Value: beige · $12.00
+										54 link (collapsed) Sand mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/sand
+											55 text (collapsed) Sand mug
+										56 container (collapsed)
+											57 text (collapsed) beige · $12.00
+									58 container (collapsed) Value: white · $11.00
+										59 link (collapsed) Chalk mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/chalk
+											60 text (collapsed) Chalk mug
+										61 container (collapsed)
+											62 text (collapsed) white · $11.00
+									63 container (collapsed) Value: grey · $17.00
+										64 link (collapsed) Slate mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/slate
+											65 text (collapsed) Slate mug
+										66 container (collapsed)
+											67 text (collapsed) grey · $17.00
+									68 container (collapsed) Value: purple · $21.00
+										69 link (collapsed) Plum mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/plum
+											70 text (collapsed) Plum mug
+										71 container (collapsed)
+											72 text (collapsed) purple · $21.00
+									73 container (collapsed) Value: yellow · $13.00
+										74 link (collapsed) Saffron mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/saffron
+											75 text (collapsed) Saffron mug
+										76 container (collapsed)
+											77 text (collapsed) yellow · $13.00
+									78 container (collapsed) Value: black · $20.00
+										79 link (collapsed) Coal mug, URL: http://127.0.0.1:5420/t/shipping-link/shop/product/coal
+											80 text (collapsed) Coal mug
+										81 container (collapsed)
+											82 text (collapsed) black · $20.00
+	83 toolbar
+		84 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		85 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: Move next, Remove from toolbar
+		86 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			87 container ID: BackForwardSegmentedControl
+				88 button Description: Go back, Help: Show the previous page, ID: BackButton
+				89 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton
+		90 container Secondary Actions: Move previous, Move next, Remove from toolbar
+			91 button Page Menu, Description: Page Menu, ID: AssistantButton
+			92 button Add page to Reading List, Description: Add page to Reading List, ID: OneStepBookmarkingButton
+			93 text field (settable) Description: smart search field, Value: 127.0.0.1:5420/t/shipping-link/shop/, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: confirm, show default items, show alternate items
+			94 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton
+		95 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		96 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar
+		97 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar
+	98 close button
+	99 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	100 minimize button
+101 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel
+	102 Apple
+	103 Safari, ID: _NS:1295
+	104 File, ID: _NS:1309
+	105 Edit, ID: _NS:1312
+	106 View, ID: SafariViewMenu
+	107 History, ID: _NS:1315
+	108 Bookmarks, ID: SafariBookmarksMenu
+	109 Window, ID: SafariWindowMenu
+	110 Help, ID: SafariHelpMenu
+sleight: no element in this read reports focus.

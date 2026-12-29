@@ -111,7 +111,8 @@ export function fixture({ role = 'AXWindow', subrole = 'AXDialog', parent = 'win
     events.push(event);
     if (fail === 'retention-receipt' && event.stage === 'finder-panel-retained') throw new Error('receipt failure');
   } };
-  const api = source.nativeAX({ setup: true, bundle: 'com.apple.finder' }, clock);
+  const state = { setup: true, bundle: 'com.apple.finder' };
+  const api = source.nativeAX(state, clock);
   if (measuredSheet) {
     panel.testFrame = { x: 100, y: 100, width: 500, height: 200 };
     panel.AXWindowNumber = 71;
@@ -123,7 +124,7 @@ export function fixture({ role = 'AXWindow', subrole = 'AXDialog', parent = 'win
   const submit = api.submitFolder;
   if (fail === 'before-write') api.submitFolder = () => { throw new Error('setup failure before navigation'); };
   if (fail === 'controls') panel.AXChildren = [];
-  return { source, api, app, owner, window, panel, request, actions, events, writes, keys, waits, advance,
+  return { source, api, state, app, owner, window, panel, request, actions, events, writes, keys, waits, advance,
     get submittedAt() { return submittedAt; }, show, dismiss, present, native, clock, goItem, newItem, field, cancel, close,
     setHook: fn => { hook = fn; }, submit: () => submit.call(api, window, panel, request.target),
     open: () => source.openFinderFolder(request, app, owner, api, clock, w => { retained = w; }),

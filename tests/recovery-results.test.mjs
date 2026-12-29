@@ -145,12 +145,14 @@ test('a native Cut says sleight cannot see whether it took effect; a Copy alone 
 });
 
 test('a caught getApp note does not mark the call failed for compaction', () => {
-  const compactor = createReadCompactor({ leanCalls: true });
-  compactor.process([{ type: 'text', text: listing }]);
+  const compactor = createReadCompactor();
+  const previous = listing + Array.from({ length: 20 }, (_, i) => '\n\t' + (i + 10) + ' text Unchanged file ' + i).join('');
+  compactor.process([{ type: 'text', text: previous }]);
   const note = 'sleight: getApp({"windowId":0}) failed (your code caught it): cua.getApp({ windowId: 0 }) names no window.\n';
-  const content = compactor.process([{ type: 'text', text: note }, { type: 'text', text: GUARD_MARK + listing + GUARD_END }],
+  const updated = previous.replace('alpha.txt', 'beta.txt');
+  const content = compactor.process([{ type: 'text', text: note }, { type: 'text', text: GUARD_MARK + updated + GUARD_END }],
     { action: compactor.beginAction('let w = await cua.getApp({ windowId: 0 }).catch(() => null); await app.click(5);') });
-  assert.match(content.map(item => item.text).join('\n'), /no change since/);
+  assert.match(content.map(item => item.text).join('\n'), /\+ .*beta\.txt/);
 });
 
 test('an action that sent input and then threw is listed as sent with the result unknown, not as run or unrun', async () => {

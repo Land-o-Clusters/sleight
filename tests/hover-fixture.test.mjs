@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ test('hover fixture refuses other apps, unknown operations and unnamed Chess win
   { skip: macCommandSkip('swiftc') }, t => {
     const directory = registerTemp(t, mkdtempSync(join(tmpdir(), 'sleight-hover-fixture-')));
     const binary = join(directory, 'hover-window-fixture');
-    const build = spawnSync('/usr/bin/swiftc', ['-module-cache-path', swiftModuleCache(),
+    const build = cachedSwiftc('/usr/bin/swiftc', ['-module-cache-path', swiftModuleCache(),
       'bench/hover-window-fixture.swift', '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assertChildStatus(build, 0, build.stderr);
     for (const request of [{ app: 'Mail', op: 'prepare' }, { app: 'TextEdit', op: 'prepare' },

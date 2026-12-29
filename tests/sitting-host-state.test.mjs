@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -49,7 +50,7 @@ results.append(["name": "retry", "transientReads": transientReads, "pauses": pau
 FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: results))
 `;
   writeFileSync(join(bank, 'replay.swift'), swift);
-  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'replay.swift'), '-o', join(bank, 'replay')],
+  const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'replay.swift'), '-o', join(bank, 'replay')],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   assert.equal(build.status, 0, build.stderr);
   const run = spawnSync(join(bank, 'replay'), [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -127,7 +128,7 @@ var results: [[String: Any]] = []
 ${retry.replace('usleep(20_000)', '')}
 ${classes}
 FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: results))`);
-  const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'replay.swift'), '-o', join(bank, 'replay')],
+  const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'replay.swift'), '-o', join(bank, 'replay')],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
   assert.equal(built.status, 0, built.stderr);
   const run = spawnSync(join(bank, 'replay'), [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -140,4 +141,31 @@ FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: resu
   assert.match(source, /"systemOverlayActive": !overlayIDs\.isEmpty \|\| !pendingAXWindows\.isEmpty/);
   assert.match(source, /windowRead\(pid, overlay: !overlayIDs\.isEmpty, now: now,/);
   assert.match(source, /required: \{ NSRunningApplication\(processIdentifier: pid\)\?\.isTerminated == false \}/);
+});
+
+test('attended witness admission binds exact sibling PID, birth, path, bundle and window', { skip: process.platform !== 'darwin' }, t => {
+  const bank = trackTemp(mkdtempSync(join(tmpdir(), 'gcs3-admission-'))); t.after(() => removeTemp(bank));
+  const body = source.slice(source.indexOf('func attendedWitnessAllowed('), source.indexOf('// Read window identity only for the retained attended witness.'));
+  const program = `import Foundation
+${body}
+let path = "/tmp/fixture/RT25 Probe Witness.app/Contents/MacOS/witness"
+let good: [String: Any] = ["pid": Int32(7), "birth": UInt64(8), "path": path, "windowNumber": 9]
+var results: [Bool] = []
+for change in [[:], ["pid": Int32(10)], ["birth": UInt64(9)], ["path": path + "x"], ["windowNumber": 10]] as [[String: Any]] {
+ let request = good.merging(change) { _, value in value }
+ results.append(attendedWitnessAllowed(request: request, pid: 7, birth: 8, parent: 11, runner: 11, path: path, bundle: "org.sleight.bench.rt25-witness", window: 9))
+}
+results.append(attendedWitnessAllowed(request: good, pid: 7, birth: 8, parent: 12, runner: 11, path: path, bundle: "org.sleight.bench.rt25-witness", window: 9))
+results.append(attendedWitnessAllowed(request: good, pid: 7, birth: 8, parent: 11, runner: 11, path: path, bundle: "com.apple.TextEdit", window: 9))
+FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: results))
+`;
+  writeFileSync(join(bank, 'main.swift'), program);
+  const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'), join(bank, 'main.swift'), '-o', join(bank, 'replay')],
+    { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
+  assert.equal(build.status, 0, build.stderr);
+  const r = spawnSync(join(bank, 'replay'), [], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [true, false, false, false, false, false, false]);
+  assert.match(source, /ownerPresentHandsOff, existing.count == 1/);
+  assert.match(source, /attendedAXWindowID\(windows\[0\]\)/);
 });

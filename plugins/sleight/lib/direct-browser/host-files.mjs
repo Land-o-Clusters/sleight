@@ -12,7 +12,6 @@ const uid = userInfo().uid;
 // Port of sleight's reviewed BP2-7 file authority. No third-party source copied.
 const authorities = new WeakSet();
 const transfers = new WeakMap();
-export const isFileAuthority = value => !!value && authorities.has(value);
 // Private typed actuator entry. A stage is an opaque identity, never JSON, a
 // copied payload list, a new path approval or the already-consumed issue token.
 export function consumeStagedFilePayloads(authority, stage, binding) {

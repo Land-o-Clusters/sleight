@@ -10,7 +10,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { windowFromText } from '../plugins/sleight/lib/document-scope.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 

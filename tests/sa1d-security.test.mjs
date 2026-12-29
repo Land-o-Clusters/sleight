@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { CHARACTER_ROWS, characterDecision } from '../plugins/sleight/lib/hand/character-decisions.mjs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { readPermissions, createPermissionCheck } from '../plugins/sleight/lib/permissions.mjs';
@@ -59,18 +60,19 @@ function traceFactory(source = launchSource, overrides = {}) {
   const body = source.slice(source.indexOf('function traceTo('), source.indexOf('\nexport function approvalLogging'));
   assert.match(body, /^function traceTo\(/);
   const { default: ignored, ...filesystem } = fs;
-  const bindings = { ...filesystem, join, homedir: () => '/unused', process: { pid: process.pid, getuid: () => process.getuid(), stderr: { write() {} } }, ...overrides };
+  const bindings = { ...filesystem, CHARACTER_ROWS, characterDecision, join, homedir: () => '/unused', process: { pid: process.pid, getuid: () => process.getuid(), stderr: { write() {} } }, ...overrides };
   return Function(...Object.keys(bindings), body + '\nreturn traceTo;')(...Object.values(bindings));
 }
+const engineSource = fs.readFileSync(new URL('../plugins/sleight/lib/legacy-engine/start.mjs', import.meta.url), 'utf8');
 function loggingBeforeStartup(source) {
   const run = source.slice(source.indexOf('  await recoverClipboard();'));
   assert.ok(run.indexOf('logging(preapproved)') > 0 && run.indexOf('logging(preapproved)') < run.indexOf('const prepared = shellRoute'),
     'the relay exclusively creates its trace before startup can fork a trace-writing worker');
 }
-test('SA1D trace: exclusive creation precedes startup workers', () => loggingBeforeStartup(launchSource));
+test('SA1D trace: exclusive creation precedes startup workers', () => loggingBeforeStartup(engineSource));
 test('SA1D broken variant caught: trace initialization after worker startup', () => {
   const block = 'const { trace, grantAudit } = logging(preapproved);';
-  const mutant = replaceOnce(launchSource, block, '').replace('directBrowser = prepared.directBrowser;', block + '\n  directBrowser = prepared.directBrowser;');
+  const mutant = replaceOnce(engineSource, block, '').replace('directBrowser = prepared.directBrowser;', block + '\n  directBrowser = prepared.directBrowser;');
   assert.throws(() => loggingBeforeStartup(mutant), { code: 'ERR_ASSERTION' });
 });
 test('SA1D trace: creates a 0700 directory and 0600 file even under a permissive umask', t => {
@@ -127,7 +129,7 @@ test('SA1D broken variant caught: F22 preapproval reader without nlink', async t
 test('SA1D broken variant caught: F22 preapproval only checks before open', async t => {
   const { io } = readerFixture(t), original = io.fstatSync;
   io.fstatSync = fd => { const info = original(fd); info.nlink = 2; return info; };
-  const mutant = await moduleVariant(new URL('../plugins/sleight/lib/preapproved.mjs', import.meta.url), 'validate(opened, user.uid);', '');
+  const mutant = await moduleVariant(new URL('../plugins/sleight/lib/preapproved.mjs', import.meta.url), 'validate(opened, uid);', '');
   assert.throws(() => assert.throws(() => mutant.loadPreapproved(io), /link/i), { code: 'ERR_ASSERTION' });
 });
 for (const [name, before, after, check] of [

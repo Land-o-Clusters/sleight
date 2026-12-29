@@ -114,3 +114,27 @@ of the Shift press and release after an AX write, exact window identity, and poi
 observations. Chess needs an uncovered move with a board readback, covered-point refusal or proven
 same-element relocation, and a stacked same-app window case. A posted sequence alone is unverified.
 Foreground fallback trials need the architecture lane's authorized away window. This lane ran none.
+
+
+## Semantic hover on Glide
+
+Glide has a reversible Accessibility alternate UI transaction for controls that advertise both
+`AXShowAlternateUI` and `AXShowDefaultUI`, with a fresh Boolean `AXAlternateUIVisible=false` state.
+Production qualification remains closed until the architect records live evidence. Unsupported controls
+are refused by name and reason. General hover parity, G6, remains open. Real-pointer hover stays disabled.
+
+The transaction keeps one global HID witness from the person token, requires 2 seconds of idle,
+and cancels on any physical input, including input in another app. It never moves or restores the
+pointer or focus. It checks the retained target, ancestors, process, window, exposure, approval,
+lease, Pause, Stop and secure-input state. Capture holds the artwork hidden and uses the bound window
+only. Tooltips outside that window are unobserved. Coordinate targets use pixels in the retained, delivered
+window capture. A lost reveal reply is unknown and requires a read
+before any retry. Cleanup restores only the alternate UI this transaction attempted to reveal, once,
+and refuses further target writes after person takeover or identity loss.
+
+`bench/glide-hover-smoke.mjs --dry-run` validates the AppKit, WKWebView and optional local Electron plan
+without apps, input, capture or locks. The architect runs the live command with 3 trials at
+1500 ms per available surface. An additional authenticated Stop-control trial checks cancellation,
+while an owned foreground fixture samples pointer, focus and Space changes. All fixture children are
+collected before the live lock is released. A person's click on Stop needs a separate measurement.
+Window images need visual review before hover is qualified. No general CSS, menu or tooltip parity is claimed.

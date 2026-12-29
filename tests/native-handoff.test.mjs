@@ -1,3 +1,4 @@
+import { stallHost } from './helpers/replay-stall.mjs';
 import { modCall } from './fixtures/mod-attribution.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import test from 'node:test';
@@ -215,8 +216,31 @@ for (const remoteApprovals of ['0', '1']) for (const [name, read] of [
   assert.equal(f.inputLease.owned.size, 0);
 });
 
+async function checkNativeSettlement(t, f, mode) {
+  const settled = () => {
+    assert.equal(f.received.filter(row => row.id === 'handoff').length, 1);
+    assert.equal(f.cards.length, 1);
+    assert.deepEqual(f.dismissed, [f.cards[0].id]);
+    assert.equal(f.outbound.filter(row => row.params?.name === 'js').length, 1, 'no fresh engine read');
+    assert.equal(f.inputLease.owned.size, 0);
+  };
+  await tick();
+  settled();
+  f.answer('continue');
+  await tick();
+  settled();
+  // Allow work queued by both settlement and late Continue to schedule
+  // timers. Expiry has already spent 20 ms of the original 35 ms window.
+  for (let ms = 0; ms < (mode === 'expiry' ? 15 : 10); ms++) {
+    t.mock.timers.tick(1);
+    await tick();
+  }
+  settled();
+}
+
 for (const mode of ['cancel', 'expiry', 'turn-end', 'engine-end', 'host-cancel'])
 test(`away native ${mode} cancels the retained card without replying twice`, async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
   const f = await fixture(t, { handoffTimeoutMs: mode === 'expiry' ? 20 : 1000,
     remoteApprovals: { presence: async () => ({ locked: true, idleSeconds: 0 }) } });
   f.send(rpc('handoff', 'app_handoff')); await tick();
@@ -225,12 +249,26 @@ test(`away native ${mode} cancels the retained card without replying twice`, asy
   if (mode === 'turn-end') f.send(rpc('end', 'turn_ended'));
   if (mode === 'engine-end') f.relay.engineEnded('Fixture engine exited.');
   if (mode === 'host-cancel') f.send({ method: 'notifications/cancelled', params: { requestId: 'handoff' } });
-  await new Promise(resolve => setTimeout(resolve, mode === 'expiry' ? 35 : 10));
-  f.answer('continue'); await tick();
-  assert.equal(f.outbound.filter(row => row.params?.name === 'js').length, 1);
+  assert.equal(f.cards.length, 1);
+  if (mode === 'expiry') {
+    await stallHost(60);
+    t.mock.timers.tick(20);
+  }
+  await checkNativeSettlement(t, f, mode);
+});
+
+test('cancelling a handoff aborts pending consent host preparation and releases the lease', async t => {
+  let preparing;
+  const f = await fixture(t, { handoffUi: ({ signal }) => new Promise((_, reject) => {
+    preparing = signal;
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  }) });
+  f.send(rpc('handoff', 'app_handoff')); await tick();
+  assert.equal(preparing.aborted, false);
+  f.send({ method: 'notifications/cancelled', params: { requestId: 'handoff' } }); await tick();
+  assert.equal(preparing.aborted, true);
+  assert.equal(f.cards.length, 0);
   assert.equal(f.inputLease.owned.size, 0);
-  assert.equal(f.received.filter(row => row.id === 'handoff').length, 1);
-  assert.equal(f.dismissed.length, 1);
 });
 
 test('cancelling native handoff during its presence read never presents a late card', async t => {
@@ -245,6 +283,7 @@ test('cancelling native handoff during its presence read never presents a late c
 });
 
 for (const mode of ['cancel', 'expiry', 'turn-end', 'normal-turn-end', 'engine-end', 'host-cancel']) test(`native ${mode} grants no acquisition`, async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
   const f = await fixture(t, { handoffTimeoutMs: mode === 'expiry' ? 20 : 1000 });
   f.send(rpc('handoff', 'app_handoff')); await tick();
   assert.equal(f.cards.length, 1);
@@ -254,13 +293,12 @@ for (const mode of ['cancel', 'expiry', 'turn-end', 'normal-turn-end', 'engine-e
   if (mode === 'normal-turn-end') f.send(rpc('end', 'turn_ended'));
   if (mode === 'engine-end') f.relay.engineEnded('Fixture engine exited.');
   if (mode === 'host-cancel') f.send({ method: 'notifications/cancelled', params: { requestId: 'handoff' } });
-  await new Promise(resolve => setTimeout(resolve, mode === 'expiry' ? 35 : 10));
-  assert.equal(f.outbound.filter(row => row.params?.name === 'js').length, 1, 'no fresh engine read');
-  assert.equal(f.inputLease.owned.size, 0);
+  if (mode === 'expiry') {
+    await stallHost(150);
+    t.mock.timers.tick(20);
+  }
+  await checkNativeSettlement(t, f, mode);
   assert.match(JSON.stringify(f.received.find(row => row.id === 'handoff')), mode === 'engine-end' ? /Fixture engine exited/ : /not resumed/i);
-  assert.equal(f.received.filter(row => row.id === 'handoff').length, 1);
-  f.answer('continue'); await tick();
-  assert.equal(f.outbound.filter(row => row.params?.name === 'js').length, 1);
   assert.ok(f.outbound.length >= before);
 });
 

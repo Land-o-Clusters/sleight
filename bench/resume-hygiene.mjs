@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { waitForBenchmark, benchmarkHeld, benchmarkStopCode } from './hold.mjs';
 import { beginWindowControl, finishWindows, quitLaunched } from './pass-hygiene.mjs';
+import { clearLiveLock, verifyRetainedLiveLock } from './live-lock.mjs';
 import { observePermission } from './real-permission.mjs';
 
 export async function resumeCleanup(receipt, { ownerAway = false, signal } = {}, {
@@ -21,6 +22,7 @@ export async function resumeCleanup(receipt, { ownerAway = false, signal } = {},
     if (!lock.isDirectory() || lock.dev !== data.lock.dev || lock.ino !== data.lock.ino) throw Error('Live lock ownership changed; refusing cleanup');
   };
   checkLock();
+  verifyRetainedLiveLock(lockPath, data.lock);
   const owner = receipt + '.resuming';
   mkdirSync(owner);
   try {
@@ -46,7 +48,7 @@ export async function resumeCleanup(receipt, { ownerAway = false, signal } = {},
     const complete = !held() && !result.deferred && !result.errors.length && !result.leftWindows.length && !data.fixtureCleanupUnconfirmed;
     writeFileSync(receipt, JSON.stringify({ ...data, leftWindows: result.leftWindows, lastCleanup: result, complete: false }, null, 2) + '\n', { mode: 0o600 });
     if (complete) {
-      checkLock(); rmdirSync(lockPath);
+      clearLiveLock(lockPath, { identity: data.lock });
       writeFileSync(receipt, JSON.stringify({ ...data, leftWindows: [], lastCleanup: result, complete: true }, null, 2) + '\n', { mode: 0o600 });
     }
     return { ...result, complete };

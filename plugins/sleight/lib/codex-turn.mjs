@@ -38,6 +38,10 @@ export function codexTurnClient(info) {
   return true;
 }
 
+// Whether Codex's own hook made this call. A model's call carries more than the thread id.
+export const codexHookCall = meta => !!meta && typeof meta === 'object' && !Array.isArray(meta) && typeof meta.threadId === 'string' &&
+  Object.keys(meta).every(key => HOOK_META.includes(key));
+
 // The hook's call, or undefined when anything about it isn't the hook's: { session, turn, text }.
 export function codexTurnFrame(params) {
   const args = params?.arguments, meta = params?._meta;
@@ -46,8 +50,7 @@ export function codexTurnFrame(params) {
   if (keys.length !== 4 || !['hook_event_name', 'session_id', 'turn_id', 'prompt'].every(key => Object.hasOwn(args, key))) return undefined;
   if (args.hook_event_name !== 'UserPromptSubmit' || typeof args.session_id !== 'string' || !UUID.test(args.session_id) ||
       typeof args.turn_id !== 'string' || !TURN.test(args.turn_id) || typeof args.prompt !== 'string') return undefined;
-  if (!meta || typeof meta !== 'object' || Array.isArray(meta) || !Object.keys(meta).every(key => HOOK_META.includes(key)) ||
-      typeof meta.threadId !== 'string' || meta.threadId.toLowerCase() !== args.session_id.toLowerCase()) return undefined;
+  if (!codexHookCall(meta) || meta.threadId.toLowerCase() !== args.session_id.toLowerCase()) return undefined;
   // A voice session's delegation reaches the hook as a prompt that quotes the voice model (core realtime_conversation.rs).
   const text = Buffer.byteLength(args.prompt) <= MAX_TEXT && !args.prompt.startsWith('<realtime_delegation>') ? args.prompt : '';
   return { session: args.session_id, turn: args.turn_id, text };

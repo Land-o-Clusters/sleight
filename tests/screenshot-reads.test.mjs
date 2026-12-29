@@ -8,12 +8,13 @@ import { trackTemp, removeTemp } from '../scripts/temp-leftovers.mjs';
 import { createRelay } from '../plugins/sleight/lib/relay.mjs';
 import { InputLease } from '../plugins/sleight/lib/input-lease.mjs';
 import { createReadCompactor, GUARD_MARK, GUARD_END } from '../plugins/sleight/lib/compact-reads.mjs';
+import { escapeTreeValue } from '../plugins/sleight/lib/repl/tree-value.mjs';
 
 const tree = rows => ['Window: "Draft", App: Fixture Editor.',
   '0 standard window Draft, URL: file:///tmp/draft', ...rows].join('\n');
 const pane = ['\t1 split group Document Pane', '\t\t2 scroll area', '\t3 text Value: Draft',
   '\t4 text field (settable) Value: 100%', '\t5 toggle button Bold, Value: off'];
-const note = 'sleight: the document area exposes no text values. Read the window with `nodeRepl.emitImage(await app.getScreenshot())`.';
+const note = 'sleight: the document area exposes no text values. Read the window with `await app.getScreenshot()`.';
 const text = value => ({ type: 'text', text: value });
 const read = (c, value, options) => c.process([text(value)], options);
 const output = content => content.map(item => item.text ?? '').join('\n');
@@ -61,6 +62,14 @@ test('text inside the document area makes the screenshot hint unnecessary', () =
     '\t\t2 static text alpha', '\t\t2 text alpha', '\t\t2 text entry area Value: <redacted>']) {
     const value = tree([pane[0], row, ...pane.slice(2)]);
     assert.deepEqual(read(createReadCompactor({ screenshotReads: true }), value), [text(value)], row);
+  }
+});
+
+test('escaped whitespace-only document Values remain blank, while literal backslash-n is text', () => {
+  for (const [value, blank] of [['\n', true], ['\t', true], ['\r\n\t ', true], [String.raw`\n`, false], ['text\n', false]]) {
+    const document = tree([pane[0], '\t\t2 text entry area Value: ' + escapeTreeValue(value), ...pane.slice(2)]);
+    const result = read(createReadCompactor({ screenshotReads: true }), document);
+    assert.equal(result.some(item => item.text === note), blank, JSON.stringify(value));
   }
 });
 
@@ -145,32 +154,13 @@ test('a prior textless observation does not add hints to unrelated results or co
   assert.doesNotMatch(output(read(c, GUARD_MARK + value + GUARD_END)), /Read the window with/);
 });
 
-test('screenshot reads default on and only the A/B zero turns them off', () => {
-  const original = process.env.SLEIGHT_SCREENSHOT_READS;
-  try {
-    for (const value of [undefined, '0', '1', 'false', '']) {
-      if (value === undefined) delete process.env.SLEIGHT_SCREENSHOT_READS;
-      else process.env.SLEIGHT_SCREENSHOT_READS = value;
-      assert.equal(output(read(createReadCompactor(), tree(pane))).includes(note), value !== '0');
-    }
-  } finally {
-    if (original === undefined) delete process.env.SLEIGHT_SCREENSHOT_READS;
-    else process.env.SLEIGHT_SCREENSHOT_READS = original;
-  }
-});
-
-for (const setting of ['SLEIGHT_SCREENSHOT_READS', 'SLEIGHT_TEXTLESS_HINT']) for (const flag of [undefined, '0']) for (const mismatch of [false, true]) test(`the relay associates screenshot-only results and preserves the independent hint switch: ${setting}=${flag}, mismatch=${mismatch}`, async t => {
+for (const mismatch of [false, true]) test(`the relay associates screenshot-only results with their window, mismatch=${mismatch}`, async t => {
   const directory = trackTemp(mkdtempSync('/tmp/sleight-fl1-'));
   const streams = Array.from({ length: 4 }, () => new PassThrough());
   const [clientIn, clientOut, serverIn, serverOut] = streams, replies = [];
   clientOut.on('data', bytes => replies.push(...bytes.toString().trim().split('\n').map(JSON.parse)));
-  const previous = process.env[setting];
-  if (flag === undefined) delete process.env[setting];
-  else process.env[setting] = flag;
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, changeReview: false,
     inputLease: new InputLease({ directory, holder: 'fl1-fixture' }) });
-  if (previous === undefined) delete process.env[setting];
-  else process.env[setting] = previous;
   t.after(() => { relay.dispose(); for (const stream of streams) stream.destroy(); removeTemp(directory); });
   const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
   const call = async (id, code, content, appId = 'example.fixture') => {
@@ -186,7 +176,7 @@ for (const setting of ['SLEIGHT_SCREENSHOT_READS', 'SLEIGHT_TEXTLESS_HINT']) for
   await call(2, 'nodeRepl.emitImage(await app.getScreenshot())', [{ type: 'image', mimeType: 'image/png', data: 'fixture' }], mismatch ? 'example.other' : 'example.fixture');
   const result = await call(3, 'await app.getAXState()', [text(GUARD_MARK + tree(pane) + GUARD_END)]);
   assert.equal(result?.isError, undefined);
-  assert.equal(/Read the window with/.test(output(result.content)), (setting !== 'SLEIGHT_TEXTLESS_HINT' || flag !== '0') && mismatch);
+  assert.equal(/Read the window with/.test(output(result.content)), mismatch);
 });
 
 test('windows with one title and no URL keep separate hint and screenshot state when the tree carries an ID', () => {

@@ -1,0 +1,242 @@
+[
+  {
+    "target": "form-travel",
+    "opener": "Country",
+    "option": "Japan",
+    "openerIndex": 32,
+    "placeholderIndex": 33,
+    "menuIndex": 61,
+    "source": {
+      "ax": "ax/ax-44462-70480D04-8DB6-4E3D-AC38-F7D22C542302.jsonl",
+      "transcript": "safari-haiku-form-travel-G-r1/transcript.jsonl",
+      "transcriptLines": [
+        150,
+        157
+      ],
+      "trace": "safari-haiku-form-travel-G-r1/observations/tasks/form-travel/trace-44386.jsonl",
+      "traceLines": [
+        193,
+        194,
+        195,
+        196
+      ]
+    },
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=44336",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (collapsed) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=44336",
+      "\t\t\t\t\t\t\t\t\t32 pop up button (focused, expanded) Country, Value: Choose a country",
+      "\t\t\t\t\t\t\t\t\t\t33 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t61 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t62 menu item (selected, collapsed) Choose a country, ID: _popUpItemAction:",
+      "\t\t\t\t\t63 menu item (selectable, collapsed) Canada, ID: _popUpItemAction:",
+      "\t\t\t\t\t64 menu item (selectable, collapsed) Chile, ID: _popUpItemAction:",
+      "\t\t\t\t\t65 menu item (selectable, collapsed) Japan, ID: _popUpItemAction:",
+      "\t\t\t\t\t66 menu item (selectable, collapsed) Kenya, ID: _popUpItemAction:",
+      "\t\t\t\t\t67 menu item (selectable, collapsed) Norway, ID: _popUpItemAction:",
+      "\t\t\t\t\t68 menu item (selectable, collapsed) Portugal, ID: _popUpItemAction:"
+    ],
+    "maps": [
+      {
+        "line": 73,
+        "readId": 73,
+        "request": 233,
+        "nodes": [
+          {"index": 4, "parent": 3, "role": "AXGroup", "actions": [], "enabled": true},
+          {"index": 32, "parent": 27, "role": "AXPopUpButton", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible"], "selected": false, "enabled": true},
+          {"index": 33, "parent": 32, "role": "AXMenu", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible", "AXCancel"], "selected": false, "enabled": true}
+        ]
+      },
+      {
+        "line": 74,
+        "readId": 74,
+        "request": 235,
+        "nodes": [
+          {"index": 4, "parent": 3, "role": "AXGroup", "actions": [], "enabled": true},
+          {"index": 32, "parent": 27, "role": "AXPopUpButton", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible"], "selected": false, "enabled": true},
+          {"index": 33, "parent": 32, "role": "AXMenu", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible", "AXCancel"], "selected": false, "enabled": true},
+          {"index": 61, "parent": 4, "role": "AXMenu", "actions": ["AXCancel"], "selected": false, "enabled": true},
+          {"index": 62, "parent": 61, "role": "AXMenuItem", "selected": true, "enabled": true},
+          {"index": 63, "parent": 61, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 64, "parent": 61, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 65, "parent": 61, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 66, "parent": 61, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 67, "parent": 61, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 68, "parent": 61, "role": "AXMenuItem", "selected": false, "enabled": true}
+        ]
+      }
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T14:06:50.815Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":235,\"stage\":1,\"read\":73,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T14:06:50.918Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":235,\"stage\":2,\"read\":74,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T14:06:50.918Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-candidates\",\"version\":1,\"call\":235,\"before\":73,\"read\":74,\"beforeChild\":6,\"afterChild\":6,\"sameChild\":-1,\"menus\":2,\"openers\":1,\"beforeRaw\":3,\"afterRaw\":3,\"beforeProjected\":3,\"afterProjected\":3}}",
+      "{\"t\":\"2026-12-05T14:06:50.918Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":235,\"reason\":5}}"
+    ]
+  },
+  {
+    "target": "survey-p09",
+    "opener": "How many times?",
+    "option": "3 times",
+    "openerIndex": 164,
+    "placeholderIndex": 165,
+    "menuIndex": 173,
+    "source": {
+      "ax": "ax/ax-45568-8A2E60C8-882A-43B2-B6B3-D2E6FD1419F4.jsonl",
+      "transcript": "as3-safari-survey-p09-G-r1/transcript.jsonl",
+      "transcriptLines": [
+        400,
+        411
+      ],
+      "trace": "as3-safari-survey-p09-G-r1/observations/tasks/survey-p09/trace-45518.jsonl",
+      "traceLines": [
+        376,
+        377,
+        378,
+        379
+      ]
+    },
+    "before": [
+      "+ \t\t\t\t\t\t\t\t\t\t164 pop up button (collapsed) How many times?, Value: Choose",
+      "+ \t\t\t\t\t\t\t\t\t\t\t165 menu (collapsed) Secondary Actions: cancel"
+    ],
+    "after": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=45480",
+      "\t\t\t\t\t\t\t\t\t\t164 pop up button (focused, expanded) How many times?, Value: Choose",
+      "\t\t\t\t\t\t\t\t\t\t\t165 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t173 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t174 menu item (selected, collapsed) Choose, ID: _popUpItemAction:",
+      "\t\t\t\t\t175 menu item (selectable, collapsed) Once, ID: _popUpItemAction:",
+      "\t\t\t\t\t176 menu item (selectable, collapsed) Twice, ID: _popUpItemAction:",
+      "\t\t\t\t\t177 menu item (selectable, collapsed) 3 times, ID: _popUpItemAction:",
+      "\t\t\t\t\t178 menu item (selectable, collapsed) 4 or more times, ID: _popUpItemAction:"
+    ],
+    "maps": [
+      {
+        "line": 105,
+        "readId": 105,
+        "request": 326,
+        "nodes": [
+          {"index": 4, "parent": 3, "role": "AXGroup", "actions": [], "enabled": true},
+          {"index": 164, "parent": 161, "role": "AXPopUpButton", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible"], "selected": false, "enabled": true},
+          {"index": 165, "parent": 164, "role": "AXMenu", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible", "AXCancel"], "selected": false, "enabled": true}
+        ]
+      },
+      {
+        "line": 106,
+        "readId": 106,
+        "request": 329,
+        "nodes": [
+          {"index": 4, "parent": 3, "role": "AXGroup", "actions": [], "enabled": true},
+          {"index": 164, "parent": 161, "role": "AXPopUpButton", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible"], "selected": false, "enabled": true},
+          {"index": 165, "parent": 164, "role": "AXMenu", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible", "AXCancel"], "selected": false, "enabled": true},
+          {"index": 173, "parent": 4, "role": "AXMenu", "actions": ["AXCancel"], "selected": false, "enabled": true},
+          {"index": 174, "parent": 173, "role": "AXMenuItem", "selected": true, "enabled": true},
+          {"index": 175, "parent": 173, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 176, "parent": 173, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 177, "parent": 173, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 178, "parent": 173, "role": "AXMenuItem", "selected": false, "enabled": true}
+        ]
+      }
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T14:11:47.744Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":329,\"stage\":1,\"read\":105,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T14:11:47.936Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":329,\"stage\":2,\"read\":106,\"firstRead\":0,\"complete\":1,\"expandedMenus\":2,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T14:11:47.936Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-candidates\",\"version\":1,\"call\":329,\"before\":105,\"read\":106,\"beforeChild\":6,\"afterChild\":6,\"sameChild\":-1,\"menus\":2,\"openers\":1,\"beforeRaw\":3,\"afterRaw\":3,\"beforeProjected\":3,\"afterProjected\":3}}",
+      "{\"t\":\"2026-12-05T14:11:47.936Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-proof\",\"version\":1,\"call\":329,\"reason\":5}}"
+    ]
+  },
+  {
+    "target": "cc-dropdown-safari",
+    "opener": "Region",
+    "option": "Coast",
+    "openerIndex": 13,
+    "placeholderIndex": null,
+    "menuIndex": 20,
+    "source": {
+      "ax": "ax/ax-48295-B4BA2899-A8EE-42DD-992F-FD8374EC3396.jsonl",
+      "transcript": "cc-haiku-cc-dropdown-safari-G-r1/transcript.jsonl",
+      "transcriptLines": [
+        8,
+        12
+      ],
+      "trace": "cc-haiku-cc-dropdown-safari-G-r1/observations/tasks/cc-dropdown-safari/trace-48277.jsonl",
+      "traceLines": [
+        70,
+        75,
+        76,
+        77,
+        80,
+        151,
+        153,
+        156,
+        158
+      ]
+    },
+    "before": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=48258",
+      "\t\t\t\t\t\t\t\t\t13 pop up button (collapsed) Region, Value: Choose a region"
+    ],
+    "after": [
+      "\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=48258",
+      "\t\t\t\t\t\t\t\t\t13 pop up button (expanded) Region, Value: Choose a region",
+      "\t\t\t\t20 menu (expanded) Secondary Actions: cancel",
+      "\t\t\t\t\t21 menu item (selected, collapsed) Choose a region, ID: _popUpItemAction:",
+      "\t\t\t\t\t22 menu item (selectable, collapsed) Coast, ID: _popUpItemAction:",
+      "\t\t\t\t\t23 menu item (selectable, collapsed) Forest, ID: _popUpItemAction:"
+    ],
+    "maps": [
+      {
+        "line": 4,
+        "readId": 4,
+        "request": 26,
+        "windowId": "374264",
+        "nodes": [
+          {"index": 4, "parent": 3, "role": "AXGroup", "actions": [], "enabled": true},
+          {"index": 13, "parent": 11, "role": "AXPopUpButton", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible"], "selected": false, "enabled": true}
+        ]
+      },
+      {
+        "line": 5,
+        "readId": 5,
+        "request": 28,
+        "windowId": "374264",
+        "nodes": [
+          {"index": 4, "parent": 3, "role": "AXGroup", "actions": [], "enabled": true},
+          {"index": 13, "parent": 11, "role": "AXPopUpButton", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible"], "selected": false, "enabled": true},
+          {"index": 20, "parent": 4, "role": "AXMenu", "actions": ["AXCancel"], "selected": false, "enabled": true},
+          {"index": 21, "parent": 20, "role": "AXMenuItem", "selected": true, "enabled": true},
+          {"index": 22, "parent": 20, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 23, "parent": 20, "role": "AXMenuItem", "selected": false, "enabled": true}
+        ]
+      },
+      {
+        "line": 6,
+        "readId": 6,
+        "request": 30,
+        "windowId": "374264",
+        "nodes": [
+          {"index": 4, "parent": 3, "role": "AXGroup", "actions": [], "enabled": true},
+          {"index": 13, "parent": 11, "role": "AXPopUpButton", "actions": ["AXPress", "AXShowMenu", "AXScrollToVisible"], "selected": false, "enabled": true},
+          {"index": 20, "parent": 4, "role": "AXMenu", "actions": ["AXCancel"], "selected": false, "enabled": true},
+          {"index": 21, "parent": 20, "role": "AXMenuItem", "selected": true, "enabled": true},
+          {"index": 22, "parent": 20, "role": "AXMenuItem", "selected": false, "enabled": true},
+          {"index": 23, "parent": 20, "role": "AXMenuItem", "selected": false, "enabled": true}
+        ]
+      }
+    ],
+    "trace": [
+      "{\"t\":\"2026-12-05T14:13:50.810Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":28,\"stage\":1,\"read\":4,\"firstRead\":0,\"complete\":1,\"expandedMenus\":0,\"expandedOpeners\":0,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T14:13:50.904Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-read\",\"version\":1,\"call\":28,\"stage\":2,\"read\":5,\"firstRead\":0,\"complete\":1,\"expandedMenus\":1,\"expandedOpeners\":1,\"liveProved\":0}}",
+      "{\"t\":\"2026-12-05T14:13:50.904Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-candidates\",\"version\":1,\"call\":28,\"before\":4,\"read\":5,\"beforeChild\":2,\"afterChild\":2,\"sameChild\":-1,\"menus\":1,\"openers\":1,\"beforeRaw\":0,\"afterRaw\":0,\"beforeProjected\":0,\"afterProjected\":0}}",
+      "{\"t\":\"2026-12-05T14:13:50.904Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-check\",\"version\":1,\"call\":28,\"read\":5,\"firstRead\":5,\"step\":1,\"result\":0}}",
+      "{\"t\":\"2026-12-05T14:13:51.020Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-check\",\"version\":1,\"call\":30,\"read\":6,\"firstRead\":5,\"step\":6,\"result\":1,\"detail\":2}}",
+      "{\"t\":\"2026-12-05T14:14:22.735Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-check\",\"version\":1,\"call\":143,\"read\":42,\"firstRead\":35,\"step\":14,\"result\":2}}",
+      "{\"t\":\"2026-12-05T14:14:22.736Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"ax-refusal\",\"version\":1,\"call\":143,\"operation\":7,\"kind\":1,\"site\":390097,\"ax\":-25200,\"attribute\":8}}",
+      "{\"t\":\"2026-12-05T14:14:24.222Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"safari-popup-check\",\"version\":1,\"call\":160,\"read\":48,\"firstRead\":35,\"step\":14,\"result\":2}}",
+      "{\"t\":\"2026-12-05T14:14:24.222Z\",\"direction\":\"native-input\",\"msg\":{\"event\":\"ax-refusal\",\"version\":1,\"call\":160,\"operation\":0,\"kind\":1,\"site\":390097,\"ax\":-25200,\"attribute\":8}}"
+    ]
+  }
+]

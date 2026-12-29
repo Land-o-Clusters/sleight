@@ -16,7 +16,7 @@ function fixture(t) {
   const root = trackTemp(mkdtempSync(join(realpathSync(tmpdir()), 'sleight-package-cache-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const content = { 'host.mjs': 'export const value = 1;', 'native/peer-host.c': 'peer',
-    'native/consent-host.swift': 'consent', 'playwright-files.json': '{}',
+    'native/consent-host.swift': 'consent', 'native/character-stage.swift': 'stage', 'playwright-files.json': '{}',
     'skills/rules.md': 'trusted text', 'characters/preview.webp': 'inert preview' };
   for (const [path, bytes] of Object.entries(content)) {
     mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes);

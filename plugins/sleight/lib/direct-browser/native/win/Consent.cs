@@ -239,7 +239,7 @@ public sealed class ConsentInput : IDisposable
         cases["injected-source"] = !HardwareSource(2, 2, false);
         ConsentPolicy.Test(cases);
         // A memory DC measures actual Windows font metrics without constructing a Form or HWND.
-        int baseWidth = 0, baseHeight = 0;
+        int baseHeight = 0, baseWidth = 0, previousWidth = 0;
         foreach (uint dpi in new uint[] { 96, 120, 144, 192 }) using (var bitmap = new Bitmap(1, 1)) {
             bitmap.SetResolution(dpi, dpi);
             using (var g = Graphics.FromImage(bitmap)) {
@@ -248,15 +248,28 @@ public sealed class ConsentInput : IDisposable
                 using (var layout = new ConsentLayout(g, dpi, choices, new string('W', 512), instructions, ConsentWindow.KeyboardHelp)) {
                     var bounds = new Rectangle(System.Drawing.Point.Empty, layout.Size);
                     var rectangles = new[] { layout.Icon, layout.Brand, layout.Question, layout.Detail, layout.Feedback, layout.Instructions, layout.WordField }.Concat(layout.Buttons).ToArray();
-                    cases["layout-bounds-" + dpi] = rectangles.All(r => r.Width > 0 && r.Height > 0 && bounds.Contains(r));
-                    cases["layout-labels-" + dpi] = choices.Select((c, n) => TextRenderer.MeasureText(g, ConsentCard.Label(c), layout.Small, Size.Empty, ConsentLayout.LabelFlags).Width + 2 * layout.Padding <= layout.Buttons[n].Width).All(x => x);
-                    cases["layout-text-" + dpi] = TextRenderer.MeasureText(g, instructions, layout.Small, new Size(layout.Instructions.Width, Int32.MaxValue), ConsentLayout.TextFlags & ~TextFormatFlags.EndEllipsis).Height <= layout.Instructions.Height &&
-                        TextRenderer.MeasureText(g, ConsentWindow.KeyboardHelp, layout.Small, new Size(layout.Feedback.Width, Int32.MaxValue), ConsentLayout.TextFlags & ~TextFormatFlags.EndEllipsis).Height <= layout.Feedback.Height;
+                    cases["layout-bounds-" + dpi] = rectangles.All(r => r.Width > 0 && r.Height > 0 && bounds.Contains(r)) &&
+                        !rectangles.Where((r, i) => rectangles.Skip(i + 1).Any(other => r.IntersectsWith(other))).Any();
+                    cases["layout-labels-" + dpi] = choices.Select((c, n) => {
+                        var label = TextRenderer.MeasureText(g, ConsentCard.Label(c), layout.Small, Size.Empty, ConsentLayout.LabelFlags);
+                        return label.Width + 2 * layout.Padding <= layout.Buttons[n].Width && label.Height <= layout.Buttons[n].Height;
+                    }).All(x => x);
+                    Func<string, Rectangle, bool> fits = (text, area) => {
+                        var size = TextRenderer.MeasureText(g, text, layout.Small, new Size(area.Width, Int32.MaxValue),
+                            ConsentLayout.TextFlags & ~TextFormatFlags.EndEllipsis);
+                        return size.Width <= area.Width && size.Height <= area.Height;
+                    };
+                    cases["layout-text-" + dpi] = fits(instructions, layout.Instructions) && fits(ConsentWindow.KeyboardHelp, layout.Feedback);
                     cases["layout-hit-" + dpi] = layout.Buttons.Select((r, n) => layout.Hit(new System.Drawing.Point(r.Left + r.Width / 2, r.Top + r.Height / 2)) == n &&
                         layout.Hit(new System.Drawing.Point(r.Left, r.Bottom)) == -1).All(x => x) && layout.Hit(layout.WordField.Location) == -1;
-                    if (dpi == 96) { baseWidth = layout.Size.Width; baseHeight = layout.Size.Height; }
+                    if (dpi == 96) { baseHeight = layout.Size.Height; baseWidth = layout.Size.Width; }
                     double scale = dpi / 96.0;
-                    cases["layout-scale-" + dpi] = Math.Abs(layout.Size.Width / (double)baseWidth - scale) < 0.15 && Math.Abs(layout.Size.Height / (double)baseHeight - scale) < 0.2;
+                    // GDI rounding can widen the card. Keep the lower scale bound and
+                    // require that increasing DPI never takes space away from the text.
+                    cases["layout-scale-" + dpi] = layout.Size.Width >= previousWidth &&
+                        layout.Size.Width / (double)baseWidth >= scale - 0.15 &&
+                        Math.Abs(layout.Size.Height / (double)baseHeight - scale) < 0.2;
+                    previousWidth = layout.Size.Width;
                 }
             }
         }
@@ -298,6 +311,7 @@ public sealed class ConsentInput : IDisposable
                 cases["layout-work-area-width"] = layout.Size.Width == 640;
             }
         }
+        foreach (var pair in cases) if (!pair.Value) Console.Error.WriteLine("SELFTEST_FAILED " + pair.Key);
         if (cases.Values.Any(x => !x)) throw new FrameFault(); Program.Write(J.Map("ok", true, "cases", cases));
     }
 }

@@ -64,10 +64,27 @@ function ownHost(app) {
 // (2026-10-08). So it starts only after IDLE_S without any input, waits up to
 // WAIT_S for that, and checks for keys typed once it has taken focus.
 const IDLE_S = 2, WAIT_S = 10, PRESS_BUDGET_MS = 20000;
-const sinceInput = type => $.CGEventSourceSecondsSinceLastEventType(1, type); // HID system state
+// Standalone JXA helpers share this read (checked by presence-clocks). Quartz HID answers unless it is stuck: over 5 s
+// older than both HIDIdleTime and the session. sleight's typing restarts HIDIdleTime but not the session, and other
+// software's posts do the opposite (live, 2026-12-22), so a stuck Mac takes the older of the two.
+function deviceIdleSeconds(type = 0xFFFFFFFF) {
+  const age = (state, of = 0xFFFFFFFF) => $.CGEventSourceSecondsSinceLastEventType(state, of);
+  const hid = age(1), session = age(0), own = type === 0xFFFFFFFF ? hid : age(1, type);
+  const seen = type === 0xFFFFFFFF ? session : age(0, type);
+  let device; // left unread, the answer is 0: input now
+  try {
+    ObjC.import('IOKit');
+    const service = $.IOServiceGetMatchingService(0, $.IOServiceMatching('IOHIDSystem'));
+    if (service) try { device = (ObjC.unwrap($.IORegistryEntryCreateCFProperty(service, $('HIDIdleTime'), null, 0)) ?? NaN) / 1e9; }
+    finally { $.IOObjectRelease(service); }
+  } catch (_) {}
+  if (![hid, session, device, own, seen].every(n => Number.isFinite(n) && n >= 0)) return 0;
+  return hid > session + 5 && hid > device + 5 ? Math.max(device, seen) : own;
+}
+
 function waitForIdle() {
   for (let waited = 0; ;) {
-    const idle = sinceInput(0xFFFFFFFF); // any input
+    const idle = deviceIdleSeconds();
     if (idle >= IDLE_S) return;
     const step = Math.max(0.2, IDLE_S - idle);
     if (waited + step > WAIT_S) {
@@ -77,7 +94,7 @@ function waitForIdle() {
     waited += step;
   }
 }
-const typedSince = startedAt => sinceInput(10) <= (Date.now() - startedAt) / 1000; // key down
+function typedSince(startedAt) { return deviceIdleSeconds(10) <= (Date.now() - startedAt) / 1000; } // key down
 
 function windows(onScreenOnly) {
   const options = onScreenOnly ? $.kCGWindowListOptionOnScreenOnly : $.kCGWindowListOptionAll;
@@ -101,7 +118,7 @@ const inside = (b, p) => p.x >= b.X && p.x < b.X + b.Width && p.y >= b.Y && p.y 
 // Windows that are never cover: the engine's own overlay, and the ghost hand's panel (any layer), whose
 // host pid the launcher sends as handPid. The panel ignores mouse events, so a drop passes through it.
 let handPid = 0;
-let dp7 = true, dp2 = true;
+let dp2 = true;
 // The launcher enables these only with SLEIGHT_TRACE. Uptime is monotonic and shared
 // across helper processes. End means the phase unwound, including a thrown error.
 let tracePhases = false;
@@ -245,6 +262,7 @@ function requireAncestor(el, win, message = 'the focused text selection is outsi
   for (let depth = 0; depth < 64; depth++) {
     if ($.CFEqual(el.reference, win.reference)) return;
     const role = el.role();
+    if (role === 'AXSecureTextField' || attempt(() => el.subrole(), '') === 'AXSecureTextField') throw new Error('secure text fields cannot be moved');
     if (labelValue && TEXT_INPUT_ROLES.includes(role)) throw new Error('drag label moved into a text input or document; read the window again');
     if (contentOnly && (role === 'AXToolbar' || /^AX(?:Close|Minimize|Zoom|FullScreen|TitleBar)/.test(attempt(() => el.subrole(), '')))) {
       throw new Error('drag element moved into window chrome outside the content; read the window again');
@@ -320,7 +338,7 @@ function semanticPoints(request, pid, win, main, knownElements, endpoint, window
           range.location + range.length > field.value.length) throw new Error('line range is unavailable');
       const line = field.value.slice(range.location, range.location + range.length).replace(/[\r\n]+$/, '');
       if (!line.length) {
-        if (!dp7 || !destination || !/^(?:\r?\n)?$/.test(field.value.slice(range.location, range.location + range.length))) {
+        if (!destination || !/^(?:\r?\n)?$/.test(field.value.slice(range.location, range.location + range.length))) {
           throw new Error('line has no final glyph; read the window and choose another target');
         }
         const r = field.area.rect(range.location, range.length);
@@ -366,7 +384,10 @@ function axPair(value, type) {
   return type === 1 ? [s.x, s.y] : [s.width, s.height];
 }
 function axElement(el) {
-  const scalar = name => ObjC.unwrap(axAttribute(el, name));
+  const scalar = name => {
+    if (['AXValue', 'AXSelectedText', 'AXSelectedTextRange'].includes(name)) readableText(el);
+    return ObjC.unwrap(axAttribute(el, name));
+  };
   const geometry = (name, type) => {
     const pair = axPair(axAttribute(el, name), type);
     if (!pair) throw new Error('AX geometry is unavailable');
@@ -389,6 +410,18 @@ function axElement(el) {
       if (error) throw new Error(`AX ${name} failed (${error})`);
     } }) },
   };
+}
+// Check before asking for any text, including a selected range. Secure fields
+// and their descendants cannot supply an endpoint or a text snapshot.
+function readableText(el) {
+  for (let depth = 0; depth < 64; depth++) {
+    const role = ObjC.unwrap(axAttribute(el, 'AXRole'));
+    const subrole = attempt(() => ObjC.unwrap(axAttribute(el, 'AXSubrole')), '');
+    if (role === 'AXSecureTextField' || subrole === 'AXSecureTextField') throw new Error('secure text fields cannot be moved');
+    if (role === 'AXWindow') return;
+    el = axAttribute(el, 'AXParent');
+  }
+  throw new Error('text field parent path is incomplete');
 }
 function axWindow(pid, window) {
   const app = $.AXUIElementCreateApplication(pid);
@@ -617,9 +650,12 @@ function axTextArea(pid, point, reference) {
   const axValue = (type, nsvalue) => { const buf = $.malloc(32); try { nsvalue.getValue(buf); return $.AXValueCreate(type, buf); } finally { $.free(buf); } };
   const range = (location, length) => axValue(4, $.NSValue.valueWithRange($.NSMakeRange(location, length)));
   const described = ref => ObjC.unwrap(ObjC.castRefToObject(ref).description);
-  const get = (el, name) => { const out = Ref(); const err = $.AXUIElementCopyAttributeValue(el, $(name), out); if (err) throw axFailure(name, err); return out[0]; };
-  const ask = (el, name, arg) => { const out = Ref(); const err = $.AXUIElementCopyParameterizedAttributeValue(el, $(name), arg, out); if (err) throw axFailure(name, err); return out[0]; };
-  const set = (el, name, v) => { dragStopCheck(); const err = $.AXUIElementSetAttributeValue(el, $(name), v); if (err) throw new Error(`AX write of ${name} failed (${err})`); };
+  const get = (el, name) => {
+    if (['AXValue', 'AXSelectedText', 'AXSelectedTextRange'].includes(name)) readableText(el);
+    const out = Ref(); const err = $.AXUIElementCopyAttributeValue(el, $(name), out); if (err) throw axFailure(name, err); return out[0];
+  };
+  const ask = (el, name, arg) => { readableText(el); const out = Ref(); const err = $.AXUIElementCopyParameterizedAttributeValue(el, $(name), arg, out); if (err) throw axFailure(name, err); return out[0]; };
+  const set = (el, name, v) => { dragStopCheck(); readableText(el); const err = $.AXUIElementSetAttributeValue(el, $(name), v); if (err) throw new Error(`AX write of ${name} failed (${err})`); };
   const app = $.AXUIElementCreateApplication(pid);
   const hit = Ref();
   // An app element hit-tests only that app's windows, so a covering app doesn't matter.
@@ -669,7 +705,7 @@ function dropIndex(area, p, text) {
   const onRow = r => r && p.y >= r.Y && p.y < r.Y + r.Height;
   const validRect = r => r && ['X', 'Y', 'Width', 'Height'].every(key => Number.isFinite(r[key])) && r.Width >= 0 && r.Height > 0;
   const refusal = 'cannot find where the drop point falls in the text; nothing was changed';
-  const bounds = dp7 && area.bounds ? attempt(() => area.bounds(), null) : undefined;
+  const bounds = area.bounds ? attempt(() => area.bounds(), null) : undefined;
   if (bounds !== undefined && (!validRect(bounds) || bounds.Width <= 0 || !inside(bounds, p))) throw new Error(refusal);
   const noValue = fn => {
     try { return fn(); } catch (error) { if (error?.code === 'USER_STOPPED') throw error; if (error?.axCode !== -25212) throw error; return null; }
@@ -680,7 +716,7 @@ function dropIndex(area, p, text) {
   };
   const { index, r } = hit(p);
   if (onRow(r) && p.x >= r.X && p.x < r.X + r.Width) return p.x < r.X + r.Width / 2 ? index : index + 1;
-  const count = dp7 && bounds && area.characterCount ? attempt(() => area.characterCount(), null) : null;
+  const count = bounds && area.characterCount ? attempt(() => area.characterCount(), null) : null;
   const validRange = range => range && Number.isSafeInteger(range.location) && Number.isSafeInteger(range.length) &&
     range.location >= 0 && range.length >= 0 && Number.isSafeInteger(range.location + range.length) &&
     (text === undefined || range.location + range.length <= text.length);
@@ -693,7 +729,7 @@ function dropIndex(area, p, text) {
     const rect = attempt(() => area.rect(range.location, range.length), null);
     return validRect(rect) ? { range, rect } : null;
   };
-  if (dp7 && bounds && area.characterCount) {
+  if (bounds && area.characterCount) {
     // The final logical character may be near the top of a second column.
     // Require the point to overlap that line's horizontal span, not an earlier column.
     // FM6: use AX ranges and bounds only; supplied text contributes its length alone.
@@ -733,7 +769,7 @@ function dropIndex(area, p, text) {
       return end;
     }
   }
-  if (dp7 && area.lineForIndex && area.lineRange) {
+  if (area.lineForIndex && area.lineRange) {
     // Find a glyph above the empty row, then follow consecutive blank AX lines.
     // Only geometry and line ranges locate the endpoint. A caret at (0, 0),
     // a gap between rows, and space below the final row do not prove a drop.
@@ -846,7 +882,8 @@ function accessibilityMove(area, snapshot, end, window) {
   return finish({ textChanged: true, spaceInserted: insertion.spaceInserted });
 }
 
-function findApp(name) {
+// expectedAppId: the saved list allowed this drag under that bundle ID, though Claude used the app's name.
+function findApp(name, expectedAppId) {
   const apps = $.NSWorkspace.sharedWorkspace.runningApplications;
   for (let i = 0; i < apps.count; i++) {
     const a = apps.objectAtIndex(i);
@@ -855,6 +892,7 @@ function findApp(name) {
     if (ObjC.unwrap(a.localizedName) === name || id === name || path === name) {
       const own = ownHost(a);
       if (own) throw new Error(own);
+      if (expectedAppId && id !== expectedAppId) throw new Error(`The running ${name} isn't the saved app ${expectedAppId}, so nothing was done.`);
       return a;
     }
   }
@@ -1117,7 +1155,7 @@ function accessibilityCrossWindowMove(sourceArea, destinationArea, source, desti
     throw new Error('text or selection changed before the move; read both windows again');
   }
   const baseline = Math.max(before.lastIndexOf('\n', sel.location - 1), before.lastIndexOf('\r', sel.location - 1)) + 1;
-  if (sourceArea.hasAttributes(sel.location, sel.length, baseline)) throw new Error('selected text carries formatting; use the guarded posted or foreground drag');
+  if (sourceArea.hasAttributes(sel.location, sel.length, baseline)) throw new Error('selected text carries formatting');
   const dest = dropIndex(destinationArea, end, other), word = source.selected;
   if (!Number.isSafeInteger(dest) || dest < 0 || dest > other.length) throw new Error('drop index is outside destination text');
   const { from: cutFrom, to: cutTo } = smartDeleteRange(before, sel.location, sel.length);
@@ -1200,14 +1238,14 @@ function accessibilityCrossWindowMove(sourceArea, destinationArea, source, desti
 }
 
 function runCrossWindow(request) {
-  const { app, from, to, holdMs = 500, steps = 25, settleMs = 1500 } = request;
-  let previous, saved, post, release, pressed = false, didPress = false, path = 'none', fallbackReason = null, a, b;
+  const { app, from, to, settleMs = 1500 } = request;
+  let previous, path = 'none', a, b;
   const started = Date.now(), progress = { wrote: false };
   try {
     if (!Number.isInteger(request.toWindowId) || request.toWindowId <= 0 || request.windowId === undefined || request.toWindowId === request.windowId) {
       throw new Error('toWindowId must name a different window of the same app and requires windowId');
     }
-    const target = findApp(app);
+    const target = findApp(app, request.expectedAppId);
     if (!target) throw new Error(`${app} isn't running`);
     const pid = target.processIdentifier, own = windows(true).filter(w => w.pid === pid && w.layer === 0);
     a = resolveWindow(own, request); b = resolveWindow(own, { ...request, windowId: request.toWindowId });
@@ -1246,19 +1284,19 @@ function runCrossWindow(request) {
     checkBoth(); verifySemantic();
     const points = { start: at(a.bounds, startState.from), end: at(b.bounds, endState.to) };
     const _sleightHand = dragHandFrame(pid, a, points.start, points.end);
-    const exposed = (list, sameAppOnly) => {
+    const exposed = list => {
       try {
-        exposedEndpoints(list, a, points, sameAppOnly, b);
+        exposedEndpoints(list, a, points, true, b);
       } catch (error) { if (error?.code === 'USER_STOPPED') throw error;
         if (error.systemOverlay) throw error;
         throw new Error(`${error.message}; tile the windows with Window > Move & Resize, then read again`);
       }
     };
-    try { exposed(checkBoth(), true); }
+    try { exposed(checkBoth()); }
     catch (error) { if (error?.code === 'USER_STOPPED') throw error;
       if (!dp2 || error.systemOverlay) throw error;
       raiseWindow(aw); // Same-app overlap still needs a raise and a fresh proof.
-      checkBoth(); verifySemantic(); exposed(checkBoth(), true);
+      checkBoth(); verifySemantic(); exposed(checkBoth());
     }
     const sourceInfo = dragContent(pid, aw, a.bounds, startState.from, startState.from);
     const sourcePoints = validatePoints(sourceInfo, a.bounds, startState.from, startState.from, app);
@@ -1274,91 +1312,39 @@ function runCrossWindow(request) {
         throw new Error('text or selection changed before input; read both windows again');
       }
     };
-    const validate = (foreground = false) => { const list = checkBoth(); verifySemantic(); unchanged(); exposed(list, !foreground); return list; };
+    const validate = () => { const list = checkBoth(); verifySemantic(); unchanged(); exposed(list); };
     const withinBudget = () => { if (Date.now() - started > PRESS_BUDGET_MS) throw new Error('reading both windows took too long to start a drag; read both windows again'); };
-    const list = validate();
-    const cover = coveringApp(list, a, points);
+    validate();
     if (typeof sleightPlaceHand === 'function') sleightPlaceHand(_sleightHand);
-    if (globalThis.SLEIGHT_ACCESSIBILITY_MOVE !== false) {
-      try {
-        withinBudget(); validate();
-        const outcome = inDragPhase('ax-move', () => accessibilityCrossWindowMove(axTextArea(pid, points.start, source.el.reference),
-          axTextArea(pid, points.end, destination.el.reference), source, destination, end, a, b, progress));
-        return JSON.stringify({ ok: !outcome.error, app, windowId: a.id, toWindowId: b.id, from, to, path: 'accessibility', _sleightHand,
-          ...(dp7 ? { fallbackReason: outcome.error ? `accessibility move failed: ${outcome.error}` : null } : {}), ...outcome });
-      } catch (error) { if (error?.code === 'USER_STOPPED') throw error;
-        if (error?.modifierReleaseFailed) { path = 'accessibility'; throw error; }
-        if (error?.axCode === -25204 && progress.wrote) { path = 'accessibility'; throw error; }
-        unchanged(); fallbackReason = `accessibility move unavailable: ${error.message || error}`;
-      }
-    }
-    if (dp7) {
-      fallbackReason ||= 'accessibility move unavailable: Accessibility text moves are disabled';
-      fallbackReason = fallbackReason.replace(/; use the guarded posted or foreground drag(?: to preserve it)?$/, '');
+    try {
+      withinBudget(); validate();
+      const outcome = inDragPhase('ax-move', () => accessibilityCrossWindowMove(axTextArea(pid, points.start, source.el.reference),
+        axTextArea(pid, points.end, destination.el.reference), source, destination, end, a, b, progress));
+      return JSON.stringify({ ok: !outcome.error, app, windowId: a.id, toWindowId: b.id, from, to, path: 'accessibility', _sleightHand,
+        fallbackReason: outcome.error ? `accessibility move failed: ${outcome.error}` : null, ...outcome });
+    } catch (error) { if (error?.code === 'USER_STOPPED') throw error;
+      if (error?.modifierReleaseFailed || error?.axCode === -25204 && progress.wrote) { path = 'accessibility'; throw error; }
+      unchanged();
+      // Posted drags between documents can copy the text, so there is no fallback.
+      const fallbackReason = `accessibility move unavailable: ${error.message || error}`;
       return JSON.stringify({ ok: false, app, windowId: a.id, toWindowId: b.id, from, to, path: 'none',
         fallbackReason, deliveryVerified: false, error: `${fallbackReason}; cross-window posting can copy text, so nothing was pressed` });
     }
-    if (dp2) { raiseWindow(aw); settleDrag(settleMs / 1000); validate(); }
-    let sequence;
-    if (!cover) try {
-      const build = backgroundBuilder(), event = (type, p) => build(type, p, a);
-      sequence = [event(5, points.start), event(1, points.start), ...Array.from({ length: steps }, (_, i) => event(6, {
-        x: points.start.x + (points.end.x - points.start.x) * (i + 1) / steps,
-        y: points.start.y + (points.end.y - points.start.y) * (i + 1) / steps,
-      })), event(2, points.end)];
-    } catch (error) { if (error?.code === 'USER_STOPPED') throw error; fallbackReason = `background unavailable: ${error.message || error}`; }
-    if (sequence) {
-      path = 'background'; withinBudget(); validate();
-      post = item => { $.CGEventSetTimestamp(item.event, $.NSProcessInfo.processInfo.systemUptime * 1e9); dragPostToPid(pid, item.event); };
-      release = sequence.at(-1);
-      let postingError;
-      try {
-        post(sequence[0]); dragPause(0.05);
-        if (coveringApp(validate(), a, points)) throw new Error('another app now covers a drag endpoint; background mouse-down was skipped');
-        pressed = true; didPress = true; inDragPhase('posted-press', () => post(sequence[1])); dragPause(holdMs / 1000);
-        for (const item of sequence.slice(2, -1)) { post(item); dragPause(0.02); }
-      } catch (error) { if (error?.code === 'USER_STOPPED') throw error; postingError = String(error.message || error); }
-      finally { if (pressed) { try { post(release); pressed = false; } catch (error) { if (error?.code === 'USER_STOPPED') throw error; throw new Error(`background release failed: ${error.message}; read both windows before continuing`); } } }
-      dragPause(0.2);
-      const outcome = finishCrossWindowDrop(source, destination, a, b);
-      if (outcome.textChanged || (postingError && didPress)) return JSON.stringify({ ok: !outcome.error && !postingError, app, windowId: a.id, toWindowId: b.id,
-        path, _sleightHand, ...outcome, ...(postingError ? { error: [outcome.error, postingError].filter(Boolean).join('; ') } : {}) });
-      fallbackReason = postingError ? `background unavailable before press: ${postingError}` : 'background text unchanged';
-    }
-    unchanged(); waitForIdle(); unchanged();
-    path = 'foreground'; saved = $.CGEventGetLocation($.CGEventCreate(null));
-    const focusedAt = Date.now();
-    target.activateWithOptions(0); raiseWindow(aw); settleDrag(settleMs / 1000);
-    validate(true); withinBudget();
-    post = e => dragPost($.kCGHIDEventTap, e);
-    const event = (type, p) => { const e = $.CGEventCreateMouseEvent(null, type, $.CGPointMake(p.x, p.y), $.kCGMouseButtonLeft); $.CGEventSetIntegerValueField(e, 1, 1); return e; };
-    post(event(5, points.start)); dragPause(0.05);
-    if (typedSince(focusedAt)) throw new Error('the user typed while the app was in front; nothing was pressed. Read both windows again and tell the user');
-    validate(true); release = event(2, points.start); pressed = true; didPress = true; inDragPhase('posted-press', () => post(event(1, points.start))); dragPause(holdMs / 1000);
-    for (let i = 1; i <= steps; i++) {
-      const p = { x: points.start.x + (end.x - points.start.x) * i / steps, y: points.start.y + (end.y - points.start.y) * i / steps };
-      release = event(2, p); post(event(6, p)); dragPause(0.02);
-    }
-    post(release); pressed = false; dragPause(0.2);
-    const outcome = finishCrossWindowDrop(source, destination, a, b);
-    if (typedSince(focusedAt)) outcome.error = [outcome.error, 'the user typed during the drag; read both windows again and tell the user'].filter(Boolean).join('; ');
-    return JSON.stringify({ ok: !outcome.error, app, windowId: a.id, toWindowId: b.id, from, to, path, fallbackReason, _sleightHand, ...outcome });
   } catch (error) {
     if (error?.code === 'USER_STOPPED') return JSON.stringify({ ok: false, code: 'USER_STOPPED', error: 'USER_STOPPED', path, deliveryVerified: false });
-    if (error?.modifierReleaseFailed) return JSON.stringify({ ok: false, path, fallbackReason, deliveryVerified: false, error: String(error.message || error) });
-    // A timed-out read after input or a text write proves nothing either way, as in the single-window path.
-    if ((didPress || progress.wrote) && error?.axCode === -25204) return JSON.stringify({ ok: false, path, fallbackReason, deliveryVerified: false,
+    if (error?.modifierReleaseFailed) return JSON.stringify({ ok: false, path, fallbackReason: null, deliveryVerified: false, error: String(error.message || error) });
+    // A timed-out read after a text write proves nothing either way, as in the single-window path.
+    if (progress.wrote && error?.axCode === -25204) return JSON.stringify({ ok: false, path, fallbackReason: null, deliveryVerified: false,
       error: `cannot verify the drop between window ${a?.id} (${a?.title}) and window ${b?.id} (${b?.title}); read both windows before continuing` });
-    return JSON.stringify({ ok: false, path, fallbackReason, deliveryVerified: false,
-      error: String(error.message || error) + (didPress || String(error.message).includes('nothing was pressed') ? '' : '; nothing was pressed') });
+    return JSON.stringify({ ok: false, path, fallbackReason: null, deliveryVerified: false,
+      error: String(error.message || error) + (String(error.message).includes('nothing was pressed') ? '' : '; nothing was pressed') });
   } finally {
-    if (pressed && post) attempt(() => post(release));
-    if (saved && !dragStopped()) attempt(() => $.CGWarpMouseCursorPosition(saved));
-    if (!dragStopped() && previous && !previous.isNil() && (path === 'foreground' || attempt(() => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier, null) !== previous.processIdentifier)) attempt(() => previous.activateWithOptions(0));
+    if (!dragStopped() && previous && !previous.isNil() && attempt(() => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier, null) !== previous.processIdentifier) attempt(() => previous.activateWithOptions(0));
   }
 }
 
 function run(argv) {
+  const accessibilityOnly = globalThis.SLEIGHT_ACCESSIBILITY_ONLY === true;
   let previous = null, saved = null, pid = null, pressed = false, didPress = false, post = null, current = null, relocated = null;
   let path = 'none', fallbackReason = null, units = {};
   let backgroundSnapshot = null, scanned = null;
@@ -1376,16 +1362,19 @@ function run(argv) {
   try {
     const request = JSON.parse(argv[0]);
     tracePhases = request.trace === true;
-    dp7 = request.dp7 !== false; dp2 = request.dp2 !== false;
+    dp2 = accessibilityOnly || request.dp2 !== false;
     handPid = Number.isSafeInteger(request.handPid) && request.handPid > 0 ? request.handPid : 0;
     const { app, from, to, holdMs = 500, steps = 25, settleMs = 1500 } = request;
+    // E1 (ggate1 N21): Glide's text move runs in the native helper behind the
+    // input gate. This script posts no Glide input, whatever the endpoints.
+    if (accessibilityOnly) throw new Error('Glide text moves run in the native helper; drag.js sends no Glide input');
     if (!(coordinate(from) || elementEndpoint(from) || selectionEndpoint(from)) ||
         !(coordinate(to) || elementEndpoint(to) || lineEndpoint(to)) ||
         (request.windowId !== undefined && !Number.isSafeInteger(request.windowId)) ||
         !Number.isInteger(steps) || steps < 1 || steps > 100 || !Number.isInteger(holdMs) || holdMs < 0 || holdMs > 5000 ||
         !Number.isInteger(settleMs) || settleMs < 0 || settleMs > 5000) throw new Error('invalid drag points, windowId or timing');
     if (request.toWindowId !== undefined) return runCrossWindow(request);
-    const target = findApp(app);
+    const target = findApp(app, request.expectedAppId);
     if (!target) throw new Error(`${app} isn't running`);
     pid = target.processIdentifier;
     const own = windows(true).filter(w => w.pid === pid && w.layer === 0);
@@ -1419,7 +1408,7 @@ function run(argv) {
     // is refused below anyway, and the raise and scan took 10 to 13 s to get there (2026-10-09).
     const listed = windows(true);
     let early = coveringApp(listed, main, { start: at(main.bounds, pointFrom), end: at(main.bounds, pointTo) });
-    if (early && !focusedSelection(pid)) {
+    if (early && !accessibilityOnly && !focusedSelection(pid)) {
       // Plan around the covering window: an exposed point inside the same element, or a refusal.
       const moved = relocateCovered(listed, main, { start: at(main.bounds, pointFrom), end: at(main.bounds, pointTo) },
         coveredEndpoint(pid, main, resolved, request));
@@ -1433,9 +1422,9 @@ function run(argv) {
     }
     const chosenWindow = win || axWindow(pid, main);
     let build;
-    try { build = backgroundBuilder(); }
+    try { build = accessibilityOnly ? null : backgroundBuilder(); }
     catch (e) { if (e?.code === 'USER_STOPPED') throw e; fallbackReason = `background unavailable: ${e.message || e}`; }
-    if (build || globalThis.SLEIGHT_ACCESSIBILITY_MOVE !== false) {
+    {
       previous = $.NSWorkspace.sharedWorkspace.frontmostApplication;
       if (!dp2) { raiseWindow(chosenWindow); settleDrag(settleMs / 1000); }
       checkWindow(main, pid, chosenWindow);
@@ -1450,7 +1439,7 @@ function run(argv) {
       let ordered = checkWindow(main, pid, chosenWindow);
       try { exposedEndpoints(ordered, main, points, true); }
       catch (error) { if (error?.code === 'USER_STOPPED') throw error;
-        if (!dp2 || error.systemOverlay) throw error;
+        if (accessibilityOnly || !dp2 || error.systemOverlay) throw error;
         raiseWindow(chosenWindow);
         verifySemantic();
         ordered = checkWindow(main, pid, chosenWindow);
@@ -1470,9 +1459,8 @@ function run(argv) {
       // A text move can be done without any pointer at all: the foreground
       // path took the owner's pointer and focus mid-sentence (2026-10-08). The write
       // is followed by settleAfterTextWrite, without which TextEdit's next save could
-      // deadlock. The tests turn it off where they test the other paths.
+      // deadlock.
       const byAccessibility = () => {
-        if (globalThis.SLEIGHT_ACCESSIBILITY_MOVE === false) return null;
         verifySemantic();
         let area;
         try { area = axTextArea(pid, points.end); }
@@ -1490,9 +1478,10 @@ function run(argv) {
       };
       // Selected text uses the same pointer-free path in every app.
       if (points.text) {
-        const moved = globalThis.SLEIGHT_ACCESSIBILITY_MOVE === false ? null : inDragPhase('ax-move', byAccessibility);
+        const moved = inDragPhase('ax-move', byAccessibility);
         if (moved) return moved;
       }
+      if (accessibilityOnly) throw new Error(`${fallbackReason || 'Accessibility text move unavailable'}; Glide text moves never fall back to pointer input`);
       if (dp2 && !cover && build) {
         raiseWindow(chosenWindow); settleDrag(settleMs / 1000);
         const fresh = checkWindow(main, pid, chosenWindow);

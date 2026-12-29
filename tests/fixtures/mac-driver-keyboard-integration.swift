@@ -36,8 +36,25 @@ if CommandLine.arguments.dropFirst() == ["--dump-layout"] {
 var fixture = try! DriverJSON.decode(Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
 let fixtureWindows = NSMutableArray(array: fixture["windows"] as? [DriverObject] ?? [])
 fixture["windows"] = fixtureWindows
+let fixtureApps = NSMutableArray(array: fixture["apps"] as? [DriverObject] ?? [])
+fixture["apps"] = fixtureApps
 let control = fixture["control"] as? DriverObject ?? [:]
-let core = DriverCore(fixture: fixture), runtime = DriverRuntime(core: core, nonce: String(repeating: "a", count: 64))
+let gpm5MenuMutation = control["menuGuardMutation"] as? String ?? ""
+let gpm5DeliveryRefused = control["deliveryRefused"] as? Bool == true
+if let rows = (fixture["control"] as? DriverObject)?["menus"] as? [DriverObject], !rows.isEmpty {
+    let items = rows.map { item -> DriverObject in
+        ["AXRole": "AXMenuItem", "AXTitle": item["title"] as? String ?? "Return command", "AXEnabled": true,
+            "actions": ["AXPress"], "children": []]
+    }
+    fixture["menu"] = ["AXRole": "AXMenuBar", "children": [["AXRole": "AXMenuBarItem", "AXTitle": "File", "AXEnabled": true,
+        "children": [["AXRole": "AXMenu", "AXExpanded": false, "children": items]]]]]
+}
+var fixtureClipboardCount = 0
+let core = DriverCore(fixture: fixture), runtime = DriverRuntime(core: core, nonce: ProcessInfo.processInfo.environment["SLEIGHT_DRIVER_NONCE"] ?? String(repeating: "a", count: 64), clipboardCount: { fixtureClipboardCount })
+runtime.register(method: "ping") { request, _ in
+    try request.keys([])
+    return ["protocol": driverProtocol, "apiVersion": driverAPIVersion, "build": driverBuild, "platform": "darwin", "methods": runtime.methods]
+}
 var active = false
 var menuPhase = false
 var menuOwnerChanged = false
@@ -50,8 +67,7 @@ var menuReads = 0
 var betweenChunks = false
 var secureBetween = false
 let focus = DriverFocusBelief(providers: DriverFocusProviders(
-    secureInput: { control["secure"] as? Bool == true || secureBetween },
-    heldModifiers: { betweenChunks && control["betweenChunkModifier"] as? Bool == true ? 0x100000 : UInt64(control["held"] as? Int ?? 0) },
+    heldModifiers: { menuPhase && control["menuModifier"] as? Bool == true ? 0x100000 : betweenChunks && control["betweenChunkModifier"] as? Bool == true ? 0x100000 : UInt64(control["held"] as? Int ?? 0) },
     snapshot: { _ in
         if let after = driverInteger(control["focusTimeoutAfterPosts"]), posted >= after {
             throw DriverFault("KEY_FOCUS_UNAVAILABLE", "KEY_FOCUS_UNAVAILABLE step=snapshot-timeout")
@@ -60,7 +76,7 @@ let focus = DriverFocusBelief(providers: DriverFocusProviders(
         processStart: "owner", window: (betweenChunks && control["betweenChunkSnapshot"] as? Bool == true ? "changed-window" : "owner-window") as CFString) },
     belief: { _, _ in
         if active && control["beliefThrows"] as? Bool == true { throw DriverFault("AX_UNAVAILABLE") }
-        return active && control["beliefTimeout"] as? Bool != true
+        return active && !gpm5DeliveryRefused && control["beliefTimeout"] as? Bool != true
     }, makeEvent: { state in { _ in
         fputs(state ? "belief:activate\n" : "belief:deactivate\n", stderr)
         active = state
@@ -72,41 +88,43 @@ let focus = DriverFocusBelief(providers: DriverFocusProviders(
         front = previous.pid; return true
     }, frontmost: { DriverFocusSnapshot(pid: front, processStart: "owner", window: nil) },
     personInputSince: { _ in control["personInput"] as? Bool == true || betweenChunks && control["betweenChunkPersonInput"] as? Bool == true }))
+let menuValidationAccess = DriverSemanticAccess(attributes: { node, names, request in try node.attributes(names, request: request) },
+    isSettable: { _, _, _ in false }, set: { _, _, _, _ in throw DriverFault("ACTION_UNSUPPORTED") },
+    actionNames: { node, _ in node.fake?["actions"] as? [String] ?? [] }, secondaryActions: { try $0.secondaryActions($1) },
+    perform: { _, _, _ in fatalError("validation sent input") }, parent: { node, _ in
+        if menuReads >= 3, control["reparentedAfterAdmission"] as? Bool == true, node.fake?["AXRole"] as? String == "AXMenuItem" { return nil }
+        guard let slash = node.path.lastIndex(of: "/") else { return nil }
+        return core.maps["7"]?.elements.values.first(where: { $0.node.path == String(node.path[..<slash]) })?.node
+    }, children: { node, request in
+        if menuReads >= 3, control["submenuAfterAdmission"] as? Bool == true, node.fake?["AXRole"] as? String == "AXMenuItem" {
+            return [DriverNode(fake: ["AXRole": "AXMenu"], path: node.path + "/new-submenu")]
+        }
+        return try node.children(request, limit: 256).0
+    }, focused: { _, _ in nil })
 let keyboard = DriverKeyboard(layout: { ["s": DriverKeyboardMapping(keyCode: driverInteger(control["sCode"]) ?? 1, modifiers: []),
+    "w": DriverKeyboardMapping(keyCode: 13, modifiers: []),
     "z": DriverKeyboardMapping(keyCode: 6, modifiers: []), "Z": DriverKeyboardMapping(keyCode: 6, modifiers: ["shift"]),
     "g": DriverKeyboardMapping(keyCode: 5, modifiers: []),
+    "c": DriverKeyboardMapping(keyCode: 8, modifiers: []),
+    "x": DriverKeyboardMapping(keyCode: 7, modifiers: []),
     "v": DriverKeyboardMapping(keyCode: 9, modifiers: []),
     "d": DriverKeyboardMapping(keyCode: 2, modifiers: []),
     "k": DriverKeyboardMapping(keyCode: 40, modifiers: []),
     "q": DriverKeyboardMapping(keyCode: 12, modifiers: []), "Q": DriverKeyboardMapping(keyCode: 12, modifiers: ["shift"])] },
     makeEvent: { spec in { _ in
         posted += 1
-        if spec.type == "keyDown" { keyDownSeen = true }
+        if spec.type == "keyDown" { keyDownSeen = true; if control["clipboardAfterKey"] as? Bool == true { fixtureClipboardCount += 1 } }
         fputs("key:\(spec.type):\(spec.keyCode)\n", stderr)
+        // Cmd+W closes the leased document at keyDown. No AX fields are invented.
+        if spec.type == "keyDown", spec.keyCode == 13, control["closeWindowAfterKey"] as? Bool == true {
+            fixtureWindows.removeAllObjects()
+            if control["recycleProcessAtClose"] as? Bool == true, var app = fixtureApps.firstObject as? DriverObject {
+                app["processStart"] = "replacement"; fixtureApps[0] = app
+            }
+        }
         if posted == driverInteger(control["stallPost"]) { time += 0.401 }
     } },
-    pause: { time += (control["paceMs"] as? Double ?? 0) / 1000 }, focus: focus, menuItems: { _, _, _ in
-        menuReads += 1
-        let phase = control["menuReadPhase"] as? String ?? "after"
-        if let failure = control["menuReadFailure"] as? String, (phase == "before" ? menuReads == 1 : menuReads > 1) { throw DriverFault(failure) }
-        let values = (menuReads > 1 ? control["menusAfter"] : nil) as? [DriverObject] ?? control["menus"] as? [DriverObject] ?? []
-        return values.map { value in
-            var attributes: DriverObject = [:]
-            for (name, attribute) in [("character", kAXMenuItemCmdCharAttribute), ("virtualKey", kAXMenuItemCmdVirtualKeyAttribute),
-                ("modifiers", kAXMenuItemCmdModifiersAttribute), ("glyph", kAXMenuItemCmdGlyphAttribute),
-                ("title", kAXTitleAttribute), ("mark", kAXMenuItemMarkCharAttribute)] { attributes[attribute] = value[name] }
-            return DriverKeyboardMenuItem(attributes: attributes, enabled: value["enabled"] ?? true,
-                press: { _, beforePress in
-                    if let failure = control["metadataReadFailure"] as? String { throw DriverFault(failure) }
-                    if control["focusDuringMetadata"] as? Bool == true { menuOwnerChanged = true }
-                    try beforePress()
-                    if control["menuActivates"] as? Bool == true { front = 42 }
-                    fputs("menu:press\n", stderr)
-                    if control["pressIdentity"] as? Bool == true { throw DriverFault("IDENTITY_CHANGED", "IDENTITY_CHANGED step=window-id") }
-                    if control["pressThrows"] as? Bool == true { throw DriverFault("ACTION_UNCONFIRMED") }
-                })
-        }
-    }, beforeInput: { _, _ in
+    pause: { time += (control["paceMs"] as? Double ?? 0) / 1000 }, focus: focus, beforeInput: { _, _ in
         if intervals > 0 && !active {
             betweenChunks = true
             if control["betweenChunkIdentity"] as? Bool == true, var window = fixtureWindows[0] as? DriverObject {
@@ -132,6 +150,7 @@ runtime.register(method: "getAXState") { request, core in
 }
 runtime.register(method: "settle") { _, _ in
     menuPhase = true
+    if control["menuIdentity"] as? Bool == true, var window = fixtureWindows[0] as? DriverObject { window["pid"] = 99; fixtureWindows[0] = window }
     var result: DriverObject = ["settled": control["settled"] as? Bool ?? true, "reason": control["reason"] as? String ?? "quiet"]
     for key in ["personTookOver", "focusChanged"] {
         if let value = control[key] as? Bool { result[key] = value }

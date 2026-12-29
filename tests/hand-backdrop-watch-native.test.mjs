@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, unlinkSync, renameSync, rmdirSync } from 'node:fs';
@@ -38,7 +39,7 @@ print("ready " + surface.wakeSources.sorted().joined(separator: ",")); fflush(st
 surface.didEnd = { print("ended"); fflush(stdout); exit(0) }
 RunLoop.main.run()
 `);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
       { encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr);
     const harness = join(root, 'parent.mjs');

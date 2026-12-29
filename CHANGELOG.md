@@ -1,5 +1,165 @@
 # Changelog
 
+<a id="v200"></a>
+## 2.0.0 (2026-12-29)
+
+Glide, sleight's own engine, now drives Mac apps by default. ChatGPT is optional. If you're updating:
+
+- [Check two permissions](INSTALL.md#update-and-uninstall), Accessibility and Screen Recording, for your coding agent's host app.
+- Setup builds Glide's helper with Apple's Xcode command-line tools. If the tools and a matching helper are both missing,
+  sleight uses the ChatGPT engine if installed. Glide needs Node 25 or later when ChatGPT's bundled Node can't run its worker.
+- If you have routines or watches, [install one of them again](INSTALL.md#update-and-uninstall). That brings in the new launcher.
+- In our December bank, run on earlier builds of 2.0, Glide passed [fewer runs in Firefox and Safari than the ChatGPT
+  engine](docs/known-problems.md#glide-in-200), which 1.6.8 used.
+- To go back to the ChatGPT engine, set `SLEIGHT_RUNTIME=engine` ([settings](docs/settings.md#runtime)).
+
+Numbers below from before 2026-12-28 were measured on earlier builds of 2.0.
+
+### What it can't do yet
+
+- In Chrome and other Chromium browsers, Glide can't drag list items into a new order
+  ([limits](docs/known-problems.md#scrolling-and-dragging-with-glide)).
+- Glide can't hover, and on another desktop it can't click or drag by position ([limits](docs/known-problems.md#glide-in-200)).
+- Glide has no saved-file backups or Undo. If you use [change review](docs/settings.md#review-changes),
+  set `SLEIGHT_RUNTIME=engine` alongside `SLEIGHT_CHANGE_REVIEW=1` and reconnect before editing.
+- After Glide sees a protected field, it hides what every editable field in that window holds, also the address bar, for the
+  rest of the session. It can still type, and a new window reads normally. On earlier builds that hid 1 of 33 recorded values
+  on the nine timed tasks and 3 of 3 after a login in the same window.
+
+### Payments
+
+- In [Claude Code](docs/settings.md#payments-you-asked-for), Glide checks for the item and price in your order.
+  A question, "no", a condition or "wait" can bring up its card. Glide can still buy the wrong item. In Codex,
+  Glide asks before payment. On the ChatGPT engine, you pay by hand ([limits](docs/known-problems.md#payments)).
+- With turbo off, a direct order in Claude Code can now pay on Glide without a card. 1.6.8 always asked there
+  ([how to word it](docs/settings.md#payments-you-asked-for)).
+- In Chrome and Helium, turbo can now pay for an order you named if the page shows the item and the price with the button.
+  It checks order buttons such as "Place your order", which could go through in 1.6.8. It can miss "1-Click order" and
+  a bare "Confirm". On test pages it paid [6 of 671 orders it should have stopped](docs/known-problems.md#payments) (build `0de6a2952`).
+- Turbo applies promo codes. After that it stops at every payment in the same turn.
+- Glide's card pauses the call timer and expires after 2 minutes. After Allow once, Glide checks the page before the click. It
+  can miss changes, so check the result before paying by hand or trying again. It refuses double clicks on payments.
+
+### Approvals and Stop
+
+- Glide keeps [eight protections](docs/how-it-works.md#glide). It sends input only to the approved app, and when you touch that
+  app, it pauses and resumes on its own. It hides secure fields but can read a plain field named Password. It leaves macOS
+  permission and password prompts to you, never reads your clipboard and refuses Copy and Cut.
+- While Glide works, its glove in the menu bar shows a stop square. Click it or press Escape to stop. If the menu bar hides
+  the glove, Stop appears in the upper right corner of the screen. `/sleight stop` and most Escapes warn you when nothing
+  confirms that Glide let go of its keys ([limits](docs/known-problems.md#more-glide-limits)).
+- By default, one approval covers the app, and requests for the same app share one question. A yes after the call gave up still
+  counts if it covers the session ([exceptions](docs/known-problems.md#more-glide-limits)). Glide's default card pauses
+  the 30 s call timer. Terminals need opt-in and session approval.
+- Don't allow covers the app and all its tools until your next message, or until the turn ends in T3 Code and programs on the
+  Agent SDK. Turbo stops there too. With `SLEIGHT_APPROVAL_SCOPE=once`, Glide asks again on the next try in the same turn.
+- Host forms no longer offer Always. Choose Always allow on Glide's Mac card where offered, or run `sleight allow add <app>...`
+  (setup offers to add `sleight`, or use `bin/sleight-mcp`). On Glide that allows the whole app, opening files included. sleight
+  now records the app's signer, and Glide asks again if it differs. A terminal saved by an earlier version asks in every session.
+- `sleight allow remove` and `permissions revoke` take a bundle ID or an exact saved entry, so check for other spellings. A
+  removal now reaches every open chat. For debugger access, `permissions revoke` needs the bundle ID.
+- While you're away, sleight tells Claude to retry one-time questions when you're back.
+
+### Browsers
+
+- In Safari and Firefox, Claude can drag items in a web list into a new order. On 2026-12-27 (macOS 27.3), Firefox put 5 of 5 in
+  the right place and Safari 4 of 5 ([limits](docs/known-problems.md#scrolling-and-dragging-with-glide)).
+- In the background, Glide scrolls Chrome, Safari and TextEdit windows. It also drags sliders in Safari (2 of 2) and selects
+  text by drag in TextEdit (2 of 2, both 2026-12-25) ([limits](docs/known-problems.md#scrolling-and-dragging-with-glide)).
+- `choose` picks an option of a closed dropdown in Chrome, Safari and Firefox. In Firefox it can type the option's name, but
+  not on pages with a payment ([limits](docs/known-problems.md#keys-typing-and-reading)).
+- In a background Safari page, Select All, Undo and Find work by shortcut, and Glide clicks a text field before writing into
+  it. On macOS 27.3, Command-T opened a tab in 80 of 80 tries, up from 14 of 22. A click on Back or Forward no longer comes
+  back as an error after it worked ([limits](docs/known-problems.md#keys-typing-and-reading)).
+- In Chrome, clicks work on menus that the page draws and on its own questions (`confirm()`, `prompt()`). Chrome can ignore a
+  click in the first half second. If the question is about a payment, the payment card comes first, also for Return.
+- Glide reads the page in a freshly started Chrome ([limits](docs/known-problems.md#pages-in-chrome-and-other-chromium-apps)),
+  and you can pick a Chrome or Helium window by its title.
+- When Glide shortens a long page, short answers stay beside their labels. It warns when a radio button stays off or two
+  options of a group look selected.
+- If turbo keeps a tab open for an unsent draft, listing tabs, reading a PDF or exporting data no longer closes it.
+
+### Mac apps
+
+- In Glide, `pressKey("Command+T")` no longer adds Shift. Use `Shift+Command+T` when you want both modifiers.
+- Row numbers stay with their controls when a list or page changes. If the control is gone or has become something else, Glide
+  stops before the click and Claude looks again ([limits](docs/known-problems.md#glide-in-200)).
+- With two windows of an app open, keys go to the one Claude means. The ChatGPT engine still sends them to the active one. In an
+  app that isn't in front, Claude can choose menu commands like Save by number. When an app is hidden, Glide asks you to show it
+  again. If Claude's own Cmd+H hid it, Glide does that by itself ([limits](docs/known-problems.md#keys-typing-and-reading)).
+- In an open menu, clicks and scrolls by number go to the menu, also in Word's table grid
+  ([limits](docs/known-problems.md#glide-in-200)).
+- Renaming a file with `fill` in Finder's list view gives exactly the name Claude asked for while you work in another app
+  ([limits](docs/known-problems.md#forms-lists-and-menus-with-glide)).
+- Glide names a dialog in the reply to the click or key that opened it. It retries for up to 0.6 s only if it can't
+  identify a new window. If the dialog leaves the screen, Glide says so and stops suggesting Claude read it.
+  Glide now uses the pointer for a numbered click on a plain, visible button in a group when it can verify the target.
+  In Word, Replace All by number showed its message and [brought Word to the front](docs/known-problems.md#apps-and-windows).
+- When `open_file` starts an app, Glide sends it the file once. If the file opens without readable text, Claude gets a picture
+  of it. After a failure the message says whether the file may be open.
+
+### T3 Code, Codex and VS Code
+
+- In a T3 Code Claude thread, one yes to an app lasts for the thread, also after T3 closes the idle session and starts it
+  again. 1.6.8 forgot it then. The card says how long the yes lasts. Payments and one-time questions still ask every time.
+  `sleight allow remove <bundle ID>` or a Don't allow ends it. Another thread can clear the
+  [whole folder](docs/settings.md#approval-scope) after 30 idle days.
+- In T3 Code a Stop no longer ends a Claude thread. When Claude next needs sleight, the Mac and the phone show a "Resume
+  sleight?" card. Only a yes on it lifts the Stop, a message doesn't ([limits](docs/known-problems.md#more-glide-limits)). In a
+  Claude Code terminal, `/sleight resume` or two messages lift it.
+- Glide drives ChatGPT, Codex and Atlas behind the per-app card. In VS Code's Claude extension 2.1.296, which declines forms
+  by itself, you can still answer on Glide's Mac card.
+
+### Speed and memory
+
+Our full release bank (December 2026, three runs per task outside Chrome) ran on earlier builds of 2.0. In it, Glide passed
+fewer browser tasks than the ChatGPT engine, and on time the two were about level
+([builds and method](docs/known-problems.md#glide-in-200)):
+
+| Passed runs | ChatGPT engine | Glide |
+| --- | --- | --- |
+| Firefox | 72 of 72 | 63 of 71 |
+| Safari | 69 of 72 | 60 of 72 |
+| Native apps, without Word | 22 of 27 | 23 of 27 |
+
+- Of Glide's 20 failures in the two browsers, 12 are one step, dragging a list into a new order. Those builds couldn't do that.
+- On the original 51 tasks both passed, Glide's median runs took 1,266.6 s and the engine's 1,318.6 s (0.96x),
+  with 337 tool calls against 395. Glide was faster in 30 of them. We left out the two minutes in which Glide waited for
+  an answer to its payment card, because nobody was there. Correcting the Firefox checkout scores added one task.
+  Over all 52, excluding card waits on both sides, Glide took 1,326.9 s and the engine 1,364.5 s (0.97x).
+- In Chrome, turbo drives the browser instead of Glide. It passed 75 of 78 runs in that bank and 78 of 78 in 1.6.8.
+- In Word on 2026-12-28, Glide (`e5ebe5671`) and the ChatGPT engine (`ca7871466`) each passed 6 of 6 in separate runs.
+  [Memo times varied between rounds](docs/known-problems.md#glide-in-200).
+- We picked two sets to measure specific changes. They don't represent all tasks.
+  - On 2026-12-28 both passed 9 of 9 tasks picked for speed (one alternating round, `e5ebe5671`). Glide took 101.4 s
+    against 173.3 s (0.59x) and took less time on eight.
+  - On 2026-12-27 both passed 8 of 8 dropdown tasks (`518606d73`, one round). Glide took 238.7 s against 415.3 s (0.57x).
+- A chat that has sleight but isn't using it needs less memory, because Glide loads on first use. That took it from 163 MB to
+  18.6 MB (medians of five runs on one Mac, 2026-12-27, build `e920edca1`). Listing the tools took 42 ms instead of 346 ms, and
+  the first call 379 ms instead of 74 ms. In a separate test that day, 1.6.8 held about 390 MB (7 processes, 2 runs).
+- Glide reads long lists faster. In a folder of 640 files, the first eight reads of a task took 7.8 s instead of 24.4 s (one run
+  on a cloud Mac, 2026-12-26). The first read still takes about 3 s.
+
+### Characters and menu bar
+
+- Glide opens the menus of menu bar icons and chooses items in them, also for apps without a window. In a test on macOS 27.3
+  (2026-12-27), four choices each reached the app once ([limits](docs/known-problems.md#what-a-yes-a-no-and-a-revoke-cover)).
+- The 13 characters are redrawn as layered vector rigs. Medium ones now shrink while you work, as stage ones did, and return
+  after 8 quiet seconds. Clicking a built-in character no longer pauses sleight. Use Pause sleight in the menu bar.
+- The glove shows from a chat's first sleight call until the turn ends. The small count chip above windows is gone.
+
+### Routines and tools
+
+- Routines now check the window saved in the recording. In 1.6.8 a routine could edit a different document.
+  `sleight routine list` warns if the copy of Node that runs a routine is gone.
+- The new launcher pauses a watch when it can't find the plugin. The one from 1.6.8 can delete a watch after three failed
+  lookups during an update.
+- `app.run` runs up to 32 steps per call, and `fillBatch` fills up to 16 fields and choices. `app.run` stops less often when
+  the text it waits for is already on the page ([limits](docs/known-problems.md#glide-in-200)). `drag`, `menu_bar` and
+  `open_file` now find a saved app when Claude calls it by name.
+- Switches for experiments that lost their A/B or never had one are gone ([list](docs/settings.md#removed-switches)).
+- Includes the 1.6.1 to 1.6.8 changes below.
+
 ## 1.6.8 (2026-12-23)
 
 Approvals now work in T3 Code. A Claude thread in T3 shows the approval while the call waits, at the Mac or on the phone,
@@ -112,6 +272,10 @@ such as `cursor`, `link` or `record` beside `$(...)` is no longer refused, as it
 
 ### Mac runtime preview
 
+- In the Glide engine, an Always allow saved before signing teams were recorded records its app's team on the first
+  use whose signature checks pass, without a card, once per app per session. That result says so once, and the audit
+  line and `sleight-mcp allow list` name the team. A different recorded team is never replaced.
+  1.6.0 accepts the recorded signing team and ignores it when deciding approvals.
 - The Glide engine's first result prints one copy of the window tree instead of three (Calculator: 54.3 KB to 18.8 KB).
   A control that moved to a new number binds when the rows before it, its ancestors and any dialog are unchanged.
   A click on a menu item presses it by its title path without opening menus. A click on a menu title refuses and points

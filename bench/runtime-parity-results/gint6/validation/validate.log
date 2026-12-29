@@ -1,0 +1,51 @@
+
+> validate
+> scripts/claude-isolated.sh plugin validate . && scripts/claude-isolated.sh plugin validate plugins/sleight
+
+Validating marketplace manifest: <repo>/.claude-plugin/marketplace.json
+
+ℹ Advice (does not change the verdict):
+
+  ❯ <repo>/README.md: This README has no line that installs "sleight" from a marketplace. Add the install line, which works in one step on Claude Code 2.1.275 or later. In it, replace <owner>/<repo> with the repository that holds the marketplace.
+      /plugin install sleight --marketplace <owner>/<repo>
+
+✔ Validation passed
+Validating plugin manifest: <repo>/plugins/sleight/.claude-plugin/plugin.json
+
+  ❯ types ./types/index.d.ts declares on $: nothing (no EngineInterface member)
+  ❯ types ./types/index.d.ts declares state: sleight.log, sleight.frame, sleight.view, sleight.stopped, sleight.replayFile, sleight.replaying, sleight.receipt, sleight.stats
+
+Validating hooks: <repo>/plugins/sleight/hooks/hooks.json
+
+  ❯ ./register.tsx hooks: session.append{door=response}, session.compact, classic.PreToolUse, tool.call{tool=Monitor}, tool.call{tool=Bash}, tool.call{tool=PowerShell}, tool.check, session.start, prompt.submit, turn.start, tool.call{tool=mcp__plugin_sleight_computer__js}, tool.call{tool=mcp__plugin_sleight_computer__replay}, tool.call{tool=?}, tool.call{tool=mcp__plugin_sleight_computer__turn_ended}, turn.complete, command.run{command=sleight}, ui.render{component=Pane, requestId=sleight}
+  ❯ ./register.tsx answers its own command: command.run{command=sleight}
+  ❯ ./register.tsx gating hook without .catch: session.append{door=response}
+  ❯ ./register.tsx gating hook without .catch: session.compact
+  ❯ ./register.tsx gating hook with .catch: classic.PreToolUse
+  ❯ ./register.tsx gating hook with .catch: tool.call{tool=Monitor}
+  ❯ ./register.tsx gating hook with .catch: tool.call{tool=Bash}
+  ❯ ./register.tsx gating hook with .catch: tool.call{tool=PowerShell}
+  ❯ ./register.tsx gating hook with .catch: tool.check
+  ❯ ./register.tsx gating hook without .catch: prompt.submit
+  ❯ ./register.tsx gating hook without .catch: tool.call{tool=mcp__plugin_sleight_computer__js}
+  ❯ ./register.tsx gating hook without .catch: tool.call{tool=mcp__plugin_sleight_computer__replay}
+  ❯ ./register.tsx gating hook without .catch: tool.call{tool=?}
+  ❯ ./register.tsx gating hook without .catch: tool.call{tool=mcp__plugin_sleight_computer__turn_ended}
+  ❯ ./register.tsx calls: $.clock.after, $.command.register, $.env.get, $.fs.exists (via recordCurrent), $.fs.read (via recordCurrent, replayCurrent), $.fs.stat (via guardTool), $.fs.write (via recordCurrent), $.mcp.call (via call, replayCurrent), $.mcp.connect, $.process.run (via beginTurboTurn, recordCurrent), $.prompt.submit, $.session.cwd (via guardTool, shellPaths, shellPlatform), $.session.id (via recordCurrent), $.session.usage (via hostCost), $.state.get, $.state.set, $.ui.log (via debugLog), $.ui.open, $.ui.panes (via isPaneOpen), $.ui.resolve, $.ui.status, $.ui.toast
+  ❯ ./register.tsx env writes: nothing
+  ❯ ./register.tsx env reads: CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, CLAUDE_CONFIG_DIR, HOME, SLEIGHT_DESKTOP_TURNS, SLEIGHT_SHELL_GUARD, SLEIGHT_TRACE
+  ❯ ./register.tsx state writes: sleight.frame, sleight.log, sleight.receipt, sleight.replayFile, sleight.replaying, sleight.stats, sleight.stopped, sleight.view
+  ❯ ./register.tsx state reads: sleight.frame, sleight.log, sleight.receipt, sleight.replayFile, sleight.replaying, sleight.stats, sleight.stopped, sleight.view
+
+Plugin directory checks for <repo>/plugins/sleight. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+About these checks:
+
+  ❯ The repository root was taken to be <repo>, the nearest parent folder with a .git folder or file. README.md was taken from it, because this plugin folder has none of its own. For a plugin submitted from a git repository, the repository root is the top folder of that repository, with only what is committed there, so check that the folder named above is that top folder.
+  ❯ hooks/hooks.json names a hooks module (a code file listed under `modules`). The plugin directory has rules of its own for such code, and these checks apply none of them, so passing here does not mean the directory accepts the plugin. The developer portal's own validation applies those rules.
+
+These checks found nothing to report in what they looked at. The notes above say what they did not look at or apply.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed

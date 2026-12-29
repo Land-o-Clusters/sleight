@@ -1,0 +1,121 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: UC2B2 parent rechecks pause after quiet and before input
+ok 1 - UC2B2 parent rechecks pause after quiet and before input
+  ---
+  duration_ms: 8.037917
+  type: 'test'
+  ...
+# Subtest: UC2B2 parent rechecks approval after quiet and before input
+ok 2 - UC2B2 parent rechecks approval after quiet and before input
+  ---
+  duration_ms: 0.958875
+  type: 'test'
+  ...
+# Subtest: UC2B2 parent rechecks revoke after quiet and before input
+ok 3 - UC2B2 parent rechecks revoke after quiet and before input
+  ---
+  duration_ms: 0.507334
+  type: 'test'
+  ...
+# Subtest: UC2B2 parent rechecks lease after quiet and before input
+ok 4 - UC2B2 parent rechecks lease after quiet and before input
+  ---
+  duration_ms: 0.405
+  type: 'test'
+  ...
+# Subtest: UC2B2 unchanged parent grant renews the lease and admits once
+ok 5 - UC2B2 unchanged parent grant renews the lease and admits once
+  ---
+  duration_ms: 0.699125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: broken variant detected: parent skips the post-wait Pause and approval checkpoint
+ok 6 - broken variant detected: parent skips the post-wait Pause and approval checkpoint
+  ---
+  duration_ms: 8.144292
+  type: 'test'
+  ...
+# Subtest: UC2B2 client authorizes one authenticated native checkpoint without exposing a tool method
+ok 7 - UC2B2 client authorizes one authenticated native checkpoint without exposing a tool method
+  ---
+  duration_ms: 2.092
+  type: 'test'
+  ...
+# Subtest: UC2B2 denied checkpoint keeps the parent Pause code and native non-delivery receipt
+ok 8 - UC2B2 denied checkpoint keeps the parent Pause code and native non-delivery receipt
+  ---
+  duration_ms: 0.435167
+  type: 'test'
+  ...
+# Subtest: UC2B2 Stop cancellation cannot be reopened by an in-flight allow callback
+ok 9 - UC2B2 Stop cancellation cannot be reopened by an in-flight allow callback
+  ---
+  duration_ms: 0.368625
+  type: 'test'
+  ...
+# Subtest: UC2B2 missing parent guard refuses a native wait checkpoint
+ok 10 - UC2B2 missing parent guard refuses a native wait checkpoint
+  ---
+  duration_ms: 0.334708
+  type: 'test'
+  ...
+# Subtest: UC2B2 invalid checkpoint retires the helper: {"malformed":true}
+ok 11 - UC2B2 invalid checkpoint retires the helper: {"malformed":true}
+  ---
+  duration_ms: 0.188416
+  type: 'test'
+  ...
+# Subtest: UC2B2 invalid checkpoint retires the helper: {"repeat":true}
+ok 12 - UC2B2 invalid checkpoint retires the helper: {"repeat":true}
+  ---
+  duration_ms: 0.202084
+  type: 'test'
+  ...
+# Subtest: UC2B2 relay interruptTurn cancels native waits before draining running calls
+ok 13 - UC2B2 relay interruptTurn cancels native waits before draining running calls
+  ---
+  duration_ms: 16.469792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: broken variant detected: relay Stop omits native wait cancellation
+ok 14 - broken variant detected: relay Stop omits native wait cancellation
+  ---
+  duration_ms: 54.477792
+  type: 'test'
+  ...
+# Subtest: UC2B2 parent refuses a previous-call takeover instead of forwarding an unvalidated token
+ok 15 - UC2B2 parent refuses a previous-call takeover instead of forwarding an unvalidated token
+  ---
+  duration_ms: 0.487792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: broken variant detected: parent admits a quiet previous-call takeover
+ok 16 - broken variant detected: parent admits a quiet previous-call takeover
+  ---
+  duration_ms: 5.994208
+  type: 'test'
+  ...
+# Subtest: UC2B2 client rechecks parent activity after asynchronous helper startup
+ok 17 - UC2B2 client rechecks parent activity after asynchronous helper startup
+  ---
+  duration_ms: 0.553417
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 231.286792

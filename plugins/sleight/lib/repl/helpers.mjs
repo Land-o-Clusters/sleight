@@ -8,16 +8,18 @@ import { dragToCode } from '../drag-to.mjs';
 import { pickFromListCode } from '../pick-from-list.mjs';
 import { listPickerCode } from '../native-list-pick.mjs';
 import { windowFromText, sameElement, hasIdentifier, hasLabel, elementLines } from '../document-scope.mjs';
+import { treeRowFieldsCode } from '../tree-fields.mjs';
 
-export function runtimeHelperSource(completeness = false) {
+export function runtimeHelperSource() {
   return `(() => {
     const globalThis = { sleight: {} };
     ${fillFormCode('void 0;', true)}
     ${dragToCode('void 0;', true)}
-    ${pickFromListCode('void 0;', completeness, true)}
+    ${pickFromListCode('void 0;', true)}
+    const treeRowFields = ${treeRowFieldsCode()};
     const hasIdentifier = ${hasIdentifier.toString()};
     const hasLabel = ${hasLabel.toString()};
-    return { ...globalThis.sleight, listPicker: (${listPickerCode(completeness)}),
+    return { ...globalThis.sleight, listPicker: (${listPickerCode(true)}),
       parse: ${windowFromText.toString()}, sameElement: ${sameElement.toString()},
       elements: ${elementLines.toString()} };
   })()`;

@@ -35,23 +35,29 @@ export const COMBOBOX_HTML = `<!doctype html><title>Airport combobox</title>${st
 <script>
 const AIRPORTS = ${JSON.stringify(AIRPORTS)}, ROW = 32, log = text => fetch('/log', { method: 'POST', body: text, keepalive: true });
 const input = document.getElementById('from'), pop = document.getElementById('from-list'), chosen = document.getElementById('chosen');
+const remountAll = new URL(location.href).searchParams.has('remount');
 let shown = AIRPORTS, active = -1, picked = '';
 function rows(list, items, selectedCode, activeIndex) {
   const first = Math.max(0, Math.floor(list.scrollTop / ROW) - 2), last = Math.min(items.length, first + Math.ceil(list.clientHeight / ROW) + 5);
-  list.querySelectorAll('li').forEach(li => li.remove());
+  if (remountAll) list.replaceChildren();
+  // Keep overlapping rows mounted, as a keyed virtual list does. A pending
+  // scroll event must not detach a choice that is still in the viewport.
+  const mounted = new Map([...list.querySelectorAll('li')].map(li => [li.id, li]));
   let spacer = list.querySelector('.spacer');
   if (!spacer) { spacer = document.createElement('div'); spacer.className = 'spacer'; list.append(spacer); }
   spacer.style.height = items.length * ROW + 'px';
   for (let i = first; i < last; i++) {
-    const li = document.createElement('li');
-    li.role = 'option'; li.id = list.id + '-' + items[i].code; li.style.top = i * ROW + 'px';
+    const id = list.id + '-' + items[i].code, li = mounted.get(id) || document.createElement('li');
+    mounted.delete(id);
+    li.role = 'option'; li.id = id; li.style.top = i * ROW + 'px';
     li.setAttribute('aria-selected', String(items[i].code === selectedCode));
-    if (i === activeIndex) li.className = 'active';
+    li.className = i === activeIndex ? 'active' : '';
     li.textContent = items[i].name + ' (' + items[i].code + ')';
     li.onmousedown = event => event.preventDefault();
     li.onclick = () => choose(items[i]);
     list.append(li);
   }
+  for (const li of mounted.values()) li.remove();
 }
 function paint() {
   rows(pop, shown, picked, active);
@@ -101,4 +107,7 @@ function paintPlain() {
   plain.querySelectorAll('li').forEach(li => { const code = li.id.slice(6); li.onclick = () => { plainPicked = code; plainChosen.textContent = code; log('plain ' + code); paintPlain(); }; });
 }
 plain.addEventListener('scroll', paintPlain); paintPlain();
+// Repaint once when input reaches the bound row, so the remount test exercises
+// a detached candidate deterministically rather than racing a scroll event.
+if (remountAll) plain.addEventListener('pointerover', paintPlain, { once: true });
 </script>`;

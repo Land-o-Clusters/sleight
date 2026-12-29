@@ -14,6 +14,9 @@ const jsTests = new URL('./sealed-settings.test.mjs', import.meta.url).href;
 const nativeTests = new URL('./sealed-settings-native.test.mjs', import.meta.url).href;
 // Each edit changes the implementation in a private copy. The witnesses stay unchanged.
 const mutations = [
+  ['GT1B-kept', 'native', 'GT1: the sealed Always writer', 'if op == "add" { change.launchTeam = change.launchTeam ?? kept }', '// broken: card drops the kept team'],
+  ['GT1B-live', 'native', 'GT1: the sealed Always writer', 'if let pid = pid {\n        // A running app', 'if let pid = nil as Int32? {\n        // A running app'],
+  ['GT1B-deadline', 'native', 'GT1: the sealed Always writer', 'done.wait(timeout: .now() + timeout)', 'done.wait(timeout: .distantFuture)'],
   ['M1', 'native', 'native MAC', 'settingsTimingSafeEqual(given, key: key, message: settingsMACMessage(record, file: file, counter: counter, bytes: bytes))', 'true'],
   ['M2', 'native', 'native MAC', 'guard counter == record.counters[file] else', 'guard counter <= (record.counters[file] ?? 0) else'],
   ['M3', 'native', 'native MAC', '["sleight-seal", "1", file, record.installId, String(counter), settingsHash(bytes)]', '["sleight-seal", "1", "", record.installId, String(counter), settingsHash(bytes)]'],
@@ -40,6 +43,7 @@ for (const [id, kind, pattern, before, after] of mutations) test(`${id}: unchang
   const original = kind === 'js' ? js : swift;
   assert.equal(original.split(before).length - 1, 1, `${id}: mutation target must be unique`);
   let edited = original.replace(before, after);
+  if (id === 'GT1B-live') edited = edited.replace('if let pid = pid {\n        guard let app = NSRunningApplication', 'if let pid = nil as Int32? {\n        guard let app = NSRunningApplication');
   const path = join(bank, kind === 'js' ? 'sealed-settings.mjs' : 'SealedSettings.swift');
   if (kind === 'js') {
     edited = edited.replace(/from '(\.[^']+)'/g, (_, specifier) => `from '${new URL(specifier, jsURL).href}'`);

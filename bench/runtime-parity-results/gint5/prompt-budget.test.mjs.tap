@@ -1,0 +1,607 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: sealed settings enforcement requires a budgeted I4 line in default and lean
+ok 1 - sealed settings enforcement requires a budgeted I4 line in default and lean
+  ---
+  duration_ms: 248.895584
+  type: 'test'
+  ...
+# Subtest: the I4 budget gate rejects activation without the notice or signing Team
+ok 2 - the I4 budget gate rejects activation without the notice or signing Team
+  ---
+  duration_ms: 0.497084
+  type: 'test'
+  ...
+# Subtest: Glide parity tools retain their serialized and description byte ceilings
+ok 3 - Glide parity tools retain their serialized and description byte ceilings
+  ---
+  duration_ms: 13.218
+  type: 'test'
+  ...
+# Subtest: Glide launch causes and path questions have conditional pins
+ok 4 - Glide launch causes and path questions have conditional pins
+  ---
+  duration_ms: 0.18725
+  type: 'test'
+  ...
+# Subtest: the launch reread notice has a conditional pin and adds no startup text
+ok 5 - the launch reread notice has a conditional pin and adds no startup text
+  ---
+  duration_ms: 0.05475
+  type: 'test'
+  ...
+# Subtest: Glide preparation progress is conditional, pinned and bounded
+ok 6 - Glide preparation progress is conditional, pinned and bounded
+  ---
+  duration_ms: 0.047
+  type: 'test'
+  ...
+# Subtest: Glide identity diagnostics have a conditional pin and a 32 byte per-error ceiling
+ok 7 - Glide identity diagnostics have a conditional pin and a 32 byte per-error ceiling
+  ---
+  duration_ms: 0.066666
+  type: 'test'
+  ...
+# Subtest: Glide focus diagnostics retain fixed steps within a conditional 32 byte per-error ceiling
+ok 8 - Glide focus diagnostics retain fixed steps within a conditional 32 byte per-error ceiling
+  ---
+  duration_ms: 0.078583
+  type: 'test'
+  ...
+# Subtest: GLS4 fixed focus and read refusal recovery has conditional pins and no startup text
+ok 9 - GLS4 fixed focus and read refusal recovery has conditional pins and no startup text
+  ---
+  duration_ms: 0.0775
+  type: 'test'
+  ...
+# Subtest: SA1C invalid local arguments have one conditional notice and no startup text
+ok 10 - SA1C invalid local arguments have one conditional notice and no startup text
+  ---
+  duration_ms: 0.048917
+  type: 'test'
+  ...
+# Subtest: Windows Escape session refusal has a conditional pin and a 100 byte ceiling
+ok 11 - Windows Escape session refusal has a conditional pin and a 100 byte ceiling
+  ---
+  duration_ms: 0.022834
+  type: 'test'
+  ...
+# Subtest: UC2B wait receipts have a separate conditional pin and add no startup text
+ok 12 - UC2B wait receipts have a separate conditional pin and add no startup text
+  ---
+  duration_ms: 0.032375
+  type: 'test'
+  ...
+# Subtest: SA2R site consent is conditional, pinned and bounded with no startup text
+ok 13 - SA2R site consent is conditional, pinned and bounded with no startup text
+  ---
+  duration_ms: 0.028792
+  type: 'test'
+  ...
+# Subtest: approval recovery has a conditional notice pin and adds zero text to healthy sessions
+ok 14 - approval recovery has a conditional notice pin and adds zero text to healthy sessions
+  ---
+  duration_ms: 0.036667
+  type: 'test'
+  ...
+# Subtest: signer enrollment has a conditional notice pin and adds zero text to healthy sessions
+ok 15 - signer enrollment has a conditional notice pin and adds zero text to healthy sessions
+  ---
+  duration_ms: 0.046375
+  type: 'test'
+  ...
+# Subtest: conditional Stop faults and release guidance have pinned bounded inventories
+ok 16 - conditional Stop faults and release guidance have pinned bounded inventories
+  ---
+  duration_ms: 0.045542
+  type: 'test'
+  ...
+# Subtest: the session Stop refusal has a separate conditional pin and adds no startup text
+ok 17 - the session Stop refusal has a separate conditional pin and adds no startup text
+  ---
+  duration_ms: 26.106166
+  type: 'test'
+  ...
+# Subtest: enforced settings advice has its own notice pin and differs from preview
+ok 18 - enforced settings advice has its own notice pin and differs from preview
+  ---
+  duration_ms: 0.079833
+  type: 'test'
+  ...
+# Subtest: runtime app policy wording has a separate conditional pin and adds no startup text
+ok 19 - runtime app policy wording has a separate conditional pin and adds no startup text
+  ---
+  duration_ms: 0.039458
+  type: 'test'
+  ...
+# Subtest: own runtime notices have a separate pin and add no engine startup text
+ok 20 - own runtime notices have a separate pin and add no engine startup text
+  ---
+  duration_ms: 0.03325
+  type: 'test'
+  ...
+# Subtest: native menu mechanism has a conditional pin and adds no startup text
+ok 21 - native menu mechanism has a conditional pin and adds no startup text
+  ---
+  duration_ms: 0.031167
+  type: 'test'
+  ...
+# Subtest: conditional Stop availability has its own pin and adds no startup text
+ok 22 - conditional Stop availability has its own pin and adds no startup text
+  ---
+  duration_ms: 0.024334
+  type: 'test'
+  ...
+# Subtest: strict text refusal is pinned separately and adds no startup text
+ok 23 - strict text refusal is pinned separately and adds no startup text
+  ---
+  duration_ms: 0.01475
+  type: 'test'
+  ...
+# Subtest: unqualified Glide hover has a conditional pin and no advertised tool
+ok 24 - unqualified Glide hover has a conditional pin and no advertised tool
+  ---
+  duration_ms: 0.030292
+  type: 'test'
+  ...
+# Subtest: own-driver conditional read notices have a separate pin and no startup text
+ok 25 - own-driver conditional read notices have a separate pin and no startup text
+  ---
+  duration_ms: 0.021958
+  type: 'test'
+  ...
+# Subtest: UC2D target recovery notices have a conditional pin and a 300 byte budget
+ok 26 - UC2D target recovery notices have a conditional pin and a 300 byte budget
+  ---
+  duration_ms: 0.016917
+  type: 'test'
+  ...
+# Subtest: Windows REPL notices have a separate hash and add no Mac prompt text
+ok 27 - Windows REPL notices have a separate hash and add no Mac prompt text
+  ---
+  duration_ms: 378.094875
+  type: 'test'
+  ...
+# Subtest: SF6 recovery notices preserve the refusal prefix and add only conditional guidance
+ok 28 - SF6 recovery notices preserve the refusal prefix and add only conditional guidance
+  ---
+  duration_ms: 0.140041
+  type: 'test'
+  ...
+# Subtest: GL6 failure delivery adds one conditional receipt phrase and no startup text
+ok 29 - GL6 failure delivery adds one conditional receipt phrase and no startup text
+  ---
+  duration_ms: 102.203125
+  type: 'test'
+  ...
+# Subtest: AD3Q3 pins the quit refusal at 225 characters, 75 above its original 150
+ok 30 - AD3Q3 pins the quit refusal at 225 characters, 75 above its original 150
+  ---
+  duration_ms: 0.033208
+  type: 'test'
+  ...
+# Subtest: TY1C counts all recovery choices and progress without any typed text
+ok 31 - TY1C counts all recovery choices and progress without any typed text
+  ---
+  duration_ms: 200.270792
+  type: 'test'
+  ...
+# Subtest: SF3 stays net-flat in every prompt ceiling with all safety and notice pins
+ok 32 - SF3 stays net-flat in every prompt ceiling with all safety and notice pins
+  ---
+  duration_ms: 3542.027666
+  type: 'test'
+  ...
+# {} default: {"characters":46256,"lines":591}
+# {} lean: {"characters":33685,"lines":544}
+# {"SLEIGHT_LEAN_CALLS":"1"} default: {"characters":46270,"lines":591}
+# {"SLEIGHT_LEAN_CALLS":"1"} lean: {"characters":33685,"lines":544}
+# {"SLEIGHT_LEAN_FIRST":"1"} default: {"characters":46256,"lines":591}
+# {"SLEIGHT_LEAN_FIRST":"1"} lean: {"characters":33685,"lines":544}
+# {"SLEIGHT_SCREENSHOT_READS":"0"} default: {"characters":46176,"lines":589}
+# {"SLEIGHT_SCREENSHOT_READS":"0"} lean: {"characters":33685,"lines":544}
+# {"SLEIGHT_PROMPT":"lean"} default: {"characters":46256,"lines":591}
+# {"SLEIGHT_PROMPT":"lean"} lean: {"characters":33685,"lines":544}
+# {"SLEIGHT_BROWSER_CORE":"1"} default: {"characters":46565,"lines":592}
+# {"SLEIGHT_BROWSER_CORE":"1"} lean: {"characters":33878,"lines":545}
+# Subtest: SF3 reaches the engine-path first rules and keeps browser rules deferred
+ok 33 - SF3 reaches the engine-path first rules and keeps browser rules deferred
+  ---
+  duration_ms: 149.237583
+  type: 'test'
+  ...
+# Subtest: native rules fit the 1.4.2 ceiling even with PF5 browser wording
+ok 34 - native rules fit the 1.4.2 ceiling even with PF5 browser wording
+  ---
+  duration_ms: 0.176459
+  type: 'test'
+  ...
+# Native 5035; combined 6881; with PF5 browser section 7494; ceiling 7500 UTF-8 bytes
+# Subtest: SB3 field-write notices have a pinned conditional budget
+ok 35 - SB3 field-write notices have a pinned conditional budget
+  ---
+  duration_ms: 105.297833
+  type: 'test'
+  ...
+# Subtest: lean field-write notices keep risk, recovery, unchanged target and no-repair evidence
+ok 36 - lean field-write notices keep risk, recovery, unchanged target and no-repair evidence
+  ---
+  duration_ms: 104.831834
+  type: 'test'
+  ...
+# Subtest: hook guard refusals join the pinned notice inventory
+ok 37 - hook guard refusals join the pinned notice inventory
+  ---
+  duration_ms: 100.3515
+  type: 'test'
+  ...
+# Subtest: make-character description stays below 60 tokens even at one token per UTF-8 byte
+ok 38 - make-character description stays below 60 tokens even at one token per UTF-8 byte
+  ---
+  duration_ms: 0.333709
+  type: 'test'
+  ...
+# make-character description: 39 UTF-8 bytes, at most 39 byte-level tokens; on-demand body: 4004 UTF-8 bytes, 621 words
+# Subtest: outcome reporting guidance costs no default skill tokens
+ok 39 - outcome reporting guidance costs no default skill tokens
+  ---
+  duration_ms: 0.123292
+  type: 'test'
+  ...
+# Subtest: opened-handle and engine-exit notices retain recovery details in lean wording
+ok 40 - opened-handle and engine-exit notices retain recovery details in lean wording
+  ---
+  duration_ms: 0.058708
+  type: 'test'
+  ...
+# Subtest: the self-closed popup outcome has a reviewed prompt budget
+ok 41 - the self-closed popup outcome has a reviewed prompt budget
+  ---
+  duration_ms: 0.021416
+  type: 'test'
+  ...
+# Subtest: unknown or closed tab recovery text stays pinned within its reviewed size
+ok 42 - unknown or closed tab recovery text stays pinned within its reviewed size
+  ---
+  duration_ms: 0.019416
+  type: 'test'
+  ...
+# Subtest: handoff status lines have a measured prompt budget
+ok 43 - handoff status lines have a measured prompt budget
+  ---
+  duration_ms: 0.035625
+  type: 'test'
+  ...
+# Subtest: the turbo skill reopens the page after an away handoff within its reviewed section byte budget
+ok 44 - the turbo skill reopens the page after an away handoff within its reviewed section byte budget
+  ---
+  duration_ms: 0.055542
+  type: 'test'
+  ...
+# Subtest: wait and closed-submit review outcomes have a reviewed prompt budget
+ok 45 - wait and closed-submit review outcomes have a reviewed prompt budget
+  ---
+  duration_ms: 0.026834
+  type: 'test'
+  ...
+# Subtest: native acquisition keeps every pinned safety passage and defers browser rules: {}
+ok 46 - native acquisition keeps every pinned safety passage and defers browser rules: {}
+  ---
+  duration_ms: 76.387917
+  type: 'test'
+  ...
+# Subtest: deferred rules survive engine restart and reach a failed browser result: {}
+ok 47 - deferred rules survive engine restart and reach a failed browser result: {}
+  ---
+  duration_ms: 73.666
+  type: 'test'
+  ...
+# Subtest: deferred rules survive js_reset and reach a failed browser result: {}
+ok 48 - deferred rules survive js_reset and reach a failed browser result: {}
+  ---
+  duration_ms: 61.27125
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \#\# Computer Use: {}
+ok 49 - browser-first receives common and browser safety with \#\# Computer Use: {}
+  ---
+  duration_ms: 34.308709
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \# Other Browser APIs: {}
+ok 50 - browser-first receives common and browser safety with \# Other Browser APIs: {}
+  ---
+  duration_ms: 30.439458
+  type: 'test'
+  ...
+# Subtest: native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_PROMPT":"lean"}
+ok 51 - native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_PROMPT":"lean"}
+  ---
+  duration_ms: 70.547625
+  type: 'test'
+  ...
+# Subtest: deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"}
+ok 52 - deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"}
+  ---
+  duration_ms: 68.333
+  type: 'test'
+  ...
+# Subtest: deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"}
+ok 53 - deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"}
+  ---
+  duration_ms: 58.241459
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \#\# Computer Use: {"SLEIGHT_PROMPT":"lean"}
+ok 54 - browser-first receives common and browser safety with \#\# Computer Use: {"SLEIGHT_PROMPT":"lean"}
+  ---
+  duration_ms: 30.819083
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \# Other Browser APIs: {"SLEIGHT_PROMPT":"lean"}
+ok 55 - browser-first receives common and browser safety with \# Other Browser APIs: {"SLEIGHT_PROMPT":"lean"}
+  ---
+  duration_ms: 31.488542
+  type: 'test'
+  ...
+# Subtest: native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_CALLS":"1"}
+ok 56 - native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_CALLS":"1"}
+  ---
+  duration_ms: 70.096292
+  type: 'test'
+  ...
+# Subtest: deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"}
+ok 57 - deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"}
+  ---
+  duration_ms: 67.030583
+  type: 'test'
+  ...
+# Subtest: deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"}
+ok 58 - deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"}
+  ---
+  duration_ms: 56.979667
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \#\# Computer Use: {"SLEIGHT_LEAN_CALLS":"1"}
+ok 59 - browser-first receives common and browser safety with \#\# Computer Use: {"SLEIGHT_LEAN_CALLS":"1"}
+  ---
+  duration_ms: 28.603791
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \# Other Browser APIs: {"SLEIGHT_LEAN_CALLS":"1"}
+ok 60 - browser-first receives common and browser safety with \# Other Browser APIs: {"SLEIGHT_LEAN_CALLS":"1"}
+  ---
+  duration_ms: 29.7025
+  type: 'test'
+  ...
+# Subtest: native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_FIRST":"1"}
+ok 61 - native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_FIRST":"1"}
+  ---
+  duration_ms: 74.2815
+  type: 'test'
+  ...
+# Subtest: deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"}
+ok 62 - deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"}
+  ---
+  duration_ms: 68.637833
+  type: 'test'
+  ...
+# Subtest: deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"}
+ok 63 - deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"}
+  ---
+  duration_ms: 57.758041
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \#\# Computer Use: {"SLEIGHT_LEAN_FIRST":"1"}
+ok 64 - browser-first receives common and browser safety with \#\# Computer Use: {"SLEIGHT_LEAN_FIRST":"1"}
+  ---
+  duration_ms: 29.232792
+  type: 'test'
+  ...
+# Subtest: browser-first receives common and browser safety with \# Other Browser APIs: {"SLEIGHT_LEAN_FIRST":"1"}
+ok 65 - browser-first receives common and browser safety with \# Other Browser APIs: {"SLEIGHT_LEAN_FIRST":"1"}
+  ---
+  duration_ms: 28.62725
+  type: 'test'
+  ...
+# Subtest: lean calls teach persistent handles and action endings only under the experiment flag
+ok 66 - lean calls teach persistent handles and action endings only under the experiment flag
+  ---
+  duration_ms: 0.267708
+  type: 'test'
+  ...
+# Subtest: lean calls change only the js description in both prompt variants
+ok 67 - lean calls change only the js description in both prompt variants
+  ---
+  duration_ms: 16.771625
+  type: 'test'
+  ...
+# Subtest: the default skill explains masked field reads without claiming a fill succeeded
+ok 68 - the default skill explains masked field reads without claiming a fill succeeded
+  ---
+  duration_ms: 0.063291
+  type: 'test'
+  ...
+# Subtest: both skill variants explain browser routing and script input within their word budgets
+ok 69 - both skill variants explain browser routing and script input within their word budgets
+  ---
+  duration_ms: 0.427375
+  type: 'test'
+  ...
+# Subtest: the default skill retains extension selection and lean retains precise safety instructions
+ok 70 - the default skill retains extension selection and lean retains precise safety instructions
+  ---
+  duration_ms: 0.167083
+  type: 'test'
+  ...
+# Subtest: nosavestop changes only the final stop clause and keeps the default prompt hashes
+ok 71 - nosavestop changes only the final stop clause and keeps the default prompt hashes
+  ---
+  duration_ms: 0.045791
+  type: 'test'
+  ...
+# Subtest: the launcher selects nosavestop without changing default, disabled or merge settings
+ok 72 - the launcher selects nosavestop without changing default, disabled or merge settings
+  ---
+  duration_ms: 0.107625
+  type: 'test'
+  ...
+# Subtest: only lean selects shorter text and RS off keeps the original skill hash
+ok 73 - only lean selects shorter text and RS off keeps the original skill hash
+  ---
+  duration_ms: 137.972375
+  type: 'test'
+  ...
+# Subtest: lean retains the skill safety passages verbatim and removes named examples
+ok 74 - lean retains the skill safety passages verbatim and removes named examples
+  ---
+  duration_ms: 5.3005
+  type: 'test'
+  ...
+# Subtest: lean changes relay additions without changing engine text or safety refusals
+ok 75 - lean changes relay additions without changing engine text or safety refusals
+  ---
+  duration_ms: 10.2095
+  type: 'test'
+  ...
+# Subtest: shared notices count the browser lease advice and its lean variant
+ok 76 - shared notices count the browser lease advice and its lean variant
+  ---
+  duration_ms: 4.382542
+  type: 'test'
+  ...
+# Subtest: hook notices pin the Windows shell refusal reasons and templates
+ok 77 - hook notices pin the Windows shell refusal reasons and templates
+  ---
+  duration_ms: 5.450083
+  type: 'test'
+  ...
+# Subtest: the offline budget command measures all sources and stays about 30 percent under
+ok 78 - the offline budget command measures all sources and stays about 30 percent under
+  ---
+  duration_ms: 631.558625
+  type: 'test'
+  ...
+# Subtest: the delivered default js prompt stays pinned within Claude Code’s description budget
+ok 79 - the delivered default js prompt stays pinned within Claude Code’s description budget
+  ---
+  duration_ms: 0.107459
+  type: 'test'
+  ...
+# Subtest: SF4 keeps the initial description within the existing byte ceiling in default and lean modes
+ok 80 - SF4 keeps the initial description within the existing byte ceiling in default and lean modes
+  ---
+  duration_ms: 0.156333
+  type: 'test'
+  ...
+# true/false: 1536 -> 1496 UTF-8 bytes
+# true/true: 1741 -> 1701 UTF-8 bytes
+# merge/false: 1655 -> 1571 UTF-8 bytes
+# merge/true: 1860 -> 1776 UTF-8 bytes
+# nosavestop/false: 1489 -> 1453 UTF-8 bytes
+# nosavestop/true: 1694 -> 1658 UTF-8 bytes
+# Subtest: the budget counts compactor, guard and stop notes marked as notices
+ok 81 - the budget counts compactor, guard and stop notes marked as notices
+  ---
+  duration_ms: 218.107208
+  type: 'test'
+  ...
+# Subtest: every sleight-prefixed literal in the relay, compactor, guard and stop notes is counted
+ok 82 - every sleight-prefixed literal in the relay, compactor, guard and stop notes is counted
+  ---
+  duration_ms: 152.409667
+  type: 'test'
+  ...
+# Subtest: lean keeps the safety sentences of marked notices verbatim
+ok 83 - lean keeps the safety sentences of marked notices verbatim
+  ---
+  duration_ms: 196.714375
+  type: 'test'
+  ...
+# Subtest: the guard carries lean stop wording only under SLEIGHT_PROMPT=lean, and both forms compile
+ok 84 - the guard carries lean stop wording only under SLEIGHT_PROMPT=lean, and both forms compile
+  ---
+  duration_ms: 4.813542
+  type: 'test'
+  ...
+# Subtest: AO prompt inventory counts browser_open and first-call guidance only under the flag, within the same ratio
+ok 85 - AO prompt inventory counts browser_open and first-call guidance only under the flag, within the same ratio
+  ---
+  duration_ms: 513.741042
+  type: 'test'
+  ...
+# Subtest: INT6 first browser request includes native handoff within the 1.4.2 ceiling
+ok 86 - INT6 first browser request includes native handoff within the 1.4.2 ceiling
+  ---
+  duration_ms: 256.775833
+  type: 'test'
+  ...
+# Subtest: PF7 batch wording is default-off with its own catalog hash and unchanged schemas and notices
+ok 87 - PF7 batch wording is default-off with its own catalog hash and unchanged schemas and notices
+  ---
+  duration_ms: 125.723792
+  type: 'test'
+  ...
+# Subtest: MT browser descriptions stay pinned inside existing budgets, switch=undefined
+ok 88 - MT browser descriptions stay pinned inside existing budgets, switch=undefined
+  ---
+  duration_ms: 0.216208
+  type: 'test'
+  ...
+# Subtest: MT browser descriptions stay pinned inside existing budgets, switch=0
+ok 89 - MT browser descriptions stay pinned inside existing budgets, switch=0
+  ---
+  duration_ms: 0.111375
+  type: 'test'
+  ...
+# Subtest: PF3 keeps every 1.5.0 input schema and pins both first and full turbo guidance
+ok 90 - PF3 keeps every 1.5.0 input schema and pins both first and full turbo guidance
+  ---
+  duration_ms: 255.735875
+  type: 'test'
+  ...
+# Subtest: remote approval context has its own measured conditional budget
+ok 91 - remote approval context has its own measured conditional budget
+  ---
+  duration_ms: 255.708291
+  type: 'test'
+  ...
+# Subtest: GL1A 15: the Glide refusal stays outside every prompt inventory
+ok 92 - GL1A 15: the Glide refusal stays outside every prompt inventory
+  ---
+  duration_ms: 249.779625
+  type: 'test'
+  ...
+# Subtest: Glide action ledger and delivery recovery have a conditional pin under 600 bytes
+ok 93 - Glide action ledger and delivery recovery have a conditional pin under 600 bytes
+  ---
+  duration_ms: 0.106459
+  type: 'test'
+  ...
+# Subtest: background menu result notes have a conditional pin and add no startup text
+ok 94 - background menu result notes have a conditional pin and add no startup text
+  ---
+  duration_ms: 0.033667
+  type: 'test'
+  ...
+# Subtest: key surface notice pins its conditional read requirement
+ok 95 - key surface notice pins its conditional read requirement
+  ---
+  duration_ms: 0.0185
+  type: 'test'
+  ...
+# Subtest: background launch refusal has a conditional pin and adds no startup text
+ok 96 - background launch refusal has a conditional pin and adds no startup text
+  ---
+  duration_ms: 0.018292
+  type: 'test'
+  ...
+1..96
+# tests 96
+# suites 0
+# pass 96
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9275.544625

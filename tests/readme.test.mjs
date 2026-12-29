@@ -62,8 +62,15 @@ test('the opening claim has three lines and sends benchmark details to the hub',
   assert.doesNotMatch(claim.join('\n'), /claude-haiku|gpt-6-luna|engine 26\.|Earlier Opus/);
 });
 
-test('the ChatGPT app is required without requiring its account or sign-in', () => {
-  assert.match(readme, /ChatGPT desktop app[^\n]*is required in `\/Applications`/);
+test('the ChatGPT app is optional in 2.0, and never needs its account or sign-in', () => {
+  const needs = readme.split('\n').find(line => line.startsWith('You need an Apple Silicon Mac.')) ?? '';
+  assert.match(needs, /\[ChatGPT desktop app\]\(https:\/\/chatgpt\.com\/download\/\)/);
+  assert.match(needs, /ChatGPT is optional\./);
+  assert.match(needs, /Glide.*drives every app by default/);
+  assert.match(needs, /SLEIGHT_RUNTIME=engine.*use the ChatGPT engine/);
+  assert.match(needs, /Xcode command-line tools/);
+  assert.match(needs, /Node 25 or later/);
+  assert.doesNotMatch(needs, /is required in `\/Applications`/);
   assert.match(readme, /You don't need a ChatGPT account or sign-in/);
 });
 

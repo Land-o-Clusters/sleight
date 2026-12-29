@@ -544,12 +544,12 @@ test('default picker result bytes and injected helper match d3db241c', async () 
   assert.equal(sha256(current.pickFromListCode('await sleight.pickFromList(tab, "List", "Beta")')), defaultReadBaseline.browserPickerCode);
 });
 
-for (const completeness of [false, true]) test(`serialized browser picker completeness=${completeness}`, async () => {
+test('serialized browser picker preserves selection readback', async () => {
   const { pickFromListCode } = await import('../plugins/sleight/lib/pick-from-list.mjs');
   const h = fixture(['Alpha', 'Beta', 'Gamma']);
   const context = { tab: h.tab };
-  const code = pickFromListCode('globalThis.picked = await sleight.pickFromList(tab, "#list", "Beta");', completeness);
+  const code = pickFromListCode('globalThis.picked = await sleight.pickFromList(tab, "#list", "Beta");');
   await runInNewContext('(async () => {' + code + '})()', context);
   assert.equal(context.picked.verified, true);
-  assert.equal(Object.hasOwn(context.picked, 'completeness'), completeness);
+  assert.equal(Object.hasOwn(context.picked, 'completeness'), false);
 });

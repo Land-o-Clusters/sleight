@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ test('person-check click encoding binds global and window points without posting
     const swift = join(dir, 'main.swift'), binary = join(dir, 'fixture');
     writeFileSync(swift, 'import AppKit\nimport Darwin\n' + block +
       readFileSync(new URL('./fixtures/person-checks-click-events.swift', import.meta.url), 'utf8'));
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary],
       { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr);
     const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -67,7 +68,7 @@ test('consent probe constructs HID PID-zero forgery metadata without posting',
       precondition(consentProbeMouseEvent(mode: "hidpid", type: .leftMouseUp, point: CGPoint(x: CGFloat.nan, y: 0)) == nil)
       print(String(data: try! JSONSerialization.data(withJSONObject: rows), encoding: .utf8)!)
     `);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary],
       { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr);
     const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
@@ -115,7 +116,7 @@ test('person-check mouse receipt records only delivered source fields beside del
       }
       print(String(data: try! JSONSerialization.data(withJSONObject: rows), encoding: .utf8)!)
     `);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(dir, 'cache'), swift, '-o', binary],
       { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr);
     const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });

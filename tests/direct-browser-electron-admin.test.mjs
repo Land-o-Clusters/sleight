@@ -7,15 +7,24 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import net from 'node:net';
 import { connectAdmin, ensureHost } from '../plugins/sleight/lib/direct-browser/electron-admin.mjs';
+import { ELECTRON_PROCESS_ENV } from '../plugins/sleight/lib/direct-browser/electron-process-env.mjs';
 import { createExitRule, hostDependencies, quitThroughApp } from '../plugins/sleight/lib/direct-browser/electron-host-run.mjs';
 import { readRecipeRegistry } from '../plugins/sleight/lib/direct-browser/electron-recipes.mjs';
 import { createElectronConnection } from '../plugins/sleight/lib/direct-browser/electron-connection.mjs';
 import { makeHost, pageSession, until } from './direct-browser-electron-host-fixture.mjs';
 
-const python = spawnSync('python3', ['-c', 'print(1)'], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' });
-const skipSpawn = python.status !== 0 ? 'python3 is unavailable' : false;
+// Probe the host's exact interpreter and cold adapter imports before timing the
+// detached handshake. Without --adapter or --keeper the script only loads.
+const adapter = fileURLToPath(new URL('../plugins/sleight/lib/direct-browser/electron/launch.py', import.meta.url));
+const python = spawnSync('/usr/bin/python3', ['-I', '-B', adapter], {
+  cwd: '/', env: { ...ELECTRON_PROCESS_ENV, PYTHONDONTWRITEBYTECODE: '1' },
+  encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL',
+});
+const skipSpawn = python.error?.code === 'ENOENT' ? 'missing host interpreter /usr/bin/python3' : false;
+if (!skipSpawn) assert.equal(python.status, 0, python.error?.message ?? python.stderr);
 const finish = h => { h.host._crashForTest(); h.state.remove(); };
 const recipe = (bundleId, version) => ({ build: `${bundleId}@${version}`, name: 'Fake', bundleId, signer: 'TEAM123456', runtime: 'electron/43.0.0',
   executable: '/Applications/Fake.app/Contents/MacOS/Fake', sha256: 'a'.repeat(64), cdhash: 'b'.repeat(40), args: ['--user-data-dir={profile}/user-data'],

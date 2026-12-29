@@ -1,0 +1,216 @@
+TAP version 13
+# Subtest: RT19 rows 33 and 35, real Swift core with fake AX and event providers
+    # Subtest: row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 1 - row 33: Electron cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 212.68175
+      type: 'test'
+      ...
+    # Subtest: row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+    ok 2 - row 33: Chromium cold tree grows from 11 to 509 and reaches the real cua facade
+      ---
+      duration_ms: 88.899333
+      type: 'test'
+      ...
+    # Subtest: row 33: unavailable activation reports its recovery limitation without writes
+    ok 3 - row 33: unavailable activation reports its recovery limitation without writes
+      ---
+      duration_ms: 23.823
+      type: 'test'
+      ...
+    # Subtest: row 33: a tree that stays at 11 nodes explicitly reports it
+    ok 4 - row 33: a tree that stays at 11 nodes explicitly reports it
+      ---
+      duration_ms: 25.979709
+      type: 'test'
+      ...
+    # Subtest: row 33: production getApp dispatch reaches the cold-tree retry
+    ok 5 - row 33: production getApp dispatch reaches the cold-tree retry
+      ---
+      duration_ms: 2539.775709
+      type: 'test'
+      ...
+    # Subtest: row 33: dispatched Electron reaches 509 nodes through the real driver client
+    ok 6 - row 33: dispatched Electron reaches 509 nodes through the real driver client
+      ---
+      duration_ms: 2665.496875
+      type: 'test'
+      ...
+    # Subtest: row 33: dispatched Chromium reaches 509 nodes through the real driver client
+    ok 7 - row 33: dispatched Chromium reaches 509 nodes through the real driver client
+      ---
+      duration_ms: 2608.898958
+      type: 'test'
+      ...
+    # Subtest: row 33: 19 nodes obey the engine's below-20 retry threshold
+    ok 8 - row 33: 19 nodes obey the engine's below-20 retry threshold
+      ---
+      duration_ms: 2610.525709
+      type: 'test'
+      ...
+    # Subtest: row 33: 20 nodes obey the engine's below-20 retry threshold
+    ok 9 - row 33: 20 nodes obey the engine's below-20 retry threshold
+      ---
+      duration_ms: 25.967375
+      type: 'test'
+      ...
+    # Subtest: row 33: a populated small field tree needs no retry
+    ok 10 - row 33: a populated small field tree needs no retry
+      ---
+      duration_ms: 22.284541
+      type: 'test'
+      ...
+    # Subtest: row 33: pid changes during the wait refuse instead of rebinding
+    ok 11 - row 33: pid changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2530.393
+      type: 'test'
+      ...
+    # Subtest: row 33: processStart changes during the wait refuse instead of rebinding
+    ok 12 - row 33: processStart changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2525.74625
+      type: 'test'
+      ...
+    # Subtest: row 33: bundleId changes during the wait refuse instead of rebinding
+    ok 13 - row 33: bundleId changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2531.04575
+      type: 'test'
+      ...
+    # Subtest: row 33: bounds changes during the wait refuse instead of rebinding
+    ok 14 - row 33: bounds changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2523.510709
+      type: 'test'
+      ...
+    # Subtest: row 33: title changes during the wait refuse instead of rebinding
+    ok 15 - row 33: title changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2520.666625
+      type: 'test'
+      ...
+    # Subtest: row 33: windowId changes during the wait refuse instead of rebinding
+    ok 16 - row 33: windowId changes during the wait refuse instead of rebinding
+      ---
+      duration_ms: 2527.675417
+      type: 'test'
+      ...
+    # Subtest: row 33: the caller deadline bounds the population wait
+    ok 17 - row 33: the caller deadline bounds the population wait
+      ---
+      duration_ms: 418.45175
+      type: 'test'
+      ...
+    # Subtest: row 33: the reread has a 5.5 second cap even with a longer caller budget
+    ok 18 - row 33: the reread has a 5.5 second cap even with a longer caller budget
+      ---
+      duration_ms: 8536.80275
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space clicks refuse before posting
+    ok 19 - row 35: off-Space clicks refuse before posting
+      ---
+      duration_ms: 18.814542
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space typing refuses before focus belief or keys
+    ok 20 - row 35: off-Space typing refuses before focus belief or keys
+      ---
+      duration_ms: 16.225333
+      type: 'test'
+      ...
+    # Subtest: row 35: off-Space drag refuses noWindowsAvailable before posting
+    ok 21 - row 35: off-Space drag refuses noWindowsAvailable before posting
+      ---
+      duration_ms: 12.770208
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 7, including identical titles
+    ok 22 - row 35: Split View click refuses window 7, including identical titles
+      ---
+      duration_ms: 14.68325
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 7
+    ok 23 - row 35: Split View typing refuses window 7
+      ---
+      duration_ms: 11.761666
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 7
+    ok 24 - row 35: current-Space Split View drag refuses window 7
+      ---
+      duration_ms: 11.087
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 7 with identical titles
+    ok 25 - row 35: ordinary current-Space click binds window 7 with identical titles
+      ---
+      duration_ms: 26.871417
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 7 with identical titles
+    ok 26 - row 35: ordinary current-Space typeText binds window 7 with identical titles
+      ---
+      duration_ms: 10.978333
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 7 with identical titles
+    ok 27 - row 35: ordinary current-Space drag binds window 7 with identical titles
+      ---
+      duration_ms: 1234.196334
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View click refuses window 8, including identical titles
+    ok 28 - row 35: Split View click refuses window 8, including identical titles
+      ---
+      duration_ms: 10.872125
+      type: 'test'
+      ...
+    # Subtest: row 35: Split View typing refuses window 8
+    ok 29 - row 35: Split View typing refuses window 8
+      ---
+      duration_ms: 11.401166
+      type: 'test'
+      ...
+    # Subtest: row 35: current-Space Split View drag refuses window 8
+    ok 30 - row 35: current-Space Split View drag refuses window 8
+      ---
+      duration_ms: 14.859292
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space click binds window 8 with identical titles
+    ok 31 - row 35: ordinary current-Space click binds window 8 with identical titles
+      ---
+      duration_ms: 29.575
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space typeText binds window 8 with identical titles
+    ok 32 - row 35: ordinary current-Space typeText binds window 8 with identical titles
+      ---
+      duration_ms: 14.718792
+      type: 'test'
+      ...
+    # Subtest: row 35: ordinary current-Space drag binds window 8 with identical titles
+    ok 33 - row 35: ordinary current-Space drag binds window 8 with identical titles
+      ---
+      duration_ms: 1283.491625
+      type: 'test'
+      ...
+    1..33
+ok 1 - RT19 rows 33 and 35, real Swift core with fake AX and event providers
+  ---
+  duration_ms: 83657.308625
+  type: 'test'
+  ...
+# fake-only helper: 4223944 bytes
+1..1
+# tests 34
+# suites 0
+# pass 34
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 83797.043

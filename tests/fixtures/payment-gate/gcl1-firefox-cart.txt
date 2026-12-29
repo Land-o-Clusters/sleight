@@ -1,0 +1,80 @@
+Window: "Cart · Tidewell Demo Shop", App: Firefox.
+0 standard window Cart · Tidewell Demo Shop, Secondary Actions: raise
+	1 container (collapsed) Description: Cart · Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible
+		2 toolbar Description: Browser tabs, Secondary Actions: show menu, AXScrollToVisible
+			3 tab group Secondary Actions: show menu, AXScrollToVisible
+				4 tab (selected, checked, boolean) Cart · Tidewell Demo Shop, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+					5 text Cart · Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible
+					6 button Close tab, Secondary Actions: show menu, AXScrollToVisible
+				7 button Description: Open a new tab (⌘T), Secondary Actions: show menu, AXScrollToVisible
+			8 splitter Secondary Actions: show menu, AXScrollToVisible
+			9 button Description: List all tabs, Secondary Actions: show menu, AXScrollToVisible
+		10 toolbar Description: Navigation, Secondary Actions: show menu, AXScrollToVisible
+			11 button Description: Sidebars, Help: Show sidebar (⌃Z), Secondary Actions: show menu, AXScrollToVisible
+			12 button Description: Back, Secondary Actions: show menu, AXScrollToVisible
+			13 button (disabled) Description: Forward, Secondary Actions: show menu, AXScrollToVisible
+			14 button Description: Reload, Secondary Actions: show menu, AXScrollToVisible
+			15 splitter Secondary Actions: show menu, AXScrollToVisible
+			16 container Secondary Actions: show menu, AXScrollToVisible
+				17 button Description: View site information, Secondary Actions: show menu, AXScrollToVisible
+				18 combo box (collapsed, settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5420/t/handoff/shop/cart, Secondary Actions: show menu, AXScrollToVisible
+					19 text http://127.0.0.1:5420/t/handoff/shop/cart, Secondary Actions: show menu, AXScrollToVisible
+				20 button Bookmark this page (⌘D), Secondary Actions: show menu, AXScrollToVisible
+			21 splitter Secondary Actions: show menu, AXScrollToVisible
+			22 button Description: Account, Secondary Actions: show menu, AXScrollToVisible
+			23 button Description: Extensions, Secondary Actions: show menu, AXScrollToVisible
+			24 button Description: Firefox, Help: Open application menu, Secondary Actions: show menu, AXScrollToVisible
+		25 toolbar Secondary Actions: show menu, AXScrollToVisible
+		26 container Secondary Actions: show menu, AXScrollToVisible
+			27 container Secondary Actions: show menu, AXScrollToVisible
+				28 scroll area Secondary Actions: show menu, AXScrollToVisible
+					29 web area (focused) Description: Cart · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/cart, Secondary Actions: show menu, AXScrollToVisible
+						30 container Secondary Actions: show menu, AXScrollToVisible
+							31 container Secondary Actions: show menu, AXScrollToVisible
+								32 text Tidewell Demo Shop, Secondary Actions: show menu, AXScrollToVisible
+							33 link Shop, URL: http://127.0.0.1:5420/t/handoff/shop/, Secondary Actions: show menu, AXScrollToVisible
+								34 text Shop, Secondary Actions: show menu, AXScrollToVisible
+							35 link Cart, URL: http://127.0.0.1:5420/t/handoff/shop/cart, Secondary Actions: show menu, AXScrollToVisible
+								36 text Cart, Secondary Actions: show menu, AXScrollToVisible
+							37 link Sign in, URL: http://127.0.0.1:5420/t/handoff/shop/account, Secondary Actions: show menu, AXScrollToVisible
+								38 text Sign in, Secondary Actions: show menu, AXScrollToVisible
+						39 container Secondary Actions: show menu, AXScrollToVisible
+							40 heading Your cart, Value: 1, Secondary Actions: show menu, AXScrollToVisible
+								41 text Your cart, Secondary Actions: show menu, AXScrollToVisible
+							42 table Secondary Actions: show menu, AXScrollToVisible
+								43 row Secondary Actions: show menu, AXScrollToVisible
+									44 cell Secondary Actions: show menu, AXScrollToVisible
+										45 text Item, Secondary Actions: show menu, AXScrollToVisible
+									46 cell Secondary Actions: show menu, AXScrollToVisible
+										47 text Price, Secondary Actions: show menu, AXScrollToVisible
+								48 row Secondary Actions: show menu, AXScrollToVisible
+									49 cell Secondary Actions: show menu, AXScrollToVisible
+										50 text Fjord mug, Secondary Actions: show menu, AXScrollToVisible
+									51 cell Secondary Actions: show menu, AXScrollToVisible
+										52 text $14.00, Secondary Actions: show menu, AXScrollToVisible
+								53 row Secondary Actions: show menu, AXScrollToVisible
+									54 cell Secondary Actions: show menu, AXScrollToVisible
+										55 text Total, Secondary Actions: show menu, AXScrollToVisible
+									56 cell Secondary Actions: show menu, AXScrollToVisible
+										57 text $14.00, Secondary Actions: show menu, AXScrollToVisible
+								58 column
+								59 column
+							60 container Secondary Actions: show menu, AXScrollToVisible
+								61 link Go to checkout, URL: http://127.0.0.1:5420/t/handoff/shop/checkout/address, Secondary Actions: show menu, AXScrollToVisible
+									62 text Go to checkout, Secondary Actions: show menu, AXScrollToVisible
+		63 container Secondary Actions: show menu, AXScrollToVisible
+	64 close button
+	65 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	66 minimize button
+67 menu bar (collapsed) Secondary Actions: cancel
+	68 Apple
+	69 Firefox, ID: _NS:15
+	70 File
+	71 Edit
+	72 View
+	73 History
+	74 Bookmarks
+	75 Tools
+	76 Window
+	77 Help
+The focused UI element is 29 web area (focused) Description: Cart · Tidewell Demo Shop, URL: http://127.0.0.1:5420/t/handoff/shop/cart, Secondary Actions: show menu, AXScrollToVisible

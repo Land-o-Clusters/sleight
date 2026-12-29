@@ -119,7 +119,10 @@ var stageBenchFixtureWindowIDs = Set<UInt32>()
 // Only the private benchmark source calls this adapter. Production target discovery expects normal-level windows.
 // Preserve the actual helper list for judging; normalize only our three raised fixture identities for world lookup.
 func stageBenchWorldSnapshot(_ rows: [[String: Any]]?) -> [[String: Any]]? {
-    rows?.map { original in
+#if CLOUD_RECORDING
+    let rows = cloudFixtureRows(rows)
+#endif
+    return rows?.map { original in
         var row = original
         if (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == getpid(),
             let id = (row[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
@@ -576,6 +579,9 @@ final class StageBench {
         return row
     }
     func command(_ row: [String: Any]) {
+#if CLOUD_RECORDING
+        if row["bench"] as? String == "cloud" { cloudCommand(row); return }
+#endif
         if let command = row["bench"] as? String {
             switch command {
             case "parkReady":
@@ -754,6 +760,13 @@ final class StageBench {
             }
             stageBenchJSON(snapshot().merging(["reply": command]) { _, b in b }); return
         }
+#if CLOUD_RECORDING
+        // int3's point-act parser has no detail field. Keep the marker local to
+        // this fixture and pass the ordinary action through the full parser.
+        var row = row
+        let write = row["hand"] as? String == "act" && row["kind"] as? String == "type" && row["detail"] as? String == "setValue"
+        if write { row.removeValue(forKey: "detail") }
+#endif
         guard let hand = handFrame(row), let key = row["nonce"] as? String, nonce == nil || nonce == key else { exit(65) }; nonce = key
         switch hand {
         case let .character(_, frame):
@@ -776,13 +789,22 @@ final class StageBench {
             _ = at; host.ringFrame(ev, delay: 0)
         case let .act(_, act):
             guard act.seq > last else { exit(65) }; last = act.seq
-            host.pauseTarget = ringEvent(act)
-            host.ringFrame(ringEvent(act), delay: act.delay)
+#if CLOUD_RECORDING
+            var event = ringEvent(act)
+            if write { event.detail = "setValue" }
+#else
+            let event = ringEvent(act)
+#endif
+            host.pauseTarget = event
+            host.ringFrame(event, delay: act.delay)
         case .hide: host.hide(); shown = nil
         default: exit(65)
         }
     }
     func cleanup() {
+#if CLOUD_RECORDING
+        cloudSharing("hidden")
+#endif
         guard !closed else { return }; closed = true
         surface?.end(); changing = false
         host.hide(); fixtures.forEach { $0.close() }; person?.close(); backdrop?.close()

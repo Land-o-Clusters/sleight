@@ -143,7 +143,7 @@ test('T34 app identity behind a frame keeps its category and the frame host is u
   assert.equal(policy.forbiddenWindowsTarget(terminal).code, 'FORBIDDEN_TARGET');
   const openai = nativeWindow({ image: 'C:\\Apps\\ChatGPT.exe', aumid: 'OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT',
     className: 'ApplicationFrameWindow', coreWindowId: '301', framePid: 7 });
-  assert.equal(policy.forbiddenWindowsTarget(openai).code, 'FORBIDDEN_TARGET');
+  assert.equal(policy.forbiddenWindowsTarget(openai), undefined);
   const frame = nativeWindow({ image: 'C:\\Windows\\ApplicationFrameHost.exe',
     aumid: 'Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MicrosoftEdge', className: 'ApplicationFrameWindow' });
   const hosted = fixture(t, [frame]);
@@ -203,7 +203,7 @@ async function assertNativeAcquisition(t, create, image) {
   assert.equal(result.window, window);
   assert.equal(f.cards.length, 1);
   assert.equal(f.leases.length, 1);
-  assert.deepEqual(f.calls, ['getState', 'verifyWindowIdentity', 'getAXState']);
+  assert.deepEqual(f.calls, ['getState', 'getAXState']);
 }
 test('ordinary native apps and VS Code still acquire', async t => {
   for (const image of ['notepad', 'Calculator', 'WpfFixture', 'Code']) await assertNativeAcquisition(t, createWindowsSafety, image);

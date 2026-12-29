@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { CHARACTER_ROWS, characterDecision } from '../plugins/sleight/lib/hand/character-decisions.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
@@ -17,7 +18,7 @@ function loggingFactory(source = launchSource, overrides = {}) {
     .replace('export function approvalLogging', 'function approvalLogging');
   const { default: ignored, ...filesystem } = fs;
   const lines = [];
-  const bindings = { ...filesystem, join, homedir: () => '/unused', createGrantAudit: () => undefined,
+  const bindings = { ...filesystem, CHARACTER_ROWS, characterDecision, join, homedir: () => '/unused', createGrantAudit: () => undefined,
     process: { pid: process.pid, getuid: () => process.getuid(), stderr: { write: line => lines.push(line) } }, ...overrides };
   const logging = Function(...Object.keys(bindings), body + '\nreturn approvalLogging;')(...Object.values(bindings));
   return { start: dir => logging({ size: 0 }, { SLEIGHT_TRACE: dir }), lines };

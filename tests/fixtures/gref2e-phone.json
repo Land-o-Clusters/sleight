@@ -1,0 +1,80 @@
+[
+  {
+    "round": 1,
+    "transcriptLines": [
+      56,
+      58
+    ],
+    "traceLine": 122,
+    "trace": {
+      "t": "2026-12-06T17:29:16.355Z",
+      "direction": "native-input",
+      "msg": {
+        "event": "fill-readback",
+        "version": 1,
+        "call": 125,
+        "grant": 0,
+        "samples": [
+          3,
+          3
+        ],
+        "verdict": 4
+      }
+    },
+    "code": "await app.getAXStateAndScreenshot({emit: false});\nawait app.fill(63, \"828 555 0193\");",
+    "diagnostic": "sleight: action 1 setValue: ACTION_UNCONFIRMED: Input was attempted, but its effect could not be confirmed. delivery=unknown; retry=read-first; clipboard=untouched; valueReadback=different; next=read-again: Call app.getAXState() and choose a number from that read. Read the app state before repeating any input.",
+    "phone": "\t\t\t\t\t\t\t\t\t63 text field (focused, settable) Phone, Value: (828) 555-0193, Placeholder: (555) 555-5555"
+  },
+  {
+    "round": 2,
+    "transcriptLines": [
+      96,
+      98
+    ],
+    "traceLine": 150,
+    "trace": {
+      "t": "2026-12-06T17:48:35.963Z",
+      "direction": "native-input",
+      "msg": {
+        "event": "fill-readback",
+        "version": 1,
+        "call": 145,
+        "grant": 0,
+        "samples": [
+          3,
+          3
+        ],
+        "verdict": 4
+      }
+    },
+    "code": "await app.fill(63, \"828 555 0193\");\nawait app.getAXState({ disableDiffing: true });",
+    "diagnostic": "sleight: action 1 setValue: ACTION_UNCONFIRMED: Input was attempted, but its effect could not be confirmed. delivery=unknown; retry=read-first; clipboard=untouched; valueReadback=different; next=read-again: Call app.getAXState() and choose a number from that read. Read the app state before repeating any input.",
+    "phone": "\t\t\t\t\t\t\t\t\t63 text field (focused, settable) Phone, Value: (828) 555-0193, Placeholder: (555) 555-5555"
+  },
+  {
+    "round": 3,
+    "transcriptLines": [
+      74,
+      76
+    ],
+    "traceLine": 134,
+    "trace": {
+      "t": "2026-12-06T18:04:57.906Z",
+      "direction": "native-input",
+      "msg": {
+        "event": "fill-readback",
+        "version": 1,
+        "call": 130,
+        "grant": 0,
+        "samples": [
+          3,
+          3
+        ],
+        "verdict": 4
+      }
+    },
+    "code": "await app.fill(63, \"828 555 0193\");",
+    "diagnostic": "sleight: action 1 setValue: ACTION_UNCONFIRMED: Input was attempted, but its effect could not be confirmed. delivery=unknown; retry=read-first; clipboard=untouched; valueReadback=different; next=read-again: Call app.getAXState() and choose a number from that read. Read the app state before repeating any input.",
+    "phone": "\t\t\t\t\t\t\t\t\t63 text field (focused, settable) Phone, Value: (828) 555-0193, Placeholder: (555) 555-5555"
+  }
+]

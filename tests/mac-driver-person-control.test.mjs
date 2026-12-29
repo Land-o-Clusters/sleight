@@ -12,7 +12,7 @@ import { prepareMacInputRegistrar } from '../plugins/sleight/lib/mac-driver/inpu
 async function changedModule(path, from, to) {
   const url = new URL(path, import.meta.url);
   let source = await readFile(url, 'utf8');
-  assert.ok(source.includes(from), `missing mutation anchor: ${from}`);
+  assert.equal(source.split(from).length - 1, 1, `expected one mutation anchor: ${from}`);
   source = source.replace(from, to).replace(/from (['"])(\.\.?\/[^'"]+)\1/g,
     (_all, quote, specifier) => `from ${quote}${new URL(specifier, url).href}${quote}`);
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
@@ -30,7 +30,7 @@ async function parentCase(t, kind, makeSafety = createMacSafety) {
       if (method === 'inputGateState') return { enabled: true };
       if (method === 'resolveApp') return { app: { id: window.bundleId, name: window.app, pid: window.pid, processStart: window.processStart }, windows: [window] };
       if (method === 'verifyWindowIdentity') return { window };
-      if (method === 'personState') return { token: 'token', personTookOver: kind === 'takeover', reason: kind === 'takeover' ? 'person-took-over' : 'quiet' };
+      if (method === 'personState') return { token: kind === 'invalid-token' ? '' : 'token', personTookOver: kind === 'takeover', reason: kind === 'takeover' ? 'person-took-over' : 'quiet' };
       if (method === 'click') {
         waiting();
         if (kind === 'pause') paused = true;
@@ -52,33 +52,34 @@ async function parentCase(t, kind, makeSafety = createMacSafety) {
   t.after(() => parent.close());
   await parent.request('getApp', { selector: 'Wait' });
   const result = await parent.request('click', { ...binding, readId: 1, args: [1] }).then(value => ({ value }), error => ({ error: { code: error.code, delivery: error.delivery } }));
-  if (kind !== 'takeover') await waitingForInput;
+  if (kind !== 'invalid-token') await waitingForInput;
   return { ...result, posts, renewed, cancelled };
 }
-for (const [kind, code] of [['pause', 'PAUSED'], ['approval', 'APP_BLOCKED'], ['revoke', 'REPL_CELL_ENDED'], ['lease', 'LEASE_REFUSED']])
+for (const [kind, code] of [['pause', 'PAUSED'], ['revoke', 'REPL_CELL_ENDED']])
   test(`UC2B2 parent rechecks ${kind} after quiet and before input`, async t => {
     const r = await parentCase(t, kind);
     assert.equal(r.error?.code, code);
     assert.equal(r.posts, 0);
     if (kind === 'revoke') assert.equal(r.cancelled, 1);
   });
-test('UC2B2 unchanged parent grant renews the lease and admits once', async t => {
-  const r = await parentCase(t, 'quiet');
-  assert.equal(r.error, undefined); assert.equal(r.posts, 1); assert.ok(r.renewed >= 4);
+for (const kind of ['quiet', 'lease', 'approval']) test('approved process sends once without another app or lease query: ' + kind, async t => {
+  const r = await parentCase(t, kind);
+  assert.equal(r.error, undefined);
+  assert.equal(r.posts, 1);
 });
-test('broken variant detected: parent skips the post-wait Pause and approval checkpoint', async t => {
-  const broken = await changedModule('../plugins/sleight/lib/mac-safety.mjs', 'beforeInput: async () => {', 'unused: async () => {');
-  for (const kind of ['pause', 'approval']) {
-    const r = await parentCase(t, kind, broken.createMacSafety);
-    assert.equal(r.posts, 1); if (kind === 'pause') assert.equal(r.error, undefined);
-  }
+test('skipping the parent Pause checkpoint would allow a post', async t => {
+  const broken = await changedModule('../plugins/sleight/lib/mac-safety.mjs', 'beforeInput: async (observation, _receiver, selectLabels) => {',
+    'beforeInput: async (observation, _receiver, selectLabels) => { return;');
+  const r = await parentCase(t, 'pause', broken.createMacSafety);
+  assert.equal(r.posts, 1);
 });
 
-async function clientCase(t, { allow = true, cancel = false, missingGuard = false, malformed = false, repeat = false } = {}) {
+async function clientCase(t, { allow = true, cancel = false, missingGuard = false, malformed = false, repeat = false,
+  readFirst = false, createClient = createDriverClient } = {}) {
   let posts = 0, checkpoints = 0, children = 0;
   let release;
   const reached = new Promise(resolve => { release = resolve; });
-  const client = createDriverClient({ driverPlatform: 'darwin', platform: 'darwin', requiredMethods: ['ping', 'click'],
+  const client = createClient({ driverPlatform: 'darwin', platform: 'darwin', requiredMethods: ['ping', 'click'],
     prepare: async () => ({ status: 'ready', spawn({ nonce }) {
       children++;
       const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
@@ -88,7 +89,7 @@ async function clientCase(t, { allow = true, cancel = false, missingGuard = fals
         if (r.control) {
           if (r.control === 'allow') { posts++; reply(r, { ok: true, result: { delivery: 'sent-unverified', personWaitCapMs: 4849 } }); }
           else reply(r, { ok: false, error: { code: 'PERSON_TOOK_OVER', message: 'cancel', unhealthy: false,
-            next: 'stop-tell-user', delivery: 'not-sent', retry: 'safe', waitedForPersonMs: 1000, personWaitCapMs: 4849 } });
+            next: 'read-again', delivery: 'not-sent', retry: 'safe', waitedForPersonMs: 1000, personWaitCapMs: 4849 } });
           return;
         }
         if (r.method === 'ping') return queueMicrotask(() => reply(r, { ok: true, result: {
@@ -106,6 +107,7 @@ async function clientCase(t, { allow = true, cancel = false, missingGuard = fals
   const action = client.request('click', { args: [1] }, missingGuard ? {} : { beforeInput: async () => {
     checkpoints++;
     if (cancel) client.cancelPending();
+    if (readFirst) throw Object.assign(refusal('PERSON_TOOK_OVER'), { personTookOver: true, retry: 'read-first' });
     if (!allow) throw refusal('PAUSED');
   } }).then(value => ({ value }), error => ({ error }));
   await Promise.race([reached, action.then(() => { throw Error('Client finished before the person-wait checkpoint'); })]);
@@ -120,6 +122,19 @@ test('UC2B2 denied checkpoint keeps the parent Pause code and native non-deliver
   const r = await clientCase(t, { allow: false });
   assert.equal(r.posts, 0); assert.equal(r.error.code, 'PAUSED'); assert.equal(r.error.delivery, 'not-sent');
   assert.equal(r.error.waitedForPersonMs, 1000); assert.equal(r.error.personWaitCapMs, 4849); assert.equal(r.children, 1);
+});
+test('D46 parent person-wait denial keeps read-first through a native safe receipt', async t => {
+  let createClient = createDriverClient;
+  if (process.env.GGATE_CLIENT_MUTANT === 'retry-merge') {
+    ({ createDriverClient: createClient } = await changedModule('../plugins/sleight/lib/driver-client.mjs',
+      "retry: call.guardFailure.retry === 'read-first' ? 'read-first' : result.retry ?? 'read-first',",
+      "retry: result.retry ?? 'read-first',"));
+  }
+  const r = await clientCase(t, { readFirst: true, createClient });
+  assert.equal(r.posts, 0);
+  assert.equal(r.error.code, 'PERSON_TOOK_OVER');
+  assert.equal(r.error.delivery, 'not-sent');
+  assert.equal(r.error.retry, 'read-first');
 });
 test('UC2B2 Stop cancellation cannot be reopened by an in-flight allow callback', async t => {
   const r = await clientCase(t, { cancel: true }); assert.equal(r.posts, 0); assert.equal(r.error.code, 'PERSON_TOOK_OVER'); assert.equal(r.children, 1);
@@ -147,16 +162,17 @@ test('UC2B2 relay interruptTurn cancels native waits before draining running cal
   assert.deepEqual((await relayStop(t)).slice(0, 2), ['cancel-native', 'begin-stop']);
 });
 test('broken variant detected: relay Stop omits native wait cancellation', async t => {
-  const broken = await changedModule('../plugins/sleight/lib/relay.mjs', 'nativeSession?.cancelPending?.();', '');
+  const interrupt = 'else nativeSession?.interrupt?.();';
+  const broken = await changedModule('../plugins/sleight/lib/relay.mjs',
+    interrupt + '\n    nativeSession?.cancelPending?.();', interrupt);
   assert.equal((await relayStop(t, broken.createRelay)).includes('cancel-native'), false);
 });
 
-test('UC2B2 parent refuses a previous-call takeover instead of forwarding an unvalidated token', async t => {
-  const r = await parentCase(t, 'takeover'); assert.equal(r.error.code, 'PERSON_TOOK_OVER'); assert.equal(r.posts, 0);
+test('GPAUSE1 parent forwards a validated token after prior activity for native quiet and reproof', async t => {
+  const r = await parentCase(t, 'takeover'); assert.equal(r.error, undefined); assert.equal(r.posts, 1);
 });
-test('broken variant detected: parent admits a quiet previous-call takeover', async t => {
-  const broken = await changedModule('../plugins/sleight/lib/mac-safety.mjs', "person.reason === 'person-active'", "['person-active', 'person-took-over'].includes(person.reason)");
-  const r = await parentCase(t, 'takeover', broken.createMacSafety); assert.equal(r.posts, 1);
+test('GPAUSE1 parent refuses an invalid native token before dispatch', async t => {
+  const r = await parentCase(t, 'invalid-token'); assert.equal(r.error.code, 'DRIVER_PROTOCOL'); assert.equal(r.posts, 0);
 });
 test('UC2B2 client rechecks parent activity after asynchronous helper startup', async t => {
   let active = true, actionWrites = 0, released;

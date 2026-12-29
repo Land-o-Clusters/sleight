@@ -16,7 +16,7 @@ import { launchSimulatorFocus, shutdownSimulatorFocus, simulatorFocusProbeOption
 import { simulatorFocusReport } from './simulator-focus-report.mjs';
 import { acquireLiveLock } from './live-lock.mjs';
 import { probeClient } from './double-keys-client.mjs';
-import { resolveServer } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { imageSize } from '../plugins/sleight/lib/relay.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
@@ -111,7 +111,7 @@ try {
     drive: async () => {
       try {
         engineCollected = false;
-        client = await probeClient(resolveServer(), { relay: true, relayOptions: probeOptions.relayOptions, timeoutMs: 60000,
+        client = await probeClient(resolveServer(), { relay: true, timeoutMs: 60000,
           record: event => { if (event.event) { report.attempts.push(event); save(); } } });
         await call('acquire', `var app = await cua.getApp(${JSON.stringify(ctx.sim.app === 'DeviceHub' ? 'com.apple.dt.Devices' : 'com.apple.iphonesimulator')})`);
         const images = await call('first-observation', mode === 'screenshot' ? 'await app.getScreenshot()' : 'await app.getAXStateAndScreenshot()');

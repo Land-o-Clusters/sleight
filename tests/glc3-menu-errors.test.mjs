@@ -19,7 +19,12 @@ if (variant) hook = registerHooks({ load(url, context, next) {
 const { formatMacDriverError, MAC_DRIVER_MENU_DETAILS } = await import('../plugins/sleight/lib/mac-driver/errors.mjs');
 const { createMacDriverClient, DRIVER_PROTOCOL } = await import('../plugins/sleight/lib/mac-driver/client.mjs');
 const { DRIVER_CODES, DRIVER_CORE_METHODS, DRIVER_ACTION_METHODS } = await import('../plugins/sleight/lib/mac-driver/protocol.mjs');
-const { checkSessionMenu } = await import('../plugins/sleight/lib/session-menu.mjs');
+// strip3 deleted checkSessionMenu (no caller). The native helper still sends menu-compound; this builds the same
+// parent refusal shape for the formatter and REPL paths.
+const menuRefusal = reason => {
+  const fields = { menuRefusal: reason, code: 'ACTION_UNSUPPORTED', parentSafety: true, delivery: 'not-sent', retry: 'safe' };
+  return Object.assign(Error(formatMacDriverError(fields)), fields);
+};
 const { createMacReplClient } = await import('../plugins/sleight/lib/repl/client.mjs');
 const { formFixture } = await import('./fixtures/runtime-helpers.mjs');
 process.on('exit', () => hook?.deregister());
@@ -71,15 +76,13 @@ test('provider text and unproved reason ids cannot select menu details', async t
   await assert.rejects(c.request('click', { args: [0], readId: 1, windowId: '1', processStart: 'fake' }), { code: 'DRIVER_PROTOCOL' });
 });
 test('JS-thrown refusals use the same fixed reason ids and formatter vocabulary', () => {
-  for (const [target, sentence, reason] of [[2, "Menu title: click the item's number; the menu need not be open.", 'menu-compound'], [4, 'Not requested.', 'not-requested']]) {
-    assert.throws(() => checkSessionMenu({ method: 'click', args: [target], window: { app: 'Fixture' },
-      text: '0 standard window\n1 menu bar\n\t2 Fixture\n\t\t3 menu (collapsed)\n\t\t\t4 menu item Quit Fixture' }), error => {
-      assert.equal(error.menuRefusal, reason);
-      assert.ok(error.message.includes(sentence)); assert.ok(formatMacDriverError(error).includes(sentence)); return true;
-    });
+  for (const [sentence, reason] of [["Menu title: click the item's number; the menu need not be open.", 'menu-compound'], ['Not requested.', 'not-requested']]) {
+    const error = menuRefusal(reason);
+    assert.equal(error.menuRefusal, reason);
+    assert.ok(error.message.includes(sentence)); assert.ok(formatMacDriverError(error).includes(sentence));
   }
 });
-for (const [target, sentence] of [[2, "Menu title: click the item's number; the menu need not be open."], [4, 'Not requested.']])
+for (const [reason, sentence] of [['menu-compound', "Menu title: click the item's number; the menu need not be open."], ['not-requested', 'Not requested.']])
   test('JS helper inspection delivers fixed menu refusal: ' + sentence, { skip: replWorkerSkip }, async t => {
     const sent = [];
     const driver = { async request(method) {
@@ -89,9 +92,8 @@ for (const [target, sentence] of [[2, "Menu title: click the item's number; the 
         bounds: { x: 0, y: 0, width: 1000, height: 1000 } }, readId: 1,
         text: 'Window: "Draft", App: Fixture.\n0 standard window Draft\n\t1 text field Name' };
     }, async restart() {}, async close() {} };
-    const repl = createMacReplClient({ driver, admit: () => true, environment: () => ({}),
-      inspectHelperCall() { checkSessionMenu({ method: 'click', args: [target], window: { app: 'Fixture' },
-        text: '0 standard window\n1 menu bar\n\t2 Fixture\n\t\t3 menu (collapsed)\n\t\t\t4 menu item Quit Fixture' }); } });
+    const repl = createMacReplClient({ platform: 'darwin', driver, admit: () => true, environment: () => ({}),
+      inspectHelperCall() { throw menuRefusal(reason); } });
     t.after(() => repl.close());
     const initial = await repl.execute({ code: `var app = await cua.getApp('Fixture', {emit:false}); var h = (${formFixture.toString()})({Name:{}}, app); void 0;` });
     assert.equal(initial.isError, false, JSON.stringify(initial));

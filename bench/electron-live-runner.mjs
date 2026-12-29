@@ -295,6 +295,7 @@ export async function runPhases({ options, deps }) {
       unanswered: cards.filter(c => c.status === 'pending' || c.status === 'timeout').length } };
   await deps.publish?.(summary);
   if (release && !keep && lifecycle.cleanupAllowed) await release();
+  else await release?.keep?.('Electron benchmark cleanup unconfirmed');
   const pass = phases.length > 0 && phases.every(p => p.status === 'pass' || p.status === 'skipped') && !keep;
   return { code: interrupted ? 130 : pass ? 0 : 1, summary, keep, ...(lifecycle.unsettled ? { unsettled: true } : {}) };
 }

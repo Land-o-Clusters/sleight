@@ -1,0 +1,538 @@
+TAP version 13
+# Subtest: driver script: AX move
+ok 1 - driver script: AX move
+  ---
+  duration_ms: 8.057292
+  type: 'test'
+  ...
+# Subtest: driver script: semantic AX move
+ok 2 - driver script: semantic AX move
+  ---
+  duration_ms: 2.049875
+  type: 'test'
+  ...
+# Subtest: driver script: ambiguous window
+ok 3 - driver script: ambiguous window
+  ---
+  duration_ms: 1.07925
+  type: 'test'
+  ...
+# Subtest: driver script: off Space
+ok 4 - driver script: off Space
+  ---
+  duration_ms: 0.784084
+  type: 'test'
+  ...
+# Subtest: driver script: no windows
+ok 5 - driver script: no windows
+  ---
+  duration_ms: 0.804125
+  type: 'test'
+  ...
+# Subtest: driver script: toolbar destination
+ok 6 - driver script: toolbar destination
+  ---
+  duration_ms: 1.138833
+  type: 'test'
+  ...
+# Subtest: driver script: title bar destination
+ok 7 - driver script: title bar destination
+  ---
+  duration_ms: 1.512917
+  type: 'test'
+  ...
+# Subtest: driver script: outside destination
+ok 8 - driver script: outside destination
+  ---
+  duration_ms: 0.952542
+  type: 'test'
+  ...
+# Subtest: driver script: outside source
+ok 9 - driver script: outside source
+  ---
+  duration_ms: 0.774125
+  type: 'test'
+  ...
+# Subtest: driver script: split text fields
+ok 10 - driver script: split text fields
+  ---
+  duration_ms: 1.143583
+  type: 'test'
+  ...
+# Subtest: driver script: blank selection
+ok 11 - driver script: blank selection
+  ---
+  duration_ms: 0.857292
+  type: 'test'
+  ...
+# Subtest: driver script: empty selection
+ok 12 - driver script: empty selection
+  ---
+  duration_ms: 0.785583
+  type: 'test'
+  ...
+# Subtest: driver script: missing content
+ok 13 - driver script: missing content
+  ---
+  duration_ms: 0.725208
+  type: 'test'
+  ...
+# Subtest: driver script: content scan limit
+ok 14 - driver script: content scan limit
+  ---
+  duration_ms: 4.232167
+  type: 'test'
+  ...
+# Subtest: driver script: role timeout
+ok 15 - driver script: role timeout
+  ---
+  duration_ms: 0.9025
+  type: 'test'
+  ...
+# Subtest: driver script: geometry timeout
+ok 16 - driver script: geometry timeout
+  ---
+  duration_ms: 0.836333
+  type: 'test'
+  ...
+# Subtest: driver script: text readback timeout
+ok 17 - driver script: text readback timeout
+  ---
+  duration_ms: 1.332334
+  type: 'test'
+  ...
+# Subtest: driver script: selection readback timeout
+ok 18 - driver script: selection readback timeout
+  ---
+  duration_ms: 1.312
+  type: 'test'
+  ...
+# Subtest: driver script: changed semantic selection
+ok 19 - driver script: changed semantic selection
+  ---
+  duration_ms: 1.3705
+  type: 'test'
+  ...
+# Subtest: driver script: moved semantic window
+ok 20 - driver script: moved semantic window
+  ---
+  duration_ms: 1.290167
+  type: 'test'
+  ...
+# Subtest: driver script: changed AX baseline
+ok 21 - driver script: changed AX baseline
+  ---
+  duration_ms: 0.971
+  type: 'test'
+  ...
+# Subtest: driver script: inside selection
+ok 22 - driver script: inside selection
+  ---
+  duration_ms: 1.353875
+  type: 'test'
+  ...
+# Subtest: driver script: second AX write fails
+ok 23 - driver script: second AX write fails
+  ---
+  duration_ms: 1.007292
+  type: 'test'
+  ...
+# Subtest: driver script: formatting preserves posted path
+ok 24 - driver script: formatting preserves posted path
+  ---
+  duration_ms: 1.162042
+  type: 'test'
+  ...
+# Subtest: driver script: unreadable formatting preserves posted path
+ok 25 - driver script: unreadable formatting preserves posted path
+  ---
+  duration_ms: 2.012792
+  type: 'test'
+  ...
+# Subtest: driver script: ignored AX writes preserve fallback
+ok 26 - driver script: ignored AX writes preserve fallback
+  ---
+  duration_ms: 1.471666
+  type: 'test'
+  ...
+# Subtest: driver script: covered text uses AX
+ok 27 - driver script: covered text uses AX
+  ---
+  duration_ms: 1.434
+  type: 'test'
+  ...
+# Subtest: driver script: covered nontext refuses
+ok 28 - driver script: covered nontext refuses
+  ---
+  duration_ms: 2.370125
+  type: 'test'
+  ...
+# Subtest: driver script: covered same-app window
+ok 29 - driver script: covered same-app window
+  ---
+  duration_ms: 0.997125
+  type: 'test'
+  ...
+# Subtest: driver script: failed raise
+ok 30 - driver script: failed raise
+  ---
+  duration_ms: 0.90275
+  type: 'test'
+  ...
+# Subtest: driver script: busy owner
+ok 31 - driver script: busy owner
+  ---
+  duration_ms: 0.673083
+  type: 'test'
+  ...
+# Subtest: driver script: owner types before down
+ok 32 - driver script: owner types before down
+  ---
+  duration_ms: 0.956416
+  type: 'test'
+  ...
+# Subtest: driver script: owner types during drag
+ok 33 - driver script: owner types during drag
+  ---
+  duration_ms: 1.051041
+  type: 'test'
+  ...
+# Subtest: driver script: background move and spacing repair
+ok 34 - driver script: background move and spacing repair
+  ---
+  duration_ms: 1.121167
+  type: 'test'
+  ...
+# Subtest: driver script: unchanged posted text permits foreground
+ok 35 - driver script: unchanged posted text permits foreground
+  ---
+  duration_ms: 1.237542
+  type: 'test'
+  ...
+# Subtest: driver script: lost text forbids repeat
+ok 36 - driver script: lost text forbids repeat
+  ---
+  duration_ms: 1.0605
+  type: 'test'
+  ...
+# Subtest: driver script: partial changed text forbids repeat
+ok 37 - driver script: partial changed text forbids repeat
+  ---
+  duration_ms: 1.039167
+  type: 'test'
+  ...
+# Subtest: driver script: unreadable text forbids repeat
+ok 38 - driver script: unreadable text forbids repeat
+  ---
+  duration_ms: 1.031417
+  type: 'test'
+  ...
+# Subtest: driver script: release failure forbids repeat
+ok 39 - driver script: release failure forbids repeat
+  ---
+  duration_ms: 2.763667
+  type: 'test'
+  ...
+# Subtest: driver script: post failure after down forbids repeat
+ok 40 - driver script: post failure after down forbids repeat
+  ---
+  duration_ms: 1.19825
+  type: 'test'
+  ...
+# Subtest: driver script: setter failure permits guarded fallback
+ok 41 - driver script: setter failure permits guarded fallback
+  ---
+  duration_ms: 1.131708
+  type: 'test'
+  ...
+# Subtest: driver script: both paths unchanged
+ok 42 - driver script: both paths unchanged
+  ---
+  duration_ms: 1.187417
+  type: 'test'
+  ...
+# Subtest: driver script: spacing repair loses text
+ok 43 - driver script: spacing repair loses text
+  ---
+  duration_ms: 1.100542
+  type: 'test'
+  ...
+# Subtest: driver script: press budget exhausted
+ok 44 - driver script: press budget exhausted
+  ---
+  duration_ms: 0.945042
+  type: 'test'
+  ...
+# Subtest: driver script: non-text posted move stays unverified
+ok 45 - driver script: non-text posted move stays unverified
+  ---
+  duration_ms: 0.988542
+  type: 'test'
+  ...
+# Subtest: driver script: non-text failure before down
+ok 46 - driver script: non-text failure before down
+  ---
+  duration_ms: 1.190959
+  type: 'test'
+  ...
+# Subtest: driver script: non-text failure after down
+ok 47 - driver script: non-text failure after down
+  ---
+  duration_ms: 0.98225
+  type: 'test'
+  ...
+# Subtest: driver script: relocation refuses fully covered row
+ok 48 - driver script: relocation refuses fully covered row
+  ---
+  duration_ms: 3.923083
+  type: 'test'
+  ...
+# Subtest: driver script: relocation refuses parent container
+ok 49 - driver script: relocation refuses parent container
+  ---
+  duration_ms: 0.794459
+  type: 'test'
+  ...
+# Subtest: driver script: invalid holdMs=-1
+ok 50 - driver script: invalid holdMs=-1
+  ---
+  duration_ms: 0.405917
+  type: 'test'
+  ...
+# Subtest: driver script: invalid holdMs=5001
+ok 51 - driver script: invalid holdMs=5001
+  ---
+  duration_ms: 0.344583
+  type: 'test'
+  ...
+# Subtest: driver script: invalid holdMs=0.5
+ok 52 - driver script: invalid holdMs=0.5
+  ---
+  duration_ms: 0.342
+  type: 'test'
+  ...
+# Subtest: driver script: invalid steps=0
+ok 53 - driver script: invalid steps=0
+  ---
+  duration_ms: 0.338417
+  type: 'test'
+  ...
+# Subtest: driver script: invalid steps=101
+ok 54 - driver script: invalid steps=101
+  ---
+  duration_ms: 0.330875
+  type: 'test'
+  ...
+# Subtest: driver script: invalid steps=1.5
+ok 55 - driver script: invalid steps=1.5
+  ---
+  duration_ms: 0.33125
+  type: 'test'
+  ...
+# Subtest: driver script: invalid settleMs=-1
+ok 56 - driver script: invalid settleMs=-1
+  ---
+  duration_ms: 0.352
+  type: 'test'
+  ...
+# Subtest: driver script: invalid settleMs=5001
+ok 57 - driver script: invalid settleMs=5001
+  ---
+  duration_ms: 0.323958
+  type: 'test'
+  ...
+# Subtest: driver script: invalid settleMs=0.5
+ok 58 - driver script: invalid settleMs=0.5
+  ---
+  duration_ms: 0.346625
+  type: 'test'
+  ...
+# Subtest: driver script: invalid from=[1]
+ok 59 - driver script: invalid from=[1]
+  ---
+  duration_ms: 0.336417
+  type: 'test'
+  ...
+# Subtest: driver script: invalid from="end of line 1"
+ok 60 - driver script: invalid from="end of line 1"
+  ---
+  duration_ms: 0.360583
+  type: 'test'
+  ...
+# Subtest: driver script: invalid from=-1
+ok 61 - driver script: invalid from=-1
+  ---
+  duration_ms: 0.333292
+  type: 'test'
+  ...
+# Subtest: driver script: invalid to=[1]
+ok 62 - driver script: invalid to=[1]
+  ---
+  duration_ms: 0.33175
+  type: 'test'
+  ...
+# Subtest: driver script: invalid to="the current text selection"
+ok 63 - driver script: invalid to="the current text selection"
+  ---
+  duration_ms: 0.35625
+  type: 'test'
+  ...
+# Subtest: driver script: invalid to=-1
+ok 64 - driver script: invalid to=-1
+  ---
+  duration_ms: 0.326833
+  type: 'test'
+  ...
+# Subtest: driver cross-window: AX text transaction
+ok 65 - driver cross-window: AX text transaction
+  ---
+  duration_ms: 3.8475
+  type: 'test'
+  ...
+# Subtest: driver cross-window: posted transaction
+ok 66 - driver cross-window: posted transaction
+  ---
+  duration_ms: 1.877916
+  type: 'test'
+  ...
+# Subtest: driver cross-window: lost text
+ok 67 - driver cross-window: lost text
+  ---
+  duration_ms: 1.726708
+  type: 'test'
+  ...
+# Subtest: driver cross-window: readback timeout
+ok 68 - driver cross-window: readback timeout
+  ---
+  duration_ms: 1.66975
+  type: 'test'
+  ...
+# Subtest: driver cross-window: AX readback timeout
+ok 69 - driver cross-window: AX readback timeout
+  ---
+  duration_ms: 1.538417
+  type: 'test'
+  ...
+# Subtest: driver cross-window: failed cut rolls back insertion
+ok 70 - driver cross-window: failed cut rolls back insertion
+  ---
+  duration_ms: 1.631042
+  type: 'test'
+  ...
+# Subtest: driver cross-window: ignored cut rolls back insertion
+ok 71 - driver cross-window: ignored cut rolls back insertion
+  ---
+  duration_ms: 1.533833
+  type: 'test'
+  ...
+# Subtest: driver cross-window: unverifiable rollback
+ok 72 - driver cross-window: unverifiable rollback
+  ---
+  duration_ms: 1.570708
+  type: 'test'
+  ...
+# Subtest: driver cross-window: unavailable posting
+ok 73 - driver cross-window: unavailable posting
+  ---
+  duration_ms: 1.789375
+  type: 'test'
+  ...
+# Subtest: driver cross-window: busy owner
+ok 74 - driver cross-window: busy owner
+  ---
+  duration_ms: 1.412125
+  type: 'test'
+  ...
+# Subtest: driver cross-window: owner types after activate
+ok 75 - driver cross-window: owner types after activate
+  ---
+  duration_ms: 1.522375
+  type: 'test'
+  ...
+# Subtest: driver cross-window: covered destination
+ok 76 - driver cross-window: covered destination
+  ---
+  duration_ms: 1.647459
+  type: 'test'
+  ...
+# Subtest: driver cross-window: late coverage
+ok 77 - driver cross-window: late coverage
+  ---
+  duration_ms: 1.785209
+  type: 'test'
+  ...
+# Subtest: driver cross-window: release failure
+ok 78 - driver cross-window: release failure
+  ---
+  duration_ms: 2.315292
+  type: 'test'
+  ...
+# Subtest: driver cross-window: unchanged drop
+ok 79 - driver cross-window: unchanged drop
+  ---
+  duration_ms: 1.755458
+  type: 'test'
+  ...
+# Subtest: driver cross-window: formatted text
+ok 80 - driver cross-window: formatted text
+  ---
+  duration_ms: 1.685792
+  type: 'test'
+  ...
+# Subtest: driver cross-window: foreign destination
+ok 81 - driver cross-window: foreign destination
+  ---
+  duration_ms: 0.673583
+  type: 'test'
+  ...
+# Subtest: driver cross-window: notification system overlay
+ok 82 - driver cross-window: notification system overlay
+  ---
+  duration_ms: 1.447291
+  type: 'test'
+  ...
+# Subtest: driver cross-window: pass-through system windows
+ok 83 - driver cross-window: pass-through system windows
+  ---
+  duration_ms: 1.576416
+  type: 'test'
+  ...
+# Subtest: driver cross-window: owner changes source during settle
+ok 84 - driver cross-window: owner changes source during settle
+  ---
+  duration_ms: 0.987167
+  type: 'test'
+  ...
+# Subtest: driver cross-window: owner changes destination during settle
+ok 85 - driver cross-window: owner changes destination during settle
+  ---
+  duration_ms: 0.964958
+  type: 'test'
+  ...
+# Subtest: driver AX writes retain the real Shift down/up pair, including partial writes
+ok 86 - driver AX writes retain the real Shift down/up pair, including partial writes
+  ---
+  duration_ms: 1.302417
+  type: 'test'
+  ...
+# Subtest: driver forwards an executor refusal unchanged
+ok 87 - driver forwards an executor refusal unchanged
+  ---
+  duration_ms: 0.056958
+  type: 'test'
+  ...
+# Subtest: the engine runner still executes drag.js directly with its existing text move
+ok 88 - the engine runner still executes drag.js directly with its existing text move
+  ---
+  duration_ms: 0.55075
+  type: 'test'
+  ...
+1..88
+# tests 88
+# suites 0
+# pass 88
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 240.394209

@@ -1,0 +1,129 @@
+TAP version 13
+# Subtest: one request budget constant reaches the client, the runtime and the native helper
+ok 1 - one request budget constant reaches the client, the runtime and the native helper
+  ---
+  duration_ms: 12.143083
+  type: 'test'
+  ...
+# Subtest: identity budget, stamp cap, walk deadlines, device and eviction use production native code
+    # Subtest: identity phases share one deadline inside the request cap
+    ok 1 - identity phases share one deadline inside the request cap
+      ---
+      duration_ms: 1715.114542
+      type: 'test'
+      ...
+    # Subtest: a later check waits for an expired one instead of refusing at once
+    ok 2 - a later check waits for an expired one instead of refusing at once
+      ---
+      duration_ms: 542.622167
+      type: 'test'
+      ...
+    # Subtest: the running identity binds the live slice signer, then the all-architecture code
+    ok 3 - the running identity binds the live slice signer, then the all-architecture code
+      ---
+      duration_ms: 24.823875
+      type: 'test'
+      ...
+    # Subtest: the record cap holds across bundles and eviction keeps every verdict
+    ok 4 - the record cap holds across bundles and eviction keeps every verdict
+      ---
+      duration_ms: 53.534875
+      type: 'test'
+      ...
+    # Subtest: expired full and cached walks refuse or fall back within the walk deadline
+    ok 5 - expired full and cached walks refuse or fall back within the walk deadline
+      ---
+      duration_ms: 442.07425
+      type: 'test'
+      ...
+    # Subtest: the walk entry limit refuses
+    ok 6 - the walk entry limit refuses
+      ---
+      duration_ms: 26.915791
+      type: 'test'
+      ...
+    # Subtest: a recorded entry on another device forces a new walk
+    not ok 7 - a recorded entry on another device forces a new walk
+      ---
+      duration_ms: 43.678834
+      type: 'test'
+      location: '<repo>/tests/gpmi4-identity.test.mjs:149:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          {
+            checks: 0,
+            first: 'ok',
+        +   forged: false,
+        +   rewalks: 0,
+        -   forged: true,
+        -   rewalks: 1,
+            second: 'ok',
+            third: 'ok',
+            thirdWalks: 0
+          }
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        first: 'ok'
+        forged: true
+        second: 'ok'
+        rewalks: 1
+        checks: 0
+        thirdWalks: 0
+        third: 'ok'
+      actual:
+        second: 'ok'
+        first: 'ok'
+        third: 'ok'
+        rewalks: 0
+        thirdWalks: 0
+        checks: 0
+        forged: false
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file://<repo>/tests/gpmi4-identity.test.mjs:150:14)
+        Test.runInAsyncScope (node:async_hooks:226:14)
+        Test.run (node:internal/test_runner/test:1402:25)
+        Test.start (node:internal/test_runner/test:1262:17)
+        TestContext.test (node:internal/test_runner/test:400:20)
+        TestContext.<anonymous> (file://<repo>/tests/gpmi4-identity.test.mjs:149:13)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+      ...
+    # Subtest: an added and then removed entry forces new walks and strict checks
+    ok 8 - an added and then removed entry forces new walks and strict checks
+      ---
+      duration_ms: 101.984208
+      type: 'test'
+      ...
+    # Subtest: a volume without nanosecond change times keeps no stamp records
+    ok 9 - a volume without nanosecond change times keeps no stamp records
+      ---
+      duration_ms: 38.6925
+      type: 'test'
+      ...
+    1..9
+not ok 2 - identity budget, stamp cap, walk deadlines, device and eviction use production native code
+  ---
+  duration_ms: 41959.237042
+  type: 'test'
+  location: '<repo>/tests/gpmi4-identity.test.mjs:56:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# {"over":{"walks":3,"first":"ok","second":"ok","checks":1,"records":0},"a":15,"limit":29,"afterB":15,"afterAgain":15,"b":15,"rechecks":0,"rewalks":1,"again":"ok","afterA":15}
+# {"added":"IDENTITY_UNVERIFIED","addChecks":1,"removed":"ok","addWalks":1,"removeWalks":2,"first":"ok","removeChecks":1}
+1..2
+# tests 11
+# suites 0
+# pass 9
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 42031.466708

@@ -28,32 +28,6 @@ export function rewriteBrowserInstructions(text, trace = () => {}, { tree = '' }
 // The native getState lists apps without windows, and 26 of 36 runs then called listWindows, listBrowsers or listTabs
 // (8 paid a separate refused call, 1.0 to 1.5 s each).
 export const WINDOWS_LINE = "Windows: a window's title is the `Window:` header of `cua.getApp(...)`'s tree; there is no listWindows or listBrowsers here.";
-// That line arrives after the turn is spent. Engine-path browser tasks that name a window opened with getState in
-// 37 of 58 race runs (2026-10-18), a mean 2.75 s turn, so SLEIGHT_TS3=1 says it in the js description, before call one.
-export const FIRST_CALL_WINDOWS = "cua.getState() lists no windows: to find a window by its title, start with getApp and read the result's `Window:` header.";
-// SF4 replaces the FS/TS3 additions within the existing pre-call budget. Model choices need a held-out A/B.
-export const FIRST_WINDOW_RULE = 'Known app/window: `let app = await cua.getApp("<app>")` first. Skip inventory. Unknown app: `await cua.getState()` first. Read `Window:` from the getApp result before the next call; mismatch or ambiguity: `select_window` for the named window only, else stop.';
-export const FIRST_WINDOW_LEAN_RULE = 'Named:getApp;else:getState. Read Window: from getApp result before next call; wrong/ambiguous:stop';
-const GETSTATE_SENTENCE = "Use cua.getState() only to find an app or browser you can't name. ";
-
-// The race prompt asks Claude to identify the dedicated window, and the engine's inventory sentence, followed by the
-// getState block, reads as the way to do that: 39 of 72 b10 runs opened with getState (Firefox 27 of 36, Safari 12 of 36),
-// a median 2.2 s detour, though the task named the browser. SLEIGHT_FS=1 adds a note where that choice is made, and turns
-// on FIRST_CALL_WINDOWS (SLEIGHT_TS3) at the top. Rewritten only while the engine's sentence is exactly this.
-export const INVENTORY_SENTENCE = 'When you need an inventory of available apps, browsers, and tabs, get a snapshot of all enabled surfaces.';
-export const INVENTORY_NOTE = 'It lists apps, not windows: for a window of an app you can name, start with getApp.';
-export function withInventoryNote(text) {
-  if (typeof text !== 'string' || !text.includes(INVENTORY_SENTENCE) || text.includes(INVENTORY_NOTE)) return text;
-  return text.replace(INVENTORY_SENTENCE, INVENTORY_SENTENCE + ' ' + INVENTORY_NOTE);
-}
-
-// After the description's getState sentence, else after its first sentence.
-export function withFirstCallWindows(text) {
-  if (typeof text !== 'string' || text.includes(FIRST_CALL_WINDOWS)) return text;
-  const at = text.includes(GETSTATE_SENTENCE) ? text.indexOf(GETSTATE_SENTENCE) + GETSTATE_SENTENCE.length : text.indexOf('. ') + 2;
-  return at < 2 ? text : text.slice(0, at) + FIRST_CALL_WINDOWS + ' ' + text.slice(at);
-}
-
 export function isNativeGetState(code, result) {
   if (typeof code !== 'string' || !/(?<![\w$.])cua\s*\.\s*getState\s*\(/.test(code)) return false;
   if (!result || result.isError || result._meta?.['codex/toolSurface']?.kind === 'browserUse') return false;

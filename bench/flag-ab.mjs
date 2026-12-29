@@ -21,26 +21,22 @@ export const WORSE = 0.1;
 
 export const FLAGS = {
   'open-shot': 'SLEIGHT_OPEN_SHOT=1',
-  'compact-toolbars': 'SLEIGHT_COMPACT_TOOLBARS=1',
   'skill-screenshot': 'SLEIGHT_SCREENSHOT_READS=1',
 };
 
 // Tasks in world-suite order (bench/run.mjs runs them in that order whatever --tasks says). Arms with the same task list
 // share one "off" invocation per round (office). Office runs last: a stuck Word costs every later task.
 export const ARMS = [
-  // open_file in 25/25, 15/15 and 7/7 runs (2026-10-16 to 19). Word and Excel already get a screenshot (SLEIGHT_OPEN_AUTO_SHOT).
+  // open_file in 25/25, 15/15 and 7/7 runs (2026-10-16 to 19). Word and Excel already get a screenshot.
   { id: 'open-shot', block: 'native', tasks: ['textedit-edit', 'preview-pdf', 'textedit-replace-save'], runs: 1, flags: ['open-shot'] },
   // preview-read is a claim task, and sleight's only native loss (to Peekaboo), so LAWS allows it. PV4 asks for 10 runs.
   { id: 'preview-read', block: 'native', tasks: ['preview-read'], runs: 2, flags: ['open-shot'] },
-  // No native window outside Office has a toolbar over 20 controls (TextEdit 15, Preview 13, Finder 11), so off Office
-  // the flag only removes repeated trees: multi-read TextEdit tasks.
-  { id: 'toolbars-text', block: 'native', tasks: ['textedit-replace-all', 'textedit-insert-line'], runs: 1, flags: ['compact-toolbars'] },
-  // Word's ribbon (50 controls) is where the fold cost word-edit ~40% before FL1; Word's document area is the textless
-  // window the screenshot guidance covers. No held-out Excel task exists, and excel-edit is a claim task sleight leads.
-  { id: 'office', block: 'office', tasks: ['word-memo', 'word-brief'], runs: 1, flags: ['compact-toolbars', 'skill-screenshot'] },
+  // Word's document area is the textless window the screenshot guidance covers. No held-out Excel task exists, and
+  // excel-edit is a claim task sleight leads.
+  { id: 'office', block: 'office', tasks: ['word-memo', 'word-brief'], runs: 1, flags: ['skill-screenshot'] },
 ];
 
-// The 2026-10-19 manifest predates default-on screenshots and includes the removed confirmation arm.
+// The 2026-10-19 manifest predates default-on screenshots and includes the removed confirmation and toolbar arms.
 // Keep its labels and task membership for score --legacy; new plans use only the active flags above.
 export const LEGACY_FLAGS = {
   'open-shot': 'SLEIGHT_OPEN_SHOT=1',
@@ -50,7 +46,9 @@ export const LEGACY_FLAGS = {
 };
 export const LEGACY_ARMS = [...ARMS.slice(0, 2),
   { id: 'confirmations', block: 'native', tasks: ['textedit-edit', 'preview-pdf', 'finder-create-folder', 'textedit-insert-line'],
-    runs: 1, flags: ['compact-confirmations'] }, ...ARMS.slice(2)];
+    runs: 1, flags: ['compact-confirmations'] },
+  { id: 'toolbars-text', block: 'native', tasks: ['textedit-replace-all', 'textedit-insert-line'], runs: 1, flags: ['compact-toolbars'] },
+  { ...ARMS[2], flags: ['compact-toolbars', 'skill-screenshot'] }];
 
 export function plan({ rounds = 5, start = 1, arms = ARMS.map(arm => arm.id) } = {}) {
   const unknown = arms.filter(id => !ARMS.some(arm => arm.id === id));

@@ -1,3 +1,5 @@
+import { consentHostInputs } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,8 +16,8 @@ function run(t, frames) {
   if (!binary) {
     const dir = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'sleight-pause-'))));
     const output = join(dir, 'host');
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
-      new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(),
+      ...consentHostInputs(dir), '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr); binary = output; t.diagnostic(`binaryBytes=${statSync(binary).size}`);
   }
   const result = spawnSync(binary, ['--pause-control-dump'], { encoding: 'utf8', input: frames.map(f => JSON.stringify(f)).join('\n') + '\n', timeout: 10000, killSignal: 'SIGKILL' });

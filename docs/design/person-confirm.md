@@ -40,7 +40,7 @@ guard hook never sees what the script does.
 |---|---|---|
 | `turbo` | `on`, `app on` | `off`, `app off` |
 | `permissions` | `unblock`, `sites`, `repair` | `block`, `revoke`, `memory clear` |
-| `allow` | | `remove` |
+| `allow` | `add` | `remove` |
 | `routine` | `add`, `unlock` | `remove`, `--remove` |
 | `watch` | `<url> --find`, `record`, `unlock` | `remove` |
 | `hand`, `cursor` | | every form |
@@ -49,6 +49,10 @@ guard hook never sees what the script does.
 Anything that only takes access away is low-stakes (sleight-arch, 2026-10-26). Any other form of a high-stakes family,
 usage errors included, asks under the generic `settings` key, so a writer added later
 is covered before anyone lists it.
+
+`allow add` turns each name into one bundle ID and measures its signer before the sheet, which reads "consent-host is trying
+to always let sleight use com.apple.Safari, org.mozilla.firefox." A list over 100 characters gets one sheet per app. sleight
+saves only the confirmed apps, with the signer it measured before asking.
 
 ## The sheet's process, and sleight's refusal
 

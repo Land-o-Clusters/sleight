@@ -20,12 +20,16 @@ const run = async (t, clicks) => {
   return { ui, lines, result: await runConsentRun({ ui, directory, say: line => lines.push(line), wait: 60000 }) };
 };
 
-test('CP1A2 Electron consent probe uses the optimized product recipe without launching a card', () => {
+test('CP1A2 Electron consent probe uses the optimized product recipe without launching a card', t => {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'epv3-compile-')));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
   const calls = [];
-  const binary = compileConsentRun('/fixture', (...args) => { calls.push(args); return { status: 0 }; });
-  assert.equal(binary, '/fixture/consent-host');
+  const binary = compileConsentRun(directory, (...args) => { calls.push(args); return { status: 0 }; });
+  assert.equal(binary, join(directory, 'consent-host'));
   assert.equal(calls[0][0], '/usr/bin/xcrun'); assert.deepEqual(calls[0][1].slice(0, 3), ['swiftc', '-O', '-module-cache-path']);
   assert.equal(calls[0][2].timeout, 300000); assert.equal(calls[0][2].killSignal, 'SIGKILL');
+  assert.ok(calls[0][1].includes(join(directory, 'main.swift')));
+  assert.ok(calls[0][1].some(arg => arg.endsWith('/character-stage.swift')));
 });
 
 test('the consent run shows eight cards, checks every step, and writes a receipt with no secrets', async t => {

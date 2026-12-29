@@ -1,0 +1,60 @@
+[
+  {
+    "recording": "gsa1b-live/safari-haiku-form-travel-G-r1/transcript.jsonl:15",
+    "window": {
+      "app": "Safari",
+      "bounds": {
+        "height": 900,
+        "width": 1280,
+        "x": 0,
+        "y": 33
+      },
+      "bundleId": "com.apple.Safari",
+      "fullScreen": false,
+      "fullScreenTile": false,
+      "hidden": false,
+      "identityCorroboration": "pid-bounds-ax-title",
+      "identityVerified": true,
+      "layer": 0,
+      "minimized": false,
+      "onScreen": true,
+      "pid": 7881,
+      "processStart": "1794610361.799775",
+      "secureInput": false,
+      "title": "sleight benchmark \u2014 Sleight Gate fc912a17-d1b5-4aec-8769-ab98e5b183bc",
+      "windowId": "1120935",
+      "windowIdentifier": "SafariWindow?IsSecure=false&UUID=FB1B1E0E-225C-4E82-BFC4-D8B8C8472A9D",
+      "windowSubrole": "AXStandardWindow"
+    },
+    "text": "Window: \"sleight benchmark \u2014 Sleight Gate fc912a17-d1b5-4aec-8769-ab98e5b183bc\", App: Safari.\n0 standard window sleight benchmark \u2014 Sleight Gate fc912a17-d1b5-4aec-8769-ab98e5b183bc, ID: SafariWindow?IsSecure=false&UUID=FB1B1E0E-225C-4E82-BFC4-D8B8C8472A9D, Secondary Actions: raise\n\t1 split group\n\t\t2 splitter (disabled, collapsed, settable, float) Value: -1\n\t\t3 tab group\n\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=7907\n\t\t\t\t5 container\n\t\t\t\t\t6 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t7 web area (collapsed) Description: Sleight Gate fc912a17-d1b5-4aec-8769-ab98e5b183bc, URL: data:text/html,%3Ctitle%3ESleight%20Gate%20fc912a17-d1b5-4aec-8769-ab98e5b183bc%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20fc912a17-d1b5-4aec-8769-ab98e5b183bc%3C%2Fh1%3E, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t8 heading (collapsed) Sleight Gate fc912a17-d1b5-4aec-8769-ab98e5b183bc, Value: 1, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t9 text (collapsed) Sleight Gate fc912a17-d1b5-4aec-8769-ab98e5b183bc, Secondary Actions: show menu, AXScrollToVisible\n\t10 toolbar Secondary Actions: show menu\n\t\t11 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t12 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: show menu, Move next, Remove from toolbar\n\t\t13 container Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t\t14 container ID: BackForwardSegmentedControl\n\t\t\t\t15 button Description: Go back, Help: Show the previous page, ID: BackButton, Secondary Actions: show menu\n\t\t\t\t16 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton, Secondary Actions: show menu\n\t\t17 container Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t\t18 button Page Menu, Description: Page Menu, ID: AssistantButton\n\t\t\t19 button Add page to Reading List, Description: Add page to Reading List, ID: OneStepBookmarkingButton, Secondary Actions: show menu\n\t\t\t20 text field (settable) Description: smart search field, Value: data:text/html,%3Ctitle%3ESleight%20Gate%20fc912a17-d1b5-4aec-8769-ab98e5b183bc%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20fc912a17-d1b5-4aec-8769-ab98e5b183bc%3C%2Fh1%3E, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: show menu, confirm, show default items, show alternate items\n\t\t\t21 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton\n\t\t22 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t23 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t24 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar\n\t25 close button\n\t26 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu\n\t27 minimize button\n28 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel\n\t29 Apple\n\t30 Safari, ID: _NS:1295\n\t31 File, ID: _NS:1309\n\t32 Edit, ID: _NS:1312\n\t33 View, ID: SafariViewMenu\n\t34 History, ID: _NS:1315\n\t35 Bookmarks, ID: SafariBookmarksMenu\n\t36 Window, ID: SafariWindowMenu\n\t37 Help, ID: SafariHelpMenu"
+  },
+  {
+    "recording": "gsa1b-live/safari-haiku-form-checkout-G-r1/transcript.jsonl:16",
+    "window": {
+      "app": "Safari",
+      "bounds": {
+        "height": 900,
+        "width": 1280,
+        "x": 0,
+        "y": 33
+      },
+      "bundleId": "com.apple.Safari",
+      "fullScreen": false,
+      "fullScreenTile": false,
+      "hidden": false,
+      "identityCorroboration": "pid-bounds-ax-title",
+      "identityVerified": true,
+      "layer": 0,
+      "minimized": false,
+      "onScreen": true,
+      "pid": 9481,
+      "processStart": "1794610516.742662",
+      "secureInput": false,
+      "title": "sleight benchmark \u2014 Sleight Gate d14a1611-e803-4db3-9a80-9d75f93b542a",
+      "windowId": "1120992",
+      "windowIdentifier": "SafariWindow?IsSecure=false&UUID=6E1CA121-3712-45F1-BD08-848CE169E1ED",
+      "windowSubrole": "AXStandardWindow"
+    },
+    "text": "Window: \"sleight benchmark \u2014 Sleight Gate d14a1611-e803-4db3-9a80-9d75f93b542a\", App: Safari.\n0 standard window sleight benchmark \u2014 Sleight Gate d14a1611-e803-4db3-9a80-9d75f93b542a, ID: SafariWindow?IsSecure=false&UUID=6E1CA121-3712-45F1-BD08-848CE169E1ED, Secondary Actions: raise\n\t1 split group\n\t\t2 splitter (disabled, collapsed, settable, float) Value: -1\n\t\t3 tab group\n\t\t\t4 container ID: BrowserView?IsPageLoaded=true&WebViewProcessID=9505\n\t\t\t\t5 container\n\t\t\t\t\t6 scroll area (collapsed) Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t7 web area (collapsed) Description: Sleight Gate d14a1611-e803-4db3-9a80-9d75f93b542a, URL: data:text/html,%3Ctitle%3ESleight%20Gate%20d14a1611-e803-4db3-9a80-9d75f93b542a%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20d14a1611-e803-4db3-9a80-9d75f93b542a%3C%2Fh1%3E, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t8 heading (collapsed) Sleight Gate d14a1611-e803-4db3-9a80-9d75f93b542a, Value: 1, Secondary Actions: show menu, AXScrollToVisible\n\t\t\t\t\t\t\t\t9 text (collapsed) Sleight Gate d14a1611-e803-4db3-9a80-9d75f93b542a, Secondary Actions: show menu, AXScrollToVisible\n\t10 toolbar Secondary Actions: show menu\n\t\t11 button Description: Toggle sidebar, ID: SidebarButton, Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t12 menu button ID: TabGroupPickerButton?Profile=sleight%20benchmark&Icon=hammer.fill, Secondary Actions: show menu, Move next, Remove from toolbar\n\t\t13 container Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t\t14 container ID: BackForwardSegmentedControl\n\t\t\t\t15 button Description: Go back, Help: Show the previous page, ID: BackButton, Secondary Actions: show menu\n\t\t\t\t16 button (disabled) Description: Go forward, Help: Show the next page, ID: ForwardButton, Secondary Actions: show menu\n\t\t17 container Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t\t18 button Page Menu, Description: Page Menu, ID: AssistantButton\n\t\t\t19 button Add page to Reading List, Description: Add page to Reading List, ID: OneStepBookmarkingButton, Secondary Actions: show menu\n\t\t\t20 text field (settable) Description: smart search field, Value: data:text/html,%3Ctitle%3ESleight%20Gate%20d14a1611-e803-4db3-9a80-9d75f93b542a%3C%2Ftitle%3E%3Ch1%3ESleight%20Gate%20d14a1611-e803-4db3-9a80-9d75f93b542a%3C%2Fh1%3E, ID: WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD, Secondary Actions: show menu, confirm, show default items, show alternate items\n\t\t\t21 button Reload this page, Description: Reload this page, Help: Reload this page, ID: ReloadButton\n\t\t22 button Description: Share, ID: ShareButton, Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t23 button Description: New Tab, ID: NewTabButton, Secondary Actions: Move previous, Move next, Remove from toolbar\n\t\t24 button Description: Tab Overview, ID: TabOverviewButton, Secondary Actions: Move previous, Remove from toolbar\n\t25 close button\n\t26 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu\n\t27 minimize button\n28 menu bar (collapsed) ID: _NS:1290, Secondary Actions: cancel\n\t29 Apple\n\t30 Safari, ID: _NS:1295\n\t31 File, ID: _NS:1309\n\t32 Edit, ID: _NS:1312\n\t33 View, ID: SafariViewMenu\n\t34 History, ID: _NS:1315\n\t35 Bookmarks, ID: SafariBookmarksMenu\n\t36 Window, ID: SafariWindowMenu\n\t37 Help, ID: SafariHelpMenu"
+  }
+]

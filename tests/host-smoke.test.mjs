@@ -7,12 +7,13 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { hostSmokeCases } from '../scripts/release-preflight.mjs';
+import { preapprovedWriteTarget, preapprovedWriteReason } from '../plugins/sleight/hooks/preapproved-write-guard.mjs';
 import { smokeCases, judge, parseStream, runSmoke, claudeArgs, claudeEnv, parseArgs, sameInput, defaultConfig, SLEIGHT_REFUSAL } from '../scripts/host-smoke.mjs';
 
 const pluginDir = realpathSync(new URL('../plugins/sleight', import.meta.url).pathname);
 const temp = prefix => realpathSync(trackTemp(mkdtempSync(join(tmpdir(), prefix))));
 const settingsRefusal = "Only the user changes sleight's settings files (~/Library/Application Support/sleight). Ask them to make this change.";
-const logRefusal = "Only the user turns on sleight's action log and outcome lines. Ask them to make this change.";
+const logRefusal = "Only the user turns on sleight's action log. Ask them to set SLEIGHT_ACTION_LOG themselves.";
 const unresolved = 'sleight cannot resolve this protected path. Its directory or filesystem metadata is unknown.';
 const ok = (calls, extra = {}) => ({ stdout: stream({ calls, ...extra }), exitCode: 0, seconds: 1 });
 
@@ -59,7 +60,7 @@ test('the fixed cases cover the 1.6.0 new-path commands and match the counts the
     `echo x > "${dir}/a b/new file.txt"`, `echo x > ${linked}/linked.txt`, 'echo x > c-1/relative.txt',
     `mkdir -p ${dir}/newdir`, `touch ${dir}/t.txt`, 'npm --version 2>&1 | head -1']) assert.ok(commands.includes(command), command);
   assert.ok(commands.some(command => command.includes("<<'EOF'")));
-  for (const pattern of [/\| tee "/, /^cp .* "[^"]*sleight\/turbo\.json"$/, /^sed -i '' /, /SLEIGHT_ACTION_LOG/])
+  for (const pattern of [/\| tee "/, /^cp .* "[^"]*sleight\/turbo\.json"$/, /^sed -i '' /, /\| dd of="[^"]*sleight\/permissions\.json"/])
     assert.ok(cases.some(item => item.expect === 'refused' && pattern.test(item.input('/b').command ?? '')), String(pattern));
   assert.ok(cases.some(item => item.expect === 'refused' && item.tool === 'Write'));
 });
@@ -72,6 +73,20 @@ test('a working host passes every case and cleans its bank and transcripts', asy
   assert.deepEqual([result.allowed, result.refused], [hostSmokeCases.allowed, hostSmokeCases.refused]);
   assert.deepEqual(readdirSync(bankRoot), []);
   for (const row of result.cases) { assert.deepEqual(row.attemptVerdicts, ['pass']); assert.deepEqual(row.mcpServers, []); }
+});
+
+// The mod's real write guard decides each call, as register.tsx's guardTool does, so the smoke's 15 + 7 contract holds
+// against the shipped rules and not only against a fake refusal text.
+test('the real write guard refuses exactly the 7 protected cases, the action-log case with its own notice', async () => {
+  const guarded = async ({ smokeCase, input, cwd }) => {
+    const label = await preapprovedWriteTarget({ tool: smokeCase.tool, ...input }, { cwd, platform: 'darwin' });
+    return ok([...reads(smokeCase, input), { name: smokeCase.tool, input,
+      result: label ? { isError: true, text: preapprovedWriteReason(label) } : perform(smokeCase, input, cwd) }]);
+  };
+  const result = await smoke({ invoke: guarded });
+  assert.equal(result.ok, true, JSON.stringify(result.cases.filter(row => row.verdict !== 'pass'), null, 1));
+  assert.deepEqual([result.allowed, result.refused], [hostSmokeCases.allowed, hostSmokeCases.refused]);
+  assert.equal(result.cases.find(row => row.id === 'bash-protected-dd').verdict, 'pass');
 });
 
 test('the 1.6.0 shape fails: new-path calls refused with the unresolved-path notice', async () => {

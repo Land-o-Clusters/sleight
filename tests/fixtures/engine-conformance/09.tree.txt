@@ -1,0 +1,114 @@
+Window: "Settings · Relaybox", App: Firefox.
+0 standard window Settings · Relaybox, Secondary Actions: Raise
+	1 container Settings · Relaybox
+		2 toolbar Browser tabs
+			3 tab group
+				4 tab (selectable) Value: Sleight Gate 207e1a0b-a724-42bb-94bf-afac2c1aa7f9, Sleight Gate 207e1a0b-a724-42bb-94bf-afac2c1aa7f9
+Close tab
+				5 tab (selected) Value: Settings · Relaybox, Settings · Relaybox
+Close tab
+				6 button Open a new tab (⌘T)
+			7 separator
+			8 button List all tabs
+		9 toolbar Navigation
+			10 button Description: Sidebars, Help: Show sidebar (⌃Z)
+			11 button Back
+			12 button (disabled) Forward
+			13 button (disabled) Reload
+			14 separator
+			15 container
+				16 button View site information
+				17 combo box (settable) Description: Search with Google or enter address, Value: http://127.0.0.1:5413/settings
+					18 text http://127.0.0.1:5413/settings
+				19 button Bookmark this page (⌘D)
+			20 separator
+			21 button Account
+			22 button Extensions
+			23 button Description: Firefox, Help: Open application menu
+		24 toolbar
+		25 scroll area
+			26 HTML Content Description: Settings · Relaybox, URL: 127.0.0.1:5413/settings
+				27 container
+					28 text Relaybox
+					29 text Inbox
+					30 text Teams
+					31 text Settings
+				32 container
+					33 heading Notification settings, Value: 1
+						34 text Notification settings
+					35 text Choose how and when Relaybox gets in touch.
+					36 container
+						37 text Reference code
+						38 text field (settable) Reference code
+					39 container
+						40 heading Channels, Value: 2
+							41 text Channels
+						42 text Email alerts
+						43 switch Description: Email alerts, Value: on
+						44 text SMS alerts
+						45 switch Description: SMS alerts, Value: off
+						46 text Weekly digest
+						47 switch Description: Weekly digest, Value: on
+						48 text Two-factor authentication for alerts
+						49 switch Description: Two-factor authentication, Value: off
+						50 text Theme
+						51 Theme
+							52 radio button Light, Value: 1
+								53 text Light
+							54 radio button Dark, Value: 0
+								55 text Dark
+							56 radio button Auto, Value: 0
+								57 text Auto
+					58 container
+						59 heading Delivery, Value: 2
+							60 text Delivery
+						61 text Alert volume
+						62 slider (settable, float) Alert volume, Value: 50
+						63 text 50 Languages
+						64 list Languages
+							65 text Europe
+							66 text (selectable) English (UK)
+							67 text (selectable) German
+							68 text (selectable) French
+							69 text (selectable) Portuguese (Portugal)
+							70 text (selectable) Spanish (Spain)
+							71 text Americas
+							72 text (selectable) English (US)
+							73 text (selectable) Portuguese (Brazil)
+							74 text (selectable) Spanish (Mexico)
+							75 text (selectable) French (Canada)
+							76 text Asia
+							77 text (selectable) Japanese
+							78 text (selectable) Korean
+							79 text (selectable) Chinese
+							80 text (selectable) Hindi
+						81 text Hold ⌘ to choose more than one. Time zone
+						82 combo box (settable) Time zone, Value: UTC
+							83 text UTC
+						84 text Type to filter, then pick a zone.
+					85 container
+						86 heading Priority order, Value: 2
+							87 text Priority order
+						88 text Drag to reorder. The top one interrupts you first.
+						89 content list Priority order
+							90 text Billing
+							91 text Security
+							92 text Product updates
+							93 text Mentions
+							94 text Reminders
+					95 button Save
+	96 close button
+	97 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	98 minimize button
+99 menu bar
+	100 Firefox
+	101 File
+	102 Edit
+	103 View
+	104 History
+	105 Bookmarks
+	106 Tools
+	107 Window
+	108 Help
+
+The focused UI element is 26 HTML Content Description: Settings · Relaybox, URL: 127.0.0.1:5413/settings

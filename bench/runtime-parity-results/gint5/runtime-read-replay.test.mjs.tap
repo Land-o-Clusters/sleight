@@ -1,0 +1,60 @@
+TAP version 13
+# Subtest: UC2E recorded Calculator and Excel repeat reads save at least 40 percent with zero false additions
+ok 1 - UC2E recorded Calculator and Excel repeat reads save at least 40 percent with zero false additions
+  ---
+  duration_ms: 35.533375
+  type: 'test'
+  ...
+# {"bank":"Calculator","source":"tests/fixtures/rt11f-replay.json","sequences":10,"reads":20,"repeatReads":10,"fullCharacters":22328,"glideCharacters":10818,"chatgptCompactorCharacters":10818,"compactReads":5,"slicedPrints":0,"falseAddedLines":0,"missingCurrentLines":0,"refusedRenumberedLines":0,"savedPercent":51.55}
+# {"bank":"Excel","source":"tests/fixtures/excel-reacquire.json","sequences":1,"reads":5,"repeatReads":4,"fullCharacters":22701,"glideCharacters":11229,"chatgptCompactorCharacters":5493,"compactReads":2,"slicedPrints":2,"falseAddedLines":0,"missingCurrentLines":0,"refusedRenumberedLines":0,"savedPercent":50.54}
+# Subtest: RRD1 replay oracle detects refused shifted rows
+ok 2 - RRD1 replay oracle detects refused shifted rows
+  ---
+  duration_ms: 0.703417
+  type: 'test'
+  ...
+# Subtest: RRD1 replay oracle detects admitted shifted rows hidden from the print
+ok 3 - RRD1 replay oracle detects admitted shifted rows hidden from the print
+  ---
+  duration_ms: 27.074667
+  type: 'test'
+  ...
+# Subtest: RRD1 replay oracle detects a hidden new value
+ok 4 - RRD1 replay oracle detects a hidden new value
+  ---
+  duration_ms: 0.344834
+  type: 'test'
+  ...
+# Subtest: RRD1 replay oracle detects refused new content
+ok 5 - RRD1 replay oracle detects refused new content
+  ---
+  duration_ms: 0.109083
+  type: 'test'
+  ...
+# Subtest: RRD1 replay oracle detects a changed ancestor
+ok 6 - RRD1 replay oracle detects a changed ancestor
+  ---
+  duration_ms: 0.092167
+  type: 'test'
+  ...
+# Subtest: RRD1 replay oracle detects an invented addition
+ok 7 - RRD1 replay oracle detects an invented addition
+  ---
+  duration_ms: 0.107416
+  type: 'test'
+  ...
+# Subtest: UC2E replay banks preserve recorded trees and contain no absolute user home paths
+ok 8 - UC2E replay banks preserve recorded trees and contain no absolute user home paths
+  ---
+  duration_ms: 1.117459
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 140.014292

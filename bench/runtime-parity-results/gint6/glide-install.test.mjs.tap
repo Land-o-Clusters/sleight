@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: fake filesystem retains engine checks for ChatGPT or an installed Codex engine
+ok 1 - fake filesystem retains engine checks for ChatGPT or an installed Codex engine
+  ---
+  duration_ms: 0.392291
+  type: 'test'
+  ...
+# Subtest: fake filesystem selects both install paths; only the engine install opens its existing panes
+ok 2 - fake filesystem selects both install paths; only the engine install opens its existing panes
+  ---
+  duration_ms: 0.49475
+  type: 'test'
+  ...
+# Subtest: Glide setup dry-run performs no build, probe, doctor or permission operation
+ok 3 - Glide setup dry-run performs no build, probe, doctor or permission operation
+  ---
+  duration_ms: 0.081709
+  type: 'test'
+  ...
+# Subtest: Glide setup builds and checks host grants AX=true screen=true
+ok 4 - Glide setup builds and checks host grants AX=true screen=true
+  ---
+  duration_ms: 0.118541
+  type: 'test'
+  ...
+# Subtest: Glide setup builds and checks host grants AX=true screen=false
+ok 5 - Glide setup builds and checks host grants AX=true screen=false
+  ---
+  duration_ms: 0.044583
+  type: 'test'
+  ...
+# Subtest: Glide setup builds and checks host grants AX=false screen=true
+ok 6 - Glide setup builds and checks host grants AX=false screen=true
+  ---
+  duration_ms: 0.060416
+  type: 'test'
+  ...
+# Subtest: Glide setup builds and checks host grants AX=false screen=false
+ok 7 - Glide setup builds and checks host grants AX=false screen=false
+  ---
+  duration_ms: 0.038417
+  type: 'test'
+  ...
+# Subtest: Glide setup reports build and preflight failure, never a completed setup
+ok 8 - Glide setup reports build and preflight failure, never a completed setup
+  ---
+  duration_ms: 0.113875
+  type: 'test'
+  ...
+# Subtest: doctor selects Glide for an absent ChatGPT and Codex installation without an explicit runtime
+ok 9 - doctor selects Glide for an absent ChatGPT and Codex installation without an explicit runtime
+  ---
+  duration_ms: 1.093875
+  type: 'test'
+  ...
+# Subtest: doctor reports Glide protocol version, source build and host grants with either filesystem
+ok 10 - doctor reports Glide protocol version, source build and host grants with either filesystem
+  ---
+  duration_ms: 0.35375
+  type: 'test'
+  ...
+# Subtest: compat doctor parses Glide success and failure without inventing an engine version
+ok 11 - compat doctor parses Glide success and failure without inventing an engine version
+  ---
+  duration_ms: 0.263042
+  type: 'test'
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=false failed=false
+ok 12 - Glide-only watch skips all engine checks, docs=false failed=false
+  ---
+  duration_ms: 14.810625
+  type: 'test'
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=false failed=true
+ok 13 - Glide-only watch skips all engine checks, docs=false failed=true
+  ---
+  duration_ms: 28.225291
+  type: 'test'
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=true failed=false
+ok 14 - Glide-only watch skips all engine checks, docs=true failed=false
+  ---
+  duration_ms: 22.000084
+  type: 'test'
+  ...
+# Subtest: Glide-only watch skips all engine checks, docs=true failed=true
+ok 15 - Glide-only watch skips all engine checks, docs=true failed=true
+  ---
+  duration_ms: 24.698875
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 252.34125

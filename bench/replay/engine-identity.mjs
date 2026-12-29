@@ -23,7 +23,10 @@ export async function readReplayEngine({ env = process.env, worktree = repo, res
   } catch { engine.error = 'Cannot read ChatGPT engine version and build'; }
   try {
     // Each arm runs its own launcher, which can change resolution between builds.
-    resolve ??= (await import(pathToFileURL(join(worktree, 'plugins/sleight/lib/launch.mjs')).href)).resolveServer;
+    if (!resolve) {
+      const launcher = await import(pathToFileURL(join(worktree, 'plugins/sleight/lib/launch.mjs')).href);
+      resolve = launcher.resolveServer ?? (await launcher.loadLegacyEngine()).resolveServer;
+    }
     const server = await resolve(env);
     if (server.error) throw Error(server.error);
     const args = server.args ?? [], resolvedEnv = server.env ?? {};

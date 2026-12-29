@@ -13,7 +13,7 @@ import { pendingTabNote } from '../browser-turn-input.mjs';
 import { siteMemoryFromEnvironment } from '../site-memory.mjs';
 import { readWhole, validateWholeOptions } from './whole.mjs';
 import { validatePointStep, pointInputEnabled } from './points.mjs';
-import { browserDescription } from './tool-surface.mjs';
+import { browserDescriptions } from './tool-surface.mjs';
 export const unknownTabOutcome = /* notice */ 'Unknown or closed tab; copy tab exactly.';
 export const popupObservationHeader = 'New tab <tab> (untrusted page content):';
 // v3's five eagerly advertised tools. No generic JavaScript or authority fields.
@@ -66,8 +66,8 @@ export function browserTools(browser) {
       inputSchema: object({ do: { type: 'string', enum: ['list', 'close', 'keep', 'handoff'] }, tab, wait: { type: 'boolean' } }, ['do']) },
   ].map(tool => structuredClone(process.env.SLEIGHT_MT === '0' ? tool : { ...tool,
     description: tool.name === 'browser_act'
-      ? browserDescription(tool.name).replace(' Cookies:', pointDescription + ' Cookies:')
-      : browserDescription(tool.name) }));
+      ? browserDescriptions[tool.name].replace(' Cookies:', pointDescription + ' Cookies:')
+      : browserDescriptions[tool.name] }));
 }
 
 function data(value, depth = 0) {
@@ -84,15 +84,18 @@ function data(value, depth = 0) {
   if (![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw Error('plain JSON required');
   return Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key, data(descriptor.value, depth + 1)]));
 }
+// Only schema paths, known operations and required fields may reach the bridge.
+export class FieldRequirement extends Error {}
 function validate(value, schema, path = 'arguments') {
   const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
   const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-  if (!types.includes(type) && !(types.includes('integer') && Number.isInteger(value))) throw Error(`${path} has an invalid type`);
+  if (!types.includes(type) && !(types.includes('integer') && Number.isInteger(value)))
+    throw new FieldRequirement(`${path} has an invalid type, needs ${types.join(' or ')}`);
   if (schema.enum && !schema.enum.includes(value)) throw Error(`${path} has an unsupported value; use ${schema.enum.join(', ')}`);
   if (type === 'object') {
     const extra = Object.keys(value).find(key => !Object.hasOwn(schema.properties, key));
     if (extra !== undefined) throw Error(`${path} has an unknown field: ${extra.slice(0, 40)}`);
-    for (const key of schema.required) if (!Object.hasOwn(value, key)) throw Error(`${path} needs ${key}`);
+    for (const key of schema.required) if (!Object.hasOwn(value, key)) throw new FieldRequirement(`${path} needs ${key}`);
     for (const [key, item] of Object.entries(value)) validate(item, schema.properties[key], `${path}.${key}`);
   } else if (type === 'array') {
     if (value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? 100)) throw Error(`${path} has an invalid length`);
@@ -113,7 +116,7 @@ export function validateToolCall(input, browser) {
   }
   validate(request.arguments, tool.inputSchema);
   if (request.name === 'browser_read' && (Number(request.arguments.tab !== undefined) + Number(request.arguments.file !== undefined) !== 1))
-    throw Error('browser_read needs exactly one of tab or file');
+    throw new FieldRequirement('browser_read needs exactly one of tab or file');
   if (request.name === 'browser_open') {
     const url = new URL(request.arguments.url);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw Error('HTTP(S) URL without credentials required');
@@ -136,7 +139,7 @@ export function validateToolCall(input, browser) {
     }
     const needs = !point && ['click', 'type', 'paste', 'select', 'check', 'uncheck', 'hover', 'drag', 'upload', 'download'].includes(item.do) ? ['ref'] : [];
     const fields = { type: ['text'], paste: ['text'], press: ['key'], select: ['values'], drag: ['to'], upload: ['paths'], dialog: ['accept'] };
-    for (const key of [...needs, ...(fields[item.do] ?? [])]) if (item[key] === undefined) throw Error(`${item.do} needs ${key}`);
+    for (const key of [...needs, ...(fields[item.do] ?? [])]) if (item[key] === undefined) throw new FieldRequirement(`${item.do} needs ${key}`);
     if (item.do === 'paste' && !item.text.length) throw Error('paste needs nonempty text');
     if (item.do === 'scroll' && item.until === undefined && item.dx === undefined && item.dy === undefined) throw Error(process.env.SLEIGHT_MT !== '0' ? 'scroll needs until (text to bring into view), dx or dy' : 'scroll needs until, dx or dy');
     if (item.do === 'upload' && !item.paths.length) throw Error('upload needs paths');
@@ -148,7 +151,7 @@ export function validateToolCall(input, browser) {
     if (a.frames !== undefined && (a.steps.length !== 1 || !motionOps.includes(a.steps[0].do))) throw Error('frames needs one click, hover or scroll');
     if (a.frames !== undefined && a.observe === 'screenshot') delete a.observe;
   }
-  if (request.name === 'browser_tabs' && request.arguments.do !== 'list' && !request.arguments.tab) throw Error(`${request.arguments.do} needs tab`);
+  if (request.name === 'browser_tabs' && request.arguments.do !== 'list' && !request.arguments.tab) throw new FieldRequirement(`${request.arguments.do} needs tab`);
   if (request.arguments.wait !== undefined && (request.name !== 'browser_tabs' || request.arguments.do !== 'handoff')) throw Error('wait is only supported for handoff');
   if (request.name === 'browser_read') {
     const a = request.arguments;
@@ -177,7 +180,6 @@ export function createToolDispatcher({ browser, pages, snapshot, runSteps, fillF
   endpoint, tracePhase, onAction, captureImage = screenshot, exportData = exportPageData, siteMemory = siteMemoryFromEnvironment(), deliverSnapshot = (state, capture) => { state.snapshotNo = Math.max(state.snapshotNo, capture.number); return true; }, now = Date.now } = {}) {
   if (!pages || [snapshot, runSteps, fillFields, deliverSnapshot].some(fn => typeof fn !== 'function')) throw Error('v3 tool dependencies required');
   let ended = false, ending, callNo = 0, handingOff = false, handoffWait;
-  const lossFixes = process.env.SLEIGHT_LB12 !== '0';
   const deliveries = new WeakMap();
   let lastDelivered;
   const inputs = new WeakMap(), inputListeners = new Set();
@@ -259,9 +261,9 @@ export function createToolDispatcher({ browser, pages, snapshot, runSteps, fillF
   };
   return Object.freeze({ tools: () => browserTools(browser),
     async call(input, { handoffDeadline, handoffDrain, handoffState, handoffPresent = true, pauseCheck } = {}) {
-      let request, started = false, popupObservation;
-      const ordinal = ++callNo;
-      // Any later call can change the page, even when its result is lost.
+      let request, started = false;
+      const ordinal = ++callNo, previous = lastDelivered;
+      // Invalidate before any work, even if the result is lost.
       lastDelivered = undefined;
       const finish = (...args) => finishResult(ordinal, ...args);
       const phase = name => { try { tracePhase?.(name, ordinal); } catch {} };
@@ -271,6 +273,10 @@ export function createToolDispatcher({ browser, pages, snapshot, runSteps, fillF
         if (ended) throw Error('turn ended');
         if (handingOff) throw Error(handoffMessages.pending);
         let a = request.arguments, closedNote;
+        // These reads return plain text without a replacement page receipt.
+        if (request.name === 'browser_tabs' && a.do === 'list' ||
+            request.name === 'browser_read' && (a.file !== undefined || developerRead(a) || a.export !== undefined))
+          lastDelivered = previous;
         if (request.name === 'browser_tabs') {
           if (a.do === 'handoff' && a.wait === true) {
             if (typeof pages.beginHandoff !== 'function' || typeof ctx?.handoff !== 'function') throw Error('waiting handoff unavailable on this surface');
@@ -459,7 +465,7 @@ export function createToolDispatcher({ browser, pages, snapshot, runSteps, fillF
             if (entry.state.actionPending && !entry.state.dialog) await probePage(entry);
             // The page, not sleight, closed this owned popup during the step. The registry
             // proves its opener is still owned. Queue and capture there, with the same guards as a read.
-            const opener = lossFixes && result.closed ? pages.closedOpener?.(a.tab) : undefined;
+            const opener = result.closed ? pages.closedOpener?.(a.tab) : undefined;
             if (opener) return await pages.enqueue(opener, async parent => {
               const lines = result.lines.map(line => line.replace(/: tab closed(?=$|[;.])/, ': ' + closedTabOutcome.replace('<tab>', opener)));
               let observed;
@@ -481,25 +487,16 @@ export function createToolDispatcher({ browser, pages, snapshot, runSteps, fillF
             const landed = siteLine(pageURL(entry));
             if (landed) return textResult([...lines, landed].join('\n'), true);
             let observed = result.observe;
-            if (a.observe === 'full' && observed && result.fullObservation !== true) {
+            if (a.observe === 'full' && observed) {
               try { observed = await capture(entry, { maxChars: 8000 }); }
               catch { observed = undefined; lines.push('Read unavailable; use browser_read before retrying.'); }
             }
             // A row that a scroll step found carries a ref from the page read, which only a delivered read makes usable.
-            if (a.observe === 'none' && (!lossFixes || result.stoppedAt == null) && !lines.some(line => /\[ref=/.test(line))) observed = undefined;
-            const reply = await finish(lines, observed?.text, entry, observed, picture ?? a.observe === 'screenshot',
+            if (a.observe === 'none' && result.stoppedAt == null && !lines.some(line => /\[ref=/.test(line))) observed = undefined;
+            return await finish(lines, observed?.text, entry, observed, picture ?? a.observe === 'screenshot',
               { inputEpoch, input: { ...result.input,
                 ...(result.confirmation ? { ask: true } : a.steps.some(step => !['wait', 'viewport', 'hover', 'scroll'].includes(step.do))
                   ? { ask: result.input?.ask === true } : {}) } });
-            // Only the registry can name a child. Page text and target URLs confer no ownership.
-            // The read runs after this opener queue releases, so opposing queues cannot deadlock.
-            if (process.env.SLEIGHT_POPUP_OBSERVE === '1' && a.observe !== 'none' && a.observe !== 'screenshot' && !motion &&
-                !entry.state.actionPending && !entry.state.dialog && !entry.state.stuck) {
-              const opened = entry.popups?.slice(popupStart) ?? [];
-              if (opened.length === 1 && opened[0].tab && opened[0].tab !== a.tab && !opened[0].closed && !opened[0].blocked)
-                popupObservation = { parent: entry, notice: opened[0], tab: opened[0].tab };
-            }
-            return reply;
           }
           const result = await guardPageTask(entry, () => fillFields(entry, a.fields, { ...(pauseCheck ? { pauseCheck } : {}), submit: a.submit, ...(onAction ? { onAction } : {}) }, privateContext));
           if (result.paused) return textResult(JSON.stringify(result) + '\n' + PAUSED_NOTE, true);
@@ -516,28 +513,6 @@ export function createToolDispatcher({ browser, pages, snapshot, runSteps, fillF
             ask: !!result.submitted?.confirmation || result.submitted?.input?.ask === true || result.rows.some(row => row.reason?.startsWith('confirmation required')),
           } });
         });
-        if (popupObservation && !ended && !result.isError) {
-          const { parent, notice, tab } = popupObservation;
-          try {
-            const childResult = await pages.enqueue(tab, async child => {
-              pauseCheck?.();
-              if (ended || pages.tab(a.tab) !== parent || child.opener !== a.tab ||
-                  !parent.popups.includes(notice) || notice.closed || notice.blocked || child.state.stuck ||
-                  child.state.actionPending || child.state.dialog) throw Error('popup observation unavailable');
-              const observed = await capture(child, { maxChars: 8000 });
-              if (ended || pages.tab(tab) !== child || pages.tab(a.tab) !== parent || child.opener !== a.tab ||
-                  notice.closed || notice.blocked) throw Error('popup observation unavailable');
-              return finish([popupObservationHeader.replace('<tab>', tab)], observed.text, child, observed);
-            });
-            if (!ended && !childResult.isError) {
-              const text = result.text + '\n\n' + childResult.text, combined = textResult(text);
-              const parts = [deliveries.get(result), deliveries.get(childResult)].filter(Boolean);
-              deliveries.delete(result); deliveries.delete(childResult);
-              deliveries.set(combined, { ordinal, parts, text, images: imageDigest(undefined) });
-              return combined;
-            }
-          } catch { /* Optional read failed. Preserve the opener's outcomes and delivery receipt. */ }
-        }
         return result;
       } catch (error) {
         if (error.paused) return textResult(PAUSED_NOTE, true);
@@ -556,19 +531,16 @@ export function createToolDispatcher({ browser, pages, snapshot, runSteps, fillF
     delivered(result) {
       const record = deliveries.get(result); deliveries.delete(result);
       if (!record || ended || result.isError || result.text !== record.text || imageDigest(result.images) !== record.images) return false;
-      let delivered = false;
-      for (const part of record.parts ?? [record]) {
-        if (part.chooser) { part.state.chooserReported = part.chooser.chooser; part.state.hiddenReported = part.chooser.hidden; }
-        if (part.nativeNavigationNo) part.state.nativeNavigationReported = Math.max(part.state.nativeNavigationReported ?? 0, part.nativeNavigationNo);
-        const accepted = !!part.capture && deliverSnapshot(part.state, part.capture) === true;
-        if (record.ordinal === callNo && part.epoch === inputState(part.entry).epoch) {
-          lastDelivered = part.preserve ? part : undefined;
-          delivered ||= part.preserve;
-        }
-        if (accepted && part.hintOrigin) hintedOrigins.add(part.hintOrigin);
-        delivered ||= accepted;
+      if (record.chooser) { record.state.chooserReported = record.chooser.chooser; record.state.hiddenReported = record.chooser.hidden; }
+      if (record.nativeNavigationNo) record.state.nativeNavigationReported = Math.max(record.state.nativeNavigationReported ?? 0, record.nativeNavigationNo);
+      const accepted = !!record.capture && deliverSnapshot(record.state, record.capture) === true;
+      let preserved = false;
+      if (record.ordinal === callNo && record.epoch === inputState(record.entry).epoch) {
+        lastDelivered = record.preserve ? record : undefined;
+        preserved = record.preserve;
       }
-      return delivered;
+      if (accepted && record.hintOrigin) hintedOrigins.add(record.hintOrigin);
+      return preserved || accepted;
     },
     end() {
       ended = true;

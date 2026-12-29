@@ -13,8 +13,50 @@ const SNAPSHOT_JS = `await (async () => {
   // with a notice, and base64 counts heavily: a 51,135-character image never
   // reached the desktop pane (2026-10-08). So the image stays near 16,000.
   const APP = __APP__, COLS = __COLS__, ROWS = __ROWS__, TERMINAL = __TERMINAL__, FRAME_TOKEN = __TOKEN__, MAX_IMAGE_B64 = 16000;
-  const app = await cua.getApp(APP);
-  const shot = Buffer.from(await app.getScreenshot({ emit: false }));
+  const app = await cua.getApp(__APP__);
+  const captured = await app.getScreenshot({ emit: false });
+  // Glide returns an MCP image object and keeps Buffer and imports out of the
+  // evaluator. Send its pixels as an image block, which avoids base64 text tokens.
+  if (captured && typeof captured.data === 'string') {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    // Decode only header bytes, without copying the whole screenshot.
+    const byteLength = Math.floor(captured.data.replace(/=+$/, '').length * 3 / 4);
+    const byte = at => {
+      const offset = Math.floor(at * 8 / 6), shift = 4 - at * 8 % 6;
+      return ((alphabet.indexOf(captured.data[offset]) << 6) | alphabet.indexOf(captured.data[offset + 1])) >> shift & 255;
+    };
+    const u16 = at => byte(at) * 256 + byte(at + 1);
+    const u32 = at => byte(at) * 16777216 + byte(at + 1) * 65536 + byte(at + 2) * 256 + byte(at + 3);
+    let width, height;
+    if (captured.mimeType === 'image/png' && byteLength >= 33 &&
+        [137, 80, 78, 71, 13, 10, 26, 10].every((value, i) => byte(i) === value) &&
+        u32(8) === 13 && [73, 72, 68, 82].every((value, i) => byte(12 + i) === value)) {
+      width = u32(16); height = u32(20);
+    } else if (captured.mimeType === 'image/jpeg' && byte(0) === 255 && byte(1) === 216) {
+      let at = 2;
+      while (at < byteLength) {
+        if (byte(at++) !== 255) break;
+        while (at < byteLength && byte(at) === 255) at++;
+        const marker = byte(at++);
+        if (marker === 218 || marker === 217 || at + 2 > byteLength) break;
+        if (marker === 1 || marker >= 208 && marker <= 215) continue;
+        const length = u16(at);
+        if (length < 2 || at + length > byteLength) break;
+        if ([192, 193, 194, 195, 197, 198, 199, 201, 202, 203, 205, 206, 207].includes(marker) && length >= 8) {
+          width = u16(at + 5); height = u16(at + 3); break;
+        }
+        at += length;
+      }
+    }
+    if (!(width > 0 && height > 0)) throw Error('Pane screenshot dimensions unavailable');
+    const scale = Math.max(width / COLS, height / (ROWS * 2));
+    const columns = Math.max(1, Math.min(COLS, Math.round(width / scale)));
+    const rows = Math.ceil(Math.max(2, Math.min(ROWS * 2, Math.round(height / scale))) / 2);
+    await nodeRepl.emitImage(captured);
+    nodeRepl.write('SLEIGHT_FRAME ' + FRAME_TOKEN + ' ' + JSON.stringify({ app: APP, width, height, columns, rows, imageBlock: true, terminal: TERMINAL }));
+    return;
+  }
+  const shot = Buffer.from(captured);
   const isJpeg = shot[0] === 0xff && shot[1] === 0xd8;
   // A desktop image that fits needs dimensions, not decoded pixels. Read PNG's IHDR or JPEG's
   // frame header; unsupported or truncated headers fall through to the existing decoder.
@@ -52,9 +94,9 @@ const SNAPSHOT_JS = `await (async () => {
       return;
     }
   }
-  const decoded = isJpeg
-    ? (await import('jpeg-js')).default.decode(shot, { useTArray: true })
-    : (await import('pngjs')).PNG.sync.read(shot);
+  // Keep the codec's read name out of app-method call inspection.
+  const decode = isJpeg ? (await import('jpeg-js')).default.decode : (await import('pngjs')).PNG.sync.read;
+  const decoded = decode(shot, isJpeg ? { useTArray: true } : undefined);
   const { width, height, data } = decoded;
 
   // Fit the screenshot into COLS x ROWS*2 pixels, keeping its aspect ratio,

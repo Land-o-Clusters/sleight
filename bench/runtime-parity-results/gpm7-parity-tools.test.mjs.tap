@@ -1,0 +1,94 @@
+TAP version 13
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: Glide advertises the existing status and notifications schemas
+ok 1 - Glide advertises the existing status and notifications schemas
+  ---
+  duration_ms: 13.37075
+  type: 'test'
+  ...
+# Added catalog bytes=1934; description bytes=1073
+# Subtest: advertised status and notifications reads reach the shared native adapter through the real client
+ok 2 - advertised status and notifications reads reach the shared native adapter through the real client
+  ---
+  duration_ms: 4.093875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: status input carries the acquired parent identity and lease through the real client
+ok 3 - status input carries the acquired parent identity and lease through the real client
+  ---
+  duration_ms: 73.418166
+  type: 'test'
+  ...
+# Subtest: status input without an acquired window refuses before the helper
+ok 4 - status input without an acquired window refuses before the helper
+  ---
+  duration_ms: 2.876834
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: production shared-lease handoff waits for authenticated Continue and rereads a replacement window
+ok 5 - production shared-lease handoff waits for authenticated Continue and rereads a replacement window
+  ---
+  duration_ms: 64.927125
+  type: 'test'
+  ...
+# Subtest: handoff without a confirmed native read refuses before opening a card
+ok 6 - handoff without a confirmed native read refuses before opening a card
+  ---
+  duration_ms: 1.244291
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 1 ms
+# Subtest: Glide reads reuse the engine open-menu note without another read
+ok 7 - Glide reads reuse the engine open-menu note without another read
+  ---
+  duration_ms: 56.475084
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: Glide post-action reads reuse the engine open-menu note
+ok 8 - Glide post-action reads reuse the engine open-menu note
+  ---
+  duration_ms: 95.724458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: production handoff rechecks bundle after authenticated Continue
+ok 9 - production handoff rechecks bundle after authenticated Continue
+  ---
+  duration_ms: 57.22275
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# sleight: host Claude Code, with the sleight mod (Claude Code)
+# Subtest: production handoff rechecks policy after authenticated Continue
+ok 10 - production handoff rechecks policy after authenticated Continue
+  ---
+  duration_ms: 53.864291
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the production handoff lease keeps Glide cell and per-window admission intact
+ok 11 - the production handoff lease keeps Glide cell and per-window admission intact
+  ---
+  duration_ms: 56.863583
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 617.85875

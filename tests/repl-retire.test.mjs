@@ -25,6 +25,7 @@ test('darwin refuses an unexpected preflight error before worker startup and ser
     if (context.parentURL===clientURL && specifier==='../runtime-api.mjs') return {
       shortCircuit:true, url:'data:text/javascript,'+encodeURIComponent(`
         import { normalizeRuntimeCell as real } from ${JSON.stringify(apiURL)};
+        export { axTextFix } from ${JSON.stringify(apiURL)};
         export function normalizeRuntimeCell(code, handles) {
           if (code.includes('preflightFailure')) throw Error('arbitrary fixture preflight failure');
           return real(code, handles);

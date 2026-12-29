@@ -131,10 +131,28 @@ test('model runs judge driving plus the re-seat grace; later cleanup samples are
   assert.equal(during.verdict, 'fail');
 });
 
-test('the default benchmark path calls claude --version without the check 4 timeout', async () => {
+test('only check 4 overrides the benchmark version probe login and timeout', async () => {
   const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
   const run = readFileSync(new URL('../bench/run.mjs', import.meta.url), 'utf8');
-  assert.match(run, /assertWorldCLI\(claudeBin, check4 \? \(command, args, options\) => execFileSync\([\s\S]*?\) : execFileSync\);/);
+  const [probe] = run.match(/^\s*assertWorldCLI\([\s\S]*?\);/gm) ?? [];
+  assert.ok(probe, 'expected the benchmark version probe');
+  // The shared helper also sets 10 s. Use a distinct bound to expose any override.
+  for (const check4 of [undefined, { loginConfig: '/fixture/login' }]) {
+    const calls = [];
+    const cloud = {};
+    runInNewContext(probe, {
+      claudeBin: 'claude', check4, cloud,
+      assertWorldCLI(command, execute, profile) {
+        assert.equal(profile, cloud);
+        execute(command, ['--version'], { env: { PATH: '/bin' }, timeout: 1234 });
+      },
+      execFileSync(...args) { calls.push(structuredClone(args)); },
+    });
+    assert.deepEqual(calls, [['claude', ['--version'], check4
+      ? { env: { PATH: '/bin', CLAUDE_CONFIG_DIR: check4.loginConfig }, timeout: 10000, killSignal: 'SIGKILL' }
+      : { env: { PATH: '/bin' }, timeout: 1234 }]]);
+  }
 });
 
 test('reseating remains a reported observation, outside the visibility and intersection bars', () => {

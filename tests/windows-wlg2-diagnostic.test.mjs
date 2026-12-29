@@ -58,7 +58,7 @@ function topology(source = native('DriverInventory.cs'), enabled = true) {
       return ({ 103: 102, 102: 101, 104: 101 })[hwnd] ?? 0;
     } });
   const region = source.slice(source.indexOf('internal sealed class DriverTopology :'), source.indexOf('internal static class DriverInventory'))
-    .replaceAll('DriverLifecycleRing ring;', 'var ring = null;').replaceAll('DriverLifecycleRing latest;', 'var latest = null;')
+    .replaceAll('DriverLifecycleRing ring = null;', 'var ring = null;').replaceAll('DriverLifecycleRing ring;', 'var ring = null;').replaceAll('DriverLifecycleRing latest;', 'var latest = null;')
     .replaceAll('diagnostics[root]', 'diagnostics.get(root)')
     .replaceAll('List<Tuple<IntPtr, long, bool>> pending', 'var pending')
     .replaceAll('new List<Tuple<IntPtr, long, bool>>()', '[]').replaceAll('pending.Add(', 'pending.push(')
@@ -86,7 +86,7 @@ function input(inputSource = native('DriverInput.cs'), inventory = native('Drive
     System: { Diagnostics: { Stopwatch: { GetTimestamp: () => 1 } } }, IntPtr: { Zero: 0 },
     Marshal: { SizeOf: () => 1 }, IsChild: (root, child) => root === 101 && [102, 103, 104].includes(child),
     GetWindowThreadProcessId: () => 51, GetGUIThreadInfo: () => true,
-    DriverInventory: { LifecycleFocus: lifecycleFocus, Observe: () => scope.observed } });
+    DriverInventory: { LifecycleFocus: lifecycleFocus, Bindings: { Bound: () => scope.observed } } });
   const adapted = inputSource.replaceAll('uint pid; uint thread =', 'var pid = injectedPid; var thread =')
     .replaceAll(', out pid)', ')').replaceAll('ref info', 'info')
     .replace('new GuiInfo { Size = (uint)Marshal.SizeOf(typeof(GuiInfo)) }', '{ Focus: focus }');
@@ -158,7 +158,7 @@ function revokeContract(source = native('DriverInventory.cs')) {
   epoch.Track(101, 41, epoch.members([102]));
   const before = epoch.Sample(101), admitted = bindings.Remember(row());
   let atDiagnostic;
-  epoch.Record(0x8004, 102, 0, 0, 41, () => false, bindings.Revoke, () => {
+  epoch.Record(0x800f, 102, 0, 0, 41, () => false, bindings.Revoke, () => {
     try { bindings.Resolve(admitted.BindingId, 101, admitted.ProcessStart, () => admitted); atDiagnostic = 'allowed'; }
     catch (error) { atDiagnostic = error.code; }
     throw Error('recording failed');
@@ -175,7 +175,7 @@ function parityContract(inputSource = native('DriverInput.cs'), inventory = nati
     { name: 'foreign child', hwnd: 999, want: 'IDENTITY_CHANGED' },
     { name: 'wrong pid', hwnd: 103, pid: 42, want: 'IDENTITY_CHANGED' },
     { name: 'no observation', hwnd: 103, patch: null, want: 'IDENTITY_CHANGED' },
-    { name: 'changed topology', hwnd: 103, patch: { TopologyGeneration: '2:tree' }, want: 'IDENTITY_CHANGED' },
+    { name: 'replaced binding', hwnd: 103, patch: { BindingId: 'replacement' }, want: 'IDENTITY_CHANGED' },
     { name: 'changed birth', hwnd: 103, patch: { ProcessStart: 'new' }, want: 'IDENTITY_CHANGED' },
     { name: 'policy refusal', hwnd: 103, patch: { Refused: 'ELEVATED_TARGET' }, want: 'ELEVATED_TARGET' },
   ];
@@ -199,8 +199,8 @@ function parityContract(inputSource = native('DriverInput.cs'), inventory = nati
   for (const enabled of [false, true]) {
     const observed = [];
     for (const [kind, hwnd, descendant, want] of [
-      [0x8000, 104, true, 'IDENTITY_CHANGED'], [0x8001, 102, false, 'IDENTITY_CHANGED'],
-      [0x8004, 102, false, 'IDENTITY_CHANGED'], [0x800f, 102, false, 'IDENTITY_CHANGED'],
+      [0x8000, 104, true, 'allowed'], [0x8001, 102, false, 'IDENTITY_CHANGED'],
+      [0x8004, 102, false, 'allowed'], [0x800f, 102, false, 'IDENTITY_CHANGED'],
       [0x8004, 999, false, 'allowed'], [0x800b, 102, false, 'allowed'], [0x8005, 102, false, 'allowed'],
     ]) {
       const env = topology(inventory, enabled), { bindings } = env;

@@ -20,7 +20,7 @@ const nonce = 'a'.repeat(64);
 const envelope = (id, method, params = {}, extra = {}) => ({ protocol: 'sleight.driver/1', platform: 'darwin', nonce,
   id, method, params, deadline: Date.now() + 5000, ...extra });
 
-test('native driver compiles and validates stdin with a fake inventory only', { skip: process.platform !== 'darwin', timeout: 300000 }, async t => {
+test('native driver compiles and validates stdin with a fake inventory only', { skip: process.platform !== 'darwin', timeout: 1200000 }, async t => {
   const root = trackTemp(await mkdtemp(join(await realpath(tmpdir()), 'sleight-driver-native-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, 'driver.swift'), binary = join(root, 'driver'), fixture = join(root, 'fixture.json');
@@ -41,7 +41,7 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
                 "personTookOver": false, "settled": false, "text": "must be removed with read none", "extra": "not in the result allowlist"]
     }
     if core.inventory.fixture?["omitSettle"] as? Bool != true { runtime.register(method: "settle") { request, core in
-        try request.keys(["windowId", "processStart"], optional: ["extendForBusy", "busyCapMs", "afterReadId"])
+        try request.keys(["windowId", "processStart"], optional: ["extendForBusy", "busyCapMs", "afterReadId", "actionObservation", "priorEffect", "quietMs", "capMs"])
         fixtureSettles += 1
         return ["settled": true, "reason": "quiet", "busyElements": 0]
     }
@@ -82,7 +82,9 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
   const frame = { x: 1, y: 2, width: 10, height: 20 };
   const node = (role, attributes = {}) => ({ AXRole: role, frame, ...attributes });
   const secrets = ['AXTitle', 'AXDescription', 'AXValue', 'AXIdentifier', 'AXHelp', 'AXURL', 'AXDocument'];
-  const fixtureData = { apps: [{ id: 'test.fake', name: 'Fixture', pid: 42, processStart: '1.2' }],
+  const fixtureData = { hostPaths: ['/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node', '/bin/zsh',
+      '/Applications/Fixture Editor.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper'],
+    apps: [{ id: 'test.fake', name: 'Fixture', pid: 42, processStart: '1.2' }],
     windows: [{ windowId: '7', pid: 42, processStart: '1.2', app: 'Fixture', title: 'Untitled',
       bounds: { x: 0, y: 0, width: 100, height: 100 }, onScreen: true, layer: 0, hidden: false }],
     trees: { '7': node('AXWindow', { AXTitle: 'Untitled', AXMinimized: false, AXFullScreen: false,
@@ -103,19 +105,31 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     child.stdout.on('data', b => { stdout += b; }); child.stderr.on('data', b => { stderr += b; });
     child.once('error', reject); child.stdin.on('error', () => {});
     child.once('close', code => resolve({ code, stdout, stderr, replies: stdout.trim() ? stdout.trim().split('\n').map(line => JSON.parse(line)) : [] }));
-    child.stdin.end(lines);
+    // A function builds its input after the spawn, so a wait on the AppKit test-launch lock can't spend its deadline.
+    child.stdin.end(typeof lines === 'function' ? lines() : lines);
   });
   await t.test('health and inventory use fixture data without inspecting the desktop', async () => {
-    const result = await run([envelope(1, 'health'), envelope(2, 'getState'), envelope(3, 'resolveApp', { selector: 'Fixture' })].map(r => JSON.stringify(r) + '\n').join(''));
+    const result = await run(() => [envelope(1, 'health'), envelope(2, 'getState'), envelope(3, 'resolveApp', { selector: 'Fixture' })].map(r => JSON.stringify(r) + '\n').join(''));
     assert.equal(result.code, 0); assert.equal(result.replies.length, 3); assert.equal(result.stderr, '');
     assert.equal(result.replies[0].result.healthy, true); assert.equal(result.replies[0].result.screenRecording, false);
+    assert.equal(result.replies[0].result.hostApp, 'Fixture Editor');
     assert.equal(result.replies[1].result.apps[0].name, 'Fixture'); assert.equal(result.replies[2].result.windows[0].windowId, '7');
+  });
+  await t.test('GANC1 metadata method advertises support and validates pid without desktop admission', async () => {
+    const inputs = () => [envelope(1, 'ping'), envelope(2, 'driverProcessChain', { pid: 2147483647 }),
+      ...[0, 1, -1, 2147483648, '900', null, 1.5].map((pid, at) => envelope(3 + at, 'driverProcessChain', { pid })),
+      envelope(10, 'driverProcessChain', { pid: 900, command: 'login' })];
+    const result = await run(() => inputs().map(row => JSON.stringify(row) + '\n').join(''));
+    assert.equal(result.code, 0); assert.equal(result.replies.length, 10);
+    assert.ok(result.replies[0].result.methods.includes('driverProcessChain'));
+    assert.deepEqual(result.replies[1].result, { chain: null });
+    for (const reply of result.replies.slice(2)) { assert.equal(reply.ok, false); assert.equal(reply.error.code, 'INVALID_PARAMS'); }
   });
   await t.test('SA2U AX-less window preserves inventory and resolution but refuses acquisition', async () => {
     const path = join(root, 'ax-less.json');
     const raw = { ...fixtureData.windows[0], bundleId: 'test.fake', windowId: '8', title: 'No AX tree' };
     await writeFile(path, JSON.stringify({ ...fixtureData, windows: [...fixtureData.windows, raw] }));
-    const result = await run([
+    const result = await run(() => [
       envelope(1, 'getState'), envelope(2, 'listWindows'), envelope(3, 'resolveApp', { selector: 'Fixture' }),
       envelope(4, 'verifyWindowIdentity', { windowId: '8', processStart: '1.2' }),
       envelope(6, 'getAXState', { windowId: '8', processStart: '1.2' }),
@@ -135,7 +149,7 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     const calls = [], cards = [];
     const safety = createMacSafety({ driver: { async request(method, params) {
       calls.push(method);
-      const result = await run(JSON.stringify(envelope(1, method, params)) + '\n', nonce, ['--fixture', path]);
+      const result = await run(() => JSON.stringify(envelope(1, method, params)) + '\n', nonce, ['--fixture', path]);
       const reply = result.replies[0];
       if (!reply.ok) throw Object.assign(Error(reply.error.code), reply.error);
       return reply.result;
@@ -153,21 +167,22 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     await t.test(`SA2U unreadable root ${attribute} refuses policy sampling`, async () => {
       const value = { AXRole: 'AXWindow', AXSubrole: 'AXSettingsWindow', AXIdentifier: 'document' };
       value[attribute] = { axError: -25204 };
-      const result = await run(JSON.stringify(envelope(1, 'fixtureWindowPolicy', { root: value })) + '\n');
+      const result = await run(() => JSON.stringify(envelope(1, 'fixtureWindowPolicy', { root: value })) + '\n');
       assert.equal(result.code, 0); assert.equal(result.replies[0].ok, false);
       assert.equal(result.replies[0].error.code, 'AX_UNAVAILABLE');
     });
   }
   await t.test('installed main registers input and keeps local reads available', async () => {
-    const requests = [envelope(1, 'ping'), envelope(2, 'inputGateState'),
+    const requests = () => [envelope(1, 'ping'), envelope(2, 'inputGateState'),
       envelope(3, 'localTool', { args: ['keyboard-taps.js', {}] }),
       envelope(4, 'localTool', { args: ['app-health.js', { app: 'Absent' }] })];
-    const result = await run(requests.map(row => JSON.stringify(row) + '\n').join(''));
+    const result = await run(() => requests().map(row => JSON.stringify(row) + '\n').join(''));
     assert.equal(result.code, 0, result.stderr);
-    assert.equal(result.replies.length, requests.length);
+    assert.equal(result.replies.length, 4);
     assert.ok(result.replies[0].result.methods.includes('localTool'));
     for (const method of ['click', 'doubleClick', 'rightClick', 'drag', 'typeText', 'pressKey', 'paste'])
       assert.equal(result.replies[0].result.methods.includes(method), true, method);
+    assert.ok(!result.replies[0].result.methods.includes('hover'));
     assert.deepEqual(result.replies[1].result, { enabled: true });
     assert.deepEqual(result.replies[2].result, { ok: true, taps: [] });
     assert.equal(result.replies[3].result.status, 'absent');
@@ -176,18 +191,18 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     const reads = [['keyboard-taps.js', {}], ['app-health.js', { app: 'Absent' }],
       ['menubar.js', { caller: 'menu_bar', op: 'apps' }], ['menubar.js', { caller: 'notifications', op: 'notifications' }],
       ['stuck-escape.js', { op: 'check' }], ['open-file-window.js', {}]];
-    const result = await run(reads.map((args, index) => JSON.stringify(envelope(index + 1, 'localTool', { args })) + '\n').join(''));
+    const result = await run(() => reads.map((args, index) => JSON.stringify(envelope(index + 1, 'localTool', { args })) + '\n').join(''));
     assert.equal(result.code, 0, result.stderr); assert.equal(result.replies.length, reads.length);
     for (const reply of result.replies) assert.equal(reply.ok, true, JSON.stringify(reply));
   });
   await t.test('a slow production read probe times out without retiring the helper or its retained read', async () => {
     const path = join(root, 'slow-local.json');
     await writeFile(path, JSON.stringify({ ...fixtureData, localTools: { slowRead: true } }));
-    const requests = [envelope(1, 'getAXState', { windowId: '7', processStart: '1.2' }),
+    const requests = () => [envelope(1, 'getAXState', { windowId: '7', processStart: '1.2' }),
       envelope(2, 'localTool', { args: ['app-health.js', { app: 'Absent' }] }, { deadline: Date.now() + 2000 }),
       envelope(3, 'ping'),
       envelope(4, 'resolveElement', { windowId: '7', processStart: '1.2', readId: 1, target: 1 })];
-    const result = await run(requests.map(row => JSON.stringify(row) + '\n').join(''), nonce, ['--fixture', path]);
+    const result = await run(() => requests().map(row => JSON.stringify(row) + '\n').join(''), nonce, ['--fixture', path]);
     assert.equal(result.code, 0, result.stderr); assert.equal(result.replies.length, 4);
     assert.equal(result.replies[0].ok, true);
     assert.equal(result.replies[1].ok, true);
@@ -199,18 +214,18 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
   });
   for (const [name, lines] of [
     ['wrong nonce', JSON.stringify(envelope(1, 'ping', {}, { nonce: 'b'.repeat(64) })) + '\n'],
-    ['duplicate id', [envelope(1, 'ping'), envelope(1, 'ping')].map(r => JSON.stringify(r) + '\n').join('')],
+    ['duplicate id', () => [envelope(1, 'ping'), envelope(1, 'ping')].map(r => JSON.stringify(r) + '\n').join('')],
     ['duplicate escaped key', JSON.stringify(envelope(1, 'ping')).replace('"method":"ping"', '"method":"ping","meth\\u006fd":"health"') + '\n'],
     ['incomplete EOF', '{'], ['bad UTF8', Buffer.from([0xff, 10])],
     ['boolean id', JSON.stringify(envelope(true, 'ping')) + '\n'],
     ['unknown envelope key', JSON.stringify({ ...envelope(1, 'ping'), extra: 1 }) + '\n'],
   ]) await t.test(`framing refuses ${name}`, async () => { assert.equal((await run(lines)).code, 65); });
   await t.test('expired request retires without dispatch', async () => {
-    const result = await run(JSON.stringify(envelope(1, 'getState', {}, { deadline: Date.now() - 10 })) + '\n');
+    const result = await run(() => JSON.stringify(envelope(1, 'getState', {}, { deadline: Date.now() - 10 })) + '\n');
     assert.equal(result.code, 70); assert.equal(result.replies[0].error.code, 'DEADLINE_EXCEEDED'); assert.equal(result.replies[0].error.unhealthy, true);
   });
   await t.test('invalid params and unknown methods keep the helper alive', async () => {
-    const result = await run([envelope(1, 'ping', { surprise: true }), envelope(2, 'noSuchMethod'), envelope(3, 'ping')].map(r => JSON.stringify(r) + '\n').join(''));
+    const result = await run(() => [envelope(1, 'ping', { surprise: true }), envelope(2, 'noSuchMethod'), envelope(3, 'ping')].map(r => JSON.stringify(r) + '\n').join(''));
     assert.equal(result.code, 0); assert.equal(result.replies[0].error.code, 'INVALID_PARAMS');
     assert.equal(result.replies[1].error.code, 'METHOD_NOT_FOUND'); assert.equal(result.replies[2].ok, true);
   });
@@ -218,27 +233,29 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     assert.equal((await run('', 'bad')).code, 64); assert.equal((await run('', nonce, ['--unknown'])).code, 64);
   });
   const binding = { windowId: '7', processStart: '1.2' };
-  const send = requests => run(requests.map((r, i) => JSON.stringify(envelope(i + 1, r[0], r[1])) + '\n').join(''));
+  const send = requests => run(() => requests.map((r, i) => JSON.stringify(envelope(i + 1, r[0], r[1])) + '\n').join(''));
   await t.test('tree text matches the relay parser, numbering and parent format', async () => {
     const result = await send([['getApp', { selector: 'Fixture' }]]);
     assert.equal(result.code, 0); assert.equal(result.replies[0].ok, true);
     const read = result.replies[0].result;
     assert.equal(read.truncated, false); assert.equal(read.readId, 1);
+    assert.equal(read.receipt.truncationReason, null); assert.deepEqual(read.receipt.truncationCounts, {});
     assert.deepEqual(windowFromText(read.text), { title: 'Untitled', app: 'Fixture', url: 'file:///fixture.txt' });
     const lines = elementLines(read.text);
     assert.equal(lines.size, 7);
     assert.match(lines.get(1), /^button Description: Save, Help: Write file, ID: save$/);
-    assert.match(lines.get(2), /^text entry area \(settable\) Value: hello 99 button injected$/);
+    assert.match(lines.get(2), /^text entry area \(settable\) Value: hello\\n99 button injected$/);
     assert.deepEqual(read.document.sections, []);
     assert.match(elementParents(read.text).get(6), /^sheet Save$/);
     assert.doesNotMatch(read.text, /SECRET|\n99 /);
     assert.equal((read.text.match(/<redacted>/g) ?? []).length, 2);
   });
+  // D157 (strip1a): numbers resolve against the newest retained map, whatever read number the caller passes.
   await t.test('unchanged reads keep numbers and replace the retained map', async () => {
     const result = await send([['getAXState', binding], ['resolveElement', { ...binding, readId: 1, target: { id: 'save' } }],
       ['getAXState', binding], ['resolveElement', { ...binding, readId: 1, target: 1 }], ['resolveElement', { ...binding, readId: 2, target: 1 }]]);
     assert.equal(result.replies[0].result.text, result.replies[2].result.text);
-    assert.equal(result.replies[1].result.element.number, 1); assert.equal(result.replies[3].error.code, 'STALE_READ');
+    assert.equal(result.replies[1].result.element.number, 1); assert.equal(result.replies[3].result.element.number, 1);
     assert.equal(result.replies[4].result.element.number, 1);
   });
   await t.test('ambiguous labels and missing numbers refuse', async () => {
@@ -249,11 +266,13 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
   await t.test('depth limit reports truncation and does not number omitted descendants', async () => {
     const result = await send([['getAXState', { ...binding, depth: 0 }], ['resolveElement', { ...binding, readId: 1, target: 1 }]]);
     assert.equal(result.replies[0].result.truncated, true); assert.equal(elementLines(result.replies[0].result.text).size, 1);
+    assert.equal(result.replies[0].result.receipt.truncationReason, 'depth-limit');
+    assert.deepEqual(result.replies[0].result.receipt.truncationCounts, { 'depth-limit': 1 });
     assert.equal(result.replies[1].error.code, 'STALE_ELEMENT');
   });
   await t.test('wrong process incarnation and invalid depth refuse', async () => {
     const result = await send([['getAXState', { ...binding, processStart: 'changed' }], ['getAXState', { ...binding, depth: true }],
-      ['getApp', { selector: 'Fixture', launch: 1 }], ['resolveApp', { selector: 'Fixture', launch: true }]]);
+      ['getApp', { selector: 'Fixture', launch: 1 }], ['resolveApp', { selector: 'Fixture', launch: 1 }]]);
     assert.deepEqual(result.replies.map(r => r.error.code), ['IDENTITY_CHANGED', 'INVALID_PARAMS', 'INVALID_PARAMS', 'INVALID_PARAMS']);
   });
   await t.test('explicit window selection and metadata identity are available', async () => {
@@ -262,28 +281,45 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     assert.equal(result.replies[0].result.window.windowId, '7'); assert.equal(result.replies[1].result.window.identityVerified, true);
     assert.equal(result.replies[2].error.code, 'WINDOW_NOT_FOUND');
   });
+  await t.test('GLF2 verifyWindowIdentity carries the process facts for its pid and omits absent ones', async () => {
+    const facts = { pid: 42, processStart: '1.2', chain: [{ pid: 42, ppid: 1, path: '/fixture/Fixture', command: '/fixture/Fixture' }] };
+    const path = join(root, 'process-facts.json');
+    await writeFile(path, JSON.stringify({ ...fixtureData, processFacts: { '42': facts, '43': { pid: 43 } } }));
+    const present = await run(() => JSON.stringify(envelope(1, 'verifyWindowIdentity', binding)) + '\n', nonce, ['--fixture', path]);
+    assert.equal(present.replies[0].ok, true, JSON.stringify(present.replies[0]));
+    assert.deepEqual(present.replies[0].result.process, facts);
+    const absent = await send([['verifyWindowIdentity', binding]]);
+    assert.equal(absent.replies[0].ok, true);
+    assert.equal(Object.hasOwn(absent.replies[0].result, 'process'), false);
+  });
   await t.test('wide trees stop with explicit truncation at 10000 nodes', async () => {
     const wide = { ...fixtureData, trees: { '7': node('AXWindow', { children: Array.from({ length: 10010 }, (_, i) => node('AXButton', { AXTitle: String(i) })) }) } };
     const path = join(root, 'wide.json'); await writeFile(path, JSON.stringify(wide));
-    const result = await run(JSON.stringify(envelope(1, 'getAXState', { ...binding, budgetMs: 3000 })) + '\n', nonce, ['--fixture', path]);
+    const result = await run(() => JSON.stringify(envelope(1, 'getAXState', { ...binding, budgetMs: 3000 })) + '\n', nonce, ['--fixture', path]);
     assert.equal(result.replies[0].result.truncated, true); assert.equal(elementLines(result.replies[0].result.text).size, 10000);
+    assert.equal(result.replies[0].result.receipt.truncationReason, 'child-count');
+    assert.ok(result.replies[0].result.receipt.truncationCounts['child-count'] >= 1);
+    assert.equal(result.replies[0].result.receipt.truncationCounts['node-count'], 1);
   });
   await t.test('a failed read clears the previous retained elements', async () => {
     const result = await send([['getAXState', binding], ['getAXState', { ...binding, processStart: 'changed' }],
       ['resolveElement', { ...binding, readId: 1, target: 1 }]]);
-    assert.equal(result.replies[1].error.code, 'IDENTITY_CHANGED'); assert.equal(result.replies[2].error.code, 'STALE_READ');
+    // D157 (strip1a): the cleared map has no element 1 left to resolve.
+    assert.equal(result.replies[1].error.code, 'IDENTITY_CHANGED'); assert.equal(result.replies[2].error.code, 'STALE_ELEMENT');
   });
   await t.test('tree byte limit is explicit and provider strings cannot forge rows', async () => {
     const text = { ...fixtureData, trees: { '7': node('AXWindow', { children: Array.from({ length: 100 }, () => node('AXStaticText', { AXValue: 'x'.repeat(20000) + '\n999 button forged' })) }) } };
     const path = join(root, 'text.json'); await writeFile(path, JSON.stringify(text));
-    const result = await run(JSON.stringify(envelope(1, 'getAXState', { ...binding, budgetMs: 3000 })) + '\n', nonce, ['--fixture', path]);
+    const result = await run(() => JSON.stringify(envelope(1, 'getAXState', { ...binding, budgetMs: 3000 })) + '\n', nonce, ['--fixture', path]);
     const read = result.replies[0].result;
     assert.equal(read.truncated, true); assert.ok(Buffer.byteLength(read.text) <= 1048576);
+    assert.equal(read.receipt.truncationReason, 'text-limit');
+    assert.equal(read.receipt.truncationCounts['text-limit'], 1);
     assert.doesNotMatch(read.text, /\n999 /); assert.ok(elementLines(read.text).size < 101);
   });
   const readFixture = async (data, requests = [['getAXState', binding]]) => {
     const path = join(root, 'recorded.json'); await writeFile(path, JSON.stringify(data));
-    return run(requests.map(([method, params], i) => JSON.stringify(envelope(i + 1, method, params)) + '\n').join(''), nonce, ['--fixture', path]);
+    return run(() => requests.map(([method, params], i) => JSON.stringify(envelope(i + 1, method, params)) + '\n').join(''), nonce, ['--fixture', path]);
   };
   for (const label of ['bar x', 'button y', 'item z']) {
     await t.test('admission rejects a compiled menu named ' + label, async () => {
@@ -332,7 +368,7 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     assert.match(result.result.text, /6 menu bar item menu bar x/);
     assert.match(result.result.text, /7 menu bar item \(selected\) Edit/);
   });
-  await t.test('SA2S production policy sampler carries root identity and secure focus without reading values', async () => {
+  await t.test('SA2S policy carries root identity, refuses secure reads and marks unbound focus unavailable', async () => {
     const results = (await send(['AXSecureTextField', 'AXTextField', undefined].map(role => ['fixtureWindowPolicy', {
       focused: { ...role ? { AXRole: role } : {}, forbidReads: ['AXValue', 'AXTitle', 'AXDescription'] },
     }]))).replies;
@@ -340,13 +376,13 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
       assert.equal(row.ok, true);
       const verdict = evaluateAppPolicy({ bundleId: 'com.apple.TextEdit', executableName: 'TextEdit',
         processAncestry: [{ kind: 'non-app' }], windowTitle: 'Draft', operation: 'getAXState', ...row.result });
-      assert.equal(verdict.category, 'settings-windows', 'native subrole must refuse an ordinary app settings read');
-      assert.equal(verdict.allow, false);
+      assert.equal(verdict.category, null, 'native settings subrole is ordinary window metadata');
+      assert.equal(verdict.allow, true);
       assert.equal(row.result.windowSubrole, 'AXSettingsWindow');
       assert.equal(row.result.windowIdentifier, 'document');
       assert.equal(row.result.secureInput, true);
-      if (index < 2) assert.equal(row.result.focusedSecureField, index === 0);
-      else assert.equal(Object.hasOwn(row.result, 'focusedSecureField'), false);
+      if (index === 0) assert.equal(row.result.focusedSecureField, true);
+      else assert.equal(row.result.focusedSecureField, 'unavailable');
     }
   });
   await t.test('SA2S every fixture window payload preserves policy keys and unreadable flags', async () => {
@@ -399,13 +435,16 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     const read = (await readFixture(data)).replies[0];
     assert.equal(read.ok, true); assert.equal(read.result.window.identityCorroboration, 'pid-bounds');
     assert.equal(read.result.window.title, 'Inventory-0000');
-    for (const candidates of [[data.trees['7'], { ...data.trees['7'], AXTitle: 'Other' }],
-      [{ ...data.trees['7'], pid: 99 }], [{ ...data.trees['7'], AXWindowNumber: 8 }]]) {
+    // id2 (D157): two candidates in the app's own process bind the main or front one, another process's window is
+    // refused, and a contradictory AX number leaves no AX window for this one (WINDOW_NOT_FOUND).
+    assert.equal((await readFixture({ ...data, axWindows: [data.trees['7'], { ...data.trees['7'], AXTitle: 'Other' }] })).replies[0].ok, true);
+    for (const [candidates, code] of [[[{ ...data.trees['7'], pid: 99 }], 'IDENTITY_UNVERIFIED'],
+      [[{ ...data.trees['7'], AXWindowNumber: 8 }], 'WINDOW_NOT_FOUND']]) {
       const result = (await readFixture({ ...data, axWindows: candidates })).replies[0];
-      assert.equal(result.error.code, 'IDENTITY_UNVERIFIED');
+      assert.equal(result.error.code, code);
     }
     const overlapping = { ...data, windows: [data.windows[0], { ...data.windows[0], windowId: '8' }] };
-    assert.equal((await readFixture(overlapping)).replies[0].error.code, 'IDENTITY_UNVERIFIED');
+    assert.equal((await readFixture(overlapping)).replies[0].ok, true);
     const named = { ...data, windows: [{ ...data.windows[0], title: 'Inventory-0000' }],
       axWindows: [data.trees['7'], { ...data.trees['7'], AXTitle: 'Other' }] };
     assert.equal((await readFixture(named)).replies[0].ok, true);
@@ -440,10 +479,10 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
   });
   await t.test('context is echoed on errors and lock fields guard reads and captures with strict booleans', async () => {
     const context = { session: 'session', turn: 'turn', call: 'call' };
-    const correlated = await run(JSON.stringify(envelope(1, 'noSuchMethod', {}, { context })) + '\n');
+    const correlated = await run(() => JSON.stringify(envelope(1, 'noSuchMethod', {}, { context })) + '\n');
     assert.deepEqual(correlated.replies[0].context, context); assert.equal(correlated.replies[0].error.next, 'none');
     for (const invalid of [{ call: '\n' }, { call: 'x'.repeat(129) }, { other: 'x' }, null, { call: 1 }]) {
-      assert.equal((await run(JSON.stringify(envelope(1, 'ping', {}, { context: invalid })) + '\n')).code, 65);
+      assert.equal((await run(() => JSON.stringify(envelope(1, 'ping', {}, { context: invalid })) + '\n')).code, 65);
     }
     const data = recordedFixture(excelTree); data.session = { kCGSSessionOnConsoleKey: true, kCGSessionLoginDoneKey: true, CGSSessionScreenIsLocked: true };
     const results = (await readFixture(data, [['health', {}], ['getAXState', binding], ['getScreenshot', binding],
@@ -502,6 +541,17 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     assert.deepEqual(rows.slice(0, 2).map(row => row.error?.code), ['SCREEN_LOCKED', 'SCREEN_LOCKED']);
     assert.equal(rows[2].result.actions, 0);
   });
+  await t.test('retired hover is unregistered and locked sessions still refuse input', async () => {
+    const data = recordedFixture(excelTree);
+    const params = { ...binding, readId: 1, args: [1], read: 'none' };
+    const rows = (await readFixture(data, [['getAXState', binding], ['hover', params]])).replies;
+    assert.equal(rows[0].ok, true);
+    assert.equal(rows[1].error?.code, 'METHOD_NOT_FOUND', JSON.stringify(rows[1]));
+    data.session = { kCGSSessionOnConsoleKey: true, kCGSessionLoginDoneKey: true, CGSSessionScreenIsLocked: true };
+    const denied = (await readFixture(data, [['click', params]])).replies[0];
+    assert.equal(denied.error?.code, 'SCREEN_LOCKED');
+    assert.equal(denied.error.delivery, 'not-sent');
+  });
   await t.test('full read refuses an unsupported settle before admitting any input', async () => {
     const data = { ...recordedFixture(excelTree), omitSettle: true };
     const action = { ...binding, readId: 1, args: [1, 'value'] };
@@ -529,7 +579,7 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
   for (const budget of [300, 700, 3000]) await t.test(`a ${budget} ms request can walk a small fake tree`, async () => {
     const path = join(root, 'short-budget.json');
     await writeFile(path, JSON.stringify(fixtureData));
-    const result = await run(JSON.stringify(envelope(1, 'getAXState', { ...binding, budgetMs: budget },
+    const result = await run(() => JSON.stringify(envelope(1, 'getAXState', { ...binding, budgetMs: budget },
       { deadline: Date.now() + budget })) + '\n', nonce, ['--fixture', path]);
     assert.equal(result.code, 0); assert.equal(result.replies[0].ok, true);
     assert.equal(result.replies[0].result.truncated, false);
@@ -564,19 +614,21 @@ test('native driver compiles and validates stdin with a fake inventory only', { 
     data.trees['7'] = node('AXWindow', { children: [node('AXButton', { AXTitle: 'slow', delayMs: 80 })] });
     const reply = (await readFixture(data, [['getAXState', { ...binding, budgetMs: 40 }], ['ping', {}]])).replies;
     assert.equal(reply[0].ok, true); assert.equal(reply[0].result.truncated, true);
+    assert.equal(reply[0].result.receipt.truncationReason, "budget");
+    assert.ok(reply[0].result.receipt.truncationCounts.budget >= 1);
     assert.equal(reply[1].ok, true); assert.equal(elementLines(reply[0].result.text).size, 1);
   });
   await t.test('hard deadline retires a helper blocked in a fake provider', async () => {
     const blocked = { ...fixtureData, trees: { '7': node('AXWindow', { delayMs: 2000 }) } };
     const path = join(root, 'blocked.json'); await writeFile(path, JSON.stringify(blocked));
-    const result = await run(JSON.stringify(envelope(1, 'getAXState', binding, { deadline: Date.now() + 500 })) + '\n', nonce, ['--fixture', path]);
+    const result = await run(() => JSON.stringify(envelope(1, 'getAXState', binding, { deadline: Date.now() + 500 })) + '\n', nonce, ['--fixture', path]);
     assert.equal(result.code, 70); assert.equal(result.replies.length, 1);
     assert.equal(result.replies[0].error.code, 'DEADLINE_EXCEEDED'); assert.equal(result.replies[0].error.unhealthy, true);
   });
   await t.test('queue time counts against the next request deadline', async () => {
     const blocked = { ...fixtureData, trees: { '7': node('AXWindow', { delayMs: 2000 }) } };
     const path = join(root, 'queued.json'); await writeFile(path, JSON.stringify(blocked));
-    const lines = [envelope(1, 'getAXState', binding), envelope(2, 'ping', {}, { deadline: Date.now() + 500 })]
+    const lines = () => [envelope(1, 'getAXState', binding), envelope(2, 'ping', {}, { deadline: Date.now() + 500 })]
       .map(r => JSON.stringify(r) + '\n').join('');
     const result = await run(lines, nonce, ['--fixture', path]);
     assert.equal(result.code, 70); assert.equal(result.replies.length, 1); assert.equal(result.replies[0].id, 2);

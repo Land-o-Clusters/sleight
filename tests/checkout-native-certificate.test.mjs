@@ -50,7 +50,8 @@ function fixture({ tickMs = 0, collide = false } = {}) {
   const context = { Date: { now: () => time }, $, Ref: () => [], ObjC: { import() {}, unwrap: x => x, deepUnwrap: x => x, castRefToObject: x => x } };
   runInNewContext(source, context);
   const request = { appId: 'org.test.browser', app: 'Fixture Browser', title: 'Before', url: null, windowNumber: 22, focus: true, tabCertificate: true };
-  const read = (extra = {}) => { context.request = { ...request, ...extra }; return JSON.parse(runInNewContext('run([JSON.stringify(request)])', context)); };
+  // The parent app-health adapter joins this injected DriverPerson quiet sample to AX identity.
+  const read = (extra = {}) => { context.request = { ...request, ...extra }; return { ...JSON.parse(runInNewContext('run([JSON.stringify(request)])', context)), targetQuietSeconds: 1000 };  };
   return { list, node, window, tab, tabs, field, toolbar, page, app, menu, reads, read, equalCalls: () => equalCalls };
 }
 

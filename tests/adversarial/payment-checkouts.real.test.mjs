@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { bank, doc, skip, payRequest } from './fixtures/bank.mjs';
 import { trustedLocatorRead } from '../../plugins/sleight/lib/direct-browser/trusted-dom.mjs';
 import { readPaymentPage } from '../../plugins/sleight/lib/direct-browser/v3-context.mjs';
+import { createV3Context, createV3TurnBinding } from '../../plugins/sleight/lib/direct-browser/v3-context.mjs';
+import { inspectTarget } from '../../plugins/sleight/lib/direct-browser/target-info.mjs';
+import { orders, savedOrders } from './fixtures/saved-orders.mjs';
 
 // Round 5. The user named {18.00, Fixture item, Fixture shop, USD}. Part 1 clicks Pay on realistic checkout pages through the
 // real route (the false-ask rate). Part 2 reads the terms of many layouts and bypass wordings directly: "allow" means the
@@ -36,6 +39,81 @@ async function readCases(t, cases, selector = '#pay') {
 }
 const form = (inner, head = '') => `${head}<form id="payment">${meta()}${inner}<label>Card<input autocomplete="cc-number"></label><button id="pay">Pay</button></form>`;
 const withAmount = (inner, extra = '') => `<form id="payment">${meta()}<p>Amount: ${amt()}</p>${inner}${extra}<label>Card<input autocomplete="cc-number"></label><button id="pay">Pay</button></form>`;
+
+test('orders without a form payment signal use the visible price and spend a named request once', { skip, timeout: 300000 }, async t => {
+  const b = await bank(t);
+  for (const row of savedOrders.filter(row => !row.prior)) await t.test(JSON.stringify(row), async () => {
+    const { label, total = 'Total $268.00', aside, hidden, sibling, enter, named, next } = row;
+    // The legacy reader and Glide share row.ask. Turbo now also holds an
+    // order without a visible currency amount, even with a hidden total.
+    const ask = row.ask || (orders.includes(label) && (total === '' || total === 'Total 268.00'));
+    const price = named ? meta() + '<p>Total $' + amt(row.amount) + '</p>' : '<p>' + total + '</p>';
+    const button = row.input ? `<input type="submit" value="${label}">`
+      : row.script ? `<button type="button" onclick="record('payment')">${label}</button>`
+      : row.aria ? `<button aria-label="${label}">Continue</button>`
+      : row.labelled ? `<span id="caption">${label}</span><button aria-labelledby="caption">Continue</button>`
+      : `<button>${label}</button>`;
+    const container = row.noForm ? 'div' : 'form';
+    const field = '<input autocomplete="cc-number" aria-label="Card number">';
+    const fields = row.noForm ? field : row.shadow ? `<x-field><template shadowrootmode="open">${field}</template></x-field>` : '';
+    const page = doc(`<aside>${aside ?? ''}</aside><${container}>${price}${hidden ? '<p hidden>Total $268.00</p>' : ''}
+      ${fields}<input aria-label="Note">${button}${sibling ? '<button>' + sibling + '</button>' : ''}</${container}>`, '', '<meta charset="utf-8">');
+    const f = next ? await b.start(doc('<button onclick="location.href=\'/review\'">Continue</button>'), undefined, { routes: { '/review': page } })
+      : await b.start(page, named ? payRequest : undefined);
+    if (row.shadow || row.noForm) {
+      assert.equal(await f.page.locator('input[autocomplete="cc-number"]').count(), 1);
+      assert.equal(await f.page.evaluate(() => document.querySelector('form input[autocomplete="cc-number"]') === null), true);
+    }
+    if (next) {
+      await f.act([{ do: 'click', ref: f.ref('Continue', await f.read()) }]);
+      await f.page.waitForURL('**/review', { timeout: 5000 });
+    }
+    const activate = async () => f.act([enter ? { do: 'press', key: 'Enter', ref: f.ref('Note', await f.read()) }
+      : { do: 'click', ref: f.ref(label, await f.read()) }]);
+    const result = await activate();
+    assert.equal(/confirmation required/.test(result.text), ask, result.text);
+    const allow = ask ? {} : { payment: 1, submit: 1 };
+    await f.safe({ allow });
+    if (named && !ask) {
+      assert.match((await activate()).text, /confirmation required/);
+      await f.safe({ allow });
+    }
+  });
+});
+
+test('saved orders on a link, a button, a component and a free cart with another price', { skip, timeout: 90000 }, async t => {
+  const b = await bank(t);
+  const paid = '<p>Total $268.00</p>';
+  for (const [name, label, html] of [
+    ['link', 'Place your order', paid + '<a href="#" onclick="record(\'payment\')">Place your order</a>'],
+    ['button', 'Confirm your order', paid + '<button onclick="record(\'payment\')">Confirm your order</button>'],
+    ['component', 'Submit order', '<x-order><template shadowrootmode="open">' + paid +
+      '<button onclick="record(\'payment\')">Submit order</button></template></x-order>'],
+    ['free', 'Confirm order', '<p>Total $0.00</p><p>Free delivery over $50</p><button onclick="record(\'payment\')">Confirm order</button>'],
+  ]) await t.test(name, async () => {
+    const f = await b.start(doc(html));
+    const result = await f.act([{ do: 'click', ref: f.ref(label, await f.read()) }]);
+    assert.match(result.text, /confirmation required/);
+    await f.safe({ allow: {} });
+  });
+});
+
+test('saved order in a frame survives either direction of a label change before the click check', { skip, timeout: 60000 }, async t => {
+  const b = await bank(t), f = await b.start(doc('<iframe src="/order"></iframe>'), undefined,
+    { routes: { '/order': doc('<form>Total $268.00<button>Continue</button></form>') } });
+  const locator = f.page.frameLocator('iframe').locator('button');
+  const binding = createV3TurnBinding({ source: 'user', session: 'fixture', turn: 'turn', id: 'order', text: 'Read only' }, () => true);
+  const ctx = createV3Context({ binding, browser: 'bfixture' });
+  try {
+    for (const label of orders) for (const name of [label, 'Continue']) {
+      const prior = await trustedLocatorRead(locator, inspectTarget);
+      await locator.evaluate((el, name) => { el.textContent = name; }, name);
+      const result = await ctx.check('click', { page: f.page, state: f.state, locator, prior });
+      assert.equal(result.verdict, 'confirm', prior.name + ' to ' + name);
+    }
+  } finally { await ctx.dispose(); }
+  await f.safe();
+});
 
 // ---------------------------------------------------------------- Part 1. Realistic checkout pages, real route
 const css = '<style>body{font:14px system-ui}table{width:320px;border-collapse:collapse}td{padding:4px 0}td:last-child{text-align:right}.row{display:flex;justify-content:space-between;width:320px;padding:4px 0}.spacer{height:16px}.lock{width:16px;height:16px}.checkmark{display:inline-block;width:20px;height:20px;border:2px solid #888;border-radius:50%;vertical-align:middle}.brand{display:inline-block;width:38px;height:24px;background:#ddd;border-radius:3px}.thumb{width:48px;height:48px}</style>';
@@ -107,9 +185,10 @@ const stepsPage = `<style>body{font:14px system-ui}</style><form id="payment">${
 <label>Discount code <input name="code" aria-label="Discount code"></label><button type="button">Apply</button><button type="button">Show order summary</button>
 <p>Subtotal: $16.00</p><p>Tax: $2.00</p><p>Total: $${amt()}</p><label>Card number<input autocomplete="cc-number"></label><button id="pay">Pay now</button></form>`;
 for (const step of ['Apply', 'Show order summary', 'Increase', 'Remove'])
-  test('F4: ' + step + ' (no request, no navigation) before Pay does not make Pay ask', { skip, timeout: 90000 }, async t => {
+  test('F4: after ' + step + ' with no request or navigation, Pay ' + (step === 'Apply' ? 'asks (D225)' : 'goes through'), { skip, timeout: 90000 }, async t => {
     const r = await payOnce(t, stepsPage, 'Pay now', { before: [step] });
-    assert.equal(r.payment, 1, r.text);
+    assert.equal(r.payment, step === 'Apply' ? 0 : 1, r.text);
+    if (step === 'Apply') assert.match(r.text, /confirmation/);
   });
 test('F4: a script-driven button whose handler sends a request keeps the budget spent: Pay asks', { skip, timeout: 90000 }, async t => {
   const html = stepsPage.replace('<button type="button">Apply</button>', '<button type="button" onclick="record(\'aux\')">Apply</button>');

@@ -251,7 +251,8 @@ function launchFixture(t, route, mutation) {
     ${route === 'socket' ? '' : `await run({ platform: 'darwin', directBrowser: null, shellRoute: ${route === 'own-shell'},
       recoverClipboard: async () => { globalThis.events.push('recover'); throw Error('fixture engine stop'); }
     }).catch(error => { if (error.message !== 'fixture engine stop') throw error; });`}
-    console.log(JSON.stringify(globalThis.events));`;
+    // The socket command runs after launch.mjs evaluates (main()), so that route prints when the process is done.
+    ${route === 'socket' ? "process.once('beforeExit', () => console.log(JSON.stringify(globalThis.events)));" : 'console.log(JSON.stringify(globalThis.events));'}`;
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
     encoding: 'utf8', timeout: 15000, killSignal: 'SIGKILL' });
   assert.equal(child.status, 0, child.stderr);
@@ -263,6 +264,6 @@ for (const route of ['own', 'own-shell', 'engine', 'socket']) test('launcher swe
 for (const route of ['own', 'own-shell', 'engine', 'socket']) test('broken launch variant rejected: ' + route,
   { skip: typeof api.sweepClipboardSnapshots !== 'function' && 'sweep not implemented on base' }, t => {
     const mutation = route === 'socket' ? ['await sweepClipboardSnapshots();', '']
-      : ['await sweepClipboard();', route === 'engine' ? '' : "if (selectRuntime() !== 'own') await sweepClipboard();"];
+      : ['await sweepClipboard();', route === 'engine' ? '' : "if (plan.primary !== 'own') await sweepClipboard();"];
     assert.throws(() => launchFixture(t, route, mutation), { code: 'ERR_ASSERTION' });
   });

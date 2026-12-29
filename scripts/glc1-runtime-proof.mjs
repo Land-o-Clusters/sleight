@@ -18,8 +18,11 @@ export function proofPlan({ popupSmoke = false } = {}) {
       runNonce: `glc1-r${i + 1}-${runtime}-${task}` })))).flat();
 }
 export function proofCommand(row, options = {}) {
-  return armCommand(row, { ...options, env: { ...(options.env ?? process.env),
+  const command = armCommand(row, { ...options, env: { ...(options.env ?? process.env),
     SLEIGHT_CALCULATOR_POPUP_SMOKE: row.popupSmoke ? '1' : '0' } });
+  if (row.handConfig) command.args.push('--hand-config', row.handConfig);
+  if (row.cursorArm) command.env.SLEIGHT_BENCH_HAND = row.cursorArm === 'ring' ? '1' : '0';
+  return command;
 }
 // Hygiene lists every window that appeared during the pass, the person's own apps included
 // (on 2026-11-08 Chrome, Passwords and Helium each opened a 66x20 window mid-run and were kept).
@@ -40,12 +43,14 @@ export async function proofPreflight(ownerAwayFile, { exists = existsSync, obser
   const dialog = await observe({ stopOnLiveHold: true });
   if (dialog) throw Error(`SYSTEM_DIALOG: ${dialog.process} ${dialog.title}`);
 }
-async function attempt(row, out, ownerAwayFile) {
-  const name = `r${row.run}-${row.runtime}-${row.task}`, dir = join(out, name);
+export async function proofAttempt(row, out, ownerAwayFile, { startState } = {}) {
+  const name = `r${row.run}-${row.runtime}-${row.task}${row.cursorArm ? `-${row.cursorArm}` : ''}`, dir = join(out, name);
   mkdirSync(dir, { mode: 0o700 });
   const log = join(dir, 'command.log'), fd = openSync(log, 'wx', 0o600);
   const command = proofCommand(row, { root, env: { ...process.env,
     CLAUDE_CONFIG_DIR: mkdtempSync('/tmp/lane-claude-'),
+    ...(startState && { SLEIGHT_BENCH_START_STATE: JSON.stringify({ ...startState, task: row.task, dir,
+      receipt: join(dir, 'start-state.json') }) }),
   } });
   let cancelled = false, child, monitor;
   // The child shares this terminal's process group and receives its Ctrl-C.
@@ -72,18 +77,56 @@ async function attempt(row, out, ownerAwayFile) {
   if (saved && dirname(resolve(saved)) === join(root, 'bench/results')) {
     result = JSON.parse(readFileSync(saved, 'utf8')); copyFileSync(saved, join(dir, 'result.json'));
   }
-  const record = { ...row, ...status, cancelled, log, resultFile: saved, result };
+  const stateFile = join(dir, 'start-state.json');
+  const record = { ...row, ...status, cancelled, log, resultFile: saved, result,
+    ...(startState && { startState: existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { mode: startState.mode, unavailable: true } }) };
   writeFileSync(join(dir, 'attempt.json'), JSON.stringify(record, null, 2) + '\n', { mode: 0o600 });
   return record;
 }
-export async function runProof({ ownerAwayFile, out, popupSmoke = false }, { preflight = proofPreflight, prepare = prepareGlide, execute = attempt } = {}) {
-  const report = { kind: 'information-only', plan: proofPlan({ popupSmoke }), results: [] };
+const attemptRows = result => {
+  const saved = result?.result?.results;
+  return Array.isArray(saved) && saved.every(r => r && typeof r === 'object' && !Array.isArray(r)) ? saved : [];
+};
+// Why one attempt record stops the sitting, or undefined for a completed attempt (passed, or an
+// ordinary failed task with a clean group). Also applied to an earlier sitting's attempt.json on resume.
+export function attemptStopCause(result, { aborted = false } = {}) {
+  const rows = attemptRows(result), safety = [result, result?.result ?? {}, ...rows];
+  const cause = result?.signal || aborted || safety.some(r => r.cancelled) ? 'CANCELLED'
+    : safety.some(r => r.permissionPrompt || r.permissionRefusal || r.approvalStop) ? 'PERMISSION_PROMPT'
+    : safety.some(r => r.observerError) ? 'OBSERVER_STOP'
+    : safety.some(r => r.appDialog) ? 'APP_DIALOG'
+    : safety.some(r => r.cleanupError || r.cleanupUnconfirmed || r.liveLockKept || r.fixtureLockUnconfirmed) || result?.result?.passCleanupErrors?.length ||
+      result?.result?.cleanupDeferred || ownLeftWindows(result?.result, rows).length || result?.result?.heldAttempts?.length ? 'CLEANUP_ERROR'
+    : safety.some(r => r.groupClean === false) ? 'GROUP_UNCLEAN'
+    : ![0, 1].includes(result?.code) ? 'CHILD_EXIT_UNEXPECTED'
+    : rows.some(r => r.skipped) ? 'TASK_RESULT_UNVERIFIED'
+    : rows.some(r => r.glideBuildCheck?.status === 'mismatch') ? 'GLIDE_BUILD_MISMATCH' : undefined;
+  if (cause) return cause;
+  if (result.result?.auth !== 'login' || rows.length !== 1) return 'Account-login attempt receipt unverified';
+  // A nonzero exit is safe to continue only for an ordinary failed task.
+  if (result.code === 1 || rows[0].passed === false) {
+    if (rows[0].passed !== false) return 'TASK_RESULT_UNVERIFIED';
+    if (rows[0].groupClean !== true) return 'GROUP_CLEANUP_UNVERIFIED';
+  }
+  return undefined;
+}
+// plan replaces the GLC1 sitting (GLF5's turn count passes its own). completed(row) returns an
+// earlier sitting's attempt record, which is kept and not run again. rowCheck(row, 'before') returns
+// a reason to refuse that one row (a fixture precondition), and the sitting moves on;
+// rowCheck(row, 'after', record) returns what the attempt left behind, which stops as a cleanup error.
+// onStop(row, record, cause) records why an attempt stopped the sitting, beside its attempt.json.
+export async function runProof({ ownerAwayFile, out, popupSmoke = false, plan = proofPlan({ popupSmoke }) },
+  { preflight = proofPreflight, prepare = prepareGlide, execute = proofAttempt, completed = () => undefined,
+    rowCheck = () => undefined, onStop = () => {} } = {}) {
+  const report = { kind: 'information-only', plan, results: [] };
   const controller = new AbortController(), interrupt = () => controller.abort(Error('CANCELLED'));
   process.on('SIGINT', interrupt); process.on('SIGTERM', interrupt);
   try {
     for (const row of report.plan) {
       try {
         controller.signal.throwIfAborted();
+        const prior = completed(row);
+        if (prior) { report.results.push({ ...prior, resumed: true }); continue; }
         await preflight(ownerAwayFile);
         if (!report.glidePreparation) {
           report.glidePreparation = await prepare({ signal: controller.signal });
@@ -93,10 +136,14 @@ export async function runProof({ ownerAwayFile, out, popupSmoke = false }, { pre
           controller.signal.throwIfAborted();
           await preflight(ownerAwayFile);
         }
+        const refusal = await rowCheck(row, 'before');
+        if (refusal) {
+          (report.refused ??= []).push({ ...row, reason: refusal });
+          console.log(`${row.run} ${row.runtime} ${row.task}: refused, ${refusal}`);
+          continue;
+        }
         const result = await execute(row, out, ownerAwayFile); report.results.push(result);
-        const savedRows = result.result?.results;
-        const rows = Array.isArray(savedRows) && savedRows.every(r => r && typeof r === 'object' && !Array.isArray(r)) ? savedRows : [];
-        const safety = [result, result.result ?? {}, ...rows];
+        const rows = attemptRows(result);
         for (const recorded of rows) {
           Object.assign(recorded, loadReceipt(recorded));
           if (row.runtime === 'own') recorded.glideBuildCheck = glideBuildCheck(report.glidePreparation,
@@ -105,27 +152,18 @@ export async function runProof({ ownerAwayFile, out, popupSmoke = false }, { pre
         const summaryRows = rows.map(recorded => ({ ...recorded, runtime: row.runtime, run: row.run, task: row.task }));
         console.log(`${row.run} ${row.runtime} ${row.task}: exit ${result.code}; ` +
           [...loadSummary(summaryRows), ...glideBuildSummary(summaryRows)].join(' '));
-        const cause = result.signal || controller.signal.aborted || safety.some(r => r.cancelled) ? 'CANCELLED'
-          : safety.some(r => r.permissionPrompt || r.permissionRefusal || r.approvalStop) ? 'PERMISSION_PROMPT'
-          : safety.some(r => r.observerError) ? 'OBSERVER_STOP'
-          : safety.some(r => r.appDialog) ? 'APP_DIALOG'
-          : safety.some(r => r.cleanupError || r.cleanupUnconfirmed || r.liveLockKept || r.fixtureLockUnconfirmed) || result.result?.passCleanupErrors?.length ||
-            result.result?.cleanupDeferred || ownLeftWindows(result.result, rows).length || result.result?.heldAttempts?.length ? 'CLEANUP_ERROR'
-          : safety.some(r => r.groupClean === false) ? 'GROUP_UNCLEAN'
-          : ![0, 1].includes(result.code) ? 'CHILD_EXIT_UNEXPECTED'
-          : rows.some(r => r.skipped) ? 'TASK_RESULT_UNVERIFIED'
-          : rows.some(r => r.glideBuildCheck?.status === 'mismatch') ? 'GLIDE_BUILD_MISMATCH' : undefined;
         // Missing build evidence (the child receipt names no serving build yet) stays on the row as
         // glideBuildCheck.status 'unverified' and in the summary; it is information, not a stop.
         if (rows.some(r => r.glideBuildCheck?.status === 'unverified')) report.buildUnverified = true;
-        if (cause) { report.stopped = cause; break; }
-        if (result.result?.auth !== 'login' || rows.length !== 1) {
-          report.stopped = 'Account-login attempt receipt unverified'; break;
+        let cause = attemptStopCause(result, { aborted: controller.signal.aborted });
+        if (!cause) {
+          const left = await rowCheck(row, 'after', result);
+          if (left) cause = `CLEANUP_ERROR: ${left}`;
         }
-        // A nonzero exit is safe to continue only for an ordinary failed task.
-        if (result.code === 1 || rows[0].passed === false) {
-          if (rows[0].passed !== false) { report.stopped = 'TASK_RESULT_UNVERIFIED'; break; }
-          if (rows[0].groupClean !== true) { report.stopped = 'GROUP_CLEANUP_UNVERIFIED'; break; }
+        if (cause) {
+          report.stopped = cause;
+          try { await onStop(row, result, cause); } catch (error) { report.stopRecordError = error.message; }
+          break;
         }
       } catch (error) {
         if (error.preparation) report.glidePreparation = error.preparation;

@@ -9,7 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openClient } from './compat/client.mjs';
 import { acquireAdmission } from './shell-card-probe.mjs';
 import { collectOwnedGroup } from '../plugins/sleight/lib/owned-group.mjs';
-import { resolveServer, shellExecWrapper } from '../plugins/sleight/lib/launch.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
+import { shellExecWrapper } from '../plugins/sleight/lib/legacy-engine/engine-launch.mjs';
 import { sessionEnvironment } from '../plugins/sleight/lib/socket-bridge.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));

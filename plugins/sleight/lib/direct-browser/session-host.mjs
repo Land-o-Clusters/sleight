@@ -42,7 +42,7 @@ const sameTree = (a, b) => !!a && a.size === b.size && [...b].every(([path, stat
 // The fixed installed loader selects the root and accepted receipt outside model
 // and project input. Test inventories do not accept a package for a real user.
 export function createPackageInventory({ root = fileURLToPath(new URL('../..', import.meta.url)), receipt }) {
-  const manifest = immutableJSON(receipt), minimum = ['host.mjs', 'native/peer-host.c', 'native/consent-host.swift', 'playwright-files.json'];
+  const manifest = immutableJSON(receipt), minimum = ['host.mjs', 'native/peer-host.c', 'native/consent-host.swift', 'native/character-stage.swift', 'playwright-files.json'];
   if (!isAbsolute(root) || normalize(root) !== root || !manifest || Object.keys(manifest).some(k =>
     !['accepted', 'protocol', 'node', 'helperMode', 'files'].includes(k)) || manifest.accepted !== true || manifest.protocol !== 1 ||
     manifest.helperMode !== 'source' || manifest.node !== process.version || !Array.isArray(manifest.files) || !manifest.files.length ||

@@ -1,3 +1,5 @@
+import './helpers/offline-hold.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, statSync } from 'node:fs';
@@ -254,7 +256,7 @@ test('full guard compiles and non-drawing readiness and replay modes reject ambi
     return r.stdout.trim().split('\n').map(JSON.parse);
   };
   try {
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'),
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(bank, 'modules'),
       new URL('../bench/sitting-guard.swift', import.meta.url).pathname, '-o', join(bank, 'guard')],
     { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assert.equal(built.status, 0, built.stderr);

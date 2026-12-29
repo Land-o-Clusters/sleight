@@ -1,7 +1,7 @@
 {
   "name": "sleight",
-  "version": "1.6.8",
-  "description": "Unofficial: lets Codex drive macOS apps in the background through the computer-use engine bundled with the ChatGPT desktop app, without taking over your cursor.",
+  "version": "2.0.0",
+  "description": "Unofficial: lets Codex drive Mac apps in the background with the Glide engine or the optional ChatGPT engine, without taking over your cursor.",
   "author": {
     "name": "Land o' Clusters",
     "url": "https://github.com/Land-o-Clusters"
@@ -74,7 +74,7 @@
   "interface": {
     "displayName": "sleight",
     "shortDescription": "Drive Mac apps in the background",
-    "longDescription": "sleight drives macOS apps through the computer-use engine bundled with the ChatGPT desktop app. The target app can stay behind your other windows, and your pointer stays yours. Unofficial: OpenAI and Anthropic don't endorse or support it.",
+    "longDescription": "sleight drives Mac apps in the background with its own Glide engine or the optional ChatGPT engine. The target app can stay behind your other windows, and your pointer stays yours. Unofficial: OpenAI and Anthropic don't endorse or support it.",
     "developerName": "Land o' Clusters",
     "category": "Productivity",
     "capabilities": [

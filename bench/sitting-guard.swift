@@ -5,6 +5,18 @@ import Darwin
 import IOKit
 import IOKit.hid
 
+// IOHIDSystem is independent of Quartz's per-event totals. An unavailable
+// reading supplies no evidence of quiet.
+private func deviceIdleSeconds() -> Double {
+    let service = IOServiceGetMatchingService(0, IOServiceMatching("IOHIDSystem"))
+    guard service != 0 else { return 0 }
+    defer { IOObjectRelease(service) }
+    guard let value = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString,
+        kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return 0 }
+    let seconds = value.doubleValue / 1e9
+    return seconds.isFinite && seconds >= 0 ? seconds : 0
+}
+
 // Owner-present admission uses only fd and process metadata, never window APIs.
 // The allow-list deliberately requires Apple's local Terminal and ordinary shells.
 func ownerTerminalAccepted(_ row: [String: Any]) -> Bool {
@@ -867,7 +879,7 @@ final class Guard {
     }
     func sample() -> [String: Any] {
         if kind == "renderer" {
-            let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!)
+            let idle = min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!), deviceIdleSeconds())
             let now = ProcessInfo.processInfo.systemUptime
             var st = stat()
             let held = Darwin.lstat("/tmp/sleight-hold", &st) == 0 || errno != ENOENT
@@ -888,13 +900,14 @@ final class Guard {
             let current = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
             signals.frontChanged = focusDetector.changed(current == front ? sameFocusedWindow(current) : false)
         }, readIdle: {
-            idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!)
+            idle = min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!), deviceIdleSeconds())
             return idle
         }, clock: { ProcessInfo.processInfo.systemUptime })
         guard let event = hostRead("CG_EVENT", { CGEvent(source: nil) }) else { return ["record": "guard", "stop": stop!, "failedRead": stopRead!] }
         signals.pointerChanged = event.location != pointer
         if let reset = reset { emit(reset) }
-        signals.personActive = personActive && !observeOnly
+        // A posted-action allowance cannot excuse an independent device edge.
+        signals.personActive = (personActive || deviceIdleSeconds() <= now - began) && !observeOnly
         if kind == "runtime", launchPermits.contains("com.google.Chrome") || chromePID != nil {
             let running = fixtureProcesses(NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome"))
             if !chromeProcessesAllowed(running, permitted: launchPermits.contains("com.google.Chrome"), chromePID: chromePID) { fault("FOREIGN_WINDOW", read: "CHROME_PROCESS_COUNT", value: String(running.count)) }
@@ -1060,7 +1073,7 @@ final class Guard {
             if ownerPresentHandsOff && !liveLockValid(bind: true) { return ["reply": op, "error": "LIVE_LOCK_CHANGED"] }
             kind = k; baseline = Set(rows.map { num($0, kCGWindowNumber) }); front = f.processIdentifier; focused = fw; pointer = event.location
             if let focusedValue = attr(AXUIElementCreateApplication(front), "AXFocusedWindow"), CFGetTypeID(focusedValue) == AXUIElementGetTypeID() { focusedElement = (focusedValue as! AXUIElement) }
-            let initialIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!); began = ProcessInfo.processInfo.systemUptime
+            let initialIdle = min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: UInt32.max)!), deviceIdleSeconds()); began = ProcessInfo.processInfo.systemUptime
             if k.hasPrefix("uc3f-") {
                 if let error = armUC3F(r, initialIdle: initialIdle, lockValid: liveLockValid(bind: true)) {
                     return ["reply": op, "error": error]
@@ -1073,7 +1086,17 @@ final class Guard {
             observeOnly = k == "runtime" && r["observeOnly"] as? Bool == true
             exemptSystemOverlay = overlayOptIn(kind: k, requested: r["exemptSystemOverlay"])
             if k == "runtime" {
-                if NSWorkspace.shared.runningApplications.contains(where: { ["com.apple.TextEdit", "com.apple.calculator", "org.sleight.bench.rt25-witness"].contains($0.bundleIdentifier ?? "") }) { return ["reply": op, "error": "APP_ALREADY_RUNNING"] }
+                let existing = NSWorkspace.shared.runningApplications.filter { ["com.apple.TextEdit", "com.apple.calculator", "org.sleight.bench.rt25-witness"].contains($0.bundleIdentifier ?? "") }
+                if let receipt = r["attendedWitness"] as? [String: Any] {
+                    guard ownerPresentHandsOff, existing.count == 1, let app = existing.first,
+                          let info = kernelInfo(app.processIdentifier), let url = app.executableURL,
+                          let windows = attr(AXUIElementCreateApplication(app.processIdentifier), "AXWindows") as? [AXUIElement], windows.count == 1,
+                          let id = receipt["windowNumber"] as? Int,
+                          attendedWitnessAllowed(request: receipt, pid: app.processIdentifier, birth: info.start,
+                            parent: info.ppid, runner: getppid(), path: url.path, bundle: app.bundleIdentifier ?? "", window: id),
+                          let axID = attendedAXWindowID(windows[0]), axID == id else { return ["reply": op, "error": "ATTENDED_WITNESS_IDENTITY"] }
+                    own.insert(app.processIdentifier); ownStarts[app.processIdentifier] = identity(app)
+                } else if !existing.isEmpty { return ["reply": op, "error": "APP_ALREADY_RUNNING"] }
             } else {
                 let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.utmapp.UTM")
                 guard apps.count == 1 else { return ["reply": op, "error": "UTM_NOT_OPEN"] }; vmPID = apps[0].processIdentifier
@@ -1272,6 +1295,24 @@ func readInputReadiness() -> [String: Any] {
     result["os"] = ProcessInfo.processInfo.operatingSystemVersionString
     result["uptime"] = ProcessInfo.processInfo.systemUptime
     return result
+}
+// The attended cross-Space runner retains the exact child across setup. This
+// admits only that sibling process, never an arbitrary already-running app.
+func attendedWitnessAllowed(request: [String: Any], pid: Int32, birth: UInt64, parent: Int32, runner: Int32,
+                            path: String, bundle: String, window: Int) -> Bool {
+    request["pid"] as? Int32 == pid && request["birth"] as? UInt64 == birth &&
+        request["path"] as? String == path && request["windowNumber"] as? Int == window &&
+        pid > 0 && birth > 0 && parent == runner && window > 0 &&
+        bundle == "org.sleight.bench.rt25-witness" && path.hasSuffix("/RT25 Probe Witness.app/Contents/MacOS/witness")
+}
+// Read window identity only for the retained attended witness.
+func attendedAXWindowID(_ element: AXUIElement) -> Int? {
+    typealias Read = @convention(c) (AXUIElement, UnsafeMutablePointer<UInt32>) -> AXError
+    guard let lib = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY) else { return nil }
+    defer { dlclose(lib) }
+    guard let symbol = dlsym(lib, "_AXUIElementGetWindow") else { return nil }
+    var id: UInt32 = 0
+    return unsafeBitCast(symbol, to: Read.self)(element, &id) == .success && id > 0 ? Int(id) : nil
 }
 // A name alone never exempts a window. Callers resolve the owning process's bundle URL.
 func executablePath(_ pid: Int32) -> String? {

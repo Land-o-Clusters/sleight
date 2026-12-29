@@ -1,0 +1,156 @@
+TAP version 13
+# Subtest: the Codex manifest has the installed plugins' shape and matches the Claude manifest
+ok 1 - the Codex manifest has the installed plugins' shape and matches the Claude manifest
+  ---
+  duration_ms: 0.891083
+  type: 'test'
+  ...
+# Subtest: one launcher serves both hosts, under the server key that gives the same tool names
+ok 2 - one launcher serves both hosts, under the server key that gives the same tool names
+  ---
+  duration_ms: 0.391417
+  type: 'test'
+  ...
+# Subtest: Codex reads hooks from the manifest, never the Claude mod's hooks/hooks.json
+ok 3 - Codex reads hooks from the manifest, never the Claude mod's hooks/hooks.json
+  ---
+  duration_ms: 0.093208
+  type: 'test'
+  ...
+# Subtest: the Codex hooks map the mod's turn end onto turn_ended and its turbo begin onto turn_started
+ok 4 - the Codex hooks map the mod's turn end onto turn_ended and its turbo begin onto turn_started
+  ---
+  duration_ms: 0.20025
+  type: 'test'
+  ...
+# Subtest: the repo is a Codex marketplace whose sleight entry is the plugin folder
+ok 5 - the repo is a Codex marketplace whose sleight entry is the plugin folder
+  ---
+  duration_ms: 0.13925
+  type: 'test'
+  ...
+# Subtest: the skill names the tools each host lists
+ok 6 - the skill names the tools each host lists
+  ---
+  duration_ms: 0.290959
+  type: 'test'
+  ...
+# Subtest: turn_ended keeps the engine's hidden mark in Codex
+ok 7 - turn_ended keeps the engine's hidden mark in Codex
+  ---
+  duration_ms: 24.396042
+  type: 'test'
+  ...
+# Subtest: turn_ended loses the engine's hidden mark under the mod
+ok 8 - turn_ended loses the engine's hidden mark under the mod
+  ---
+  duration_ms: 9.547083
+  type: 'test'
+  ...
+# Subtest: Codex's Stop hook ends a used turn through the engine and answers an unused one itself
+ok 9 - Codex's Stop hook ends a used turn through the engine and answers an unused one itself
+  ---
+  duration_ms: 150.0905
+  type: 'test'
+  ...
+# Subtest: under the mod an unused turn_ended still reaches the engine, as before
+ok 10 - under the mod an unused turn_ended still reaches the engine, as before
+  ---
+  duration_ms: 12.177833
+  type: 'test'
+  ...
+# Subtest: the host label and wording come from each host's own clientInfo, and no host reports a model
+ok 11 - the host label and wording come from each host's own clientInfo, and no host reports a model
+  ---
+  duration_ms: 0.761792
+  type: 'test'
+  ...
+# Subtest: the Codex config reader takes plugin tables only
+ok 12 - the Codex config reader takes plugin tables only
+  ---
+  duration_ms: 0.602083
+  type: 'test'
+  ...
+# Subtest: doctor reports sleight in Codex and Codex's own Computer Use beside it
+ok 13 - doctor reports sleight in Codex and Codex's own Computer Use beside it
+  ---
+  duration_ms: 0.677167
+  type: 'test'
+  ...
+# Subtest: only a positive Claude Code signal counts as the mod's host, and every other host gets the relay's own guards
+ok 14 - only a positive Claude Code signal counts as the mod's host, and every other host gets the relay's own guards
+  ---
+  duration_ms: 0.104958
+  type: 'test'
+  ...
+# Subtest: Always counts only from the user: no reviewer marker, or the marker user
+ok 15 - Always counts only from the user: no reviewer marker, or the marker user
+  ---
+  duration_ms: 26.064417
+  type: 'test'
+  ...
+# Subtest: a change in Codex's sandbox state means a new engine kernel: full guard setup, and the relay's own calls follow it
+ok 16 - a change in Codex's sandbox state means a new engine kernel: full guard setup, and the relay's own calls follow it
+  ---
+  duration_ms: 56.960292
+  type: 'test'
+  ...
+# Subtest: an Interrupt hook during a running call is answered at once and ends the turn when the call finishes
+ok 17 - an Interrupt hook during a running call is answered at once and ends the turn when the call finishes
+  ---
+  duration_ms: 50.410584
+  type: 'test'
+  ...
+# Subtest: without an input lease an Interrupt is not answered early, so nobody ends a turn under a running call that way
+ok 18 - without an input lease an Interrupt is not answered early, so nobody ends a turn under a running call that way
+  ---
+  duration_ms: 9.254375
+  type: 'test'
+  ...
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: an unused turn's hook still lets go of any input lease, and an unexpanded event name reads as Stop
+ok 19 - an unused turn's hook still lets go of any input lease, and an unexpanded event name reads as Stop
+  ---
+  duration_ms: 60.347291
+  type: 'test'
+  ...
+# sleight: mod frame refused: Claude Code mod attribution missing or unsupported; typed approvals and turbo require toolu_plugin_ plus 32 lowercase hex.
+# Subtest: resume and turbo require mod attribution; ChatGPT engine Stop keeps the plain lifecycle
+ok 20 - resume and turbo require mod attribution; ChatGPT engine Stop keeps the plain lifecycle
+  ---
+  duration_ms: 18.68575
+  type: 'test'
+  ...
+# Subtest: the doctor reads dotted plugin keys too
+ok 21 - the doctor reads dotted plugin keys too
+  ---
+  duration_ms: 0.156375
+  type: 'test'
+  ...
+# Subtest: the kernel identity is the sandbox policy itself: key order and launcher changes keep handles and setup
+ok 22 - the kernel identity is the sandbox policy itself: key order and launcher changes keep handles and setup
+  ---
+  duration_ms: 186.915459
+  type: 'test'
+  ...
+# Subtest: in the kernel, setup for a newer epoch replaces old guard state and keeps the raw getApp; the same epoch keeps it
+ok 23 - in the kernel, setup for a newer epoch replaces old guard state and keeps the raw getApp; the same epoch keeps it
+  ---
+  duration_ms: 14.0695
+  type: 'test'
+  ...
+# Subtest: a sandbox state that arrives while the warm-up is still running gets the full setup
+ok 24 - a sandbox state that arrives while the warm-up is still running gets the full setup
+  ---
+  duration_ms: 56.236583
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 840.790167

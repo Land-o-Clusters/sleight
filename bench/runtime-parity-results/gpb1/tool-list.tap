@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: the gated facade wires local results and registers the reviewed input tools
+ok 1 - the gated facade wires local results and registers the reviewed input tools
+  ---
+  duration_ms: 6.371708
+  type: 'test'
+  ...
+# Subtest: the own open_file result goes through the driver with a temporary document
+ok 2 - the own open_file result goes through the driver with a temporary document
+  ---
+  duration_ms: 1.529292
+  type: 'test'
+  ...
+# Subtest: the facade probes and keyboard scans share the driver without front restoration
+ok 3 - the facade probes and keyboard scans share the driver without front restoration
+  ---
+  duration_ms: 0.460458
+  type: 'test'
+  ...
+# Subtest: the gated facade without a script fallback never runs scripts when preparation is unavailable
+ok 4 - the gated facade without a script fallback never runs scripts when preparation is unavailable
+  ---
+  duration_ms: 0.982208
+  type: 'test'
+  ...
+# Subtest: only unavailable preparation uses scripts; dispatched refusals and lost replies never replay
+ok 5 - only unavailable preparation uses scripts; dispatched refusals and lost replies never replay
+  ---
+  duration_ms: 1.479875
+  type: 'test'
+  ...
+# Subtest: the local drag result uses driver identity checks around the stepped executor
+ok 6 - the local drag result uses driver identity checks around the stepped executor
+  ---
+  duration_ms: 0.573917
+  type: 'test'
+  ...
+# Subtest: the facade refuses a drag without an acquired parent binding
+ok 7 - the facade refuses a drag without an acquired parent binding
+  ---
+  duration_ms: 0.495083
+  type: 'test'
+  ...
+# Subtest: a shared helper request never overlaps a local-tool operation
+ok 8 - a shared helper request never overlaps a local-tool operation
+  ---
+  duration_ms: 5.111417
+  type: 'test'
+  ...
+# Subtest: the real own server lists handoff beside reads and rejects forged local input calls
+ok 9 - the real own server lists handoff beside reads and rejects forged local input calls
+  ---
+  duration_ms: 124.761125
+  type: 'test'
+  ...
+# Subtest: a possibly sent driver Escape reaches the real relay tool result exactly once
+ok 10 - a possibly sent driver Escape reaches the real relay tool result exactly once
+  ---
+  duration_ms: 239.285916
+  type: 'test'
+  ...
+# Subtest: localTools.call refuses every call when input is disabled before any driver or script access
+ok 11 - localTools.call refuses every call when input is disabled before any driver or script access
+  ---
+  duration_ms: 0.369167
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 569.389167

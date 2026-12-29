@@ -11,7 +11,7 @@ import { createCursorEvents } from '../plugins/sleight/lib/hand/events.mjs';
 import { createV3Bridge, createV3Frontend, serveV3Worker } from '../plugins/sleight/lib/direct-browser/worker.mjs';
 import { prepareMacInputRegistrar } from '../plugins/sleight/lib/mac-driver/input-registrar.mjs';
 
-test('INT22C scheduled safety rejects coordinate evidence from a replaced helper generation', async t => {
+test('scheduled safety forwards the latest capture for coordinates without a display receipt', async t => {
   let generation = Symbol('first helper'), readId = 0, captureId = 100;
   const calls = [];
   const window = { windowId: '42', pid: 321, processStart: '1.25', bundleId: 'org.test.App', app: 'Fixture',
@@ -32,7 +32,12 @@ test('INT22C scheduled safety rejects coordinate evidence from a replaced helper
       if (method === 'getScreenshot') return { window, coordinateReadId: captureId,
         screenshot: { data: 'fixture-image', mimeType: 'image/png' } };
       if (method === 'rendererRestore') return { restored: true, token: params.args[0].lease.token };
-      if (method === 'click') return { window, delivery: 'sent-unverified' };
+      if (method === 'click') {
+        // Model the helper's capture-map admission at the wire boundary.
+        if (params.coordinateReadId === undefined)
+          throw Object.assign(Error('TARGET_CHANGED step=coordinate-map-missing'), { code: 'TARGET_CHANGED', delivery: 'not-sent' });
+        return { window, delivery: 'sent-unverified' };
+      }
       assert.fail(method);
     } };
   const runtime = createOwnRuntime({ driver, compactReads: false,
@@ -45,23 +50,18 @@ test('INT22C scheduled safety rejects coordinate evidence from a replaced helper
   await runtime.safety.request('getApp', { selector: 'Fixture' });
   const capture = () => runtime.safety.request('getScreenshot', binding);
   const click = () => runtime.safety.request('click', { ...binding, readId: 1, args: [[40, 30]] });
-  const old = await capture();
-  runtime.safety.recordReadDelivery(old, { screenshotDelivered: true });
-  generation = Symbol('replacement helper'); readId = 0;
   await capture();
-  await assert.rejects(click(), { code: 'TARGET_CHANGED' });
-  runtime.safety.recordReadDelivery(old, { screenshotDelivered: true });
-  await assert.rejects(click(), { code: 'TARGET_CHANGED' });
-  assert.equal(calls.filter(([method]) => method === 'click').length, 0);
-  captureId = 1;
-  runtime.safety.recordReadDelivery(await capture(), { screenshotDelivered: true });
   await click();
-  assert.equal(calls.filter(([method]) => method === 'click').length, 1);
-  assert.equal(calls.findLast(([method]) => method === 'click')[1].coordinateReadId, 1);
+  generation = Symbol('replacement helper'); readId = 0;
+  captureId = 1;
+  await capture();
+  await click();
+  assert.deepEqual(calls.filter(([method]) => method === 'click').map(([, params]) => params.coordinateReadId), [100, 1]);
 });
 
-test('runtime defaults to engine, own requires the exact opt-in value', () => {
-  assert.equal(selectRuntime({}), 'engine');
+test('runtime defaults to Glide even when the ChatGPT engine is installed', () => {
+  assert.equal(selectRuntime({}, () => true), 'own');
+  assert.equal(selectRuntime({}, () => false), 'own');
   assert.equal(selectRuntime({ SLEIGHT_RUNTIME: 'engine' }), 'engine');
   assert.equal(selectRuntime({ SLEIGHT_RUNTIME: 'own' }), 'own');
   for (const value of ['', 'OWN', ' own', 'native', 'false']) assert.throws(() => selectRuntime({ SLEIGHT_RUNTIME: value }), /engine or own/);
@@ -75,7 +75,7 @@ test('engine startup does not load the own runtime module graph', () => {
         throw Error('OWN_GRAPH_LOADED: ' + result.url);
       return result;
     } });
-    delete process.env.SLEIGHT_RUNTIME;
+    process.env.SLEIGHT_RUNTIME = 'engine';
     const { run } = await import(${JSON.stringify(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url).href)});
     await run({ platform: 'darwin', sweepClipboard: () => {}, recoverClipboard: async () => { throw Error('ENGINE_START_REACHED'); } })
       .then(() => { throw Error('unexpected startup'); }, error => {
@@ -102,9 +102,13 @@ test('ancestry follows actual executable paths with bounded parent-only metadata
 test('the launcher selects own before clipboard recovery or engine startup', () => {
   const source = readFileSync(new URL('../plugins/sleight/lib/launch.mjs', import.meta.url), 'utf8');
   const run = source.slice(source.indexOf('export async function run('));
-  assert.ok(run.indexOf("selectRuntime() === 'own'") < run.indexOf('await recoverClipboard()'));
-  assert.ok(run.indexOf('runOwnRuntime(') < run.indexOf('await startEngine('));
-  assert.match(run.slice(0, run.indexOf('await recoverClipboard()')), /return .*runOwnRuntime/);
+  const engineEntry = run.indexOf('(await loadLegacyEngine()).runLegacyEngine(');
+  assert.ok(engineEntry > 0);
+  const ownArm = run.slice(0, engineEntry);
+  assert.match(ownArm, /const plan = await startupPlan\([\s\S]*if \(plan\.primary === 'own'\)/);
+  assert.match(ownArm, /return .*runOwnRuntime/);
+  const engine = readFileSync(new URL('../plugins/sleight/lib/legacy-engine/start.mjs', import.meta.url), 'utf8');
+  assert.match(engine, /await recoverClipboard\(\);[\s\S]*await startEngine\(/);
 });
 
 test('close keeps its first rejected promise and still closes policy after the fake driver', async () => {
@@ -210,10 +214,10 @@ test('own runtime starts with zero saved grants when approval loading fails', as
   finally { await f.owner.close(); }
 });
 
-test('a disabled cursor does not attach a runtime event consumer', async () => {
+test('a disabled cursor retains the menu person-wait consumer', async () => {
   const cursor = createCursorEvents({ env: {}, setting: () => ({ stream: false, style: 'off' }) });
   const f = await inertServer({ relayOptions: { idleTurnEndMs: 0, cursor } });
-  try { assert.equal(f.owner.runtime.actionEvents.enabled, false); }
+  try { assert.equal(f.owner.runtime.actionEvents.enabled, true); }
   finally { await f.owner.close(); }
 });
 

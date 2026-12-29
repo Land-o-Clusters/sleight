@@ -235,7 +235,7 @@ test('native reason table matches the Mac fixed strings and browser names', () =
   const reasons = [...swift.matchAll(/"([a-z-]+)": \("([^"]+)", (?:"([^"]+)"|nil)\)/g)];
   assert.equal(reasons.filter(([, key]) => key === 'owner-present-sitting').length, 1);
   const entries = reasons.filter(([, key]) => key !== 'owner-present-sitting');
-  assert.equal(entries.length, 15);
+  assert.equal(entries.length, 16);
   for (const [, key, plain, subject] of entries) {
     assert.ok(cs.includes(`{ "${key}", new[] { "${plain}"`));
     if (subject) assert.ok(cs.includes(subject.replace('%@', '{0}')));

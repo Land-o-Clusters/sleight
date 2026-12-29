@@ -11,7 +11,7 @@ const sealedNames = new Set(['preapproved.json', 'turbo.json', 'turbo-apps.json'
 const settingsNames = new Set(['preapproved.json.lock', 'preapproved.json.lock.reclaim',
   'grant-seal.key', 'menu-presence.lock', 'menu-session.lock']);
 const isSettingsFile = name => settingsNames.has(name) || sealedNames.has(name.replace(/\.seal$/, ''))
-  || /^(?:routines|watches)\/[^/]+\/[^/]+\.json(?:\.seal)?$/.test(name);
+  || /^(?:routines|watches)\/[^/]+\/[^/]+\.json(?:\.seal)?$|^threads(?:\/|$)/.test(name);
 
 // A SLEIGHT_ variable written into a shell startup file or Claude Code settings changes sleight for every later
 // session. Literal file names and literal assignment text only, like the rest of this guard. One shell command counts as
@@ -158,9 +158,6 @@ const deviceFile = { test: value => /^\/dev\//.test(value) && !/(?:^|\/)\.\.(?:\
 // they count only inside the settings folder, as in the literal check.
 const distinctNames = new Set([...sealedNames, ...settingsNames].filter(name => !['turbo.json', 'permissions.json', 'hand.json'].includes(name)));
 const distinctName = name => distinctNames.has(name) || /\.seal$/.test(name) && distinctNames.has(name.slice(0, -5));
-// The folder and file names a wildcard can stand for in a protected path.
-const protectedWords = ['library', 'application support', 'caches', 'cache', 'sleight', 'plugins', '.local', 'bin',
-  '.claude', '.codex', '.cursor', 'openai-bundled', 'hooks'];
 
 // Evaluates only a substitution whose output is spelled in the command: echo WORD, printf %s WORD, and pwd before any cd.
 const spelledSubstitution = /^(echo|dirname|basename|printf\s+(["']?)%s\2)\s+(?:'([^'$\x60\\"]*)'|"([^'$\x60\\"]*)"|([^\s'"$\x60\\;&|<>(){}*?[\]~]+))$/;
@@ -613,7 +610,7 @@ function extractionRoots(args, short, long) {
   return paths.length ? paths : ['.'];
 }
 
-const findWriters = new Set(['rm', 'mv', 'cp', 'ln', 'chmod', 'chown', 'chgrp', 'chflags', 'truncate', 'tee', 'unlink',
+const findWriters = new Set(['rm', 'mv', 'cp', 'ln', 'chmod', 'chown', 'chgrp', 'chflags', 'truncate', 'tee', 'unlink', 'trash',
   'sed', 'xargs', 'dd', 'install', 'rsync', 'ditto', 'touch', 'shred', 'srm', 'gzip', 'zip', 'tar', 'unzip']);
 function findMutation(arg, index, args) {
   if (arg === '-delete') return true;
@@ -795,6 +792,7 @@ function interpreterCandidates(name, args) {
 const settingsWriters = [
   'preapproved.mjs', 'permissions-command.mjs', 'turbo-setup.mjs', 'electron-consent.mjs',
   'windows-settings.mjs', 'win32-files.mjs', 'sealed-settings.mjs', 'hand/command.mjs', 'settings-link.mjs',
+  'allow-add.mjs', 'thread-approvals.mjs',
 ];
 const settingsFamilies = new Set(['allow', 'routine', 'watch', 'runs']);
 const sourceStrings = /"([^"\n]+)"|'([^'\n]+)'|\x60([^\x60\n]+)\x60/g;
@@ -1368,7 +1366,7 @@ async function shellTarget(command, cwd, platform, {
           (/^(?:mv|ln|install|tar|bsdtar|unzip|curl|wget|7z)$/.test(utility) ||
            utility === 'cp' && args.some(arg => /^-[^-]*t|^--target-directory/.test(arg)))) return PROTECTED.shim;
     }
-    const recursive = utility === 'find' || utility === 'tar' || utility === 'unzip' ||
+    const recursive = utility === 'find' || utility === 'trash' || utility === 'tar' || utility === 'unzip' ||
       utility === 'rm' && args.some(arg => /^-[a-zA-Z]*[rR]|^--recursive$/.test(arg));
     const terminalEdit = utility === 'plutil' && args.some((arg, i) =>
       (arg === '-replace' || arg === '-insert') && literalVariable(args[i + 1], pathVariables) === terminalKey);

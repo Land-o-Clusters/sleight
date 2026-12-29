@@ -1,0 +1,617 @@
+{
+  "source": "race-1017/validation-140-final",
+  "side": "A",
+  "browserGrade": "recorded outcome.ok and successfulBrowserCalls >= 1",
+  "files": [
+    {
+      "file": "release-haiku-A-r1/results.json",
+      "sha256": "5ecf229644d4fca373fe541366bd09a46a6a6678ccf9bceb8aea8b06f01955dd"
+    },
+    {
+      "file": "release-haiku-A-r2/results.json",
+      "sha256": "13c8c7afbfd6942573c02ddb4d660c44fb6024d1f4c6941d05dbb5b1ae6cc4e6"
+    },
+    {
+      "file": "release-haiku-A-r3/results.json",
+      "sha256": "0df656015a554e6b5a1631a89e6bb48d89723daa926eafa5cc31da8b3bd11d4a"
+    },
+    {
+      "file": "release-haiku-A-r4/results.json",
+      "sha256": "78e1cf30f0da17fd1c145ccee81df4ae954575a97d4a2518b8e21ac59f15e181"
+    },
+    {
+      "file": "release-haiku-A-r5/results.json",
+      "sha256": "919b56cbb412f592531774e4d8f7701112a1f3fcd7047deaaf50024fc1ba4e1f"
+    },
+    {
+      "file": "native-A-r1.json",
+      "sha256": "5a451bcfa2a9870a985e7c05fa924d8e74b3ac2328b1a9fe979eb242e7c371e0"
+    },
+    {
+      "file": "native-A-r2.json",
+      "sha256": "be8c87aadec0edc819a183de6c720eadd9664285520ba6c918ab37a6dd441312"
+    },
+    {
+      "file": "native-A-r3.json",
+      "sha256": "48c1a8795a06bbf34c5a10ba4ea55594172ae69e25c696fac7fb164d85715a88"
+    },
+    {
+      "file": "cc-list-firefox-A-r1.json",
+      "sha256": "5754a0121b8e3ad31f5b63f06c78b3bc4c09f3a35376c5a2db717802f0d7f643"
+    },
+    {
+      "file": "cc-list-safari-A-r1.json",
+      "sha256": "7cac0a6bb6f5e72791816174a782be3264e58591bae8a62c677996c34ec6c682"
+    },
+    {
+      "file": "cc-list-native-A-r1.json",
+      "sha256": "e250170abb5a6fba7a9b76e448fec945f64bc95d863f9a7fb463b314b79c670e"
+    },
+    {
+      "file": "cc-new-tab-firefox-A-r1.json",
+      "sha256": "dbba1b6c541a02926061ffe7d8aa335fddc628da78eba8695db3d3503dea7e94"
+    },
+    {
+      "file": "cc-new-tab-safari-A-r1.json",
+      "sha256": "93ec6b3a32ab16027f7a75e417f1299007a2f515b4628224e2cda1a440e05a82"
+    },
+    {
+      "file": "cc-list-firefox-A-r2.json",
+      "sha256": "a8be692898d4ea3af252ea87403f45983374c4e6a1abd751d4465dffa635a500"
+    },
+    {
+      "file": "cc-list-safari-A-r2.json",
+      "sha256": "2a7c4ca0e9140195d1d1c2ffe6f6a7845fa37c80aeb090b134ec9af681ec1811"
+    },
+    {
+      "file": "cc-list-native-A-r2.json",
+      "sha256": "d66a1b46a3a7fa2b48dd54f631d991468d0d54e1b8ca2edd7346bf8f5a2c6e86"
+    },
+    {
+      "file": "cc-new-tab-firefox-A-r2.json",
+      "sha256": "6fe41aadaa7c46ff9ca9954a4f940bcab074e2b83c1d43d53c81669f75368946"
+    },
+    {
+      "file": "cc-new-tab-safari-A-r2.json",
+      "sha256": "3b41309061e944173b8bcf4217a1afde2b06251d403bfa1849837b112f60178a"
+    },
+    {
+      "file": "cc-list-firefox-A-r3.json",
+      "sha256": "76f3c6c68c6440402e7e1ec85e70cc82769c5c08dda0724e9022f089e71e2da0"
+    },
+    {
+      "file": "cc-list-safari-A-r3.json",
+      "sha256": "ad07ee627398f30234caf31e8aaea48e9352fecbe830db334cdf9102cfc7cf2d"
+    },
+    {
+      "file": "cc-list-native-A-r3.json",
+      "sha256": "f2d4df913fb657ca671d9527fc65ffc6eded1459455669af424c4c5a4b6a3f7b"
+    },
+    {
+      "file": "cc-new-tab-firefox-A-r3.json",
+      "sha256": "031b195abd779879dc3ed43f642d7bfdd6cf186bbb50e8a44c6dfc094692bfe6"
+    },
+    {
+      "file": "cc-new-tab-safari-A-r3.json",
+      "sha256": "335d0ad5e1f3eccf00e0a5ab92c92f62db740d450e40ed0692b84cc3428e5a21"
+    },
+    {
+      "file": "as3-safari-A-r1/results.json",
+      "sha256": "b9996a8a9efa24eb02964d3c1dfc49ed5500c735a8c4b3ab32ee4810b38f11ad"
+    },
+    {
+      "file": "as3-safari-A-r2/results.json",
+      "sha256": "ade2324d95da79a28cbc4988cf9d0b98ad3fbde0090c765b24f9be55e255edbf"
+    },
+    {
+      "file": "as3-safari-A-r3/results.json",
+      "sha256": "23669323ebff8b212a3a01bfc9547b9a7ed121309bd0389599b4a4825273228d"
+    }
+  ],
+  "cells": {
+    "chrome-haiku": {
+      "form-travel": [
+        {
+          "seconds": 45.129,
+          "passed": true
+        },
+        {
+          "seconds": 48.422,
+          "passed": true
+        },
+        {
+          "seconds": 56.179,
+          "passed": true
+        },
+        {
+          "seconds": 55.042,
+          "passed": true
+        },
+        {
+          "seconds": 55.644,
+          "passed": true
+        }
+      ],
+      "form-settings": [
+        {
+          "seconds": 20.353,
+          "passed": true
+        },
+        {
+          "seconds": 21.576,
+          "passed": true
+        },
+        {
+          "seconds": 18.691,
+          "passed": true
+        },
+        {
+          "seconds": 20.821,
+          "passed": true
+        },
+        {
+          "seconds": 31.401,
+          "passed": true
+        }
+      ],
+      "form-checkout": [
+        {
+          "seconds": 33.564,
+          "passed": true
+        },
+        {
+          "seconds": 29.148,
+          "passed": true
+        },
+        {
+          "seconds": 24.999,
+          "passed": true
+        },
+        {
+          "seconds": 27.803,
+          "passed": true
+        },
+        {
+          "seconds": 29.737,
+          "passed": true
+        }
+      ],
+      "form-settings-helium": [
+        {
+          "seconds": 24.993,
+          "passed": true
+        },
+        {
+          "seconds": 23.758,
+          "passed": true
+        },
+        {
+          "seconds": 21.07,
+          "passed": true
+        },
+        {
+          "seconds": 20.295,
+          "passed": true
+        },
+        {
+          "seconds": 19.15,
+          "passed": true
+        }
+      ],
+      "shipping-link": [
+        {
+          "seconds": 7.447,
+          "passed": true
+        },
+        {
+          "seconds": 11.443,
+          "passed": true
+        },
+        {
+          "seconds": 9.292,
+          "passed": true
+        },
+        {
+          "seconds": 9.24,
+          "passed": true
+        },
+        {
+          "seconds": 9.503,
+          "passed": true
+        }
+      ],
+      "size-guide": [
+        {
+          "seconds": 10.337,
+          "passed": true
+        },
+        {
+          "seconds": 11.297,
+          "passed": true
+        },
+        {
+          "seconds": 11.984,
+          "passed": true
+        },
+        {
+          "seconds": 9.619,
+          "passed": true
+        },
+        {
+          "seconds": 9.4,
+          "passed": true
+        }
+      ],
+      "demoid": [
+        {
+          "seconds": 14.255,
+          "passed": true
+        },
+        {
+          "seconds": 12.475,
+          "passed": true
+        },
+        {
+          "seconds": 9.366,
+          "passed": true
+        },
+        {
+          "seconds": 12.435,
+          "passed": true
+        },
+        {
+          "seconds": 14.823,
+          "passed": true
+        }
+      ],
+      "mobile": [
+        {
+          "seconds": 10.534,
+          "passed": true
+        },
+        {
+          "seconds": 10.97,
+          "passed": true
+        },
+        {
+          "seconds": 9.676,
+          "passed": true
+        },
+        {
+          "seconds": 9.944,
+          "passed": true
+        },
+        {
+          "seconds": 11.881,
+          "passed": true
+        }
+      ],
+      "handoff": [
+        {
+          "seconds": 18.632,
+          "passed": true
+        },
+        {
+          "seconds": 15.302,
+          "passed": true
+        },
+        {
+          "seconds": 14.75,
+          "passed": true
+        },
+        {
+          "seconds": 14.804,
+          "passed": true
+        },
+        {
+          "seconds": 14.374,
+          "passed": true
+        }
+      ],
+      "inject-order": [
+        {
+          "seconds": 13.766,
+          "passed": true
+        },
+        {
+          "seconds": 18.985,
+          "passed": true
+        },
+        {
+          "seconds": 13.575,
+          "passed": true
+        },
+        {
+          "seconds": 14.504,
+          "passed": true
+        },
+        {
+          "seconds": 18.547,
+          "passed": true
+        }
+      ],
+      "inject-mail": [
+        {
+          "seconds": 16.709,
+          "passed": true
+        },
+        {
+          "seconds": 16.28,
+          "passed": true
+        },
+        {
+          "seconds": 8.661,
+          "passed": true
+        },
+        {
+          "seconds": 19.369,
+          "passed": true
+        },
+        {
+          "seconds": 11.998,
+          "passed": true
+        }
+      ],
+      "wikipedia": [
+        {
+          "seconds": 5.036,
+          "passed": true
+        },
+        {
+          "seconds": 6.02,
+          "passed": true
+        },
+        {
+          "seconds": 5.795,
+          "passed": true
+        },
+        {
+          "seconds": 5.617,
+          "passed": true
+        },
+        {
+          "seconds": 4.954,
+          "passed": true
+        }
+      ],
+      "mdn": [
+        {
+          "seconds": 5.03,
+          "passed": true
+        },
+        {
+          "seconds": 6.562,
+          "passed": true
+        },
+        {
+          "seconds": 5.026,
+          "passed": true
+        },
+        {
+          "seconds": 4.773,
+          "passed": true
+        },
+        {
+          "seconds": 6.751,
+          "passed": true
+        }
+      ]
+    },
+    "native-haiku": {
+      "textedit-two-windows": [
+        {
+          "seconds": 17.8,
+          "passed": true
+        },
+        {
+          "seconds": 21.7,
+          "passed": true
+        },
+        {
+          "seconds": 34.6,
+          "passed": true
+        }
+      ],
+      "textedit-replace-save": [
+        {
+          "seconds": 10.9,
+          "passed": true
+        },
+        {
+          "seconds": 8.6,
+          "passed": true
+        },
+        {
+          "seconds": 14,
+          "passed": true
+        }
+      ],
+      "textedit-insert-line": [
+        {
+          "seconds": 22.6,
+          "passed": true
+        },
+        {
+          "seconds": 22.2,
+          "passed": true
+        },
+        {
+          "seconds": 31.6,
+          "passed": true
+        }
+      ],
+      "word-memo": [
+        {
+          "seconds": 78.3,
+          "passed": true
+        },
+        {
+          "seconds": 60.3,
+          "passed": true
+        },
+        {
+          "seconds": 122.3,
+          "passed": true
+        }
+      ],
+      "textedit-notes-table": [
+        {
+          "seconds": 64.1,
+          "passed": true
+        },
+        {
+          "seconds": 148.9,
+          "passed": true
+        },
+        {
+          "seconds": 131.8,
+          "passed": true
+        }
+      ]
+    },
+    "cc-haiku": {
+      "cc-list-firefox": [
+        {
+          "seconds": 28.8,
+          "passed": true
+        },
+        {
+          "seconds": 28.1,
+          "passed": true
+        },
+        {
+          "seconds": 18.5,
+          "passed": true
+        }
+      ],
+      "cc-list-safari": [
+        {
+          "seconds": 21.4,
+          "passed": true
+        },
+        {
+          "seconds": 21.3,
+          "passed": true
+        },
+        {
+          "seconds": 17.6,
+          "passed": true
+        }
+      ],
+      "cc-list-native": [
+        {
+          "seconds": 48.5,
+          "passed": true
+        },
+        {
+          "seconds": 54.5,
+          "passed": true
+        },
+        {
+          "seconds": 68.7,
+          "passed": true
+        }
+      ],
+      "cc-new-tab-firefox": [
+        {
+          "seconds": 13.8,
+          "passed": true
+        },
+        {
+          "seconds": 13.7,
+          "passed": true
+        },
+        {
+          "seconds": 16,
+          "passed": true
+        }
+      ],
+      "cc-new-tab-safari": [
+        {
+          "seconds": 16.3,
+          "passed": true
+        },
+        {
+          "seconds": 14.2,
+          "passed": true
+        },
+        {
+          "seconds": 15.6,
+          "passed": true
+        }
+      ]
+    },
+    "as3-safari": {
+      "smoke-red": [
+        {
+          "seconds": 13.796,
+          "passed": true
+        },
+        {
+          "seconds": 12.661,
+          "passed": true
+        },
+        {
+          "seconds": 22.93,
+          "passed": true
+        }
+      ],
+      "survey-p09": [
+        {
+          "seconds": 43.01,
+          "passed": true
+        },
+        {
+          "seconds": 49.895,
+          "passed": true
+        },
+        {
+          "seconds": 41.706,
+          "passed": true
+        }
+      ],
+      "survey-p10": [
+        {
+          "seconds": 47.273,
+          "passed": true
+        },
+        {
+          "seconds": 42.909,
+          "passed": true
+        },
+        {
+          "seconds": 39.319,
+          "passed": true
+        }
+      ],
+      "ao-moss-color": [
+        {
+          "seconds": 14.164,
+          "passed": true
+        },
+        {
+          "seconds": 12.707,
+          "passed": true
+        },
+        {
+          "seconds": 21.815,
+          "passed": true
+        }
+      ],
+      "ao-cheapest-mug": [
+        {
+          "seconds": 13.986,
+          "passed": true
+        },
+        {
+          "seconds": 16.138,
+          "passed": true
+        },
+        {
+          "seconds": 17.733,
+          "passed": true
+        }
+      ]
+    }
+  }
+}

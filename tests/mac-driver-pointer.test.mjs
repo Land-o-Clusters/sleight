@@ -1,32 +1,66 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 // Offline only: the compiled fixture replaces native posting with an in-memory recorder.
-import { test, before } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { batchChild } from './helpers/batch-child.mjs';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
+import { macDriverReplaySource } from './helpers/ggate-replay-source.mjs';
+import { replaceOnce } from './helpers/replace-once.mjs';
 
 const darwin = process.platform === 'darwin';
 const nativeTest = (name, fn) => test(name, { skip: !darwin && 'Swift pointer fixture needs macOS' }, fn);
 const source = fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/native/DriverPointer.swift', import.meta.url));
+const gateSource = new URL('../plugins/sleight/lib/mac-driver/native/DriverGate.swift', import.meta.url);
 let executable;
+// One fixture process serves many cases (tests/helpers/batch-child.mjs).
+const fixtureProcess = batchChild(() => executable);
+after(() => fixtureProcess.close());
 
 const fixture = String.raw`
 import Foundation
 import AppKit
 import CoreGraphics
 
-var pointerTestPosts: [[String: Any]] = []
-func pointerTestPost(_ event: CGEvent, _ pid: pid_t) {
-    pointerTestPosts.append(["type": event.type.rawValue, "flags": event.flags.rawValue, "pid": pid])
+var pointerTestInput: [String: Any] = [:]
+var pointerTestFlagKey = "eventFlags"
+func pointerTestSourceFlags(_ source: CGEventSource) -> CGEventFlags {
+    if let flags = pointerTestInput["sourceFlags"] as? UInt64 { return CGEventFlags(rawValue: flags) }
+    return CGEventSource.flagsState(source.sourceStateID)
 }
-final class NativeFixtureSink: DriverPointerSink {
-    var prepared: DriverPointerNativeSink.Prepared?
-    func prepare(_ steps: [DriverPointerStep], window: DriverPointerWindow) throws -> DriverPointerPrepared {
-        let value = try DriverPointerNativeSink().prepare(steps, window: window) as! DriverPointerNativeSink.Prepared
-        prepared = value; return value
+
+extension DriverGate {
+    static func pointerTestDump(_ steps: [DriverPointerStep], window: DriverPointerWindow) throws -> [String: Any] {
+        let bridge = try PointerBridge()
+        func build(_ spec: DriverPointerEvent) throws -> CGEvent {
+            guard let location = DriverGatePointerLocation(screen: spec.point, frame: window.bounds) else {
+                throw DriverFault("TARGET_CHANGED")
+            }
+            let delta = spec.type == .scrollWheel ? ScrollDelta(x: spec.wheelX, y: spec.wheelY) : nil
+            return try bridge.event(type: spec.type, button: spec.button, count: Int(spec.clickCount),
+                                    command: spec.command, delta: delta, location: location,
+                                    window: window.windowID, pid: window.pid)
+        }
+        func dump(_ event: CGEvent) -> [String: Any] {
+            let local = bridge.fixtureLocal(event)
+            return ["type": event.type.rawValue, "point": [event.location.x, event.location.y], "flags": event.flags.rawValue,
+                    "local": [local.x, local.y], "pid": event.getIntegerValueField(.eventTargetUnixProcessID),
+                    "source": event.getIntegerValueField(.eventSourceStateID), "subtype": event.getIntegerValueField(.mouseEventSubtype),
+                    "count": event.getIntegerValueField(.mouseEventClickState), "button": event.getIntegerValueField(.mouseEventButtonNumber),
+                    "window91": event.getIntegerValueField(CGEventField(rawValue: 91)!),
+                    "window92": event.getIntegerValueField(CGEventField(rawValue: 92)!),
+                    "vertical": event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1),
+                    "horizontal": event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)]
+        }
+        pointerTestFlagKey = "eventFlags"
+        let events = try steps.map { try build($0.event) }
+        pointerTestFlagKey = "releaseFlags"
+        let releases = try steps.compactMap { step in try step.release.map(build) }
+        return ["ok": true, "native": events.map(dump), "releaseCount": releases.count,
+                "sourceID": bridge.fixtureSourceID, "releaseFlags": releases.first?.flags.rawValue ?? 0]
     }
 }
 func numeric(_ value: Any?, _ fallback: Double) -> Double { DriverPointer.number(value) ?? fallback }
@@ -53,7 +87,8 @@ final class FakeSink: DriverPointerSink, DriverPointerPrepared {
     func validate(_ index: Int) throws {
         if input["failValidateAt"] as? Int == index { throw DriverPointer.fault("EVENT_BUILD_FAILED", "Fake flag refusal.") }
     }
-    func post(_ index: Int) throws {
+    func send(_ index: Int) throws {
+        if input["closedAt"] as? Int == index { throw DriverPickerClosed() }
         posted.append(eventJSON(steps[index].event))
         if input["failPostAt"] as? Int == index { throw DriverPointer.fault("POST_FAILED", "Fake uncertain post.") }
     }
@@ -63,13 +98,24 @@ final class FakeSink: DriverPointerSink, DriverPointerPrepared {
     }
 }
 
+// Batch cases (tests/helpers/batch-child.mjs) end as a fresh process would: every queued diagnostic written and the
+// per-process diagnostic caps cleared. Then the case end is marked on both streams.
+extension DriverInputDiagnostics {
+    func endBatchCase() {
+        flushPopupForFixture(); writer.sync {}
+        lock.lock(); count = 0; verifyPending = 0; verifyCount = 0; lock.unlock()
+        print("\u{1E}SLEIGHT-CASE-END"); fflush(stdout); fputs("\u{1E}SLEIGHT-CASE-END\n", stderr)
+    }
+}
+
 @main struct PointerFixture {
     static func main() {
         while let line = readLine() {
+            defer { DriverInputDiagnostics.shared.endBatchCase() }
             do {
                 let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
-                let sink = FakeSink(input), nativeSink = NativeFixtureSink()
-                pointerTestPosts = []
+                let sink = FakeSink(input)
+                pointerTestInput = input
                 var checks = 0, readChecks = 0, resolves = 0, releaseChecks = 0, admissions = 0
                 var waits: [Double] = []
                 let bounds = rectangle(input["bounds"], CGRect(x: -200, y: 100, width: 400, height: 300))
@@ -79,14 +125,14 @@ final class FakeSink: DriverPointerSink, DriverPointerPrepared {
                 let geometry: DriverPointerGeometry? = input["noGeometry"] as? Bool == true ? nil :
                     DriverPointerGeometry(bounds: rectangle(input["captureBounds"], bounds),
                         pixelWidth: numeric(input["pixelWidth"], 800), pixelHeight: numeric(input["pixelHeight"], 600))
-                let context = DriverPointerContext(window: window, geometry: geometry,
+                var context = DriverPointerContext(window: window, geometry: geometry,
                     validateRead: {
                         readChecks += 1
                         if input["readId"] as? Int != 7 { throw DriverPointer.fault("STALE_READ", "Fake stale read.") }
                     }, resolveElement: { target in
                         resolves += 1
                         if let code = input["resolveError"] as? String { throw DriverPointer.fault(code, "Fake element refusal.") }
-                        return rectangle(input["elementFrame"], CGRect(x: -180, y: 120, width: 40, height: 20))
+                        return rectangle(input["elementFrame"], CGRect(x: resolves == 1 ? -180 : 0, y: 120, width: 40, height: 20))
                     }, checkBeforePost: {
                         let index = checks; checks += 1
                         if input["failCheckAt"] as? Int == index {
@@ -100,12 +146,11 @@ final class FakeSink: DriverPointerSink, DriverPointerPrepared {
                         }
                     }, remaining: { numeric(input["remaining"], 30) - waits.reduce(0, +) }, wait: { delay in
                         waits.append(delay)
-                        if let flags = input["sourceFlagsAfterDown"] as? UInt64 { nativeSink.prepared?.sourceFlags = { CGEventFlags(rawValue: flags) } }
-                        if let flags = input["releaseFlagsAfterDown"] as? UInt64 { nativeSink.prepared?.releases[0]?.flags = CGEventFlags(rawValue: flags) }
                         if input["failWaitAt"] as? Int == waits.count - 1 {
                             throw DriverPointer.fault("DEADLINE_EXCEEDED", "Fake elapsed deadline.")
                         }
                     }, admitInput: { admissions += 1 })
+                context.commandClick = input["commandClick"] as? Bool == true
                 var output: [String: Any]
                 do {
                     let method = input["method"] as? String ?? "click"
@@ -113,40 +158,20 @@ final class FakeSink: DriverPointerSink, DriverPointerPrepared {
                     if input["dumpNative"] as? Bool == true {
                         // Construct and inspect CGEvents only. Never send to the fabricated PID.
                         let steps = try DriverPointer.plan(method: method, args: args, context: context)
-                        let prepared = try DriverPointerNativeSink().prepare(steps, window: window) as! DriverPointerNativeSink.Prepared
-                        if let flags = input["eventFlags"] as? UInt64 { prepared.events[0].flags = CGEventFlags(rawValue: flags) }
-                        if let flags = input["sourceFlags"] as? UInt64 { prepared.sourceFlags = { CGEventFlags(rawValue: flags) } }
-                        for index in prepared.events.indices { try prepared.validate(index) }
-                        if input["validateRelease"] as? Bool == true {
-                            if let flags = input["releaseFlags"] as? UInt64 { prepared.releases[0]!.flags = CGEventFlags(rawValue: flags) }
-                            try prepared.validateEvent(prepared.releases[0]!)
-                        }
-                        let getLocation = unsafeBitCast(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventGetWindowLocation")!,
-                                                        to: DriverPointerNativeSink.GetLocation.self)
-                        let dump: (CGEvent) -> [String: Any] = { e in
-                            ["type": e.type.rawValue, "point": [e.location.x, e.location.y], "flags": e.flags.rawValue,
-                             "local": [getLocation(e).x, getLocation(e).y],
-                             "pid": e.getIntegerValueField(.eventTargetUnixProcessID),
-                             "source": e.getIntegerValueField(.eventSourceStateID),
-                             "subtype": e.getIntegerValueField(.mouseEventSubtype),
-                             "count": e.getIntegerValueField(.mouseEventClickState),
-                             "button": e.getIntegerValueField(.mouseEventButtonNumber),
-                             "window91": e.getIntegerValueField(CGEventField(rawValue: 91)!),
-                             "window92": e.getIntegerValueField(CGEventField(rawValue: 92)!),
-                             "vertical": e.getIntegerValueField(.scrollWheelEventPointDeltaAxis1),
-                             "horizontal": e.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)]
-                        }
-                        output = ["ok": true, "native": prepared.events.map(dump), "releaseCount": prepared.releases.count,
-                                  "sourceID": prepared.source.sourceStateID.rawValue]
+                        output = try DriverGate.pointerTestDump(steps, window: window)
                     } else {
-                        output = ["ok": true, "result": try DriverPointer.perform(method: method, args: args, context: context, sink: input["performNative"] as? Bool == true ? nativeSink : sink)]
+                        output = ["ok": true, "result": try DriverPointer.perform(method: method, args: args, context: context, sink: sink)]
                     }
                 } catch let error as DriverPointerFault { output = ["ok": false, "error": error.json] }
+                catch var error as DriverFault {
+                    error.disposition = ["delivery": "not-sent", "retry": "safe"]
+                    output = ["ok": false, "error": error.json]
+                }
                 output["posts"] = sink.posted; output["releases"] = sink.released
                 output["checks"] = checks; output["readChecks"] = readChecks
                 output["resolves"] = resolves; output["releaseChecks"] = releaseChecks
                 output["prepareCount"] = sink.prepareCount; output["waits"] = waits
-                output["admissions"] = admissions; output["nativePosts"] = pointerTestPosts
+                output["admissions"] = admissions; output["nativePosts"] = DriverGateFixtureCounter.shared.drain()
                 let data = try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys])
                 print(String(decoding: data, as: UTF8.self))
             } catch { fputs("Invalid fixture input.\n", stderr); exit(65) }
@@ -160,38 +185,48 @@ before(async () => {
   const directory = trackTemp(mkdtempSync(join(tmpdir(), 'sleight-pointer-unit-')));
   const main = join(directory, 'PointerFixture.swift');
   executable = join(directory, 'pointer-fixture');
-  writeFileSync(main, fixture);
   const mutation = process.env.UC2C_POINTER_MUTATION;
-  let text = readFileSync(source, 'utf8');
+  let text = macDriverReplaySource();
+  // Use the actual Quartz coordinate codec and retain the replay's inert post sink.
+  const codec = /    private static func pointerLocationBridge\(\) -> PointerLocationBridge\? \{\n[\s\S]*?\n    \}/g;
+  const codecs = [...readFileSync(gateSource, 'utf8').matchAll(codec)];
+  assert.equal(codecs.length, 2);
+  assert.match(codecs[0][0], /ObjectIdentifier\(event\)/);
+  assert.match(codecs[1][0], /CGEventGetWindowLocation/);
+  text = replaceOnce(text, codecs[0][0], codecs[1][0]);
+  const encoder = '        func encode(_ location: DriverGatePointerLocation, on event: CGEvent) throws {';
+  text = replaceOnce(text, encoder, `        var fixtureSourceID: Int32 { source.sourceStateID.rawValue }
+        func fixtureLocal(_ event: CGEvent) -> CGPoint { coordinates.decode(event) }
+
+${encoder}`);
+  const check = '            guard event.type == type, event.flags == flags,';
+  text = replaceOnce(text, check, `            if let injected = pointerTestInput[pointerTestFlagKey] as? UInt64 { event.flags = CGEventFlags(rawValue: injected) }
+            if pointerTestInput["corruptPID"] as? Bool == true { event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(pid) + 1) }
+${check}`);
+  const sourceGuard = 'guard !fixtureFlags, CGEventSource.flagsState(source.sourceStateID).isEmpty else';
+  const injectedSourceGuard = 'guard !fixtureFlags, pointerTestSourceFlags(source).isEmpty else';
+  text = replaceOnce(text, sourceGuard, injectedSourceGuard);
   if (mutation) {
     const variants = {
-      source: ['guard sourceFlags().isEmpty else', 'guard true else'],
-      event: ['guard event.flags.isEmpty else', 'guard true else'],
-      cleanup: ['try send(event, cleanup: true)', 'try send(event)'],
-      admission: ['try prepared.validate(index)\n                try context.admitInput()',
-        'try context.admitInput()\n                try prepared.validate(index)'],
+      source: [injectedSourceGuard, 'guard !fixtureFlags else'],
+      event: [check, '            guard event.type == type,'],
+      admission: ['try prepared.validate(index)\n                var beforeSend: (() throws -> Void)?',
+        'try context.admitInput()\n                try prepared.validate(index)\n                var beforeSend: (() throws -> Void)?'],
     };
     assert.ok(variants[mutation], 'closed pointer mutation');
     const [from, to] = variants[mutation];
-    assert.equal(text.split(from).length, 2);
-    text = text.replace(from, to);
+    text = replaceOnce(text, from, to);
   }
-  // This temporary source is the only native sink the fixture can execute.
-  assert.equal(text.split('event.postToPid(pid)').length, 2);
-  text = text.replace('event.postToPid(pid)', 'pointerTestPost(event, pid)');
-  const pointerSource = join(directory, 'OfflinePointer.swift');
-  writeFileSync(pointerSource, text);
-  const compile = spawnSync('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-D', 'SLEIGHT_POINTER_STANDALONE', '-parse-as-library',
-    '-module-cache-path', join(directory, 'module-cache'), pointerSource, main, '-o', executable],
+  writeFileSync(main, replaceOnce(text, '\ndriverMain()\n', '\n' + fixture));
+  const compile = cachedSwiftc('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-D', 'SLEIGHT_DRIVER_FIXTURES', '-parse-as-library',
+    '-module-cache-path', join(directory, 'module-cache'), main, '-o', executable],
   { killSignal: 'SIGKILL', timeout: 240000, encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || String(compile.error));
 });
 
 function run(input = {}) {
-  const result = spawnSync(executable, [], {
-    input: JSON.stringify({ method: 'click', readId: 7, args: [[80, 120]], ...input }) + '\n',
-    killSignal: 'SIGKILL', encoding: 'utf8', timeout: 5000,
-  });
+  const result = fixtureProcess.run([], JSON.stringify({ method: 'click', readId: 7, args: [[80, 120]], ...input }) + '\n',
+    { timeout: 5000 });
   assert.equal(result.status, 0, result.stderr || String(result.error));
   return JSON.parse(result.stdout);
 }
@@ -204,20 +239,23 @@ function refusal(input, code) {
   assert.equal(reply.error.retry, 'safe');
   assert.equal(reply.admissions, 0);
   assert.deepEqual(reply.posts, []);
+  assert.deepEqual(reply.nativePosts, []);
   return reply;
 }
 
 nativeTest('native flag guard refuses private-source modifiers and every unexpected event bit without posting', () => {
   for (const bit of [1, 0x10000, 0x20000, 0x40000, 0x80000, 0x100000, 0x200000, 0x80000000]) {
     for (const key of ['sourceFlags', 'eventFlags', 'releaseFlags']) {
-      const reply = run({ dumpNative: true, validateRelease: true, [key]: bit });
+      const reply = run({ dumpNative: true, [key]: bit });
       assert.equal(reply.ok, false, key + ':' + bit);
-      assert.equal(reply.error.code, key === 'sourceFlags' ? 'PERSON_HOLDS_MODIFIER' : 'EVENT_BUILD_FAILED');
+      assert.equal(reply.error.code, key === 'sourceFlags' ? 'PERSON_HOLDS_MODIFIER' : 'ACTION_UNSUPPORTED');
       assert.equal(reply.error.delivery, 'not-sent');
       assert.deepEqual(reply.posts, []);
+      assert.deepEqual(reply.nativePosts, []);
+      assert.equal(reply.admissions, 0);
     }
   }
-  assert.equal(run({ dumpNative: true, sourceFlags: 0, eventFlags: 0, releaseFlags: 0, validateRelease: true }).ok, true);
+  assert.equal(run({ dumpNative: true, sourceFlags: 0, eventFlags: 0, releaseFlags: 0 }).ok, true);
 });
 
 nativeTest('dispatch flag refusal happens before input admission or any post', () => {
@@ -226,24 +264,17 @@ nativeTest('dispatch flag refusal happens before input admission or any post', (
   assert.equal(reply.releaseChecks, 0);
 });
 
-nativeTest('cleanup releases our own button despite source or release flags that refuse a press', () => {
-  for (const key of ['sourceFlagsAfterDown', 'releaseFlagsAfterDown']) {
-    const reply = run({ performNative: true, [key]: 0x100000, failWaitAt: 0 });
-    assert.equal(reply.ok, false);
-    assert.equal(reply.error.buttonCleanup, 'released', key);
-    assert.equal(reply.error.unhealthy, false);
-    assert.equal(reply.releaseChecks, 1);
-    assert.deepEqual(reply.nativePosts.map(e => e.type), [1, 2]);
-    assert.ok(reply.nativePosts.every(e => e.pid === 321));
-  }
-  // The ordinary up is refused by changed source flags, then cleanup still posts up.
-  const reply = run({ performNative: true, sourceFlagsAfterDown: 0x100000 });
-  assert.equal(reply.error.code, 'PERSON_HOLDS_MODIFIER');
-  assert.equal(reply.error.buttonCleanup, 'released');
-  assert.deepEqual(reply.nativePosts.map(e => e.type), [1, 2]);
-  const recycled = run({ performNative: true, sourceFlagsAfterDown: 0x100000, releaseIdentityChanged: true });
-  assert.equal(recycled.error.buttonCleanup, 'unconfirmed');
-  assert.deepEqual(recycled.nativePosts.map(e => e.type), [1]);
+nativeTest('one numbered Command-click carries the flag on down, up and the prebuilt release', () => {
+  const options = { dumpNative: true, args: [4], commandClick: true };
+  const measured = run(options);
+  assert.equal(measured.ok, true);
+  assert.deepEqual(measured.native.map(event => [event.type, event.flags, event.pid]), [[1, 0x100000, 321], [2, 0x100000, 321]]);
+  assert.equal(measured.releaseCount, 1);
+  assert.equal(measured.releaseFlags, 0x100000);
+  refusal({ ...options, eventFlags: 0 }, 'ACTION_UNSUPPORTED');
+  refusal({ ...options, releaseFlags: 0x120000 }, 'ACTION_UNSUPPORTED');
+  for (const request of [{ args: [[80, 120]] }, { args: [4, { clickCount: 2 }] }, { method: 'rightClick' }])
+    assert.equal(run({ ...options, ...request }).error.code, 'INVALID_PARAMS');
 });
 
 nativeTest('stdin fake: click maps Retina screenshot pixels to global points', () => {
@@ -258,6 +289,16 @@ nativeTest('stdin fake: click maps Retina screenshot pixels to global points', (
   assert.equal(reply.result.settled, false);
   assert.equal(reply.result.personTookOver, false);
   assert.equal(reply.result.postedEvents, 2);
+});
+
+nativeTest('a picker closing on the first click keeps one pair and sends no second press', () => {
+  const reply = run({ method: 'doubleClick', closedAt: 2 });
+  assert.equal(reply.ok, true);
+  assert.deepEqual(reply.posts.map(e => e.type), [1, 2]);
+  assert.equal(reply.result.postedEvents, 2);
+  assert.equal(reply.result.delivery, 'sent-unverified');
+  assert.match(reply.result.note, /picker closed/);
+  assert.equal(run({ method: 'doubleClick', closedAt: 0 }).ok, false);
 });
 
 nativeTest('stdin fake: element center uses points without requiring a screenshot', () => {
@@ -344,7 +385,7 @@ nativeTest('stdin fake: malformed arguments refuse before resolving or preparing
 });
 
 nativeTest('stdin fake: unknown methods and unverified window metadata refuse', () => {
-  refusal({ method: 'hover' }, 'METHOD_NOT_FOUND');
+  refusal({ method: 'unknownPointer' }, 'METHOD_NOT_FOUND');
   for (const extra of [{ pid: 0 }, { windowID: 0 }, { bounds: [0, 0, 0, 300] }, { bounds: [0, 0, 400, -1] }]) {
     refusal(extra, 'IDENTITY_UNVERIFIED');
   }
@@ -357,20 +398,17 @@ nativeTest('stdin fake: stale read refuses coordinate and element targets before
   }
 });
 
-nativeTest('stdin fake: coordinate input needs current matching screenshot geometry', () => {
-  refusal({ captureBounds: [-199, 100, 400, 300] }, 'IDENTITY_CHANGED');
+nativeTest('stdin fake: coordinate input needs usable dimensions', () => {
   for (const extra of [{ noGeometry: true },
     { pixelWidth: 0 }, { pixelHeight: -1 }]) refusal(extra, 'CAPTURE_GEOMETRY_REQUIRED');
-  for (const extra of [{ pixelWidth: 1601 }, { pixelWidth: 99 }, { pixelHeight: 300 }]) {
-    refusal(extra, 'CAPTURE_SCALE_MISMATCH');
-  }
 });
 
-nativeTest('stdin fake: coordinate and element centers must be inside the bound window', () => {
-  for (const pair of [[-1, 10], [10, -1], [800, 10], [10, 600]]) {
-    refusal({ args: [pair] }, 'POINT_OUTSIDE_WINDOW');
-  }
-  refusal({ args: [4], elementFrame: [300, 100, 20, 20] }, 'POINT_OUTSIDE_WINDOW');
+nativeTest('Glide coordinate drag without a screenshot refuses before preparation', () => {
+  const reply = refusal({ method: 'drag', args: [[80, 120], [600, 120]], noGeometry: true }, 'CAPTURE_GEOMETRY_REQUIRED');
+  assert.equal(reply.prepareCount, 0);
+});
+
+nativeTest('stdin fake: an empty element frame cannot supply a point', () => {
   refusal({ args: [4], elementFrame: [-180, 120, 0, 20] }, 'ELEMENT_UNAVAILABLE');
 });
 
@@ -465,6 +503,7 @@ for (const [method, args] of [
     const reply = run({ method, args, dumpNative: true });
     assert.equal(reply.ok, true, JSON.stringify(reply));
     assert.deepEqual(reply.posts, []);
+    assert.deepEqual(reply.nativePosts, []);
     assert.equal(reply.checks, 0);
     for (const event of reply.native) {
       assert.equal(event.source, reply.sourceID);
@@ -492,7 +531,25 @@ for (const [method, args] of [
 
 test('native sender has only pid posts and no pointer, app activation or HID-tap path', () => {
   const text = readFileSync(source, 'utf8');
-  assert.match(text, /stateID: \.privateState/);
-  assert.match(text, /event\.postToPid\(pid\)/);
-  assert.doesNotMatch(text, /CGWarpMouseCursorPosition|CGAssociateMouseAndMouseCursorPosition|\.post\(tap:|\.cghidEventTap|\.activate\(|NSApplication\.shared|NSWorkspace\.shared/);
+  const gate = readFileSync(gateSource, 'utf8');
+  const bridge = gate.match(/    private final class PointerBridge \{[\s\S]*?\n    \}/)?.[0];
+  const sender = gate.match(/\n    static func invokeEvent\(_ event: CGEvent, pid: pid_t\) \{[\s\S]*?\n    \}/)?.[0];
+  assert.match(bridge, /stateID: \.privateState/);
+  assert.match(sender, /event\.postToPid\(pid\)/);
+  assert.doesNotMatch(text + bridge, /\.postToPid\(/);
+  assert.doesNotMatch(text + bridge + sender, /CGWarpMouseCursorPosition|CGAssociateMouseAndMouseCursorPosition|\.post\(tap:|\.cghidEventTap|\.activate\(|NSApplication\.shared|NSWorkspace\.shared/);
+});
+
+
+nativeTest('retired hover has no pointer plan or native effect', () => {
+  const reply = refusal({ method: 'hover', args: [4] }, 'METHOD_NOT_FOUND');
+  assert.equal(reply.prepareCount, 0);
+  assert.equal(reply.admissions, 0);
+  assert.deepEqual(reply.nativePosts, []);
+});
+
+nativeTest('GPH1 guarded constructor refuses injected round-trip PID corruption without effects', () => {
+  // D112/D114 retire the independent constructor and its field-specific fault.
+  const reply = refusal({ dumpNative: true, corruptPID: true }, 'ACTION_UNSUPPORTED');
+  assert.equal(reply.error.message, 'The window-local pointer event could not be encoded and checked.');
 });

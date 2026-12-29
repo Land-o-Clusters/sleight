@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { deviceClock } from './device-idle.mjs';
 
 export function crossWindowDragFixture(options = {}) {
   const ids = options.windowIds ?? [11, 12];
@@ -29,7 +30,7 @@ export function crossWindowDragFixture(options = {}) {
     a.AXValue = ' beta\n'; a.AXSelectedText = '';
     if (!options.lost) b.AXValue = 'gamma delta alpha\n';
   };
-  const $ = Object.assign(value => value, {
+  const $ = Object.assign(value => value, deviceClock(() => options.busy || options.typing && activations.length ? 0 : 60), {
     AXUIElementCreateApplication: () => app, AXUIElementSetMessagingTimeout: () => 0, CFEqual: (x, y) => x === y,
     AXUIElementCopyAttributeValue: (el, key, out) => {
       if (options.readbackTimeout && events.some(e => e.type === 2) && el === b && key === 'AXValue') return -25204;
@@ -68,8 +69,7 @@ export function crossWindowDragFixture(options = {}) {
   });
   const context = vm.createContext({ console: { log: line => traces.push(JSON.parse(line.replace(/^sleight-drag-phase /, ''))) }, $, Ref: () => [], ObjC: { import() {}, bindFunction() {}, unwrap: v => v, deepUnwrap: v => v, castRefToObject: v => v },
     delay: () => { if (++delayed === 1) options.onSettle?.({ a, b, frames }); },
-    Application: () => assert.fail('cross-window selection must not use app focus or Apple events'),
-    SLEIGHT_ACCESSIBILITY_MOVE: options.ax !== false });
+    Application: () => assert.fail('cross-window selection must not use app focus or Apple events') });
   vm.runInContext(readFileSync(new URL('../../plugins/sleight/lib/drag.js', import.meta.url), 'utf8'), context);
   if (!options.nativeAppResolution) context.findApp = () => target;
   context.windows = () => [
@@ -86,6 +86,7 @@ export function crossWindowDragFixture(options = {}) {
     return (type, point, window) => ({ event: { type, point, windowId: window.id } });
   };
   context.axTextArea = (_pid, point, reference) => {
+    if (options.ax === false && point) throw new Error('AX text area unavailable');
     const el = reference ?? (point.x < 750 ? a : b);
     const x = el.AXPosition.x;
     return {
@@ -112,6 +113,6 @@ export function crossWindowDragFixture(options = {}) {
     };
   };
   const run = (change = {}) => JSON.parse(context.run([JSON.stringify({ app: 'Editor', windowId: ids[0], toWindowId: ids[1],
-    dp7: options.dp7 ?? false, dp2: options.dp2 ?? false, from: 'the current text selection', to: 'end of line 1', holdMs: 0, settleMs: 0, steps: 2, ...change })]));
+    dp2: options.dp2 ?? false, from: 'the current text selection', to: 'end of line 1', holdMs: 0, settleMs: 0, steps: 2, ...change })]));
   return { run, context, a, b, frames, wins, events, writes, activations, settles, restored, traces };
 }

@@ -95,7 +95,7 @@ for (const choice of ['accept', 'decline', 'cancel']) test(`retries of one engin
   await tick(0);
   assert.equal(shown.length, 1);
   answer(choice); await tick(0);
-  assert.equal(f.sent.filter(m => /^repeat-/.test(m.id)).length, 7);
+  assert.deepEqual(f.sent.filter(m => /^repeat-/.test(m.id)).map(m => m.id), ['repeat-request']);
   assert.ok(f.sent.filter(m => /^repeat-/.test(m.id)).every(m => m.result.action === choice && m.result._meta === undefined));
   f.engine(card('repeat-request', 'Confirm this action?', meta)); await tick(0);
   assert.equal(shown.length, 2, 'a later action needs its own decision');
@@ -137,17 +137,28 @@ test('concurrent verified app requests share session memory after one Allow', as
     { action: 'accept', content: {}, _meta: { persist: 'session' } });
 });
 
-test('same request ID with changed terms cannot reuse a waiting decision', async t => {
-  const answers = [];
-  const f = fixture(t, { ask: () => new Promise(resolve => answers.push(resolve)) });
+for (const shown of [false, true]) test(`same request ID with changed terms needs the latest price, first shown = ${shown}`, async t => {
+  const answers = [], prices = [];
+  const f = fixture(t, { ask: message => new Promise(resolve => {
+    prices.push(message);
+    answers.push(resolve);
+  }) });
+  const replies = () => f.sent.filter(m => m.id === 'reused').map(m => m.result.action);
   f.engine(card('reused', 'Pay $364?'));
+  if (shown) {
+    await tick(0);
+    assert.deepEqual(prices, ['Pay $364?']);
+  }
   f.engine(card('reused', 'Pay $365?'));
   await tick(0);
-  answers[0]('accept'); await tick(0);
-  assert.equal(answers.length, 2);
-  assert.equal(f.sent.filter(m => m.id === 'reused').length, 1);
-  answers[1]('cancel'); await tick(0);
-  assert.deepEqual(f.sent.filter(m => m.id === 'reused').map(m => m.result.action), ['accept', 'cancel']);
+  if (shown) {
+    assert.deepEqual(prices, ['Pay $364?']);
+    answers[0]('accept'); await tick(0);
+  }
+  assert.deepEqual(replies(), []);
+  assert.deepEqual(prices, shown ? ['Pay $364?', 'Pay $365?'] : ['Pay $365?']);
+  answers.at(-1)('accept'); await tick(0);
+  assert.deepEqual(replies(), ['accept']);
 });
 
 test('one unavailable card does not fail a distinct request with identical terms', async t => {

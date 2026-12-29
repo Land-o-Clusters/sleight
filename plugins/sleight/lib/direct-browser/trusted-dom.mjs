@@ -62,8 +62,9 @@ function expression(reader) {
   return '([el, arg]) => { return ' + call + '; ' + reader.helpers.map(helper => helper.toString()).join(' ') + ' }';
 }
 
-export async function trustedRead(handle, reader, arg) {
+export async function trustedRead(handle, reader, arg, withAria = false) {
   const { node, utility } = await utilityFor(handle);
+  if (withAria) arg = await utility.injectedScript?.();
   return utility.evaluateExpression(expression(reader), { isFunction: true }, [node, arg]);
 }
 

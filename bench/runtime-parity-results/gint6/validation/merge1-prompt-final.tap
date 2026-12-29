@@ -1,0 +1,126 @@
+sleight: host Claude Code, with the sleight mod (Claude Code)
+✔ sealed settings enforcement requires a budgeted I4 line in default and lean (485.635792ms)
+✔ the I4 budget gate rejects activation without the notice or signing Team (0.579667ms)
+✔ Glide parity tools retain their serialized and description byte ceilings (21.680292ms)
+✔ Glide launch causes and path questions have conditional pins (0.525958ms)
+✔ the launch reread notice has a conditional pin and adds no startup text (0.156708ms)
+✔ Glide preparation progress is conditional, pinned and bounded (0.120917ms)
+✔ Glide identity diagnostics have a conditional pin and a 32 byte per-error ceiling (0.185125ms)
+✔ Glide focus diagnostics retain fixed steps within a conditional 32 byte per-error ceiling (0.214833ms)
+✔ GLS4 fixed focus and read refusal recovery has conditional pins and no startup text (0.177833ms)
+✔ SA1C invalid local arguments have one conditional notice and no startup text (0.157083ms)
+✔ Windows Escape session refusal has a conditional pin and a 100 byte ceiling (0.059417ms)
+✔ UC2B wait receipts have a separate conditional pin and add no startup text (0.060292ms)
+✔ SA2R site consent is conditional, pinned and bounded with no startup text (0.060917ms)
+✔ approval recovery has a conditional notice pin and adds zero text to healthy sessions (0.081667ms)
+✔ signer enrollment has a conditional notice pin and adds zero text to healthy sessions (0.132208ms)
+✔ conditional Stop faults and release guidance have pinned bounded inventories (0.127833ms)
+✔ the session Stop refusal has a separate conditional pin and adds no startup text (81.185167ms)
+✔ enforced settings advice has its own notice pin and differs from preview (0.184833ms)
+✔ runtime app policy wording has a separate conditional pin and adds no startup text (0.075375ms)
+✔ own runtime notices have a separate pin and add no engine startup text (0.09725ms)
+✔ launch restoration reports have a conditional pin and a 200 byte budget (0.087875ms)
+✔ native menu mechanism has a conditional pin and adds no startup text (0.081333ms)
+✔ conditional Stop availability has its own pin and adds no startup text (0.060417ms)
+✔ strict text refusal is pinned separately and adds no startup text (0.037209ms)
+✔ unqualified Glide hover has a conditional pin and no advertised tool (0.074375ms)
+✔ own-driver conditional read notices have a separate pin and no startup text (0.04825ms)
+✔ UC2D target recovery notices have a conditional pin and a 300 byte budget (0.045584ms)
+✔ Windows REPL notices have a separate hash and add no Mac prompt text (740.2715ms)
+✔ SF6 recovery notices preserve the refusal prefix and add only conditional guidance (0.213166ms)
+✔ GL6 failure delivery adds one conditional receipt phrase and no startup text (194.599458ms)
+✔ AD3Q3 pins the quit refusal at 225 characters, 75 above its original 150 (0.102167ms)
+✔ TY1C counts all recovery choices and progress without any typed text (338.053417ms)
+✔ SF3 stays net-flat in every prompt ceiling with all safety and notice pins (6129.040125ms)
+ℹ {} default: {"characters":46256,"lines":591}
+ℹ {} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_LEAN_CALLS":"1"} default: {"characters":46270,"lines":591}
+ℹ {"SLEIGHT_LEAN_CALLS":"1"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_LEAN_FIRST":"1"} default: {"characters":46256,"lines":591}
+ℹ {"SLEIGHT_LEAN_FIRST":"1"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_SCREENSHOT_READS":"0"} default: {"characters":46176,"lines":589}
+ℹ {"SLEIGHT_SCREENSHOT_READS":"0"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_PROMPT":"lean"} default: {"characters":46256,"lines":591}
+ℹ {"SLEIGHT_PROMPT":"lean"} lean: {"characters":33685,"lines":544}
+ℹ {"SLEIGHT_BROWSER_CORE":"1"} default: {"characters":46565,"lines":592}
+ℹ {"SLEIGHT_BROWSER_CORE":"1"} lean: {"characters":33878,"lines":545}
+✔ SF3 reaches the engine-path first rules and keeps browser rules deferred (184.48325ms)
+✔ native rules fit the 1.4.2 ceiling even with PF5 browser wording (0.228834ms)
+ℹ Native 5035; combined 6881; with PF5 browser section 7494; ceiling 7500 UTF-8 bytes
+✔ SB3 field-write notices have a pinned conditional budget (134.568834ms)
+✔ lean field-write notices keep risk, recovery, unchanged target and no-repair evidence (155.098209ms)
+✔ hook guard refusals join the pinned notice inventory (152.384541ms)
+✔ make-character description stays below 60 tokens even at one token per UTF-8 byte (0.828583ms)
+ℹ make-character description: 39 UTF-8 bytes, at most 39 byte-level tokens; on-demand body: 4004 UTF-8 bytes, 621 words
+✔ outcome reporting guidance costs no default skill tokens (0.202ms)
+✔ opened-handle and engine-exit notices retain recovery details in lean wording (0.076916ms)
+✔ the self-closed popup outcome has a reviewed prompt budget (0.03225ms)
+✔ unknown or closed tab recovery text stays pinned within its reviewed size (0.024125ms)
+✔ handoff status lines have a measured prompt budget (0.160958ms)
+✔ the turbo skill reopens the page after an away handoff within its reviewed section byte budget (0.171541ms)
+✔ wait and closed-submit review outcomes have a reviewed prompt budget (0.07325ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {} (169.18125ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {} (131.927292ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {} (75.746667ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {} (42.3215ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {} (38.568ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_PROMPT":"lean"} (111.364208ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"} (143.587667ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_PROMPT":"lean"} (106.863959ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {"SLEIGHT_PROMPT":"lean"} (44.862666ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {"SLEIGHT_PROMPT":"lean"} (43.307708ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_CALLS":"1"} (154.991333ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"} (181.297708ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_CALLS":"1"} (154.20775ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {"SLEIGHT_LEAN_CALLS":"1"} (53.44025ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {"SLEIGHT_LEAN_CALLS":"1"} (71.31275ms)
+✔ native acquisition keeps every pinned safety passage and defers browser rules: {"SLEIGHT_LEAN_FIRST":"1"} (126.126833ms)
+✔ deferred rules survive engine restart and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"} (102.11025ms)
+✔ deferred rules survive js_reset and reach a failed browser result: {"SLEIGHT_LEAN_FIRST":"1"} (110.377125ms)
+✔ browser-first receives common and browser safety with ## Computer Use: {"SLEIGHT_LEAN_FIRST":"1"} (55.265375ms)
+✔ browser-first receives common and browser safety with # Other Browser APIs: {"SLEIGHT_LEAN_FIRST":"1"} (38.86825ms)
+✔ lean calls teach persistent handles and action endings only under the experiment flag (0.3915ms)
+✔ lean calls change only the js description in both prompt variants (30.136542ms)
+✔ the default skill explains masked field reads without claiming a fill succeeded (0.135ms)
+✔ both skill variants explain browser routing and script input within their word budgets (0.600416ms)
+✔ the default skill retains extension selection and lean retains precise safety instructions (0.460542ms)
+✔ nosavestop changes only the final stop clause and keeps the default prompt hashes (0.103875ms)
+✔ the launcher selects nosavestop without changing default, disabled or merge settings (0.304458ms)
+✔ only lean selects shorter text and RS off keeps the original skill hash (265.518584ms)
+✔ lean retains the skill safety passages verbatim and removes named examples (15.243666ms)
+✔ lean changes relay additions without changing engine text or safety refusals (13.918292ms)
+✔ shared notices count the browser lease advice and its lean variant (11.471709ms)
+✔ hook notices pin the Windows shell refusal reasons and templates (7.7595ms)
+✔ the offline budget command measures all sources and stays about 30 percent under (1017.498167ms)
+✔ the delivered default js prompt stays pinned within Claude Code’s description budget (0.430916ms)
+✔ SF4 keeps the initial description within the existing byte ceiling in default and lean modes (0.203708ms)
+ℹ true/false: 1536 -> 1496 UTF-8 bytes
+ℹ true/true: 1741 -> 1701 UTF-8 bytes
+ℹ merge/false: 1655 -> 1571 UTF-8 bytes
+ℹ merge/true: 1860 -> 1776 UTF-8 bytes
+ℹ nosavestop/false: 1489 -> 1453 UTF-8 bytes
+ℹ nosavestop/true: 1694 -> 1658 UTF-8 bytes
+✔ the budget counts compactor, guard and stop notes marked as notices (438.325416ms)
+✔ every sleight-prefixed literal in the relay, compactor, guard and stop notes is counted (326.118458ms)
+✔ lean keeps the safety sentences of marked notices verbatim (328.360125ms)
+✔ the guard carries lean stop wording only under SLEIGHT_PROMPT=lean, and both forms compile (13.610542ms)
+✔ AO prompt inventory counts browser_open and first-call guidance only under the flag, within the same ratio (776.233083ms)
+✔ INT6 first browser request includes native handoff within the 1.4.2 ceiling (343.299125ms)
+✔ PF7 batch wording is default-off with its own catalog hash and unchanged schemas and notices (207.0555ms)
+✔ MT browser descriptions stay pinned inside existing budgets, switch=undefined (0.550291ms)
+✔ MT browser descriptions stay pinned inside existing budgets, switch=0 (0.636583ms)
+✔ PF3 keeps every 1.5.0 input schema and pins both first and full turbo guidance (403.358042ms)
+✔ remote approval context has its own measured conditional budget (412.7865ms)
+✔ GL1A 15: the Glide refusal stays outside every prompt inventory (585.940416ms)
+✔ Glide action ledger and delivery recovery have a conditional pin under 600 bytes (0.20425ms)
+✔ background menu result notes have a conditional pin and add no startup text (0.072958ms)
+✔ key surface notice pins its conditional read requirement (0.043209ms)
+✔ background launch refusal has a conditional pin and adds no startup text (0.042584ms)
+ℹ tests 97
+ℹ suites 0
+ℹ pass 97
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16189.609416

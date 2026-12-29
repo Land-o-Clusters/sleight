@@ -6,20 +6,20 @@ import { PassThrough } from 'node:stream';
 const { createRelay } = await import('../plugins/sleight/lib/relay.mjs');
 const { skillRules } = await import('../plugins/sleight/lib/launch.mjs');
 
-// Serialized client replies and engine approval answers captured at the GB13 tip, 1991d66d.
+// GB13 parity with the engine's actual app question. Both hashes measured on 80110d46b before the relay change.
 // Re-pin with SLEIGHT_WRITE_PARITY=1, then rerun without it to check the saved fixture.
 const fixture = new URL('fixtures/grok/other-host-output-hashes.json', import.meta.url);
 const baseline = JSON.parse(readFileSync(fixture));
 const policy = readFileSync(new URL('fixtures/engine-confirmations-policy.txt', import.meta.url), 'utf8');
 const description = readFileSync(new URL('fixtures/engine-js-description.txt', import.meta.url), 'utf8').trimEnd();
-for (const host of ['Claude Code', 'Codex']) for (const dedupeRules of [false, true]) {
-  test(`${host} serialized output matches GB13: dedupe=${dedupeRules}`, t => {
+for (const host of ['Claude Code', 'Codex']) {
+  test(`${host} serialized output matches GB13`, t => {
     const streams = Array.from({ length: 4 }, () => new PassThrough());
     const [clientIn, clientOut, serverIn, serverOut] = streams;
     const received = [], sent = [];
     for (const [stream, records] of [[clientOut, received], [serverIn, sent]]) stream.on('data', data => records.push(...data.toString().trim().split('\n').map(JSON.parse)));
     const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, inputLease: false, changeReview: false,
-      firstCallRules: skillRules(undefined, {}), dedupeRules, rs: '1', prompt: undefined, confirmPayments: 'requested' });
+      firstCallRules: skillRules(undefined, { SLEIGHT_RUNTIME: 'engine' }), rs: '1', prompt: undefined, confirmPayments: 'requested' });
     t.after(() => { relay.dispose(); for (const stream of streams) stream.destroy(); });
     const client = msg => clientIn.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
     const engine = msg => serverOut.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
@@ -42,22 +42,28 @@ for (const host of ['Claude Code', 'Codex']) for (const dedupeRules of [false, t
       Array.from({ length: 2000 }, (_, i) => `\t${i + 1} text ${'x'.repeat(40)}`).join('\n') + '\n\nThe focused UI element is 1 text area' }]);
     for (const keyed of [false, true]) {
       const id = 'approval-' + keyed;
-      engine({ id, method: 'elicitation/create', params: { message: 'Allow Example?', requestedSchema: { type: 'object', properties: {} },
+      engine({ id, method: 'elicitation/create', params: { message: 'Allow Computer Use to use "Example"?', requestedSchema: { type: 'object', properties: {} },
         _meta: { connector_id: 'computer-use', tool_params: { app: 'Example' }, riskLevel: 'low', ...(keyed ? { persist: ['session', 'always'] } : {}) } } });
       client({ id, result: { action: 'accept', content: {}, _meta: { persist: 'always' } } });
     }
     const approvals = sent.filter(msg => msg.method === undefined);
     assert.equal(received.length, 8);
     assert.equal(approvals.length, 2);
+    // D189: neither engine form can offer or persist Always, even on a keyed reply.
+    for (const form of received.filter(row => row.method === 'elicitation/create')) {
+      assert.ok(!form.params._meta.persist?.includes('always'));
+      assert.ok(!Object.hasOwn(form.params.requestedSchema.properties, 'remember'));
+    }
+    for (const answer of approvals) assert.notEqual(answer.result._meta?.persist, 'always');
     assert.ok(received.find(msg => msg.id === 1).result.content.some(item => item.text?.includes('# Driving Mac apps')));
     assert.ok(received.find(msg => msg.id === 4).result.content.some(item => item.text?.includes('tree lines omitted')));
     const wire = JSON.stringify({ received, approvals });
     // INT4 pins RB1's compact native guidance with TX1's stop rules and handoff wording.
     const actual = createHash('sha256').update(wire).digest('hex');
     if (process.env.SLEIGHT_WRITE_PARITY === '1') {
-      baseline[host][String(dedupeRules)] = actual;
+      baseline[host] = actual;
       writeFileSync(fixture, JSON.stringify(baseline, null, 2) + '\n');
     }
-    assert.equal(actual, baseline[host][String(dedupeRules)]);
+    assert.equal(actual, baseline[host]);
   });
 }

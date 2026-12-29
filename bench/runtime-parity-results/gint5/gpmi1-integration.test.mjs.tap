@@ -1,0 +1,234 @@
+TAP version 13
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: refusal row 3 binds exactly the delivered recovery row, wire=false, money=false
+ok 1 - refusal row 3 binds exactly the delivered recovery row, wire=false, money=false
+  ---
+  duration_ms: 121.060334
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: refusal row 3 binds exactly the delivered recovery row, wire=false, money=true
+ok 2 - refusal row 3 binds exactly the delivered recovery row, wire=false, money=true
+  ---
+  duration_ms: 57.718334
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a truncated refusal tree grants no numbered context, wire=false
+ok 3 - a truncated refusal tree grants no numbered context, wire=false
+  ---
+  duration_ms: 47.983042
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: an identity refusal before admission records a fresh recovery read, wire=false
+ok 4 - an identity refusal before admission records a fresh recovery read, wire=false
+  ---
+  duration_ms: 60.834458
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a replacement process read cannot become refusal output, wire=false
+ok 5 - a replacement process read cannot become refusal output, wire=false
+  ---
+  duration_ms: 47.770416
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a sent action before a refusal keeps its ledger and the refusal tree, wire=false
+ok 6 - a sent action before a refusal keeps its ledger and the refusal tree, wire=false
+  ---
+  duration_ms: 57.554375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a post-read from earlier input cannot replace the refusal's readId tree, wire=false
+ok 7 - a post-read from earlier input cannot replace the refusal's readId tree, wire=false
+  ---
+  duration_ms: 48.736583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: refusal output never promotes another window's emit:false tree, wire=false
+ok 8 - refusal output never promotes another window's emit:false tree, wire=false
+  ---
+  duration_ms: 51.385667
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a timeout keeps the handle but requires a delivered read before action, wire=false, in-flight=false
+ok 9 - a timeout keeps the handle but requires a delivered read before action, wire=false, in-flight=false
+  ---
+  duration_ms: 173.024792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a timeout keeps the handle but requires a delivered read before action, wire=false, in-flight=true
+ok 10 - a timeout keeps the handle but requires a delivered read before action, wire=false, in-flight=true
+  ---
+  duration_ms: 469.847583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (off-Space), wire=false
+ok 11 - close shortcut with no AX closure proof stays an error (off-Space), wire=false
+  ---
+  duration_ms: 49.587792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (minimized), wire=false
+ok 12 - close shortcut with no AX closure proof stays an error (minimized), wire=false
+  ---
+  duration_ms: 49.35125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (off-screen), wire=false
+ok 13 - close shortcut with no AX closure proof stays an error (off-screen), wire=false
+  ---
+  duration_ms: 47.052083
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (refused), wire=false
+ok 14 - close shortcut with no AX closure proof stays an error (refused), wire=false
+  ---
+  duration_ms: 50.291
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (other-window), wire=false
+ok 15 - close shortcut with no AX closure proof stays an error (other-window), wire=false
+  ---
+  duration_ms: 49.024875
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the last close action in another window cannot suppress a post-read failure, wire=false
+ok 16 - the last close action in another window cannot suppress a post-read failure, wire=false
+  ---
+  duration_ms: 50.666334
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: refusal row 3 binds exactly the delivered recovery row, wire=true, money=false
+ok 17 - refusal row 3 binds exactly the delivered recovery row, wire=true, money=false
+  ---
+  duration_ms: 53.882083
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: refusal row 3 binds exactly the delivered recovery row, wire=true, money=true
+ok 18 - refusal row 3 binds exactly the delivered recovery row, wire=true, money=true
+  ---
+  duration_ms: 53.202292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a truncated refusal tree grants no numbered context, wire=true
+ok 19 - a truncated refusal tree grants no numbered context, wire=true
+  ---
+  duration_ms: 48.945834
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: an identity refusal before admission records a fresh recovery read, wire=true
+ok 20 - an identity refusal before admission records a fresh recovery read, wire=true
+  ---
+  duration_ms: 52.831292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a replacement process read cannot become refusal output, wire=true
+ok 21 - a replacement process read cannot become refusal output, wire=true
+  ---
+  duration_ms: 49.274
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a sent action before a refusal keeps its ledger and the refusal tree, wire=true
+ok 22 - a sent action before a refusal keeps its ledger and the refusal tree, wire=true
+  ---
+  duration_ms: 50.085917
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a post-read from earlier input cannot replace the refusal's readId tree, wire=true
+ok 23 - a post-read from earlier input cannot replace the refusal's readId tree, wire=true
+  ---
+  duration_ms: 52.513791
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: refusal output never promotes another window's emit:false tree, wire=true
+ok 24 - refusal output never promotes another window's emit:false tree, wire=true
+  ---
+  duration_ms: 51.419792
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a timeout keeps the handle but requires a delivered read before action, wire=true, in-flight=false
+ok 25 - a timeout keeps the handle but requires a delivered read before action, wire=true, in-flight=false
+  ---
+  duration_ms: 156.399583
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: a timeout keeps the handle but requires a delivered read before action, wire=true, in-flight=true
+ok 26 - a timeout keeps the handle but requires a delivered read before action, wire=true, in-flight=true
+  ---
+  duration_ms: 461.874791
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (off-Space), wire=true
+ok 27 - close shortcut with no AX closure proof stays an error (off-Space), wire=true
+  ---
+  duration_ms: 48.713375
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (minimized), wire=true
+ok 28 - close shortcut with no AX closure proof stays an error (minimized), wire=true
+  ---
+  duration_ms: 49.904292
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (off-screen), wire=true
+ok 29 - close shortcut with no AX closure proof stays an error (off-screen), wire=true
+  ---
+  duration_ms: 48.435125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (refused), wire=true
+ok 30 - close shortcut with no AX closure proof stays an error (refused), wire=true
+  ---
+  duration_ms: 48.376166
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: close shortcut with no AX closure proof stays an error (other-window), wire=true
+ok 31 - close shortcut with no AX closure proof stays an error (other-window), wire=true
+  ---
+  duration_ms: 49.571125
+  type: 'test'
+  ...
+# sleight: Glide first host ancestry lookup 0 ms
+# Subtest: the last close action in another window cannot suppress a post-read failure, wire=true
+ok 32 - the last close action in another window cannot suppress a post-read failure, wire=true
+  ---
+  duration_ms: 53.414958
+  type: 'test'
+  ...
+1..32
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2874.926375

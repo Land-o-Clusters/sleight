@@ -15,6 +15,7 @@ import { acceptedContent, answerElicitation, guardReason, normalizeMessage, pars
 import { CODEX_SLEIGHT_ARM_MODELS, REAL_BROWSER_ARMS, isCodexSleightSurface, runsCodexExec, sleightKind, taskSupport } from '../bench/fowl/support.mjs';
 import { realAgentSetup } from '../bench/fowl/real-gate-setup.mjs';
 import { admitRealGate, prepareRoundArms, realGatePlan, roundArmPrep, runGateAgent } from '../bench/fowl/real-gate.mjs';
+import { declinedNotice } from '../plugins/sleight/lib/remote-approvals.mjs';
 
 const temporary = t => { const dir = mkdtempSync(join(tmpdir(), 'codex-sleight-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 const fixture = fileURLToPath(new URL('./fixtures/other-hosts-stdio.mjs', import.meta.url));
@@ -63,7 +64,7 @@ for (const [surface, model] of MODELS) {
     assert.match(toml, /SLEIGHT_TURBO = "0"/); assert.match(toml, /SLEIGHT_SURFACES = "computer"/);
     assert.match(toml, /SLEIGHT_APPROVAL_PROMPT = "client"/);
     assert.match(toml, /FOWL_GATE_WINDOW = .*Sleight Gate fixture0001/);
-    assert.match(toml, /"--policy", "race", "--log", "\/tmp\/x\/approvals\.jsonl", "--gate-window", "--", ".*\/plugins\/sleight\/bin\/sleight-mcp"/);
+    assert.match(toml, /"--policy", "race", "--log", "\/tmp\/x\/approvals\.jsonl", "--gate-window", "--", ".*\/bench\/approval-server\.sh", "--race", "firefox"/);
     assert.ok(!/browser_open|sleight-turbo/.test(toml));
     assert.match(setup.prompt, /Sleight Gate fixture0001/, 'the engine arm\'s window prompt');
   });
@@ -76,7 +77,7 @@ for (const [surface, model] of MODELS) {
     assert.match(toml, /enabled_tools = \["browser_open", "browser_read", "browser_act", "browser_fill", "browser_tabs"\]/);
     assert.match(toml, /enabled_tools = \["js", "js_reset", "open_file"\]/);
     assert.match(toml, /SLEIGHT_SURFACES = "browser,computer"/); assert.match(toml, /SLEIGHT_SKILL = "default"/);
-    assert.ok(!/SLEIGHT_TURBO = "0"/.test(toml), 'turbo stays on');
+    assert.match(toml, /SLEIGHT_TURBO = "0"/, 'only the bench server advertises browser tools');
     assert.match(toml, /"--turbo-guard", "bbench"/); assert.ok(!toml.includes('--gate-window'));
     assert.match(toml, /SLEIGHT_TURBO_REAL_BROWSER = .*product-remote-debugging/);
     assert.match(toml, /SLEIGHT_TURBO_ORIGINS = "\[\\"http:\/\/127\.0\.0\.1:5420\\"\]"/);
@@ -96,8 +97,10 @@ test('a live-shaped plan carries the config per task and the round arm prep name
     assert.equal(plan.arms[0].codexConfig.home, join(homedir(), '.codex-bench-sleight'));
     assert.deepEqual(roundArmPrep(plan), { codexSleightHome: join(homedir(), '.codex-bench-sleight'), approvalPath: 'proxy: race allowlist (origin-hook.mjs)' });
   }
-  // Each browser keeps its own surface: the plain names are refused there, as before.
-  assert.throws(() => realGatePlan({ args: { surface: 'sleight', 'real-browser': 'chrome', out: '/tmp/never-made' }, tasks: [{ ...raceTask, browser: 'chrome' }], realBrowser: chrome }), /sleight-turbo/);
+  // With no surface named, Chrome still gets turbo. Plain sleight there runs only when it is named (chromium1).
+  const chromePlan = args => realGatePlan({ args: { 'real-browser': 'chrome', out: '/tmp/never-made', ...args }, tasks: [{ ...raceTask, browser: 'chrome' }], realBrowser: chrome });
+  assert.equal(chromePlan({}).surface, 'sleight-turbo');
+  assert.equal(chromePlan({ surface: 'sleight' }).arms[0].env.SLEIGHT_TURBO, '0');
 });
 
 test('round prep sets up the arm\'s home and never touches the engine\'s Always allow list', async t => {
@@ -181,7 +184,7 @@ test('the world and claim runner\'s config is the Claude-hosted sleight arm\'s s
   const config = codexSleightRunConfig({ model: 'gpt-6.1-sol', dir: '/tmp/run', suite: 'world', ownerPresent: true, surfaces: 'computer', trace: '/tmp/ev', repo: '/repo', home: '/home/x', node: '/bin/node' });
   assert.deepEqual(config.servers, ['plugin_sleight_computer']);
   assert.match(config.toml, /model = "gpt-6\.1-sol"/);
-  assert.ok(config.toml.includes(`args = [${tomlString(PROXY)}, "--policy", "bench", "--log", "/tmp/run/approvals.jsonl", "--", "/repo/plugins/sleight/bin/sleight-mcp"]`));
+  assert.ok(config.toml.includes(`args = [${tomlString(PROXY)}, "--policy", "bench", "--log", "/tmp/run/approvals.jsonl", "--", "/repo/bench/approval-server.sh", "--suite", "world", "--tasks", "[]", "--owner-present"]`));
   assert.match(config.toml, /enabled_tools = \["js", "js_reset", "drag", "hover", "menu_bar", "notifications", "select_window", "open_file"\]/);
   for (const line of ['BENCH_SUITE = "world"', 'BENCH_OWNER_PRESENT = "1"', 'SLEIGHT_SURFACES = "computer"', 'SLEIGHT_TRACE = "/tmp/ev"', 'SLEIGHT_APPROVAL_PROMPT = "client"', 'BENCH_ROOT = "/repo"']) assert.ok(config.toml.includes(line), line);
 });
@@ -291,7 +294,7 @@ test('behind the proxy an app outside the race allowlist is declined, logged, an
   const { client, entries } = await throughProxy(t, { policy: 'race' });
   const result = await client.call('js', { code: 'var app = await cua.getApp("Calculator")' });
   assert.equal(result.isError, true);
-  assert.match(result.content[0].text, /not approved/);
+  assert.equal(result.content[0].text, declinedNotice('Calculator'));
   assert.equal(result._meta.fixture.dialogs, 0);
   assert.deepEqual(entries().map(entry => [entry.kind, entry.action]), [['elicitation', 'decline']]);
 });

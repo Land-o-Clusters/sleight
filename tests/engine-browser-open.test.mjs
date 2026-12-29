@@ -408,7 +408,7 @@ test('relay: as the first call of a session, browser_open still delivers the ski
   const { skillRules } = await import('../plugins/sleight/lib/launch.mjs');
   const { readFileSync } = await import('node:fs');
   const safety = JSON.parse(readFileSync(new URL('fixtures/prompt-default.json', import.meta.url))).skillSafety;
-  const h = harness(t, { firstCallRules: skillRules(new URL('../plugins/sleight/skills/drive-mac-apps/SKILL.md', import.meta.url)) });
+  const h = harness(t, { firstCallRules: skillRules(new URL('../plugins/sleight/skills/drive-mac-apps/SKILL.md', import.meta.url), { SLEIGHT_RUNTIME: 'engine' }) });
   h.open(1, { url: 'https://example.com/', browser: 'Example Browser' }); await settle();
   const [first] = h.engineCalls();
   const reply = tree(first.id, 'Example Browser', 'com.example.browser', 'Start Page');
@@ -507,7 +507,7 @@ async function guarded(t, options = {}) {
   const relay = createRelay({ clientIn, clientOut, serverIn, serverOut, inputLease: new InputLease({ directory, holder: 'engine open' }),
     changeReview: false, engineBrowserOpen: true, webBrowser: id => id === 'com.example.browser', ownHostPid: () => false,
     runningProbe: () => ({ status: 'responding' }),
-    windowIdentity: async expected => ({ ...expected, windowNumber: 22, hidIdleSeconds: 1000, status: 'ok', matches: 1, epoch: 'helper', window: 1, pid: 123,
+    windowIdentity: async expected => ({ ...expected, windowNumber: 22, targetQuietSeconds: 1000, status: 'ok', matches: 1, epoch: 'helper', window: 1, pid: 123,
       processStart: 1, focus: { sheets: 0, role: 'AXComboBox', subrole: null, inWindow: true, inPage: false } }), ...relayOptions });
   t.after(() => { relay.dispose(); for (const stream of streams) stream.destroy(); removeTemp(directory); });
   clientOut.on('data', data => received.push(...data.toString().trim().split('\n').map(JSON.parse)));

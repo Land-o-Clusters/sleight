@@ -15,7 +15,7 @@ struct DriverStrictText {
         text.unicodeScalars.contains { [9, 10, 13, 0x85, 0x2028, 0x2029].contains($0.value) }
     }
     static func unsupported(_ reason: String = refusal, controls: Bool = false) -> DriverFault {
-        var fault = DriverFault("ACTION_UNSUPPORTED", reason)
+        var fault = DriverFault("ACTION_UNSUPPORTED", reason, site: .strictTextActionUnsupported)
         fault.disposition = ["delivery": "not-sent", "retry": "safe", "clipboard": "untouched", "textInput": controls ? "unsupported-controls" : "unsupported"]
         return fault
     }
@@ -26,7 +26,7 @@ struct DriverStrictText {
                          admit: (DriverStrictTextPath) throws -> Void,
                          send: (DriverStrictTextPath) throws -> Void,
                          observe: (DriverStrictTextPath) throws -> DriverObject) throws -> DriverObject {
-        guard text.utf8.prefix(1_048_577).count <= 1_048_576 else { throw DriverFault("INVALID_PARAMS") }
+        guard text.utf8.prefix(1_048_577).count <= 1_048_576 else { throw DriverFault("INVALID_PARAMS", site: .strictTextInvalidParams) }
         guard format == "text", !text.isEmpty,
               !text.unicodeScalars.contains(where: { $0.value < 32 && ![9, 10, 13, 0x85, 0x2028, 0x2029].contains($0.value) || $0.value == 127 }) else { throw unsupported() }
         try request.check()
@@ -46,10 +46,11 @@ struct DriverStrictText {
         } catch {
             // Once the adapter has been invoked, even a not-sent error is not
             // sufficient proof to replay a possibly partial Unicode sequence.
-            var fault = error as? DriverFault ?? DriverFault("ACTION_UNCONFIRMED")
+            if let pause = error as? DriverPersonPause { throw pause }
+            var fault = error as? DriverFault ?? DriverFault("ACTION_UNCONFIRMED", site: .strictTextActionUnconfirmed)
             fault.disposition["delivery"] = "unknown"; fault.disposition["retry"] = "read-first"
             fault.disposition.removeValue(forKey: "textInput")
-            if fault.code == "PERSON_TOOK_OVER" { fault.disposition["personTookOver"] = true }
+            if fault.code == "PERSON_TOOK_OVER" && fault.disposition["personTookOver"] == nil { fault.disposition["personTookOver"] = true }
             fault.disposition["clipboard"] = "untouched"
             throw fault
         }
@@ -57,42 +58,65 @@ struct DriverStrictText {
     // Unicode payloads are explicit strings, chunked on scalar boundaries. No
     // menu command, focus activation, engine request or clipboard staging occurs.
     // Delivery remains unverified until the target's bounded AX observation.
-    typealias UnicodePost = (Int32) -> Void
+    typealias UnicodePost = (Int32) throws -> Void
     typealias UnicodePrepare = ([String]) throws -> [UnicodePost]
     static func postUnicode(_ request: DriverRequest, pid: Int32, text: String,
-                            prepare: UnicodePrepare = { try systemUnicode($0) }, checkpoint: () throws -> Void) throws {
+                            prepare: UnicodePrepare? = nil, checkpoint: () throws -> Void) throws {
         guard !hasTextControls(text) else { throw unsupported(controlRefusal, controls: true) }
         guard pid > 0, text.utf16.count <= 16_384 else { throw unsupported() }
-        var chunks = [String](), chunk = ""
-        for scalar in text.unicodeScalars {
-            let next = String(scalar)
-            if chunk.utf16.count + next.utf16.count > 32 { chunks.append(chunk); chunk = "" }
-            chunk += next
+        var chunks = [String]()
+        for character in text {
+            let next = String(character)
+            guard next.utf16.count <= 32 else { throw unsupported() }
+            chunks.append(next)
         }
-        if !chunk.isEmpty { chunks.append(chunk) }
+        guard let prepare = prepare else { return try gateUnicode(request, pid: pid, chunks: chunks, checkpoint: checkpoint) }
         let posts = try prepare(chunks)
-        guard posts.count == chunks.count else { throw DriverFault("ACTION_UNCONFIRMED") }
-        for post in posts {
+        guard posts.count == chunks.count else { throw DriverFault("ACTION_UNCONFIRMED", site: .strictTextActionUnconfirmed2) }
+        for (index, pair) in posts.enumerated() {
             try checkpoint(); try request.check()
-            post(pid)
+            try request.beginPersonUnit()
+            do {
+                if let registry = request.inputRelease {
+                    try registry.runLegacyDispatch("strict-text", release: nil) { try pair(pid) }
+                } else { try pair(pid) }
+                request.deliveredCharacter(chunks[index]); request.inputRelease?.endUnit()
+            }
+            catch { request.inputRelease?.endUnit(); throw error }
         }
     }
-    // Construction prepares both edges before any post. A failed construction
-    // cannot leave a lone keyDown. Each pair is sent once and never replayed.
-    typealias EventSink = (CGEvent, Int32) -> Void
-    static func systemUnicode(_ chunks: [String],
-                              sink: @escaping EventSink = { event, pid in event.postToPid(pid) }) throws -> [UnicodePost] {
+    // D62 batch A (ggconvA), K4's production pairs. Each down is DriverGate.post(.text(chunk)) after the registry post,
+    // outside its mutex, with the receiver's exact value and selection this chunk must land on (Source.strict). The up
+    // is that Hold's unhold, which carries no text. The route's checkpoints stay before the down and between the edges
+    // (D83), and a failed second checkpoint still lets go of the down.
+    static func gateUnicode(_ request: DriverRequest, pid: Int32, chunks: [String],
+                                    checkpoint: () throws -> Void) throws {
         guard chunks.allSatisfy({ !$0.isEmpty && $0.utf16.count <= 32 && !hasTextControls($0) }) else { throw unsupported() }
-        guard let source = CGEventSource(stateID: .privateState) else { throw DriverFault("ACTION_UNCONFIRMED") }
-        return try chunks.map { chunk in
-            guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
-                  let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else { throw DriverFault("ACTION_UNCONFIRMED") }
-            let units = Array(chunk.utf16)
-            for event in [down, up] {
-                event.flags = []; event.setIntegerValueField(.keyboardEventAutorepeat, value: 0)
-                event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+        guard let core = request.gateRuntime?.core, let windowID = request.params["windowId"] as? String,
+              let root = core.maps[windowID]?.root.ax else { throw DriverInputTicket.missing("strict-text-receiver") }
+        // The gate reserves every chunk's event pair before the first post (Astra r1 #3, r2 #2).
+        try DriverKeyboardGateEdge.reserve(chunks.map { DriverKeyboardEvent(type: "keyDown", keyCode: 0, flags: 0, unicode: $0) }, for: request)
+        var expected = try DriverKeyboard.sampleTextSnapshot(pid, windowID, min(0.1, request.remaining), true,
+                                                            root: root, access: core.keyboardAncestorAccess)
+        for chunk in chunks {
+            try checkpoint(); try request.check()
+            try request.beginPersonUnit()
+            do {
+                try request.personWatch?.admitPIDRoute()
+                let ticket = try request.requireGateTicket()
+                if let registry = request.inputRelease { try registry.runLegacyDispatch("strict-text", release: nil) {} }
+                // One stroke per chunk, shared by its down and both release paths (ggate2 seam).
+                let stroke = DriverGateKeyboardStroke(DriverKeyboardEvent(type: "keyDown", keyCode: 0, flags: 0, unicode: chunk))
+                _ = try DriverGate.post(.text(UnicodeChunk(text: chunk, receiver: .responder(expected.element, root: root),
+                                                           source: .strict(expected))), ticket, stroke: stroke)
+                do { try request.personWatch?.admitPIDRoute() }
+                catch { try DriverGate.unhold(stroke); throw error }
+                try DriverGate.unhold(stroke)
+                guard let next = expected.inserting(chunk) else { throw DriverFault("ACTION_UNCONFIRMED", site: .strictTextProgressUnconfirmed) }
+                expected = DriverTextSnapshot(element: expected.element, window: expected.window, value: next.0, selection: next.1)
+                request.deliveredCharacter(chunk); request.inputRelease?.endUnit()
             }
-            return { pid in sink(down, pid); sink(up, pid) }
+            catch { request.inputRelease?.endUnit(); throw error }
         }
     }
 }

@@ -124,8 +124,9 @@ test('private driver rechecks policy at initialization and collects before any l
 
 test('explicit native and local approval refusals stop, while ordinary tool errors continue', async () => {
   const { runDriver } = await import('../bench/driver.mjs');
+  const { declinedNotice } = await import('../plugins/sleight/lib/remote-approvals.mjs');
   for (const content of ["Computer Use is not allowed to use the app 'Terminal' for safety reasons.",
-    'Computer Use was not approved to use Safari',
+    'Computer Use was not approved to use Safari', declinedNotice('Safari'),
     "The user didn't allow dragging in Safari. Stop and tell them; don't work around it.",
     'The user did not approve this document', 'approval declined', 'permission denied',
     'AX fixture read failed: -25204']) {
@@ -148,7 +149,8 @@ test('explicit native and local approval refusals stop, while ordinary tool erro
 test('approval wording alone does not stop a tool error without a structured refusal', async () => {
   const { runDriver } = await import('../bench/driver.mjs');
   for (const content of ['Permission denied: enable Accessibility in System Settings',
-    'Authorization required. Open the app to grant access.', 'Approval declined by user']) {
+    'Authorization required. Open the app to grant access.', 'Approval declined by user',
+    "The user declined this. Stop and tell them. Don't work around it."]) { // a payment
     let refusals = 0;
     const event = { message: { content: [{ type: 'tool_result', is_error: true, content }] } };
     const response = await runDriver(process.execPath, ['-e', `

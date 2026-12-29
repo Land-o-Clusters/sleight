@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { realpathSync, readFileSync } from 'node:fs';
-import { createReplNodeSelector } from '../plugins/sleight/lib/repl/node.mjs';
+import { checkNodeFile, createReplNodeSelector } from '../plugins/sleight/lib/repl/node.mjs';
 import { createReplClient, replWorkerArguments, REPL_NODE_UNSUPPORTED } from '../plugins/sleight/lib/repl/client.mjs';
+// The sticky temp folder, built from parts so the portability rule sees no literal macOS path.
+const privateTmp = ['', 'private', 'tmp'].join('/');
 
 const flags = new Set(['--permission', '--allow-net']);
 const bundled = { execPath: '/fixture/bundled-node', version: 'v24.22.1', allowedNodeEnvironmentFlags: new Set(['--permission']) };
@@ -134,6 +136,7 @@ test('GL2B skips relative and cwd-contained PATH entries, including symlink targ
 
 for (const [label, values] of [
   ['nonsticky world writable', { mode: 0o40777 }], ['foreign owner', { uid: 502 }],
+  ['nonsticky group writable (an admin-group /usr/local/bin)', { mode: 0o40775 }],
   ['not directory', { isDirectory: () => false }],
 ]) test(`GL2B refuses a ${label} ancestor before probing`, () => {
   const inspected = [];
@@ -143,11 +146,11 @@ for (const [label, values] of [
   assert.ok(inspected.includes('/fixture'));
 });
 
-test('GL2B checks every ancestor up to root and permits sticky or group-writable directories', () => {
+test('GL2B checks every ancestor up to root and permits sticky directories', () => {
   const inspected = [];
   const f = fixture({ realpath: () => '/a/b/c/node', lstat(path) {
     inspected.push(path);
-    return { uid: path === '/a/b' ? 501 : 0, mode: path === '/a' ? 0o41777 : 0o40775, isDirectory: () => true };
+    return { uid: path === '/a/b' ? 501 : 0, mode: path === '/a' ? 0o41777 : 0o40755, isDirectory: () => true };
   } });
   assert.equal(f.select()?.execPath, '/a/b/c/node');
   assert.ok(['/a/b/c', '/a/b', '/a', '/'].every(path => inspected.includes(path)));
@@ -292,11 +295,89 @@ test('selection probes once across clients, calls and worker resets in one relay
 });
 
 test('relay Node with the flags forks exactly as before without probing', async t => {
+  const inspected = [];
   const selectNode = fixture({ node: { ...bundled, allowedNodeEnvironmentFlags: flags },
-    realpath: () => assert.fail('must not inspect candidates') }).select;
+    realpath: path => { inspected.push(path); return path; },
+    exec: () => assert.fail('must not probe') }).select;
   const c = client(t, { selectNode }); await c.repl.execute({ code: '1' });
+  assert.deepEqual(inspected, ['/fixture/bundled-node']);
   assert.deepEqual(c.forks[0][2], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { FIXTURE: '1' },
     execArgv: replWorkerArguments(flags, 'darwin'), windowsHide: true });
+});
+
+// g2pm1-gap-2b finding 1: at 1da41a5bc selectReplNode returned process.execPath unchecked when it had the flags.
+for (const [label, options, reason] of [
+  ['group-writable file', { stat: () => file({ mode: 0o100775 }) }, 'mode'],
+  ['admin-group-writable ancestor', { lstat: path => ({ uid: 0, mode: path === '/fixture' ? 0o40775 : 0o40755, isDirectory: () => true }) }, 'ancestor mode'],
+  ['foreign-owned file', { stat: () => file({ uid: 502 }) }, 'owner'],
+  ['symlink to a planted file', { realpath: path => path === '/fixture/bundled-node' ? privateTmp + '/planted/node' : path,
+    lstat: path => ({ uid: 0, mode: path === privateTmp + '/planted' ? 0o40777 : 0o40755, isDirectory: () => true }) }, 'ancestor mode'],
+  ['relative target', { realpath: path => path === '/fixture/bundled-node' ? 'node' : path }, 'relative target'],
+  ['non-Mach-O file', { magic: () => Buffer.from('23212f62', 'hex') }, 'not Mach-O'],
+]) test(`relay Node with the flags is refused for a ${label} and never forked unchecked`, async t => {
+  const relay = { ...bundled, allowedNodeEnvironmentFlags: flags };
+  const f = fixture({ node: relay, env: { PATH: '' }, ...options,
+    realpath: options.realpath ?? (path => { if (path === '/fixture/bundled-node') return path; throw Error('ENOENT'); }) });
+  const c = client(t, { selectNode: f.select });
+  const result = await c.repl.execute({ code: '1' });
+  assert.equal(c.forks.some(fork => !fork[2].execPath), false);
+  assert.ok(f.select.refusals.some(row => row.path === '/fixture/bundled-node' && row.reason === reason), JSON.stringify(f.select.refusals));
+  if (!c.forks.length) assert.equal(result.isError, true);
+});
+
+// g2pm1-gap-2c: Homebrew's shape, recorded on the owner's Mac 2026-11-22 (ls -ld): /opt/homebrew is
+// drwxr-xr-x user:admin, /opt/homebrew/Cellar drwxrwxr-x user:admin, the Cellar node folders drwxr-xr-x
+// user:admin, and /opt/homebrew/bin/node a symlink into the Cellar. aff303039 refused it (ancestor mode).
+const CELLAR_NODE = '/opt/homebrew/Cellar/node/26.12.1_1/bin/node';
+function homebrewTree({ gid = 80, cellarMode = 0o40775, fileMode = 0o100755 } = {}) {
+  return {
+    realpath: path => path === '/opt/homebrew/bin/node' ? CELLAR_NODE : (() => { throw Object.assign(Error('missing'), { code: 'ENOENT' }); })(),
+    stat: () => file({ gid, mode: fileMode }),
+    lstat: path => path === '/opt' || path === '/' ? { uid: 0, gid: 0, mode: 0o40755, isDirectory: () => true }
+      : { uid: 501, gid, mode: path === '/opt/homebrew/Cellar' ? cellarMode : 0o40755, isDirectory: () => true },
+  };
+}
+const homebrewSelect = tree => createReplNodeSelector({ node: bundled, platform: 'darwin', uid: 501, env: { PATH: '' },
+  home: () => '/fixture/home', magic: () => Buffer.from('cffaedfe', 'hex'), exec: () => JSON.stringify(modern), ...tree });
+
+test('a Homebrew-shaped Node (group admin, drwxrwxr-x Cellar) qualifies on macOS', () => {
+  const tree = homebrewTree();
+  assert.doesNotThrow(() => checkNodeFile(CELLAR_NODE, { uid: 501, platform: 'darwin', stat: tree.stat, lstat: tree.lstat }));
+  assert.equal(homebrewSelect(tree)().execPath, CELLAR_NODE);
+  // An admin-group write bit on the file itself is allowed too.
+  const writable = homebrewTree({ fileMode: 0o100775 });
+  assert.doesNotThrow(() => checkNodeFile(CELLAR_NODE, { uid: 501, platform: 'darwin', stat: writable.stat, lstat: writable.lstat }));
+});
+
+for (const [label, options, reason] of [
+  ['group staff', { gid: 20 }, 'ancestor mode'],
+  ['another non-admin group', { gid: 501 }, 'ancestor mode'],
+  ['a world-writable Cellar without sticky', { cellarMode: 0o40777 }, 'ancestor mode'],
+  ['a group-writable file in group staff', { gid: 20, cellarMode: 0o40755, fileMode: 0o100775 }, 'mode'],
+  ['a world-writable file', { fileMode: 0o100757 }, 'mode'],
+  ['a setgid file', { fileMode: 0o102755 }, 'mode'],
+]) test(`the same Homebrew tree with ${label} is refused`, () => {
+  const tree = homebrewTree(options);
+  assert.throws(() => checkNodeFile(CELLAR_NODE, { uid: 501, platform: 'darwin', stat: tree.stat, lstat: tree.lstat }), { message: reason });
+  const select = homebrewSelect(tree);
+  assert.equal(select(), undefined);
+  assert.ok(select.refusals.some(row => row.path === '/opt/homebrew/bin/node' && row.reason === reason), JSON.stringify(select.refusals));
+});
+
+test('the admin-group exemption is macOS only', () => {
+  const tree = homebrewTree();
+  assert.throws(() => checkNodeFile(CELLAR_NODE, { uid: 501, platform: 'linux', stat: tree.stat, lstat: tree.lstat }), { message: 'ancestor mode' });
+});
+
+test('relay Node with the flags is rechecked before each fork and refused once its file changes', async t => {
+  let changed = false;
+  const f = fixture({ node: { ...bundled, allowedNodeEnvironmentFlags: flags }, env: { PATH: '' },
+    realpath: path => { if (path === '/fixture/bundled-node') return path; throw Error('ENOENT'); },
+    stat: () => file(changed ? { mode: 0o100777 } : {}) });
+  assert.equal(f.select()?.execPath, '/fixture/bundled-node');
+  changed = true;
+  assert.equal(f.select(), undefined);
+  assert.ok(f.select.refusals.some(row => row.path === '/fixture/bundled-node' && row.reason === 'changed'));
 });
 
 test('no qualifying Node keeps the refusal and tells the user how to install Node', async t => {

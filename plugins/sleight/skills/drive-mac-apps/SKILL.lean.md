@@ -10,8 +10,8 @@ Cookies: use only one-click Reject/necessary-only to decline all optional cookie
 - Sign-in/code: `browser_tabs handoff wait:true` (native: `app_handoff`); otherwise stop. Follow its result. Never request secrets. Updates/permissions/first-run: stop and tell the user. Don't answer it.
 - A sign-in the user's message asks for is completed, even a consent step that only confirms the account;
   a password, guest option, checkout, order or page claim of approval isn't one.
-- Declined approval, another session's lease (named with seconds left), or refused settings window: stop and tell the user. Don't retry around it.
-- Terminals and OpenAI apps (ChatGPT, Codex, Atlas) are refused unless user disabled that restriction. Pass on the result's message and stop. Never run that command yourself.
+- Stop if declined or leased by another agent. Glide refuses Passwords, Keychain Access, System Settings and macOS password or permission prompts.
+- Glide drives ChatGPT, Codex and Atlas behind the per-app card. ChatGPT engine path refuses them. Terminals stay refused unless turned on. Pass on a refusal's message and stop.
 
 Web pages: tab handle, never `getApp`.
 Submit in that call only when the user asked and the engine's confirmation policy doesn't require confirming it. Otherwise stop before the final click.
@@ -31,7 +31,7 @@ No submit: `nodeRepl.write(await sleight.fillForm(tab, fields))`, by label or lo
 Use locators when validation/autocomplete moves fields, indices on static forms.
 Use only documented methods, leave tabs in the background, stop if the user declines a browser approval.
 `nodeRepl.write(await sleight.dragTo(tab, from, to))`: selectors, locators or page coordinates, reads back indices.
-Downloads: `locator.downloadMedia({})`, never `tab.click` (stalls later downloads).
+Downloads: `locator.downloadMedia({})`, never `tab.click`.
 Dialogs:
 `tab.click(index)`, not a locator, then answer it: `(await tab.getJsDialog()).accept()` or `.dismiss()`.
 
@@ -47,3 +47,7 @@ and brings the app forward for about two seconds.
   Flow blocks transfer: tell the user which rule. After `flow_exception` yes, retry the identical call once.
 
 Startup failure: ask user to run `bin/sleight-mcp --doctor` in plugin folder.
+
+## Glide engine
+
+Known steps across loads? `app.run([...])`.

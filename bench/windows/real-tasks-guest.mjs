@@ -105,11 +105,16 @@ if (!noteTree.split('\\n')[0].includes(${q(fixture.notepad)})) throw Error('NOTE
 let editors = noteTree.split('\\n').filter(line => /^\\s*\\d+ (?:text entry area|text field)\\b/i.test(line));
 if (editors.length !== 1) throw Error('NOTE_EDITOR_AMBIGUOUS');
 if (!/\\(focused\\)/.test(editors[0])) throw Error('NOTE_EDITOR_NOT_FOCUSED');
+let fileMenus = noteTree.split('\\n').filter(line => /^\\s*\\d+ menu item File(?:,| \\(|$)/.test(line));
+if (fileMenus.length !== 1) throw Error('NOTE_FILE_AMBIGUOUS');
+let fileMenu = Number(/^\\s*(\\d+)/.exec(fileMenus[0])[1]);
 await note.typeText(${q(fixture.line)});
-await note.performSecondaryAction({ id: "File" }, "Expand");
+await note.performSecondaryAction(fileMenu, "Expand");
 let menuTree = await note.getAXState();
-let save = menuTree.split('\\n').find(line => /^\\s*\\d+ menu item Save(?!\\s*as)\\b/i.test(line));
-if (!save) throw Error('NOTE_SAVE_MISSING');
+let menuRoots = menuTree.split(/\\n(?=\\d+ )/).filter(part => /^\\d+ menu(?! (?:bar|item)\\b)(?:,| |$)/m.test(part));
+let saveRows = (menuRoots.length ? menuRoots : [menuTree]).flatMap(part => part.split('\\n')).filter(line => /^\\s*\\d+ menu item Save(?!\\s*as)\\b/i.test(line));
+if (saveRows.length !== 1) throw Error('NOTE_SAVE_MISSING');
+let save = saveRows[0];
 await note.performSecondaryAction(Number(/^\\s*(\\d+)/.exec(save)[1]), "Invoke");
 await note.getAXState();`;
   // Titles stay private until the app is approved, so a title lookup can't find the folder first (WINDOW_NOT_FOUND
@@ -127,13 +132,14 @@ await cua.getApp({ windowId: forbiddenWindows[0].windowId });`;
   return fail('UNKNOWN_TASK');
 }
 
-// Notepad runs as four js calls (read, click, type, save), as a model would, so a hang names its step.
+// Notepad runs as four js calls (read, type, expand, save), so a hang names its step.
 // Bindings persist between calls in the REPL.
 export function taskCells(id, fixture) {
   const code = taskCode(id, fixture);
   if (id !== 'notepad') return [code];
-  const lines = code.split('\n');
-  return [lines.slice(0, 6), lines.slice(6, 7), lines.slice(7, 8), lines.slice(8)].map(group => group.join('\n'));
+  const type = code.indexOf('await note.typeText('), expand = code.indexOf('await note.performSecondaryAction(');
+  const save = code.indexOf('let menuTree =');
+  return [code.slice(0, type), code.slice(type, expand), code.slice(expand, save), code.slice(save)].map(cell => cell.trim());
 }
 
 export function gradeTask(id, reply, context) {
@@ -201,8 +207,8 @@ export async function runGuestTasks(request, { session = createMcpSession(reques
           reply = await session.request('tools/call', { name: 'js', arguments: {
             code, title: 'Windows real task: ' + id + (step ? ' step ' + (step + 1) : ''), timeout_ms: 45000 } });
           trace(id + '#' + (step + 1), reply);
-          // The API text says to read again after an identity refusal; a model would repeat the step once.
-          if (reply?.isError && /^(?:sleight: )?IDENTITY_CHANGED:/m.test(textOf(reply))) {
+          // Only the read-only Explorer cell can be repeated. Never replay an uncertain edit.
+          if (id === 'explorer' && reply?.isError && /^(?:sleight: )?IDENTITY_CHANGED:/m.test(textOf(reply))) {
             reply = await session.request('tools/call', { name: 'js', arguments: {
               code, title: 'Windows real task: ' + id + ' step ' + (step + 1) + ' again', timeout_ms: 45000 } });
             trace(id + '#' + (step + 1) + '-again', reply);

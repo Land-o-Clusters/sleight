@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "527cd06c0560fc0ae0124a1c76f5404ad9a54cc1",
+  "dirty": false,
+  "testFile": "tests/glide-docs-replay.test.mjs",
+  "testSha256": "5b2865992e751b47909eb13913e76af55438eb88388c5eeb22868371b4644e02",
+  "exitCode": 0,
+  "output": "glide-docs-replay.test.mjs.tap",
+  "outputSha256": "cc064496915b9f37682b6be882c9dfa78ef7637f4c9dc2c28fdc776204629d09",
+  "rawOutputSha256": "cc064496915b9f37682b6be882c9dfa78ef7637f4c9dc2c28fdc776204629d09",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

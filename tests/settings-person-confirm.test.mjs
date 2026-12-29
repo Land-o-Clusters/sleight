@@ -1,3 +1,5 @@
+import { consentHostInputs } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 // VC10: high-stakes settings changes wait for macOS's own Touch ID or password sheet (lib/person-confirm.mjs, the consent
 // host's --confirm-person mode). Every confirmation here is injected or a stand-in evaluator: no test shows a real sheet. The
@@ -352,7 +354,7 @@ test('record\'s write holds the folder it checked: a parent swapped for a link a
 test('the confirmation helper runs from a private copy in the guarded cache, and its report must match', { skip: process.platform !== 'darwin' && 'macOS only' }, async t => {
   const root = tempHome(t), sourceRoot = join(root, 'sources'), cacheRoot = join(root, 'cache', 'turbo-host'), runRoot = join(root, 'cache');
   mkdirSync(sourceRoot, { mode: 0o700 });
-  for (const name of ['peer-host.c', 'consent-host.swift']) writeFileSync(join(sourceRoot, name), 'source ' + name, { mode: 0o600 });
+  for (const name of ['peer-host.c', 'consent-host.swift', 'character-stage.swift']) writeFileSync(join(sourceRoot, name), 'source ' + name, { mode: 0o600 });
   const script = (code, tail = '') => '#!/bin/sh\nh=$(/usr/bin/shasum -a 256 "$0" | /usr/bin/cut -d " " -f 1)\n' +
     `printf '{"path":"%s","sha256":"%s"}\\n' "$0" "$h"\nexit ${code}\n${tail}`;
   const compile = async ({ name, binary }) => writeFileSync(binary, name === 'consent-host' ? script(0) : 'peer', { mode: 0o700 });
@@ -438,7 +440,7 @@ test('Swift: the confirmation answers once per ask, times out, cancels, and buil
   const dir = registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'sleight-person-confirm-swift-'))));
   const swift = join(dir, 'main.swift'), binary = join(dir, 'fixture');
   writeFileSync(swift, 'import Foundation\nimport LocalAuthentication\n' + block + readFileSync(new URL('./fixtures/person-confirm.swift', import.meta.url), 'utf8'));
-  const built = spawnSync('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-module-cache-path', swiftModuleCache(), swift, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
   assertChildStatus(run, 0, run.stderr);
@@ -455,8 +457,8 @@ test('Swift: the confirmation answers once per ask, times out, cancels, and buil
 test('Swift: the whole host compiles, and --confirm-person-check parses its arguments without showing anything', { skip: macCommandSkip('xcrun') }, async t => {
   const dir = registerTemp(t, realpathSync(mkdtempSync(join(tmpdir(), 'sleight-person-confirm-host-'))));
   const binary = join(dir, 'consent-host');
-  const built = spawnSync('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-module-cache-path', swiftModuleCache(),
-    new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname, '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+  const built = cachedSwiftc('/usr/bin/nice', ['-n', '20', '/usr/bin/xcrun', 'swiftc', '-module-cache-path', swiftModuleCache(),
+    ...consentHostInputs(dir), '-o', binary], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
   assertChildStatus(built, 0, built.stderr);
   const check = (...args) => spawnSync(binary, ['--confirm-person-check', ...args], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
   // The first line is the self-report helperConfirm compares: this binary's own path and hash.

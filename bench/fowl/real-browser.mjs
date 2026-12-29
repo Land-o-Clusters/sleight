@@ -220,13 +220,13 @@ function safariApp(plan, row) {
 
 export async function checkBrowserOwner(plan, { listProcesses = browserProcesses, ownedPid, responsibleFor = responsiblePids } = {}) {
   const ownerCheck = { executable: plan.executable, checkedAt: new Date().toISOString(), ok: false, otherPids: [] };
-  try {
+  const inspect = async (pending = new Set()) => {
     const processes = await listProcesses();
     if (!Array.isArray(processes) || processes.some(row => !Number.isSafeInteger(row.pid) || row.pid <= 0 ||
         typeof row.executable !== 'string' || !row.executable)) throw Error('BENCH_PROCESS_LIST_INVALID');
     const byPid = new Map(processes.map(row => [row.pid, row]));
     const services = new Set(plan.browser === 'safari' ? processes.filter(row =>
-      webkitService.test(basename(row.executable.replace(/^\((.*)\)$/, '$1')))) : []);
+      !pending.has(row.pid) && webkitService.test(basename(row.executable.replace(/^\((.*)\)$/, '$1')))) : []);
     let responsible = new Map();
     if (services.size) {
       try { responsible = await responsibleFor([...services].map(row => row.pid)); }
@@ -255,12 +255,21 @@ export async function checkBrowserOwner(plan, { listProcesses = browserProcesses
     };
     // launchd parents WebKit services; the owned Safari is responsible for its own.
     const ownedRow = row => owned(row.pid) || (known(row) && owned(responsible.get(row.pid)));
-    ownerCheck.otherPids = processes.filter(row => blocking(row) && !ownedRow(row)).map(row => row.pid);
+    const blockers = processes.filter(row => pending.has(row.pid) || (blocking(row) && !ownedRow(row)));
+    ownerCheck.otherPids = blockers.map(row => row.pid);
     if (others.length) ownerCheck.alsoQuit = plan.alsoQuit;
+    // WebKit can exit between the census and the responsibility lookup. Recheck
+    // only those ambiguous blockers once. Any surviving PID still blocks.
+    if (!pending.size && blockers.length && blockers.every(row => services.has(row) && !known(row))) {
+      delete ownerCheck.sharedWebKit;
+      return inspect(new Set(ownerCheck.otherPids));
+    }
     if (ownerCheck.otherPids.length) throw Error(`Quit ${[plan.browser, ...others.map(other => basename(other.executable))].join(' and ')} before starting this round; another process uses the browser executable (PID ${ownerCheck.otherPids.join(', ')}).`);
     ownerCheck.ok = true;
     return ownerCheck;
-  } catch (error) { ownerCheck.error = error.message; error.ownerCheck = ownerCheck; throw error; }
+  };
+  try { return await inspect(); }
+  catch (error) { ownerCheck.error = error.message; error.ownerCheck = ownerCheck; throw error; }
 }
 
 function ordinaryParents(path) {
@@ -289,7 +298,7 @@ export function initialBrowserPage(plan, page) {
   return { ...plan, marker: page.title, args: [...plan.args.slice(0, -1), url.href], launchArgs: [...plan.launchArgs.slice(0, -1), url.href] };
 }
 
-export async function launchRealBrowser(plan, { spawnBrowser = spawn, openBrowser, listArguments, signalProcess, listProcesses, timeoutMs = 15000, stopMs = 5000, quitMs = 25000, quitBrowser, profileMetadata, safariBridge, restoreWait, readVersion = browserVersion, copy, initialPage } = {}) {
+export async function launchRealBrowser(plan, { cloud = false, spawnBrowser = spawn, openBrowser, listArguments, signalProcess, listProcesses, timeoutMs = 15000, stopMs = 5000, quitMs = 25000, quitBrowser, profileMetadata, safariBridge, restoreWait, readVersion = browserVersion, copy, initialPage } = {}) {
   const expected = realBrowserPlan({ browser: plan.browser, round: plan.marker?.slice('Sleight Gate '.length),
     profile: plan.profileMode === 'benchmark-copy' ? 'benchmark' : 'fresh', surface: plan.surface });
   if (JSON.stringify(plan) !== JSON.stringify(expected)) throw Error('BENCH_PROFILE_UNSAFE');
@@ -302,12 +311,12 @@ export async function launchRealBrowser(plan, { spawnBrowser = spawn, openBrowse
     if (plan.browser === 'safari') {
       ordinaryParents(plan.profileRoot);
       const { launchSafari } = await import('./safari-browser.mjs');
-      return versioned(await launchSafari(plan, { spawnBrowser, listProcesses, timeoutMs, quitMs, ownerCheck, safariBridge, restoreWait }));
+      return versioned(await launchSafari(plan, { cloud, spawnBrowser, listProcesses, timeoutMs, quitMs, ownerCheck, safariBridge, restoreWait }));
     }
     if (plan.browser === 'firefox') {
       ordinaryParents(plan.profileRoot);
       const { launchFirefox } = await import('./firefox-browser.mjs');
-      return versioned(await launchFirefox(plan, { openBrowser, listArguments, signalProcess, listProcesses, timeoutMs, stopMs, quitMs, quitBrowser, ownerCheck, profileMetadata }));
+      return versioned(await launchFirefox(plan, { cloud, openBrowser, listArguments, signalProcess, listProcesses, timeoutMs, stopMs, quitMs, quitBrowser, ownerCheck, profileMetadata }));
     }
     return versioned({ ...await startRealBrowser(plan, { spawnBrowser, timeoutMs, stopMs, copy }), ownerCheck });
   }

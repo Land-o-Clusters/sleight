@@ -1,14 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 import { BUNDLE, analyzeBundle, definesMember, engineDocs, findApp, plistString } from '../bench/compat/static.mjs';
 import { checkDownloadUrl, download, latestItem, parseAppcast, unpack, verifySignature } from '../bench/compat/feed.mjs';
-import { probeFeed, runFeed, sleightCommit, summary } from '../bench/compat-static.mjs';
+import { checkApp, exitFor, probeFeed, runFeed, sleightCommit, summary } from '../bench/compat-static.mjs';
+import { checkServerResolution } from '../bench/compat/server-resolution.mjs';
+import { resolveServer } from '../plugins/sleight/lib/legacy-engine/engine-config.mjs';
 import { recordedDocPath, recordedDocumentation } from './fixtures/engine-docs-26-1111.mjs';
 
 const fixture = name => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -74,6 +77,86 @@ test('a bundle built from the recorded engine passes every static check', t => {
   // The fixture core doc has no Workflow section (its lines are pinned by hash only), so that rewrite warns here.
   assert.deepEqual(report.results.filter(r => r.status !== 'pass').map(r => r.id), ['workflow-rewrite']);
   assert.match(report.fingerprint, /^[0-9a-f]{64}$/);
+});
+
+test('the workflow check resolves four recorded Codex cache shapes through the real launcher', t => {
+  const app = bundle(temp(t));
+  const roots = new Set();
+  const report = checkApp(app, { resolver: env => {
+    assert.deepEqual(Object.keys(env).sort(), ['CODEX_HOME', 'SLEIGHT_CHATGPT_APP']);
+    assert.equal(env.SLEIGHT_CHATGPT_APP, app);
+    assert.ok(!roots.has(env.CODEX_HOME));
+    roots.add(env.CODEX_HOME);
+    const config = join(env.CODEX_HOME, 'plugins/cache/openai-bundled/unified-computer-use/26.1103.41825/.mcp.json');
+    if (env.CODEX_HOME.endsWith('disabled-stub')) {
+      // Owner's Mac, 2026-11-11: exact entry recorded after the 2026-11-10 22:36Z plugin update.
+      assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')).mcpServers.cua_repl, {
+        command: 'node', args: [], enabled: false, enabled_tools: ['js', 'js_reset', 'turn_ended'],
+        omit_tools_from: ['code_mode', 'deferred'], startup_timeout_sec: 120, tools: { js: { output_token_limit: 25000 } }, env: [],
+      });
+    }
+    return resolveServer(env);
+  } });
+  assert.equal(roots.size, 4);
+  for (const root of roots) assert.equal(existsSync(root), false, 'private cache is removed');
+  assert.equal(report.verdict, 'pass');
+  assert.deepEqual(report.steps.filter(step => step.id.startsWith('server-resolution-')).map(step => [step.id, step.status]), [
+    ['server-resolution-no-cache', 'pass'], ['server-resolution-enabled', 'pass'],
+    ['server-resolution-disabled-stub', 'pass'], ['server-resolution-bare-command', 'pass'],
+  ]);
+});
+
+test('the workflow check fails with the real resolver reverted to its 1.5.1 stub handling', async t => {
+  const root = temp(t), app = bundle(root);
+  const launchUrl = new URL('../plugins/sleight/lib/legacy-engine/engine-config.mjs', import.meta.url);
+  const source = readFileSync(launchUrl, 'utf8');
+  const current = '!server?.command || server.enabled === false || !isAbsolute(server.command)';
+  assert.ok(source.includes(current), 'mutation must still hit the production condition');
+  // Import the actual launcher with just the 1.5.1 condition restored. Rebase imports and metadata so the temporary
+  // module keeps every production dependency, without writing into the plugin or executing its CLI entry point.
+  const broken = source.replace(current, '!server?.command')
+    .replace(/(['"])(\.\.?\/[^'"\n]+)\1/g, (_, quote, path) => JSON.stringify(new URL(path, launchUrl).href))
+    .replaceAll('import.meta.url', JSON.stringify(launchUrl.href));
+  const path = join(root, 'broken-launch.mjs');
+  writeFileSync(path, broken);
+  const { resolveServer: resolver } = await import(pathToFileURL(path).href);
+  const report = checkApp(app, { resolver });
+  assert.equal(report.verdict, 'fail');
+  assert.equal(exitFor(report.verdict), 1);
+  assert.deepEqual(report.steps.filter(step => step.status === 'fail'), [
+    { id: 'server-resolution-disabled-stub', status: 'fail', reason: 'server runtime is not an absolute path' },
+    { id: 'server-resolution-bare-command', status: 'fail', reason: 'server runtime is not an absolute path' },
+  ]);
+  t.diagnostic(summary(report));
+});
+
+test('resolution failures are bounded to one shape and publish no resolver error text', t => {
+  const app = bundle(temp(t));
+  const steps = checkServerResolution(app, { resolver: env => {
+    if (env.CODEX_HOME.endsWith('disabled-stub')) throw Error('private engine text');
+    return resolveServer(env);
+  } });
+  assert.equal(steps.filter(step => step.status === 'pass').length, 3);
+  assert.deepEqual(steps.find(step => step.status === 'fail'), {
+    id: 'server-resolution-disabled-stub', status: 'fail', reason: 'server resolution threw',
+  });
+  assert.ok(!JSON.stringify(steps).includes('private engine text'));
+});
+
+test('resolution refuses missing dependencies, runtime directories and script symlinks', t => {
+  for (const rel of [BUNDLE.node, BUNDLE.replBin, BUNDLE.nodeRepl, BUNDLE.helperInfo.split('/Contents/Info.plist')[0]]) {
+    const app = bundle(temp(t));
+    rmSync(join(app, rel), { recursive: true, force: true });
+    assert.ok(checkServerResolution(app).every(step => step.status === 'fail'), rel);
+  }
+  const directory = bundle(temp(t));
+  rmSync(join(directory, BUNDLE.node));
+  mkdirSync(join(directory, BUNDLE.node));
+  assert.ok(checkServerResolution(directory).every(step => step.status === 'fail'));
+  const linked = bundle(temp(t));
+  rmSync(join(linked, BUNDLE.replBin));
+  symlinkSync(join(linked, BUNDLE.launch), join(linked, BUNDLE.replBin));
+  assert.ok(checkServerResolution(linked).every(step => step.status === 'fail'));
 });
 test('split documentation reaches the Mac API checks and private doc export', t => {
   const dir = bundle(temp(t), { layout: 'split' });
@@ -434,4 +517,37 @@ test('--keep-docs keeps the docs and a diff in the state folder and reports only
   assert.ok(second.report.docsChangedLines > 100);
   assert.ok(existsSync(join(state, 'docs', '2.0.diff')));
   assert.equal(second.report.fingerprintChanged, true);
+});
+
+test('real hourly probe survives a launcher import failure and bundle checks report an error', t => {
+  const root = temp(t), preload = join(root, 'no-launcher.mjs'), output = join(root, 'github-output');
+  const feed = appcast([{ version: '26.1013.40934', build: '20770', url: 'https://persistent.oaistatic.com/a.zip' }]);
+  writeFileSync(preload, `import { registerHooks } from 'node:module';
+registerHooks({ load(url, context, next) {
+  if (url.endsWith('/compat/server-resolution.mjs')) throw Error('simulated unavailable node:sqlite; private detail');
+  return next(url, context);
+} });
+globalThis.fetch = async url => {
+  if (String(url) !== 'https://example.invalid/appcast.xml') throw Error('unexpected network request');
+  return new Response(${JSON.stringify(feed)});
+};
+`);
+  const invoke = args => spawnSync(process.execPath, ['--import', preload, 'bench/compat-static.mjs', ...args], {
+    cwd: new URL('..', import.meta.url), env: { ...process.env, GITHUB_OUTPUT: output },
+    encoding: 'utf8', timeout: 15000, killSignal: 'SIGKILL',
+  });
+  const probe = invoke(['--probe', '--state', join(root, 'state'), '--feed-url', 'https://example.invalid/appcast.xml']);
+  assert.equal(probe.status, 0, probe.stderr);
+  assert.equal(probe.stdout.trim(), 'changed');
+  assert.equal(readFileSync(output, 'utf8'), 'changed=true\n');
+  assert.doesNotMatch(probe.stdout + probe.stderr, /private detail/);
+  const reportPath = join(root, 'report.json');
+  const check = invoke(['--app', bundle(join(root, 'download')), '--report', reportPath]);
+  assert.equal(check.status, 2, check.stderr);
+  const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+  assert.equal(report.verdict, 'error');
+  assert.deepEqual(report.steps.filter(step => step.id === 'server-resolution'), [
+    { id: 'server-resolution', status: 'error', reason: 'launcher compatibility check is unavailable on this Node runtime' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(report) + check.stdout + check.stderr, /private detail/);
 });

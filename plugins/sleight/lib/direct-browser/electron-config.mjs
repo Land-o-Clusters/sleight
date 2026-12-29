@@ -4,7 +4,7 @@ import { platformPaths, platformJoin } from '../platform/paths.mjs';
 // as installed-config.mjs reads turbo.json: absent is null, anything unsafe is INSTALLED_CONFIG_UNSAFE. Neither tool
 // JSON, page content nor the environment can name an app here.
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { isAbsolute, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,3 +1,5 @@
+import { consentHostInputs } from '../bench/consent-host-source.mjs';
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import { assertChildStatus } from './fixtures/child-status.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,12 +13,12 @@ import { macCommandSkip } from './requirements.mjs';
 
 const options = { skip: macCommandSkip('xcrun') };
 const nonce = 'a'.repeat(64);
-const source = new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url).pathname;
 let binary;
 function run(t, flags, input) {
   if (!binary) {
-    const output = join(trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'c2-host-')))), 'consent-host');
-    const build = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), source, '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
+    const dir = trackTemp(realpathSync(mkdtempSync(join(tmpdir(), 'c2-host-'))));
+    const output = join(dir, 'consent-host');
+    const build = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), ...consentHostInputs(dir), '-o', output], { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assertChildStatus(build, 0, build.stderr); binary = output; t.diagnostic(`binaryBytes=${statSync(binary).size}`);
   }
   return spawnSync(binary, flags, { input: (Array.isArray(input) ? input : [input]).map(v => JSON.stringify(v)).join('\n') + '\n', encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
@@ -120,8 +122,9 @@ test('installed voices enumerate and speech buffer dump reports samples and CPU 
   t.diagnostic(`installedVoices=${voices.length}`);
   if (!voices.length) return t.skip('No installed system voices; buffer synthesis unverified.');
   const result = run(t, ['--narration-buffer-dump'], { say: 'I will inspect the menu.', voice: { id: voices[0].id, rate: 0.5 } });
-  assertChildStatus(result, 0, result.stderr);
+  assertChildStatus(result, 0, result.stderr + result.stdout);
   const measured = JSON.parse(result.stdout); t.diagnostic(JSON.stringify(measured));
+  assert.equal(measured.completed, true);
   assert.equal(measured.played, false); assert.ok(measured.frames > 0); assert.ok(measured.cpuMs >= 0); assert.ok(measured.wallMs > 0);
 });
 

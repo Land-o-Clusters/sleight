@@ -1,0 +1,155 @@
+Window: "Notes-662fb5b6.rtf", App: TextEdit.
+0 standard window Notes-662fb5b6.rtf, ID: _NS:31, URL: file:///private<fixture-path>, Secondary Actions: raise
+	1 scroll area ID: _NS:8, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+		2 text entry area (focused, settable) Value: Notes 662fb5b6 The amber lamp is on. Keep this line 662fb5b6., ID: First Text View, Secondary Actions: show menu
+		3 scroll bar (disabled, settable, float) Value: 0.1851851791143417, ID: _NS:24
+		4 scroll bar (disabled, settable, float) Value: 0.615384578704834, ID: _NS:27
+		5 ruler
+			6 ruler marker Value: 0, Secondary Actions: delete
+			7 ruler marker Value: 8, Secondary Actions: delete
+			8 ruler marker Value: 0, Secondary Actions: delete
+			9 ruler marker Value: 0.5, Secondary Actions: delete
+	10 container Description: Formatting
+		11 container
+			12 checkbox Description: bold, Help: Bold text, Value: 0
+			13 checkbox Description: italic, Help: Italicize text, Value: 0
+			14 checkbox Description: underline, Help: Underline text, Value: 0
+			15 checkbox Description: strikethrough, Help: Strikethrough text, Value: 0
+		16 button Description: text color, Help: Click to choose the text color, Value: Clear, Secondary Actions: Show color panel
+		17 button Description: text background color, Help: Click to choose the text background color, Value: Clear, Secondary Actions: Show color panel
+		18 pop up button Description: typeface, Help: Choose the typeface, Value: Helvetica, Secondary Actions: show menu
+		19 pop up button Description: style, Help: Choose the style, Value: Regular, Secondary Actions: show menu
+		20 combo box (collapsed, settable) Description: font size, Help: Set the font size, Value: 12, Secondary Actions: show menu, confirm
+			21 button Description: font size
+		22 container
+			23 checkbox (checked) Description: align left, Help: Align text to left, Value: 1
+			24 checkbox Description: align center, Help: Center text, Value: 0
+			25 checkbox Description: align right, Help: Align text to right, Value: 0
+			26 checkbox Description: fully justify, Help: Justify text, Value: 0
+		27 menu button Description: list style, Help: List bullets and numbering, Secondary Actions: show menu
+		28 pop up button Description: line spacing, Help: Line and paragraph spacing, Value: 1.0, Secondary Actions: show menu
+	29 close button
+	30 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	31 minimize button
+	32 menu button (disabled) Description: document actions, Secondary Actions: show menu
+	33 image Notes-662fb5b6.rtf
+	34 text Notes-662fb5b6.rtf
+35 menu bar (collapsed) ID: _NS:834, Secondary Actions: cancel
+	36 Apple
+	37 TextEdit, ID: _NS:839
+		38 menu (collapsed) ID: _NS:843, Secondary Actions: cancel
+			39 menu item (selectable, collapsed) About TextEdit, ID: _NS:212
+			40 menu item (disabled, selectable, collapsed) ID: _NS:847
+			41 menu item (selectable, collapsed) Settings…, ID: _NS:509
+			42 menu item (disabled, selectable, collapsed) ID: _NS:848
+			43 menu item (selectable, collapsed) Services (submenu, 9 items), ID: _NS:849
+			44 menu item (disabled, selectable, collapsed) ID: _NS:858
+			45 menu item (selectable, collapsed) Hide TextEdit, ID: _NS:516
+			46 menu item (selectable, collapsed) Hide Others, ID: _NS:530
+			47 menu item (disabled, selectable, collapsed) Show All, ID: _NS:536
+			48 menu item (disabled, selectable, collapsed) ID: _NS:859
+			49 menu item (selectable, collapsed) Quit TextEdit, ID: _NS:523
+			50 menu item (selectable, collapsed) Quit and Keep Windows, ID: NSAlternateQuitMenuItem
+	51 File, ID: _NS:861
+		52 menu (collapsed) ID: _NS:865, Secondary Actions: cancel
+			53 menu item (selectable, collapsed) New, ID: _NS:345
+			54 menu item (selectable, collapsed) Open…, ID: _NS:332
+			55 menu item (selectable, collapsed) Open Recent (submenu, 3 items), ID: _NS:869
+			56 menu item (disabled, selectable, collapsed) ID: _NS:878
+			57 menu item (disabled, selectable, collapsed) Close, ID: _NS:431
+			58 menu item (selectable, collapsed) Close All, ID: closeAll:
+			59 menu item (disabled, selectable, collapsed) Save, ID: _NS:359
+			60 menu item (disabled, selectable, collapsed) Save As…, ID: _NS:352
+			61 menu item (disabled, selectable, collapsed) Duplicate, ID: duplicateDocument:
+			62 menu item (disabled, selectable, collapsed) Rename…, ID: renameDocument:
+			63 menu item (disabled, selectable, collapsed) Move To…, ID: moveDocument:
+			64 menu item (selectable, collapsed) Revert To (submenu, 1 items)
+			65 menu item (disabled, selectable, collapsed) Export as PDF…, ID: _NS:705
+			66 menu item (disabled, selectable, collapsed) ID: _NS:879
+			67 menu item (selectable, collapsed) Show Properties, ID: _NS:589
+			68 menu item (disabled, selectable, collapsed) ID: _NS:880
+			69 menu item (selectable, collapsed) <<Import From Device - unlocalized>> (submenu, 0 items), ID: NSMenuItemImportFromDeviceIdentifier
+			70 menu item (disabled, selectable, collapsed)
+			71 menu item (selectable, collapsed) Share (submenu, 1 items)
+			72 menu item (disabled, selectable, collapsed) ID: _NS:886
+			73 menu item (disabled, selectable, collapsed) Page Setup…, ID: _NS:424
+			74 menu item (disabled, selectable, collapsed) Print…, ID: _NS:417
+	75 Edit, ID: _NS:887
+		76 menu (collapsed) ID: _NS:890, Secondary Actions: cancel
+			77 menu item (disabled, selectable, collapsed) Undo, ID: _NS:450
+			78 menu item (disabled, selectable, collapsed) Redo, ID: _NS:457
+			79 menu item (disabled, selectable, collapsed) ID: _NS:894
+			80 menu item (disabled, selectable, collapsed) Cut, ID: _NS:244
+			81 menu item (disabled, selectable, collapsed) Copy, ID: _NS:238
+			82 menu item (disabled, selectable, collapsed) Paste, ID: _NS:232
+			83 menu item (disabled, selectable, collapsed) Paste and Match Style, ID: _NS:582
+			84 menu item (disabled, selectable, collapsed) Delete, ID: _NS:572
+			85 menu item (disabled, selectable, collapsed) Complete, ID: _NS:225
+			86 menu item (disabled, selectable, collapsed) Select All, ID: _NS:218
+			87 menu item (disabled, selectable, collapsed) ID: _NS:895
+			88 menu item (selectable, collapsed) Insert (submenu, 3 items), ID: _NS:896
+			89 menu item (disabled, selectable, collapsed) Attach Files…, ID: _NS:786
+			90 menu item (disabled, selectable, collapsed) Link…, ID: _NS:624
+			91 menu item (disabled, selectable, collapsed) ID: _NS:903
+			92 menu item (selectable, collapsed) Find (submenu, 7 items), ID: _NS:904
+			93 menu item (disabled, selectable, collapsed)
+			94 menu item (selectable, collapsed) Spelling and Grammar (submenu, 6 items), ID: _NS:912
+			95 menu item (selectable, collapsed) Substitutions (submenu, 8 items), ID: _NS:921
+			96 menu item (selectable, collapsed) Transformations (submenu, 3 items), ID: _NS:930
+			97 menu item (selectable, collapsed) Speech (submenu, 2 items), ID: _NS:938
+			98 menu item (disabled, selectable, collapsed)
+			99 menu item (selectable, collapsed) AutoFill (submenu, 3 items), ID: _NSMenuItemAutoFillIdentifier
+			100 menu item (disabled, selectable, collapsed) Start Dictation, ID: startDictation:
+			101 menu item (selectable, collapsed) Emoji & Symbols, ID: orderFrontCharacterPalette:
+	102 Format, ID: _NS:946
+		103 menu (collapsed) ID: _NS:950, Secondary Actions: cancel
+			104 menu item (selectable, collapsed) Font (submenu, 21 items), ID: _NS:954
+			105 menu item (selectable, collapsed) Text (submenu, 12 items), ID: _NS:957
+			106 menu item (disabled, selectable, collapsed) ID: _NS:977
+			107 menu item (disabled, selectable, collapsed) Make Rich Text, ID: _NS:274
+			108 menu item (disabled, selectable, collapsed) Prevent Editing, ID: _NS:551
+			109 menu item (disabled, selectable, collapsed) Wrap to Page, ID: _NS:410
+			110 menu item (disabled, selectable, collapsed) Allow Hyphenation, ID: _NS:438
+			111 menu item (disabled, selectable, collapsed) Make Vertical Layout, ID: _NS:767
+			112 menu item (disabled, selectable, collapsed) ID: _NS:978
+			113 menu item (disabled, selectable, collapsed) List…, ID: _NS:711
+			114 menu item (disabled, selectable, collapsed) Table…, ID: _NS:717
+	115 View, ID: _NS:979
+		116 menu (collapsed) ID: _NS:983, Secondary Actions: cancel
+			117 menu item (disabled, selectable, collapsed) Show Tab Bar, ID: toggleTabBar:
+			118 menu item (disabled, selectable, collapsed) Show All Tabs, ID: toggleTabOverview:
+			119 menu item (disabled, selectable, collapsed)
+			120 menu item (selectable, collapsed) Use Dark Background for Windows, ID: _NS:811
+			121 menu item (disabled, selectable, collapsed) ID: _NS:987
+			122 menu item (disabled, selectable, collapsed) Actual Size, ID: _NS:804
+			123 menu item (disabled, selectable, collapsed) Zoom In, ID: _NS:773
+			124 menu item (disabled, selectable, collapsed) Zoom Out, ID: _NS:780
+			125 menu item (disabled, selectable, collapsed) ID: _NS:988
+			126 menu item (disabled, selectable, collapsed) Enter Full Screen, ID: _NS:798
+	127 Window, ID: _NS:989
+		128 menu (collapsed) ID: _NS:993, Secondary Actions: cancel
+			129 menu item (disabled, selectable, collapsed) Minimize, ID: _NS:476
+			130 menu item (selectable, collapsed) Minimize All, ID: miniaturizeAll:
+			131 menu item (disabled, selectable, collapsed) Zoom, ID: _NS:483
+			132 menu item (selectable, collapsed) Zoom All, ID: zoomAll:
+			133 menu item (disabled, selectable, collapsed) Fill, ID: _zoomFill:
+			134 menu item (disabled, selectable, collapsed) Center, ID: _zoomCenter:
+			135 menu item (disabled, selectable, collapsed)
+			136 menu item (selectable, collapsed) Move & Resize (submenu, 24 items)
+			137 menu item (disabled, selectable, collapsed) Full Screen Tile
+			138 menu item (disabled, selectable, collapsed) ID: _NS:997
+			139 menu item (selectable, collapsed) Bring All to Front, ID: _NS:470
+			140 menu item (selectable, collapsed) Arrange in Front, ID: alternateArrangeInFront:
+			141 menu item (disabled, selectable, collapsed) Remove Window from Set, ID: _removeWindowFromStageManagerSet:
+			142 menu item (disabled, selectable, collapsed)
+			143 menu item (disabled, selectable, collapsed) Show Previous Tab, ID: selectPreviousTab:
+			144 menu item (disabled, selectable, collapsed) Show Next Tab, ID: selectNextTab:
+			145 menu item (disabled, selectable, collapsed) Move Tab to New Window, ID: moveTabToNewWindow:
+			146 menu item (disabled, selectable, collapsed) Merge All Windows, ID: mergeAllWindows:
+			147 menu item (disabled, selectable, collapsed)
+			148 menu item (disabled, selectable, collapsed)
+			149 menu item (selectable, collapsed) Notes-662fb5b6.rtf, ID: makeKeyAndOrderFront:
+	150 Help, ID: _NS:999
+		151 menu (collapsed) ID: _NS:1003, Secondary Actions: cancel
+			152 menu item (selectable, collapsed) TextEdit Help, ID: _NS:542
+The focused UI element is 2 text entry area (focused, settable) Value: Notes 662fb5b6 The amber lamp is on. Keep this line 662fb5b6., ID: First Text View, Secondary Actions: show menu

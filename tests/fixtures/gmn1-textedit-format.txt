@@ -1,0 +1,58 @@
+Window: "Notes-688de4ab.rtf", App: TextEdit.
+0 standard window Notes-688de4ab.rtf, ID: _NS:31, URL: file:///private/var/folders/1x/q5_9hz5j3gs1fcf2z5yz477m0000gn/T/sleight-bench/2026-11-14T00-32-24-952Z/sleight-textedit-notes-table-1/Notes-688de4ab.rtf, Secondary Actions: raise
+	1 scroll area ID: _NS:8, Secondary Actions: scroll left by a page, scroll right by a page, scroll up by a page, scroll down by a page
+		2 text entry area (focused, settable) Value: Notes 688de4ab The violet lamp is on. Keep this line 688de4ab., ID: First Text View, Secondary Actions: show menu
+		3 scroll bar (disabled, settable, float) Value: 0.1851851791143417, ID: _NS:24
+		4 scroll bar (disabled, settable, float) Value: 0.615384578704834, ID: _NS:27
+		5 ruler
+			6 ruler marker Value: 0, Secondary Actions: delete
+			7 ruler marker Value: 8, Secondary Actions: delete
+			8 ruler marker Value: 0, Secondary Actions: delete
+			9 ruler marker Value: 0.5, Secondary Actions: delete
+	10 container Description: Formatting
+		11 container
+			12 checkbox Description: bold, Help: Bold text, Value: 0
+			13 checkbox Description: italic, Help: Italicize text, Value: 0
+			14 checkbox Description: underline, Help: Underline text, Value: 0
+			15 checkbox Description: strikethrough, Help: Strikethrough text, Value: 0
+		16 button Description: text color, Help: Click to choose the text color, Value: Clear, Secondary Actions: Show color panel
+		17 button Description: text background color, Help: Click to choose the text background color, Value: Clear, Secondary Actions: Show color panel
+		18 pop up button Description: typeface, Help: Choose the typeface, Value: Helvetica, Secondary Actions: show menu
+		19 pop up button Description: style, Help: Choose the style, Value: Regular, Secondary Actions: show menu
+		20 combo box (collapsed, settable) Description: font size, Help: Set the font size, Value: 12, Secondary Actions: show menu, confirm
+			21 button Description: font size
+		22 container
+			23 checkbox (checked) Description: align left, Help: Align text to left, Value: 1
+			24 checkbox Description: align center, Help: Center text, Value: 0
+			25 checkbox Description: align right, Help: Align text to right, Value: 0
+			26 checkbox Description: fully justify, Help: Justify text, Value: 0
+		27 menu button Description: list style, Help: List bullets and numbering, Secondary Actions: show menu
+		28 pop up button Description: line spacing, Help: Line and paragraph spacing, Value: 1.0, Secondary Actions: show menu
+	29 close button
+	30 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window, show menu
+	31 minimize button
+	32 menu button (disabled) Edited, Description: document actions, Secondary Actions: show menu
+	33 image Notes-688de4ab.rtf
+	34 text (disabled) —
+	35 text Notes-688de4ab.rtf
+36 menu bar (collapsed) ID: _NS:834, Secondary Actions: cancel
+	37 Apple
+	38 TextEdit, ID: _NS:839
+	39 File, ID: _NS:861
+	40 Edit, ID: _NS:887
+	41 Format, ID: _NS:946
+		42 menu (collapsed) ID: _NS:950, Secondary Actions: cancel
+			43 menu item (selectable, collapsed) Font (submenu, 21 items), ID: _NS:954
+			44 menu item (selectable, collapsed) Text (submenu, 12 items), ID: _NS:957
+			45 menu item (state unknown until opened, selectable, collapsed) ID: _NS:977
+			46 menu item (state unknown until opened, selectable, collapsed) Make Rich Text, ID: _NS:274
+			47 menu item (state unknown until opened, selectable, collapsed) Prevent Editing, ID: _NS:551
+			48 menu item (state unknown until opened, selectable, collapsed) Wrap to Page, ID: _NS:410
+			49 menu item (state unknown until opened, selectable, collapsed) Allow Hyphenation, ID: _NS:438
+			50 menu item (state unknown until opened, selectable, collapsed) Make Vertical Layout, ID: _NS:767
+			51 menu item (state unknown until opened, selectable, collapsed) ID: _NS:978
+			52 menu item (state unknown until opened, selectable, collapsed) List…, ID: _NS:711
+			53 menu item (state unknown until opened, selectable, collapsed) Table…, ID: _NS:717
+	54 View, ID: _NS:979
+	55 Window, ID: _NS:989
+	56 Help, ID: _NS:999

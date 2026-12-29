@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, rm, readdir, stat, mkdir, chmod, symlink, link, realpath, rename } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
+import { MAC_DRIVER_READ_NOTICES } from '../plugins/sleight/lib/mac-driver/protocol.mjs';
 import { createServer } from 'node:net';
 import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
@@ -13,24 +14,129 @@ import { createOwnRuntime } from '../plugins/sleight/lib/runtime-select.mjs';
 import { leaseKey } from '../plugins/sleight/lib/input-lease.mjs';
 import { macLeaseTarget } from '../plugins/sleight/lib/mac-safety.mjs';
 import { prepareMacInputRegistrar } from '../plugins/sleight/lib/mac-driver/input-registrar.mjs';
+import { batchChild, CASE_END } from './helpers/batch-child.mjs';
 
-function child(command, args, input = '', environment = {}, timeout = 180000) {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], timeout, env: { ...process.env, ...environment } });
+function startChild(command, args, environment = {}, timeout = 180000) {
+  const proc = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], timeout, env: { ...process.env, ...environment } });
+  const done = new Promise((resolve, reject) => {
     let stdout = '', stderr = '';
     proc.stdout.on('data', data => { stdout += data; });
     proc.stderr.on('data', data => { stderr += data; });
     proc.once('error', reject);
     proc.stdin.on('error', () => {});
-    proc.once('close', (code, signal) => resolve({ code, signal, stdout, stderr }));
-    proc.stdin.end(input);
+    // The fixture ends each case with a batch marker (tests/helpers/batch-child.mjs). A direct child answers without it.
+    const unmarked = text => text.replaceAll(CASE_END + '\n', '');
+    proc.once('close', (code, signal) => resolve({ code, signal, stdout: unmarked(stdout), stderr: unmarked(stderr) }));
   });
+  return input => { proc.stdin.end(input); return done; };
+}
+function child(command, args, input = '', environment = {}, timeout = 180000) {
+  return startChild(command, args, environment, timeout)(input);
 }
 
 const manual = 'AXManualAccessibility', enhanced = 'AXEnhancedUserInterface';
 const off = { [manual]: false, [enhanced]: false };
 
-test('renderer reads and restores only a leased fake application', { skip: process.platform !== 'darwin', timeout: 900000 }, async t => {
+async function backgroundRead(t, { read, hold, bundleId = 'org.mozilla.firefox', log = assert.fail, grant }) {
+  const window = { windowId: '7', pid: 42, processStart: '1.2', bundleId, app: 'Fixture', title: 'Fixture',
+    identityVerified: true, onScreen: true, minimized: false, bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const identity = { pid: window.pid, processStart: window.processStart, bundleId, token: 'fixture-token' };
+  const calls = [];
+  let held = false, id = 0, retire;
+  const driver = {
+    helperGeneration: 1, supports: method => method === 'rendererHold',
+    onRetire(listener) { retire = listener; return () => { retire = undefined; }; },
+    async request(method, params) {
+      if (method === 'resolveApp') return { app: { id: bundleId, name: window.app, pid: 42, processStart: '1.2' }, windows: [window] };
+      if (method === 'verifyWindowIdentity') return { window };
+      if (method === 'rendererRestore') {
+        calls.push('inventory');
+        return { restored: true, token: identity.token, retained: held ? 1 : 0 };
+      }
+      assert.equal(params.windowId, window.windowId);
+      assert.equal(params.processStart, window.processStart);
+      assert.deepEqual(params.args[0].lease, identity);
+      if (method === 'rendererHold') {
+        const phase = params.args[0].hold;
+        calls.push(phase);
+        held = phase === 'begin';
+        return hold?.(phase) ?? (held ? { held: true, attempted: true } : { held: false, restored: true });
+      }
+      assert.equal(method, 'getAXState');
+      calls.push(held ? 'page' : 'bare');
+      return { text: '0 standard window Fixture', truncated: false, rendererAttributeChanged: false,
+        renderer: { web: false, thin: true, complete: true }, ...await read?.(held, identity), window, readId: ++id };
+    },
+    async close() {},
+  };
+  const runtime = createOwnRuntime({ driver, rendererLog: log,
+    lease: { acquire: () => leaseKey(macLeaseTarget(window)), renew() {}, grant: () => ({ token: grant ? grant() : identity.token }),
+      renewGrant() {}, release() { calls.push('release'); }, close() {} },
+    approve: () => true, policy: () => ({ allow: true }), permissions: { app() {}, page() {}, sitesLimited: () => false },
+    targetParents: () => [1], ancestry: () => [{ pid: 500, path: '/fixture/Host' }] });
+  t.after(() => runtime.close());
+  return { calls, runtime, loseHelper() { driver.helperGeneration++; retire(); },
+    acquire: () => runtime.safety.request('getApp', { selector: 'Fixture' }),
+    again: () => runtime.safety.request('getAXState', { windowId: '7', processStart: '1.2' }) };
+}
+
+test('a leased background Firefox read returns the map walked under its own hold', async t => {
+  const row = await backgroundRead(t, { read: held => held ? { text: '0 standard window Fixture\n\t1 web area Survey' } : {} });
+  const result = await row.acquire();
+  assert.match(result.text, /web area Survey/);
+  assert.equal(result.readId, 2);
+  assert.deepEqual(row.calls, ['bare', 'begin', 'page']);
+  await row.runtime.safety.revoke(['Fixture']);
+  assert.deepEqual(row.calls, ['bare', 'begin', 'page', 'end', 'inventory', 'release']);
+});
+
+test('helper loss leaves the Firefox undo for inventory and never transfers the hold', async t => {
+  const logs = [];
+  const row = await backgroundRead(t, { log: message => logs.push(message) });
+  await row.acquire();
+  row.loseHelper();
+  assert.match(logs.join(' '), /Firefox.*restore unconfirmed.*helper/);
+  await row.runtime.safety.reset();
+  assert.deepEqual(row.calls, ['bare', 'begin', 'page', 'inventory', 'release']);
+});
+
+test('the Firefox read leaves native apps, incomplete walks, interrupts and existing chrome alone', async t => {
+  for (const options of [{ bundleId: 'org.mozilla.firefox.fake' }, { read: () => ({ renderer: { thin: true, web: false, complete: false } }) },
+    { read: () => ({ renderer: { thin: true, web: true, complete: true } }) }, { read: () => ({ personTookOver: true }) },
+    { read: () => ({ rendererAttributeChanged: undefined }) }]) {
+    const row = await backgroundRead(t, options);
+    await row.acquire();
+    assert.deepEqual(row.calls, ['bare']);
+  }
+  const row = await backgroundRead(t, { hold: () => ({ attempted: false, held: false, reason: 'chrome-visible' }) });
+  await row.acquire();
+  assert.deepEqual(row.calls, ['bare', 'begin']);
+});
+
+test('failed begin, failed walk and lease loss each end only the read’s own hold', async t => {
+  for (const failure of ['begin', 'walk', 'lease']) {
+    let token = 'fixture-token';
+    const row = await backgroundRead(t, { grant: () => token, hold(phase) {
+      if (phase !== 'begin') return;
+      if (failure === 'begin') throw Error('lost begin');
+      if (failure === 'lease') token = 'changed';
+    }, read(held) { if (held) throw Error('failed walk'); } });
+    await assert.rejects(row.acquire(), failure === 'lease' ? { code: 'LEASE_REFUSED' } : /lost begin|failed walk/);
+    assert.deepEqual(row.calls, ['bare', 'begin', ...failure === 'walk' ? ['page'] : [], 'end']);
+  }
+});
+
+test('an unconfirmed Firefox restore is reported and prevents a second enable', async t => {
+  const logs = [];
+  const row = await backgroundRead(t, { log: line => logs.push(line), hold: phase =>
+    phase === 'end' ? { restored: false, reason: 'restore-unconfirmed' } : { attempted: true, held: false } });
+  await row.acquire();
+  await row.again();
+  assert.deepEqual(row.calls, ['bare', 'begin', 'end', 'bare']);
+  assert.match(logs.join(' '), /restore unconfirmed.*restore-unconfirmed/);
+});
+
+test('renderer reads and restores only a leased fake application', { skip: process.platform !== 'darwin', timeout: 1800000 }, async t => {
   const root = trackTemp(await mkdtemp(join(await realpath(tmpdir()), 'sleight-renderer-test-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const harness = await readFile(new URL('./fixtures/mac-driver-renderer.swift', import.meta.url), 'utf8');
@@ -50,6 +156,7 @@ test('renderer reads and restores only a leased fake application', { skip: proce
   composed = composed.replaceAll('AXUIElementSetAttributeValue(', 'rendererFixtureAXWrite(');
   composed = composed.replaceAll('fsync(directory)', 'rendererFixtureDirectorySync(directory)');
   replaceOnce('private var handlers: [String: Handler] = [:]', 'var handlers: [String: Handler] = [:]');
+  replaceOnce('private var holds: [String: (window: DriverBoundWindow?', 'var holds: [String: (window: DriverBoundWindow?');
   replaceOnce('let result = proc_pidinfo(', 'let result = rendererFixturePIDInfo(');
   replaceOnce('openat(directory, name,', 'rendererFixtureOpenat(directory, name,');
   replaceOnce('openat(directory, temporary,', 'rendererFixtureSaveOpenat(directory, temporary,');
@@ -62,16 +169,51 @@ test('renderer reads and restores only a leased fake application', { skip: proce
   assert.equal(compile.code, 0, `compiler signal ${compile.signal}: ${compile.stderr}`);
   if (compile.stderr) t.diagnostic(compile.stderr);
   t.diagnostic(`renderer fixture binary ${(await stat(binary)).size} bytes`);
+  // One fixture process runs the run() cases (tests/helpers/batch-child.mjs). A case with a runtime directory has its
+  // own environment, so it starts its own process. Direct child() runs stay one process each.
+  const fixtureProcess = batchChild(binary);
+  t.after(() => fixtureProcess.closeAsync());
   async function run(input = {}) {
     const stateDirectory = input.stateDirectory ?? await mkdtemp(join(root, 'state-'));
-    const result = await child(binary, [], JSON.stringify({ stateDirectory,
+    const environment = input.runtimeDirectory || input.startup ? { SLEIGHT_RENDERER_FIXTURE_RUNTIME: stateDirectory } : undefined;
+    const result = await fixtureProcess.runAsync([], JSON.stringify({ stateDirectory,
       // Inventory cases model a flag still enabled after the write.
       ...input.recoverOnly || input.armProcesses ? { attributes: { [manual]: true, [enhanced]: true } } : {}, ...input }) + '\n',
-      input.runtimeDirectory || input.startup ? { SLEIGHT_RENDERER_FIXTURE_RUNTIME: stateDirectory } : {});
-    assert.equal(result.code, 0, result.stderr);
+      { timeout: 180000, maxBuffer: 64 << 20, env: environment && { ...process.env, ...environment } });
+    // registerRenderer's handlers capture their runtime (wire and health cases), so its restore store and the store's
+    // directory lock live as long as the process. The process ends after such a case, so a later case or child takes
+    // that lock as it would after a fresh process (without this, 2 same-directory subtests failed in TN2's smoke run).
+    if (input.wire || input.health) await fixtureProcess.closeAsync();
+    assert.equal(result.status, 0, result.stderr);
     return input.liveAssistiveStates ? JSON.parse(result.stdout) : { ...JSON.parse(result.stdout), stateDirectory };
   }
   const wireLease = { pid: 42, processStart: '1.2', bundleId: 'test.fixture', token: 'fixture-token' };
+  await t.test('reading during an owned hold never inventories its undo as a crash', async () => {
+    const bundleID = 'org.mozilla.firefox';
+    const result = await run({ wire: true, wireLease: { ...wireLease, bundleId: bundleID }, bundleID, firefoxChrome: true });
+    assert.equal(result.error, undefined);
+    assert.deepEqual(result.records, []);
+    assert.equal(result.canActivate, true);
+    assert.equal(result.recoveryReport.retained, 0);
+  });
+  await t.test('the Firefox hold exposes the fake renderer page, field and button on consecutive reads', async t => {
+    const row = await backgroundRead(t, { read: async (held, lease) => {
+      const state = await run({ wire: true, wireLease: lease, bundleID: lease.bundleId, firefoxChrome: held, menu: true });
+      assert.equal(state.error, undefined);
+      assert.deepEqual(state.writes, []);
+      assert.deepEqual(state.renderer, { web: held, thin: !held, complete: true });
+      return state;
+    } });
+    for (const read of [row.acquire, row.again]) {
+      const result = await read();
+      assert.match(result.text, /web area.*Survey/);
+      assert.match(result.text, /text field.*Email/);
+      assert.match(result.text, /button.*Continue/);
+    }
+    assert.deepEqual(row.calls, ['bare', 'begin', 'page', 'page']);
+    await row.runtime.safety.endTurn();
+    assert.deepEqual(row.calls, ['bare', 'begin', 'page', 'page', 'end', 'inventory', 'release']);
+  });
   await t.test('renderer verdict exposes web roles and completeness without enabling an attribute', async () => {
     for (const webRenderer of [false, true]) {
       const row = await run({ adapter: true, webRenderer, field: false, nodes: 30, growTree: true, attributes: off });
@@ -130,7 +272,7 @@ test('renderer reads and restores only a leased fake application', { skip: proce
     const result = await run({ wire: true, combined: true, attributes: off, growTree: true });
     assert.equal(result.error, undefined); assert.equal(result.elements, 509);
     assert.equal(result.rendererAttributeChanged, true);
-    assert.equal(result.screenshot.mimeType, 'image/png'); assert.equal(result.capture.status, 'ok');
+    assert.equal(result.screenshot.mimeType, 'image/jpeg'); assert.equal(result.capture.status, 'ok');
     assert.deepEqual(result.writes, [[manual, true], [manual, false]]);
   });
   await t.test('a matching lease on a complete tree reports no attribute change', async () => {
@@ -251,11 +393,15 @@ test('renderer reads and restores only a leased fake application', { skip: proce
     } else if (kind === 'socket') {
       const server = createServer();
       // A short owned socket path avoids macOS's sockaddr_un length limit.
-      const socketPath = join(await mkdtemp('/tmp/rt10e-sock-'), 's');
-      t.after(() => rm(socketPath.substring(0, socketPath.lastIndexOf('/')), { recursive: true, force: true }));
-      await new Promise((resolve, reject) => { server.once('error', reject); server.listen(socketPath, resolve); });
-      t.after(() => new Promise(resolve => server.close(resolve)));
-      await rename(socketPath, file);
+      const socketDirectory = await mkdtemp('/tmp/rt10e-sock-');
+      const socketPath = join(socketDirectory, 's');
+      try {
+        await new Promise((resolve, reject) => { server.once('error', reject); server.listen(socketPath, resolve); });
+        await rename(socketPath, file);
+      } finally {
+        if (server.listening) await new Promise(resolve => server.close(resolve));
+        await rm(socketDirectory, { recursive: true, force: true });
+      }
     } else if (kind === 'fifo') {
       const made = await child('/usr/bin/mkfifo', ['-m', '600', file]);
       assert.equal(made.code, 0, made.stderr);
@@ -325,7 +471,7 @@ test('renderer reads and restores only a leased fake application', { skip: proce
       bounds: { x: 0, y: 0, width: 100, height: 100 } };
     delete fakeWindow.token;
     const requests = [], reports = [];
-    let releases = 0, restarts = 0, actions = 0;
+    let releases = 0, restarts = 0, actions = 0, restoreChild;
     const driver = {
         async ping() { return { build: 'a'.repeat(64), methods: ['localTool'] }; },
         async request(method, params) {
@@ -339,7 +485,11 @@ test('renderer reads and restores only a leased fake application', { skip: proce
           }
           const input = { stateDirectory, liveUnknownAssistive: true, persistentApp: true };
           if (method === 'rendererRestore') {
-            const result = await run({ ...input, restoreFresh: true, restoreLease: params.args[0].lease });
+            const send = restoreChild;
+            restoreChild = undefined;
+            const reply = await send(JSON.stringify({ ...input, restoreFresh: true, restoreLease: params.args[0].lease }) + '\n');
+            assert.equal(reply.code, 0, reply.stderr);
+            const result = JSON.parse(reply.stdout);
             assert.equal(result.error, undefined); assert.deepEqual(result.writes, []);
             assert.equal(result.leaseEnd.restored, true); assert.equal(result.leaseEnd.retained, 1);
             assert.equal(result.leaseEnd.recovery.failed, 0); reports.push(result.leaseEnd);
@@ -372,13 +522,18 @@ test('renderer reads and restores only a leased fake application', { skip: proce
         const action = await runtime.localServices.localTools.call('select_window', { app: 'Fixture', title: 'Fixture' },
           async () => true, undefined, { appId: 'test.fixture' });
         assert.notEqual(action.isError, true);
+        // The leased helper already exists when production starts its two-second undo deadline.
+        restoreChild = startChild(binary, []);
         await runtime.safety.endTurn();
         assert.equal(releases, turn + 1);
       }
       assert.equal(restarts, 0); assert.equal(actions, 2); assert.equal(reports.length, 2);
       assert.equal(requests.filter(method => method === 'getAXState').length, 4);
       assert.equal((await readdir(join(stateDirectory, 'renderer-restore'))).filter(name => name.endsWith('.json')).length, 1);
-    } finally { await runtime.close(); }
+    } finally {
+      if (restoreChild) await restoreChild('');
+      await runtime.close();
+    }
   });
   for (const unavailable of ['held-lock', 'invalid-directory']) await t.test(`${unavailable} permits two real runtime turn endings`, async () => {
     const stateDirectory = await mkdtemp(join(root, 'unavailable-wiring-'));
@@ -1016,6 +1171,76 @@ test('renderer reads and restores only a leased fake application', { skip: proce
     const result = await run({ attributes: off, remaining: 2.4 });
     assert.deepEqual(result.writes, []); assert.deepEqual(result.waits, []); assert.equal(result.walks, 2);
   });
+  // chromium2: a browser's own rows include its address field (field: true), so the thin-tree recovery never ran for one.
+  const browser = { adapter: true, attributes: off, field: true, chromium: true };
+  const { noPage, noFocus } = MAC_DRIVER_READ_NOTICES;
+  const pageEvents = result => result.events.filter(event => event === 'ask' || event.startsWith('page-wait:'));
+  await t.test('a Chromium window without its page is asked for its role and read again when the page arrives', async () => {
+    const result = await run({ ...browser, pageArrives: 0.4 });
+    assert.equal(result.error, undefined);
+    assert.deepEqual(pageEvents(result), ['ask', 'page-wait:2.0']);
+    assert.equal(result.readId, 2); assert.match(result.text, /web area Page/);
+    assert.deepEqual(result.renderer, { web: true, thin: false, complete: true });
+    assert.doesNotMatch(result.text, /no web page/); assert.equal(result.truncated, false);
+    assert.equal(result.rendererNotes, undefined); assert.deepEqual(result.writes, []); assert.equal(result.clock, 0.4);
+  });
+  await t.test('a page that does not arrive leaves a cut read of the window as it is after the wait', async () => {
+    const result = await run(browser);
+    assert.equal(result.error, undefined);
+    assert.deepEqual(pageEvents(result), ['ask', 'page-wait:2.0']);
+    assert.equal(result.readId, 2, 'walked again after the wait');
+    assert.deepEqual(result.renderer, { web: false, thin: false, complete: false });
+    assert.ok(result.text.endsWith(`\n${noPage}\n${noFocus}`), result.text); assert.equal(result.truncated, true); assert.equal(result.receipt.truncationReason, 'page-missing');
+    assert.deepEqual(result.receipt.truncationCounts, { 'page-missing': 1 });
+    assert.equal(result.rendererNotes, undefined); assert.deepEqual(result.writes, []);
+  });
+  await t.test('the wait leaves the walk after it 2.5 s of the read', async () => {
+    assert.deepEqual(pageEvents(await run({ ...browser, remaining: 3 })), ['ask', 'page-wait:0.5']);
+  });
+  await t.test('a read with a depth limit says that there is no page only when it saw the whole window', async () => {
+    const whole = await run({ ...browser, depth: 1 }), cut = await run({ ...browser, depth: 0 });
+    assert.ok(whole.text.endsWith(`\n${noPage}\n${noFocus}`), whole.text); assert.equal(whole.truncated, false);
+    assert.doesNotMatch(cut.text, /no web page/); assert.equal(cut.truncated, true);
+    for (const result of [whole, cut]) assert.deepEqual(pageEvents(result), ['ask'], 'and never waits');
+  });
+  await t.test('only a window known to be something else has no page to miss', async () => {
+    const page = async subrole => JSON.parse((await child(binary, [], JSON.stringify({ pageDecision:
+      { AXRole: 'AXWindow', ...subrole && { AXSubrole: subrole } } }) + '\n')).stdout);
+    assert.deepEqual(await page('AXStandardWindow'), { lacksPage: true });
+    assert.deepEqual(await page('AXDialog'), { lacksPage: false });
+    assert.deepEqual(await page(), { lacksPage: true }, 'an unknown subrole');
+    assert.deepEqual(await page({ axError: -25204 }), { error: 'AX_UNAVAILABLE' }, 'a fault fails the read');
+  });
+  await t.test('a page that is already there costs the question and no wait', async () => {
+    const result = await run({ ...browser, field: false, webRenderer: true, attributes: {} });
+    assert.deepEqual(pageEvents(result), ['ask']); assert.equal(result.renderer.web, true);
+  });
+  await t.test('an app without Chromium is never asked and never waits', async () => {
+    const result = await run({ ...browser, chromium: false });
+    assert.deepEqual(pageEvents(result), []); assert.equal(result.readId, 1); assert.equal(result.renderer.complete, true);
+    assert.doesNotMatch(result.text, /no web page/); assert.equal(result.truncated, false);
+  });
+  await t.test('Chromium is recognised by the data its framework ships, whatever the names', async () => {
+    const app = async (name, file) => {
+      const path = join(root, name + '.app');
+      await mkdir(join(path, 'Contents/Frameworks', dirname(file)), { recursive: true });
+      await writeFile(join(path, 'Contents/Frameworks', file), '');
+      const result = await child(binary, [], JSON.stringify({ shipsChromium: path }) + '\n');
+      return JSON.parse(result.stdout).shipsChromium;
+    };
+    assert.equal(await app('Dia', 'ArcCore.framework/Resources/icudtl.dat'), true);
+    assert.equal(await app('Sparkle', 'Sparkle.framework/Resources/Info.plist'), false);
+    assert.equal(await app('Loose', 'icudtl.dat'), false);
+  });
+  await t.test('Gecko is recognised by its engine library, whatever the app is called', async () => {
+    const app = async (name, file) => {
+      const path = join(root, name + '.app');
+      await mkdir(join(path, 'Contents/MacOS'), { recursive: true });
+      await writeFile(join(path, 'Contents/MacOS', file), '');
+      return JSON.parse((await child(binary, [], JSON.stringify({ shipsGecko: path }) + '\n')).stdout).shipsGecko;
+    };
+    assert.deepEqual([await app('Fox', 'XUL'), await app('Plain', 'plain')], [true, false]);
+  });
   await t.test('the core adapter binds the lease and retains only the final tree element map', async () => {
     const result = await run({ adapter: true, attributes: off });
     assert.equal(result.error, undefined); assert.equal(result.readId, 3);
@@ -1040,6 +1265,38 @@ test('renderer reads and restores only a leased fake application', { skip: proce
   await t.test('default providers in fixture mode never access a real AX application', async () => {
     const result = await run({ adapter: true, attributes: off, defaultProviders: true });
     assert.equal(result.readId, 2); assert.deepEqual(result.writes, []); assert.deepEqual(result.waits, []);
+  });
+  await t.test('a small page with a nested control needs neither application attribute', async () => {
+    for (const attributes of [off, { [enhanced]: false }, { [manual]: true, [enhanced]: true }]) {
+      const result = await run({ wire: true, webControl: true, attributes, fail: 'both-setters' });
+      assert.equal(result.error, undefined);
+      assert.match(result.text, /button Continue/);
+      assert.equal(result.renderer.web, true);
+      assert.equal(result.truncated, false);
+      assert.deepEqual(result.writes, []);
+      assert.deepEqual(result.waits, []);
+      assert.deepEqual(result.records, []);
+      assert.deepEqual(result.attributes, attributes);
+      assert.ok(!result.events.some(e => /^(arm|settable|read):/.test(e)));
+    }
+  });
+  await t.test('a control outside the page cannot hide a failed undo or authorize recovery', async () => {
+    const stateDirectory = await mkdtemp(join(root, 'thin-cleanup-'));
+    const result = await run({ stateDirectory, wire: true, webControl: false,
+      attributes: { [enhanced]: false }, fail: 'both-setters' });
+    assert.equal(result.error, 'DRIVER_INTERNAL');
+    assert.equal(result.unhealthy, true);
+    assert.deepEqual(result.writes, [[enhanced, true], [enhanced, false]]);
+    assert.equal(result.attributes[enhanced], true);
+    assert.equal(result.records.length, 1);
+    const live = await run({ stateDirectory, recoverOnly: true });
+    assert.deepEqual(live.records, result.records);
+    assert.equal(live.canActivate, false);
+    assert.deepEqual(live.writes, []);
+    const gone = await run({ stateDirectory, recoverOnly: true, exited: true });
+    assert.equal(gone.recoveryReport.pruned, 1);
+    assert.deepEqual(gone.records, []);
+    assert.deepEqual(gone.writes, []);
   });
   await t.test('the adapter passes a generic web role to the Enhanced gate', async () => {
     const result = await run({ adapter: true, attributes: off, webRenderer: true });

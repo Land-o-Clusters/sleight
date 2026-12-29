@@ -235,16 +235,22 @@ test('duplicate replies do not retain additional events', () => {
   assert.equal(journal.events.length, 2);
 });
 
-test('default receipts keep only title length and a scrubbed file URL basename', () => {
-  const journal = new TurnJournal({ ownerNames: ['Test Owner', 'test-owner'] });
+for (const visible of [false, true]) test('the file URL basename follows title redaction, visible=' + visible, () => {
+  const journal = new TurnJournal({ ownerNames: ['Test Owner', 'test-owner'], ...visible ? { redactTitles: false } : {} });
   const output = `Window: "Test Owner playing chess", App: Chess.\nURL: file://${MAC_USERS}test-owner/private/Test%20Owner%20notes.txt\n0 window`;
   journal.request(request(1, 'let app = await cua.getApp("Chess")')); journal.reply(reply(1, output));
   journal.request(request(2, 'await app.click(1)')); journal.reply(reply(2, output));
   const receipt = journal.finish({ review: true });
-  assert.deepEqual(receipt.calls[1].window, { redacted: true, length: 24 });
-  assert.equal(receipt.calls[1].document, '[owner] notes.txt');
-  assert.equal(receipt.windows[0].document, '[owner] notes.txt');
-  assert.doesNotMatch(JSON.stringify(receipt), /Test Owner|test-owner|playing chess|private/);
+  if (visible) {
+    assert.equal(receipt.calls[1].document, '[owner] notes.txt');
+    assert.equal(receipt.windows[0].document, '[owner] notes.txt');
+  } else {
+    assert.deepEqual(receipt.calls[1].window, { redacted: true, length: 24 });
+    for (const item of [receipt.calls[1], receipt.windows[0]])
+      assert.deepEqual(item.document, { redacted: true, length: 'Test Owner notes.txt'.length });
+    assert.doesNotMatch(JSON.stringify(receipt), /playing chess|notes\.txt/);
+  }
+  assert.doesNotMatch(JSON.stringify(receipt), /Test Owner|test-owner|private/);
 });
 
 test('typed characters are length markers; named keys and command shortcuts stay', () => {

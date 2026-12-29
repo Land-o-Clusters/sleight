@@ -18,7 +18,7 @@ function headless(sources) {
     'DriverInput.cs': sources['DriverInput.cs']
       .replaceAll('GetWindowThreadProcessId(hwnd, out pid);', 'LifecycleReviewChecks.Thread(hwnd, out pid);')
       .replaceAll('GetWindowThreadProcessId(window.InputRoot, out pid);', 'LifecycleReviewChecks.Thread(window.InputRoot, out pid);')
-      .replace('thread == 0 ? 0 : pid, IsChild, handle => DriverInventory.Observe(handle)',
+      .replace('thread == 0 ? 0 : pid, IsChild, DriverInventory.Bindings.Bound',
         'thread == 0 ? 0 : pid, LifecycleReviewChecks.Child, handle => LifecycleReviewChecks.Observe(handle)')
       .replace('GetGUIThreadInfo(thread, ref info)', 'LifecycleReviewChecks.Gui(ref info.Focus)'),
     'DriverInventory.cs': inventory.replace(body(inventory, 'internal DriverTopology()'), '\n        callback = OnEvent; pump = null;\n')

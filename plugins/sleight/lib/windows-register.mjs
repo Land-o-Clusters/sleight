@@ -1,15 +1,15 @@
 // Gated Windows diagnostic. A checkout edits its source manifest; plugin updates replace cached edits.
-import { readFileSync, writeFileSync, lstatSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
+import { readFileSync, lstatSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { win32 } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { execFileSync } from 'node:child_process';
 import { win32Environment } from './platform/paths.mjs';
 import { windowsSettingsRefusal } from './windows-settings.mjs';
 
 export function windowsManifest(manifest, { root, node, version = process.versions.node } = {}) {
   if (manifest?.name !== 'sleight' || !manifest.mcpServers?.computer ||
-      !/^\d+\.\d+\.\d+$/.test(version) || Number(version.split('.')[0]) < 24 ||
+      !/^\d+\.\d+\.\d+$/.test(version) || Number(version.split('.')[0]) < 25 ||
       [root, node].some(value => typeof value !== 'string' || !/^[A-Za-z]:[\\/]/.test(value) || /[\x00-\x1f]/.test(value)) ||
       win32.basename(node).toLowerCase() !== 'node.exe') throw Error('WINDOWS_REGISTRATION_INVALID');
   return { ...manifest, mcpServers: { ...manifest.mcpServers, computer: {
@@ -42,16 +42,12 @@ export async function registerWindowsPlugin({ platform = process.platform, root 
     if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 ||
         realpathSync.native(file).toLowerCase() !== win32.normalize(file).toLowerCase()) throw Error('WINDOWS_REGISTRATION_UNSAFE');
     const manifest = windowsManifest(JSON.parse(readFileSync(file, 'utf8')), { root, node });
-    const temp = file + '.' + randomBytes(8).toString('hex') + '.tmp';
-    try {
-      writeFileSync(temp, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
-      renameSync(temp, file);
-    } finally { try { unlinkSync(temp); } catch {} }
+    writeFileAtomic(file, JSON.stringify(manifest, null, 2) + '\n');
     out('Registered this sleight copy for Windows diagnosis. Start a new Claude Code session. Plugin updates replace this edit.\n');
     return 0;
   } catch (error) {
     out(error.message === 'WINDOWS_REGISTRATION_INVALID'
-      ? 'Registration refused: use Node 24 or later and an absolute Windows plugin folder.\n'
+      ? 'Registration refused: use Node 25 or later and an absolute Windows plugin folder.\n'
       : 'Registration refused: the Node location or plugin manifest is unsafe or unreadable. Use a regular node.exe in Program Files, outside a project and with no reparse points.\n');
     return 1;
   }

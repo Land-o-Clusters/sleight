@@ -1,3 +1,4 @@
+import { assertCurrent } from './fixtures/legacy-read.mjs';
 import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -227,11 +228,11 @@ function menuFixture(body) {
   const state = createMacReadState(), calls = [];
   const cua = createCua({ platform: 'darwin', write() {}, emitImage() {}, async request(method, params) {
     if (method === 'getApp' || method === 'getAXState') {
-      const reply = { window, text: tree, readId: readId++, truncated: false };
+      const reply = { window, text: tree, readId: readId++, truncated: false, [Symbol.for('sleight.rowKeys')]: () => [[1,2]] };
       const snapshot = state.read(reply); state.endCell([{ type: 'text', text: tree }], [snapshot]);
       return reply;
     }
-    state.assertCurrent(method, params, 'fixture-cell');
+    assertCurrent(state, method, params, 'fixture-cell');
     calls.push({ method, params });
     return { window, delivery: 'sent-unverified', retry: 'read-first' };
   } });
@@ -269,7 +270,7 @@ test('menu Paste reads the clipboard and neutral labels retain their action path
 });
 
 test('clipboard guard uses current labels, descriptions and values but ignores unrelated metadata', async () => {
-  for (const body of ['button, Description: Copy Link', 'button, Value: Cut', 'button (focused) Copy']) {
+  for (const body of ['button Neutral, Description: Copy Link', 'button Neutral, Value: Cut', 'button (focused) Copy']) {
     const f = menuFixture(body), app = await f.cua.getApp('Editor');
     await assert.rejects(app.click(1), { code: 'ACTION_UNSUPPORTED', delivery: 'not-sent' });
     assert.equal(f.calls.length, 0);

@@ -45,8 +45,8 @@ export function tabProbeRefusal(expected, observed, since, now, transition = fal
   try { verifyWindowIdentity(transition ? { ...expected, title: observed?.title, url: observed?.url } : expected, observed); } catch { return 'identity-mismatch'; }
   if (observed.windowNumber !== expected.windowNumber) return 'window-number-changed';
   if (observed.headerMatches !== 1 || observed.windowSubrole !== 'AXStandardWindow') return 'ambiguous-header';
-  if (!Number.isFinite(observed.hidIdleSeconds) || observed.hidIdleSeconds <= 0 ||
-      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.hidIdleSeconds < (now - since) / 1000) return 'hid-input';
+  if (!Number.isFinite(observed.targetQuietSeconds) || observed.targetQuietSeconds <= 0 ||
+      !Number.isFinite(since) || !Number.isFinite(now) || now < since || observed.targetQuietSeconds < (now - since) / 1000) return 'person-active';
   const was = expected.nativeIdentity.chrome, current = observed.chrome;
   if (tabChromeRefusal(was) || tabChromeRefusal(current)) return 'incomplete-chrome';
   if (was.group !== current.group || was.addressField !== current.addressField) return 'chrome-replaced';

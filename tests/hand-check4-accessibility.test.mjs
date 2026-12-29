@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,7 +35,7 @@ if args == ["--native-geometry-selftest"] {
     emit(sample(1000, status, [], [], nil, [ax])); exit(0)
 }`);
     writeFileSync(main, source);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(root, 'modules'), main, '-o', binary],
       { encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     assertChildStatus(built, 0, built.stderr);
     const rejected = [{ pid: 99 }, { title: 'Person stand-in' }, { identifier: 'other' }, { role: 'AXButton' },

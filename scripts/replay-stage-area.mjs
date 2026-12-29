@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installStageCharacter, replayStageSequence } from '../bench/hand/stage-live.mjs';
+import { cursorTestFlags, readConsentHostSource } from '../bench/consent-host-source.mjs';
 import { liveFixtureWorld, savedSampleCounts } from '../bench/hand/legacy-stage-world-check.mjs';
 import { stageTraceFigures, stageReplayReceipt, stageReplayLines, compareStageReplay } from '../bench/hand/stage-trace.mjs';
 import { auditStageTrace } from '../tests/fixtures/stage-stateful-fuzz.mjs';
@@ -16,13 +17,12 @@ export function areaReplaySamples(rows, times) {
 }
 export async function replayStageArea({ baseline, study, receipts, output }) {
   mkdirSync(output, { recursive: true });
-  const current = readFileSync(new URL('../plugins/sleight/lib/direct-browser/native/consent-host.swift', import.meta.url), 'utf8');
-  const sources = { before: readFileSync(baseline, 'utf8'), after: current };
+  const sources = { before: readConsentHostSource(baseline), after: readConsentHostSource() };
   const result = { windowsCreated: 0, captures: 0, liveRun: false, sources: {}, basic: [], recorded: [] };
   const build = (name, source) => {
     const file = join(output, name + '.swift'), binary = join(output, name);
     writeFileSync(file, source); result.sources[name] = hash(source);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', join(output, 'modules'), file, '-o', binary],
+    const built = spawnSync('/usr/bin/xcrun', ['swiftc', ...cursorTestFlags, '-module-cache-path', join(output, 'modules'), file, '-o', binary],
       { encoding: 'utf8', timeout: 600000, killSignal: 'SIGKILL' });
     assert.equal(built.status, 0, built.stderr); return binary;
   };

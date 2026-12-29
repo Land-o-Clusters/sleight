@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const script = readFileSync(new URL('../plugins/sleight/lib/handle-selection-window.js', import.meta.url), 'utf8');
+const script = readFileSync(new URL('../plugins/sleight/lib/legacy-engine/handle-selection-window.js', import.meta.url), 'utf8');
 function census(lengths, options = {}) {
   const list = values => ({ count: values.length, objectAtIndex: i => values[i] });
   const text = length => ({ AXRole: 'AXTextArea', AXSelectedTextRange: length == null ? undefined : { description: `location:0 length:${length}` } });

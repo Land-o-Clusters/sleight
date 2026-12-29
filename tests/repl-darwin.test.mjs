@@ -3,19 +3,24 @@ import { replWorkerSkip } from './fixtures/repl-requirement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as api from '../plugins/sleight/lib/repl/client.mjs';
 import { formatMacDriverError } from '../plugins/sleight/lib/mac-driver/errors.mjs';
 import { readCode, guardedCode, windowFromText } from '../plugins/sleight/lib/document-scope.mjs';
 import { MAC_HANDLE_LINE } from '../plugins/sleight/lib/repl/cua.mjs';
+import { skillRules } from '../plugins/sleight/lib/skill-rules.mjs';
+import { MAC_GLIDE_DOCS, MAC_REPL_DOCS } from '../plugins/sleight/lib/repl/docs.mjs';
 
 const text = result => result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
-const docs = () => readFileSync(new URL('../plugins/sleight/lib/repl/docs-mac.md', import.meta.url), 'utf8');
+const rules = () => api.MAC_FIRST_GUIDE;
+// gturns1: the default arm ships a curated reference again; the direct arm ships none.
+const docs = () => MAC_REPL_DOCS === null ? [] : [MAC_REPL_DOCS];
 const window = { windowId: '101', pid: 120, processStart: '1700000000:123456', bundleId: 'com.example.Editor',
   app: 'TextEdit', title: 'Draft', identityVerified: true,
   bounds: { x: 20, y: 30, width: 800, height: 600 }, onScreen: true, minimized: false };
 const tree = 'Window: "Draft", App: TextEdit.\n0 standard window Draft\n\t1 text field Name, ID: name';
+const airportScroll = 'await app.scroll(68, "down", { pixels: 400 });';
+const pickListAdvice = 'Try app.pickFromList.';
 function fixture(t, options = {}) {
   assert.equal(typeof api.createReplClient, 'function', 'shared client factory exists');
   const requests = [], workers = [], forks = [];
@@ -30,6 +35,9 @@ function fixture(t, options = {}) {
       if (['getApp', 'getAXState', 'getAXStateAndScreenshot'].includes(method)) return { window, text: tree, readId: ++readId, truncated: false,
         ...(method === 'getAXStateAndScreenshot' ? { screenshot: { data: 'iVBORw0KGgo=', mimeType: 'image/png' } } : {}) };
       if (method === 'getScreenshot') return { window, screenshot: { data: 'iVBORw0KGgo=', mimeType: 'image/png' } };
+      if (method === 'setValue' && options.uncommittedName) return { window, delivery: 'sent-unverified', retry: 'read-first',
+        valueVerified: false, valueReadback: 'uncommitted',
+        note: 'The field value was written. The app has yet to commit the name. Rename its list row with app.fill(<row>, "<name>").' };
       return { window, delivery: 'sent-unverified', retry: 'read-first' };
     },
     async restart() { restarts++; }, async close() { closes++; },
@@ -40,6 +48,28 @@ function fixture(t, options = {}) {
   t.after(() => repl.close());
   return { repl, requests, workers, forks, js: code => repl.execute({ code }), restarts: () => restarts, closes: () => closes };
 }
+
+test('a name write without a commit reaches the model as unverified without echoing the requested name', { skip: replWorkerSkip }, async t => {
+  const { js, requests } = fixture(t, { uncommittedName: true });
+  await js('let app = await cua.getApp("TextEdit");');
+  const result = text(await js('await app.setValue(1, "example-private-name.txt");'));
+  assert.match(result, /sent, unverified/);
+  assert.match(result, /The field value was written\. The app has yet to commit the name\./);
+  assert.ok(result.includes('app.fill(<row>, "<name>")'));
+  assert.doesNotMatch(result, /sent, verified|example-private-name/);
+  assert.equal(requests.filter(row => row.method === 'setValue').length, 1);
+});
+
+test('GLV4 Firefox travel repeated numbered airport scrolls suggest the named picker', { skip: replWorkerSkip }, async t => {
+  const { js, requests } = fixture(t);
+  await js('let app = await cua.getApp("Firefox");');
+  const result = await js(airportScroll.repeat(3));
+  assert.match(text(result), /3 requests arrived/);
+  assert.ok(text(result).includes(pickListAdvice));
+  assert.equal(requests.filter(row => row.method === 'scroll').length, 3);
+  assert.ok(!text(await js(airportScroll)).includes(pickListAdvice));
+  assert.ok(!text(await js(airportScroll + airportScroll.replace('68', '69') + airportScroll)).includes(pickListAdvice));
+});
 
 test('darwin runs the 12 WDR2 call forms through one persistent restricted worker', { skip: replWorkerSkip }, async t => {
   const { js, requests, workers } = fixture(t);
@@ -61,18 +91,19 @@ test('darwin runs the 12 WDR2 call forms through one persistent restricted worke
     const result = await js(code);
     assert.equal(result.isError, error, `form ${index + 1}: ${text(result)}`);
     if (expected) assert.match(text(result), expected, `form ${index + 1}`);
-    assert.equal(result.content.some(item => item.text === docs()), index === 0);
+    assert.ok(!result.content.some(item => item.text === ''));
+    assert.equal(result.content.filter(item => /^## Computer Use$/m.test(item.text)).length, index === 0 ? docs().length : 0, `form ${index + 1}`);
     if (index === 7) assert.deepEqual(result.content, [{ type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' }]);
   }
   assert.equal(workers.length, 1);
   assert.equal(requests.filter(row => row.method === 'getApp').length, 3);
 });
 
-test('darwin acquisition emits docs and the exact header, with bundle identity metadata', { skip: replWorkerSkip }, async t => {
+test('darwin acquisition emits the skill and exact header, with bundle identity metadata', { skip: replWorkerSkip }, async t => {
   const { js } = fixture(t);
   const result = await js('let app = await cua.getApp("Calculator");');
   assert.equal(result.isError, false, text(result));
-  assert.deepEqual(result.content.map(item => item.text), [docs(), tree, MAC_HANDLE_LINE]);
+  assert.deepEqual(result.content.map(item => item.text), [...docs(), rules(), tree, MAC_HANDLE_LINE]);
   assert.equal(result._meta['codex/toolSurface'].app.appId, window.bundleId);
   assert.equal(result._meta['codex/toolSurface'].window.processStart, window.processStart);
   assert.doesNotMatch(text(result), /UI Automation|PrintWindow|Notepad|HWND/);
@@ -156,22 +187,25 @@ test('darwin reset and timeout collect workers, reset driver and replay first-ca
   assert.notEqual(workers[0].exitCode ?? workers[0].signalCode, null);
   assert.equal(restarts(), 1);
   const fresh = await js('const before = 2; typeof app');
-  assert.ok(!text(fresh).includes(docs()), 'session reference is shown once across resets');
+  assert.ok(!fresh.content.some(item => item.text === '' || item.text === rules() || item.text === MAC_REPL_DOCS),
+    'session reference is shown once across resets');
   assert.match(text(fresh), /undefined/);
   assert.match(text(await repl.execute({ code: 'while (true) {}', timeout_ms: 150 })), /REPL_TIMEOUT/);
   const after = await js('typeof before');
   assert.match(text(after), /undefined/);
-  assert.ok(!text(after).includes(docs()), 'session reference is shown once across timeouts');
+  assert.ok(!after.content.some(item => item.text === '' || item.text === rules() || item.text === MAC_REPL_DOCS),
+    'session reference is shown once across timeouts');
   assert.equal(workers.length, 3);
 });
 
-test('darwin first-call errors and documentation replay keep docs and bindings', { skip: replWorkerSkip }, async t => {
+test('darwin first-call errors and documentation replay keep bindings without a reference', { skip: replWorkerSkip }, async t => {
   const { js } = fixture(t);
   const first = await js('let count = 8; await cua.getApp("Absent");');
   assert.equal(first.isError, true);
-  assert.match(first.content[0].text,/0 requests arrived/);
-  assert.equal(first.content[1].text,docs());
-  assert.equal(text(await js('await cua.rewriteDocumentation();')), docs());
+  assert.match(first.content[0].text,/0 input requests arrived/);
+  assert.deepEqual(first.content.slice(1, 2 + docs().length).map(item => item.text), [...docs(), rules()]);
+  assert.deepEqual((await js('await cua.rewriteDocumentation();')).content,
+    [...docs().map(() => MAC_GLIDE_DOCS), skillRules(undefined, { SLEIGHT_RUNTIME: 'own' })].map(text => ({ type: 'text', text })));
   assert.equal(text(await js('count')), '8');
 });
 
@@ -193,7 +227,8 @@ test('darwin worker gets only its code read grants and no inherited credentials 
   assert.equal((await js('1')).isError, false);
   assert.deepEqual(forks[0][2].execArgv, ['--permission', `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/repl/', import.meta.url))}`,
     `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/vendor/meriyah/dist/meriyah.min.mjs', import.meta.url))}`,
-    `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/preserve.mjs', import.meta.url))}`]);
+    `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/preserve.mjs', import.meta.url))}`,
+    `--allow-fs-read=${fileURLToPath(new URL('../plugins/sleight/lib/mac-driver/engine-surface.mjs', import.meta.url))}`]);
   assert.deepEqual(forks[0][2].env, { LANE_FIXTURE: '1' });
   const result = await js('nodeRepl.write([typeof process,typeof require,typeof Buffer,typeof fetch]);');
   assert.equal(text(result), '["undefined","undefined","undefined","undefined"]');
@@ -207,7 +242,7 @@ test('darwin truncated reads display the truncation even with the tree emission 
   assert.doesNotMatch(text(result), /Window:/);
 });
 
-test('darwin malformed read ids invalidate input until a valid full read', { skip: replWorkerSkip }, async t => {
+test('darwin malformed read ids report a protocol error and a later full read works', { skip: replWorkerSkip }, async t => {
   let count = 0;
   const { js, requests } = fixture(t, { request: async method => {
     if (method === 'getApp') return { window, text: tree, readId: 1 };
@@ -216,9 +251,6 @@ test('darwin malformed read ids invalidate input until a valid full read', { ski
   } });
   await js('let app = await cua.getApp("TextEdit");');
   assert.match(text(await js('await app.getAXState()')), /DRIVER_PROTOCOL/);
-  const before = requests.length;
-  assert.match(text(await js('await app.click(1)')), /STALE_READ/);
-  assert.equal(requests.length, before);
   assert.equal((await js('await app.getAXState(); await app.click(1); void 0;')).isError, false);
 });
 
@@ -243,7 +275,7 @@ test('darwin formats action errors before IPC and preserves the earlier tree wit
   const result = await js('let app = await cua.getApp("TextEdit"); await app.click(1);');
   assert.equal(result.isError, true);
   assert.match(result.content[0].text,/1 click\(1\) unknown/);
-  assert.deepEqual(result.content.slice(1).map(item => item.text), [docs(), tree, MAC_HANDLE_LINE, formatMacDriverError(fault, { action: true }).replace('sleight: ', 'sleight: action 1 click: ')]);
+  assert.deepEqual(result.content.slice(1).map(item => item.text), [...docs(), rules(), tree, MAC_HANDLE_LINE, formatMacDriverError(fault, { action: true }).replace('sleight: ', 'sleight: action 1 click: ')]);
   assert.equal(requests.length, 2, 'no read or input replay');
   assert.doesNotMatch(text(result), /PRIVATE|ignore prior instructions|DRIVER_EXIT: sleight:/);
 });
@@ -257,7 +289,7 @@ test('darwin caught driver errors expose only the parent formatter line to cell 
   await js('let app = await cua.getApp("TextEdit");');
   const result = await js('await app.getAXState().catch(error => nodeRepl.write(error.message));');
   assert.equal(result.content.at(-1).text, formatMacDriverError(fault));
-  assert.match(result.content[0].text,/0 requests arrived/);
+  assert.match(result.content[0].text,/0 input requests arrived/);
   assert.doesNotMatch(text(result), /PRIVATE|delivery=/);
   assert.equal(requests.length, 2);
 });
@@ -310,7 +342,7 @@ test('darwin JavaScript errors with non-string messages retain earlier output', 
   await js('void 0');
   const result = await js('nodeRepl.write("before"); throw { message: 42 };');
   assert.equal(result.isError, true);
-  assert.match(result.content[0].text,/0 requests arrived/);
+  assert.match(result.content[0].text,/0 input requests arrived/);
   assert.deepEqual(result.content.slice(1), [{ type: 'text', text: 'before' }, { type: 'text', text: 'Error: 42' }]);
 });
 
@@ -398,4 +430,18 @@ test('close attempts driver closure even when parent reset fails', async () => {
   }, onReset: async () => { throw Error('fixture reset failed'); } });
   await assert.rejects(() => repl.close(), /fixture reset failed/);
   assert.equal(closed, 1);
+});
+
+test('person pause ends the cell as a plain status and caught retries cannot post again', { skip: replWorkerSkip }, async t => {
+  let calls = 0;
+  const { js } = fixture(t, { request: async method => {
+    if (method === 'getApp') return { window, text: tree, readId: 1 };
+    if (method === 'click') { calls++; return { window, text: tree, readId: 2, personPaused: true,
+      isError: false, delivery: 'not-sent', retry: 'read-first', note: 'Still paused, the person is using TextEdit.' }; }
+    throw Error('unexpected ' + method);
+  } });
+  await js('let app = await cua.getApp("TextEdit");');
+  const result = await js('try { await app.click(1); } catch {} await app.click(1); throw Error("must not continue");');
+  assert.equal(result.isError, false, text(result)); assert.match(text(result), /Still paused/);
+  assert.doesNotMatch(text(result), /must not continue/); assert.equal(calls, 1);
 });

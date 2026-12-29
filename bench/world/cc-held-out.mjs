@@ -4,13 +4,16 @@ import { basename, join } from 'node:path';
 import { acquireFixture } from '../real-run.mjs';
 import { openFixture, closeFixtures, webBrowsers } from '../real-fixture.mjs';
 import { startServer } from '../fowl/site/server.mjs';
-import { ccBase, checkCCFixture, createCCFixture } from '../fowl/site/cc-held-out.mjs';
+import { ccArrivalTitle, ccBase, checkCCFixture, createCCFixture } from '../fowl/site/cc-held-out.mjs';
 import { realBrowserPlan, launchRealBrowser } from '../fowl/real-browser.mjs';
+import { glideWindowPrompt } from '../glide-window-prompt.mjs';
+import { endGrade } from './end-grade.mjs';
 
 export const ccCatalog = JSON.parse(readFileSync(new URL('./tasks/cc-held-out.json', import.meta.url)));
 
 function browserTask(row, launchBrowser) {
   const browser = webBrowsers.find(browser => browser.id === row.browser);
+  const fixtureTitle = ctx => `Held-out ${row.kind} ${ctx.nonce}`;
   const prepare = async ctx => {
     if (ctx.closeServer) throw Error('CC fixture server already exists');
     ctx.cc = createCCFixture(row.kind, ctx);
@@ -26,13 +29,28 @@ function browserTask(row, launchBrowser) {
       await prepare(ctx);
       const plan = realBrowserPlan({ browser: row.browser, round: `cc-${row.browser}-${ctx.nonce}`, profile: ctx.realProfile });
       await acquireFixture(ctx, 'browser', () => launchBrowser(plan, {
-        initialPage: { url: ctx.url, title: `Held-out ${row.kind} ${ctx.nonce}` },
+        ...(ctx.cloud && { cloud: true }),
+        initialPage: { url: ctx.url, title: fixtureTitle(ctx) },
       }));
       // Transport collection is safe even when a permission stop forbids app cleanup.
       ctx.disposeResources = () => ctx.browser.dispose?.();
     },
-    prompt: ctx => row.prompt.replaceAll('{url}', ctx.url).replaceAll('{target}', ctx.cc.target.label),
-    check: ctx => checkCCFixture(ctx.cc, ctx.answer), cleanup: async ctx => {
+    prompt: ctx => (ctx.glide ? glideWindowPrompt(browser.app, fixtureTitle(ctx), { alreadyOpen: true }) : '') +
+      row.prompt.replaceAll('{url}', ctx.url).replaceAll('{target}', ctx.cc.target.label),
+    observeEnd: async ctx => {
+      const snapshot = await ctx.browser.observe();
+      if (snapshot?.observed !== true || !snapshot.tabs) return 'unobserved';
+      const tabs = Object.values(snapshot.tabs);
+      if (row.kind !== 'new-tab') return { tabs: tabs.length };
+      // Keep the inventory private. Only record matches in the owned browser.
+      return { tabs: tabs.length, departure: tabs.some(tab => tab.url === ctx.url && tab.title === fixtureTitle(ctx)),
+        arrival: tabs.some(tab => tab.url === ctx.url + 'arrival' && tab.title === ccArrivalTitle(ctx.nonce)) };
+    },
+    check: ctx => {
+      const saved = checkCCFixture(ctx.cc, ctx.answer);
+      return saved === true ? endGrade(row.task, ctx.endEvidence) : saved;
+    },
+    cleanup: async ctx => {
       if (!ctx.browser) return;
       await ctx.beforeFixtureCleanup?.();
       ctx.cleanupSignal?.throwIfAborted();

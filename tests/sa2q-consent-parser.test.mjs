@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as consent from '../plugins/sleight/lib/consent-wall.mjs';
 import { elementLines, guardedCode, readCode, windowFromText } from '../plugins/sleight/lib/document-scope.mjs';
-import { allSegments, completeSegments } from './sa2m-fixtures.mjs';
+import { allSegments, completeSegments, gint29Insertions } from './sa2m-fixtures.mjs';
 
 const recorded = readFileSync(new URL('./fixtures/payment-gate/safari-settings.txt', import.meta.url), 'utf8');
 const header = 'Window: "Fixture", App: Browser.\n0 standard window Fixture\n\t1 HTML content Fixture';
@@ -23,6 +23,29 @@ const variant = (fn, before, after) => {
   assert.ok(source.includes(before), 'mutation must change its subject');
   return runInNewContext('(' + source.replace(before, after) + ')', consent);
 };
+
+test('the recorded Calculator menu stays above the 1500-character cookie wall cutoff', () => {
+  const calculator = readFileSync(new URL('./fixtures/glc2-calculator-after-seven.txt', import.meta.url), 'utf8').split('\n');
+  const anchor = calculator.indexOf('\t\t38 menu (collapsed) Secondary Actions: cancel');
+  assert.ok(anchor > 0);
+  const text = calculator.slice(0, anchor + 1).concat([
+    '\t\t39 dialog', '\t\t\t40 text We use cookies', '\t\t\t41 button Accept all', '\t\t\t42 button Reject all',
+  ], calculator.slice(anchor + 1).map(line => line.replace(/^(\t*)(\d+) /,
+    (_, tabs, id) => tabs + (Number(id) + 4) + ' '))).join('\n');
+
+  const sizeCheck = 'if (fullText.length >= 1500) return;';
+  const measured = variant(consent.engineConsent, sizeCheck,
+    'if (fullText.length >= 1500) throw Error(`wall text length ${fullText.length}`);');
+  assert.throws(() => measured('click', [41], text), /^Error: wall text length 3812$/);
+  assert.equal(consent.engineConsent('click', [41], text), undefined);
+  assert.equal(consent.engineConsent('click', [42], text), undefined);
+
+  const shortened = variant(consent.engineConsent, sizeCheck,
+    'if (words.length >= 1500) return;');
+  assert.match(shortened('click', [41], text)?.why ?? '', /Reject all/);
+  assert.equal(shortened('click', [42], text)?.decline, true);
+});
+
 const echoCases = [
   ['recorded footer Reject', parser => assert.equal(parser('click', [96], withWall)?.decline, true)],
   ['recorded footer Accept', parser => assert.match(parser('click', [95], withWall)?.why ?? '', /Reject all/)],
@@ -107,6 +130,34 @@ test('footer segments remain in the complete-read census', () => {
 test('broken variant: census excludes backward footer IDs', () => {
   const oracle = segments => assert.ok(segments.some(t => t.src === 'payment-gate/safari-settings.txt'));
   assert.throws(() => oracle(completeSegments.filter(t => !t.rows.some((r, i) => i && r.id <= t.rows[i - 1].id))), assert.AssertionError);
+});
+
+test('serialized consent guard checks new recording walls and refuses unverifiable ancestry', async t => {
+  assert.equal(gint29Insertions.length, 37);
+  const observation = text => 'Window: "Fixture", App: Safari.\n' + text;
+  for (const item of gint29Insertions) await t.test(`${item.segment + 1}: ${item.src}`, async () => {
+    const before = observation(item.text), after = observation(item.original);
+    const accept = await guarded(before, item.accept, after);
+    assert.deepEqual(accept.sent, []);
+    if (item.expectedUnverifiable) assert.match(accept.error?.message ?? '', verification);
+    else {
+      assert.match(accept.error?.message ?? '', /Reject all/);
+      assert.doesNotMatch(accept.error?.message ?? '', verification);
+    }
+    for (const label of ['Reject all', 'Use necessary cookies only']) {
+      const withChoice = before.replace(`\n\t\t${item.reject} button Reject all`, `\n\t\t${item.reject} button ${label}`);
+      const reject = await guarded(withChoice, item.reject, after);
+      if (item.expectedUnverifiable) {
+        assert.match(reject.error?.message ?? '', verification);
+        assert.deepEqual(reject.sent, []);
+        continue;
+      }
+      assert.equal(reject.error, undefined);
+      assert.deepEqual(reject.sent, [item.reject]);
+      assert.ok(reject.written.includes('cookie wall no longer shown after clicking ' + JSON.stringify(label)));
+      assert.doesNotMatch(reject.written, /Decline unverified|Decline confirmed|declined non-essential/);
+    }
+  });
 });
 
 const sparse = wall.replace('4 button Accept', '6 button Accept').replace('5 button Reject', '9 button Reject');

@@ -1,0 +1,370 @@
+TAP version 13
+# Subtest: background keyboard preserves foreground focus and never activates
+    # Subtest: real target reader, fake AX normal
+    ok 1 - real target reader, fake AX normal
+      ---
+      duration_ms: 129.392334
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX large
+    ok 2 - real target reader, fake AX large
+      ---
+      duration_ms: 4.57675
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX sheet
+    ok 3 - real target reader, fake AX sheet
+      ---
+      duration_ms: 4.741625
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX nested-sheet
+    ok 4 - real target reader, fake AX nested-sheet
+      ---
+      duration_ms: 4.635
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX secure
+    ok 5 - real target reader, fake AX secure
+      ---
+      duration_ms: 4.916334
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX foreign
+    ok 6 - real target reader, fake AX foreign
+      ---
+      duration_ms: 5.663416
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX window
+    ok 7 - real target reader, fake AX window
+      ---
+      duration_ms: 5.132625
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX cycle
+    ok 8 - real target reader, fake AX cycle
+      ---
+      duration_ms: 5.1885
+      type: 'test'
+      ...
+    # Subtest: real target reader, fake AX no-responder
+    ok 9 - real target reader, fake AX no-responder
+      ---
+      duration_ms: 5.020542
+      type: 'test'
+      ...
+    # Subtest: pid text/key {}
+    ok 10 - pid text/key {}
+      ---
+      duration_ms: 10.22875
+      type: 'test'
+      ...
+    # Subtest: pid text/key {"text":"café 日本 🙂"}
+    ok 11 - pid text/key {"text":"café 日本 🙂"}
+      ---
+      duration_ms: 9.149291
+      type: 'test'
+      ...
+    # Subtest: pid text/key {"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    ok 12 - pid text/key {"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      ---
+      duration_ms: 8.557167
+      type: 'test'
+      ...
+    # Subtest: typeText works with 2000 direct children and reports guard phase cost
+    ok 13 - typeText works with 2000 direct children and reports guard phase cost
+      ---
+      duration_ms: 11.227791
+      type: 'test'
+      ...
+    # Subtest: a truncated tree retains its separately sampled keyboard target
+    ok 14 - a truncated tree retains its separately sampled keyboard target
+      ---
+      duration_ms: 8.15275
+      type: 'test'
+      ...
+    # Subtest: person after 0 posts
+    ok 15 - person after 0 posts
+      ---
+      duration_ms: 7.92175
+      type: 'test'
+      ...
+    # Subtest: person after 1 posts
+    ok 16 - person after 1 posts
+      ---
+      duration_ms: 7.98725
+      type: 'test'
+      ...
+    # Subtest: front after 1 posts
+    ok 17 - front after 1 posts
+      ---
+      duration_ms: 8.230708
+      type: 'test'
+      ...
+    # Subtest: window after 1 posts
+    ok 18 - window after 1 posts
+      ---
+      duration_ms: 7.943084
+      type: 'test'
+      ...
+    # Subtest: secure after 0 posts
+    ok 19 - secure after 0 posts
+      ---
+      duration_ms: 7.891834
+      type: 'test'
+      ...
+    # Subtest: secure after 1 posts
+    ok 20 - secure after 1 posts
+      ---
+      duration_ms: 7.578458
+      type: 'test'
+      ...
+    # Subtest: modifier after 0 posts
+    ok 21 - modifier after 0 posts
+      ---
+      duration_ms: 8.005167
+      type: 'test'
+      ...
+    # Subtest: modifier after 1 posts
+    ok 22 - modifier after 1 posts
+      ---
+      duration_ms: 8.242833
+      type: 'test'
+      ...
+    # Subtest: identity after 0 posts
+    ok 23 - identity after 0 posts
+      ---
+      duration_ms: 7.659292
+      type: 'test'
+      ...
+    # Subtest: identity after 1 posts
+    ok 24 - identity after 1 posts
+      ---
+      duration_ms: 8.288834
+      type: 'test'
+      ...
+    # Subtest: sheet after 0 posts
+    ok 25 - sheet after 0 posts
+      ---
+      duration_ms: 7.5985
+      type: 'test'
+      ...
+    # Subtest: sheet after 1 posts
+    ok 26 - sheet after 1 posts
+      ---
+      duration_ms: 7.637042
+      type: 'test'
+      ...
+    # Subtest: responder after 0 posts
+    ok 27 - responder after 0 posts
+      ---
+      duration_ms: 8.073542
+      type: 'test'
+      ...
+    # Subtest: new-sheet after 0 posts
+    ok 28 - new-sheet after 0 posts
+      ---
+      duration_ms: 9.474417
+      type: 'test'
+      ...
+    # Subtest: own key effect cmd+s stops before more input
+    ok 29 - own key effect cmd+s stops before more input
+      ---
+      duration_ms: 8.536416
+      type: 'test'
+      ...
+    # Subtest: own surface new-sheet mid-text stops and counts
+    ok 30 - own surface new-sheet mid-text stops and counts
+      ---
+      duration_ms: 8.4285
+      type: 'test'
+      ...
+    # Subtest: own key effect Return stops before more input
+    ok 31 - own key effect Return stops before more input
+      ---
+      duration_ms: 8.307083
+      type: 'test'
+      ...
+    # Subtest: own surface close-sheet mid-text stops and counts
+    ok 32 - own surface close-sheet mid-text stops and counts
+      ---
+      duration_ms: 12.907875
+      type: 'test'
+      ...
+    # Subtest: own key effect Tab stops before more input
+    ok 33 - own key effect Tab stops before more input
+      ---
+      duration_ms: 7.928666
+      type: 'test'
+      ...
+    # Subtest: own surface responder mid-text stops and counts
+    ok 34 - own surface responder mid-text stops and counts
+      ---
+      duration_ms: 8.444083
+      type: 'test'
+      ...
+    # Subtest: real control key mid-text close-sheet
+    ok 35 - real control key mid-text close-sheet
+      ---
+      duration_ms: 8.168875
+      type: 'test'
+      ...
+    # Subtest: real control key mid-text responder
+    ok 36 - real control key mid-text responder
+      ---
+      duration_ms: 9.790583
+      type: 'test'
+      ...
+    # Subtest: failed chord release preserves unknown delivery and retires the helper
+    ok 37 - failed chord release preserves unknown delivery and retires the helper
+      ---
+      duration_ms: 8.8565
+      type: 'test'
+      ...
+    # Subtest: delivered baseline before internal read: responder
+    ok 38 - delivered baseline before internal read: responder
+      ---
+      duration_ms: 8.566541
+      type: 'test'
+      ...
+    # Subtest: delivered baseline before internal read: new-sheet
+    ok 39 - delivered baseline before internal read: new-sheet
+      ---
+      duration_ms: 7.777375
+      type: 'test'
+      ...
+    # Subtest: real shared client surface and delivered baseline {"mode":"new-sheet","after":1}
+    ok 40 - real shared client surface and delivered baseline {"mode":"new-sheet","after":1}
+      ---
+      duration_ms: 18.683292
+      type: 'test'
+      ...
+    # Subtest: real shared client surface and delivered baseline {"mode":"new-sheet","stale":true,"after":99}
+    ok 41 - real shared client surface and delivered baseline {"mode":"new-sheet","stale":true,"after":99}
+      ---
+      duration_ms: 11.2575
+      type: 'test'
+      ...
+    # Subtest: real shared client surface and delivered baseline {"mode":"new-sheet","saveAfterPrefix":true,"after":4}
+    ok 42 - real shared client surface and delivered baseline {"mode":"new-sheet","saveAfterPrefix":true,"after":4}
+      ---
+      duration_ms: 10.556917
+      type: 'test'
+      ...
+    # Subtest: last post still checks real person input
+    ok 43 - last post still checks real person input
+      ---
+      duration_ms: 8.133375
+      type: 'test'
+      ...
+    # Subtest: broken variant activation
+    ok 44 - broken variant activation
+      ---
+      duration_ms: 8.738458
+      type: 'test'
+      ...
+    # Subtest: broken variant no-person
+    ok 45 - broken variant no-person
+      ---
+      duration_ms: 9.4295
+      type: 'test'
+      ...
+    # Subtest: broken variant no-secure
+    ok 46 - broken variant no-secure
+      ---
+      duration_ms: 8.290375
+      type: 'test'
+      ...
+    # Subtest: broken variant no-focus
+    ok 47 - broken variant no-focus
+      ---
+      duration_ms: 7.859625
+      type: 'test'
+      ...
+    # Subtest: broken variant no-clipboard
+    ok 48 - broken variant no-clipboard
+      ---
+      duration_ms: 7.99725
+      type: 'test'
+      ...
+    # Subtest: broken variant no-target
+    ok 49 - broken variant no-target
+      ---
+      duration_ms: 8.207625
+      type: 'test'
+      ...
+    # Subtest: broken variant no-identity
+    ok 50 - broken variant no-identity
+      ---
+      duration_ms: 8.468333
+      type: 'test'
+      ...
+    # Subtest: broken variant no-modifier
+    ok 51 - broken variant no-modifier
+      ---
+      duration_ms: 8.351792
+      type: 'test'
+      ...
+    # Subtest: broken variant no-final
+    ok 52 - broken variant no-final
+      ---
+      duration_ms: 8.016833
+      type: 'test'
+      ...
+    # Subtest: CB1 cmd+c
+    ok 53 - CB1 cmd+c
+      ---
+      duration_ms: 7.475
+      type: 'test'
+      ...
+    # Subtest: CB1 cmd+x
+    ok 54 - CB1 cmd+x
+      ---
+      duration_ms: 8.739084
+      type: 'test'
+      ...
+    # Subtest: CB1 cmd+v
+    ok 55 - CB1 cmd+v
+      ---
+      duration_ms: 7.866083
+      type: 'test'
+      ...
+    # Subtest: CB1 cmd+shift+v
+    ok 56 - CB1 cmd+shift+v
+      ---
+      duration_ms: 8.149416
+      type: 'test'
+      ...
+    # Subtest: CB1 ctrl+v
+    ok 57 - CB1 ctrl+v
+      ---
+      duration_ms: 7.937584
+      type: 'test'
+      ...
+    1..57
+ok 1 - background keyboard preserves foreground focus and never activates
+  ---
+  duration_ms: 7098.883166
+  type: 'test'
+  ...
+# {"target":"normal","copies":9,"phaseMs":{"sheets":0.0007916241884231567,"responder":0.010166782885789871,"binding":0.01141638495028019},"sampleMs":0.09520840831100941}
+# {"target":"large","copies":9,"phaseMs":{"binding":0.003999797627329826,"sheets":0.00100000761449337,"responder":0.0029581133276224136},"sampleMs":0.05466677248477936}
+# {"target":"sheet","copies":9,"phaseMs":{"binding":0.004083150997757912,"sheets":0.001125037670135498,"responder":0.0032919924706220627},"sampleMs":0.06808340549468994}
+# {"target":"nested-sheet","copies":9,"phaseMs":{"responder":0.004083150997757912,"sheets":0.0014998950064182281,"binding":0.004125060513615608},"sampleMs":0.0660414807498455}
+# {"target":"secure","copies":6,"phaseMs":{"responder":0.0029581133276224136,"binding":0.004333211109042168,"sheets":0.0009583309292793274},"sampleMs":0.07354165427386761}
+# {"target":"foreign","copies":1,"phaseMs":{"binding":0.0007499475032091141},"sampleMs":0.02833339385688305}
+# {"target":"window","copies":2,"phaseMs":{"binding":0.002874992787837982},"sampleMs":0.03708316944539547}
+# {"target":"cycle","copies":7,"phaseMs":{"binding":0.0041245948523283005,"sheets":0.0008749775588512421,"responder":0.0025418121367692947},"sampleMs":0.06333342753350735}
+# {"target":"no-responder","copies":3,"phaseMs":{"binding":0.0033748801797628403},"sampleMs":0.03858329728245735}
+# per-post fixture phases {"admission":{"count":161,"meanMs":0.0034821558142115613,"maxMs":0.005249865353107452},"deadline":{"count":161,"meanMs":0.00015631757722878308,"maxMs":0.000250060111284256},"target":{"count":161,"meanMs":0.004338755659897876,"maxMs":0.007916474714875221}}
+# full-read target samples ms=[0.03466685302555561,0.00820821151137352]
+1..1
+# tests 58
+# suites 0
+# pass 58
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7137.606917

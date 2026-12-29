@@ -1,3 +1,4 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import { swiftModuleCache } from '../bench/swift-cache.mjs';
 import assert from 'node:assert/strict';
@@ -19,33 +20,8 @@ let rawFixture: DriverObject = ["apps": [["id": "test.fake", "name": "Fixture", 
   "trees": ["7": ["AXRole": "AXWindow", "AXTitle": "Fixture", "AXMinimized": false, "AXFullScreen": false, "frame": frame, "children": []]]]
 let fixture = try! DriverJSON.decode(JSONSerialization.data(withJSONObject: rawFixture))
 let core = DriverCore(fixture: fixture), runtime = DriverRuntime(core: core, nonce: nonce)
-var emergency: [DriverObject] = []
-runtime.postReleaseEvent = { event, pid in
-  emergency.append(["type": event.type.rawValue, "key": event.getIntegerValueField(.keyboardEventKeycode), "pid": Int(pid)])
-}
-let releaseParams: DriverObject = ["windowId": "7", "processStart": "1.2", "pid": 42,
-  "holds": [["button": 0, "x": 10.0, "y": 12.0], ["key": 55], ["key": 56]]]
-try! runtime.releasePostedInput(releaseParams)
-if emergency.count != 5 || emergency[0]["type"] as? UInt32 != CGEventType.leftMouseUp.rawValue ||
-   emergency[1]["type"] as? UInt32 != CGEventType.flagsChanged.rawValue || emergency[2]["type"] as? UInt32 != CGEventType.keyUp.rawValue ||
-   emergency[3]["type"] as? UInt32 != CGEventType.flagsChanged.rawValue || emergency[4]["type"] as? UInt32 != CGEventType.keyUp.rawValue {
-  FileHandle.standardError.write(Data("release-events:\(emergency)\n".utf8)); _exit(89)
-}
-emergency.removeAll()
-var changed = releaseParams; changed["processStart"] = "9.9"
-do { try runtime.releasePostedInput(changed); _exit(90) } catch {}
-if !emergency.isEmpty { _exit(91) }
-// A failed release must not prevent attempts for the other held inputs.
-var releaseAttempts = 0
-runtime.postReleaseEvent = { _, _ in releaseAttempts += 1; if releaseAttempts == 1 { throw DriverFault("DRIVER_INTERNAL") } }
-do { try runtime.releasePostedInput(releaseParams); _exit(92) } catch {}
-if releaseAttempts != 5 { _exit(93) }
-releaseAttempts = 0
-runtime.postReleaseEvent = { _, _ in releaseAttempts += 1 }
-var malformed = releaseParams
-malformed["holds"] = [["button": 99, "x": 10.0, "y": 12.0], ["key": 55], ["key": 56]]
-do { try runtime.releasePostedInput(malformed); _exit(94) } catch {}
-if releaseAttempts != 4 { _exit(95) }
+// The retired release transport is covered by its replacement's owned-Hold
+// controls in ggate-core and ggate-holds. This fixture drives the wire reader.
 let stopState = DriverUserStop(), oldTicket = stopState.enqueue(100)
 try! stopState.receive(["protocol": driverProtocol, "platform": "darwin", "nonce": nonce, "control": "stop", "call": 100], nonce: nonce)
 stopState.end(100)
@@ -59,7 +35,11 @@ let keyboard = DriverKeyboard(layout: { ["a": DriverKeyboardMapping(keyCode: 0, 
   return { pid in
     events.append(spec.json)
     if spec.type == "keyUp" && [55, 56].contains(spec.keyCode) { FileHandle.standardError.write(Data("released-key-\(spec.keyCode)\n".utf8)) }
-    if spec.type == "keyDown" { FileHandle.standardError.write(Data("posted\n".utf8)) }
+    if spec.type == "keyDown" {
+        FileHandle.standardError.write(Data("posted\n".utf8))
+        // Model a keyboard send that fails to return to the Stop boundary.
+        if CommandLine.arguments.contains("--broken-mid-text") { Thread.sleep(forTimeInterval: 0.65) }
+    }
   }
 }, pause: { Thread.sleep(forTimeInterval: 0.02) }, beforeInput: { _, _ in })
 keyboard.register(in: runtime) { failure in
@@ -70,7 +50,7 @@ runtime.register(method: "fixtureEvents") { _, _ in ["events": events] }
 runtime.register(method: "drag") { request, _ in
   let window = DriverPointerWindow(pid: 42, windowID: 7, bounds: CGRect(x: 0, y: 0, width: 100, height: 100), json: [:])
   final class Prepared: DriverPointerPrepared {
-    func post(_ index: Int) throws {
+    func send(_ index: Int) throws {
       events.append(["pointer": index]); if index == 1 { FileHandle.standardError.write(Data("posted\n".utf8)) }
     }
     func release(_ index: Int) throws { events.append(["release": index]); FileHandle.standardError.write(Data("released-button\n".utf8)) }
@@ -78,13 +58,16 @@ runtime.register(method: "drag") { request, _ in
   struct Sink: DriverPointerSink {
     func prepare(_ steps: [DriverPointerStep], window: DriverPointerWindow) throws -> DriverPointerPrepared { Prepared() }
   }
-  let context = DriverPointerContext(window: window, geometry: nil, validateRead: {}, resolveElement: { _ in CGRect(x: 5, y: 5, width: 10, height: 10) },
+  let context = DriverPointerContext(window: window, geometry: nil, validateRead: {}, resolveElement: { target in
+      CGRect(x: (target as? Int) == 1 ? 5 : 50, y: 5, width: 10, height: 10)
+    },
     checkBeforePost: { try DriverPointer.fromCore { try request.check() } }, checkReleaseIdentity: {}, remaining: { request.remaining },
     wait: { seconds in
       if CommandLine.arguments.contains("--stalled") && events.last?["pointer"] as? Int == 1 { Thread.sleep(forTimeInterval: 2) }
       try DriverPointer.fromCore { try request.pause(seconds) }
-    }, admitInput: { try request.admitInput() }, dispatch: { release, post in
-      if let registry = request.inputRelease { try registry.post("pointer", release: release, post) } else { try post() }
+    }, admitInput: { try request.admitInput() }, dispatch: { release, beforeSend, post in
+      if let registry = request.inputRelease { try registry.runLegacyDispatch("pointer", release: release, beforeSend: beforeSend, post) }
+      else { try beforeSend?(); try post() }
     }, clearRelease: { request.inputRelease?.clear("pointer") })
   do { return try DriverPointer.perform(method: "drag", args: [1, 2], context: context, sink: Sink()) }
   catch let error as DriverPointerFault { var fault = DriverFault(error.code); fault.disposition = error.json; throw fault }
@@ -96,17 +79,17 @@ test('real helper reader stops mid-text and held drag, releases modifiers, and l
   { skip: process.platform !== 'darwin', timeout: 720000 }, async t => {
     const root = trackTemp(await mkdtemp(join(tmpdir(), 'sleight-stop-native-')));
     t.after(() => rm(root, { recursive: true, force: true }));
-    const source = macDriverSource()
-      .replace('try stopCheck?()', 'if !(method == "typeText" && CommandLine.arguments.contains("--broken-mid-text")) { try stopCheck?() }')
+    const composed = macDriverSource();
+    const releaseLoop = 'for lane in holds.keys.sorted(by: { ($0 == "belief" ? 1 : 0) < ($1 == "belief" ? 1 : 0) }) {\n            let release = holds[lane]!';
+    assert.equal(composed.split(releaseLoop).length, 3, 'Stop and person release mutation anchors');
+    const source = composed
       .replace('do { try releaseHeldInput() }', 'do { if !CommandLine.arguments.contains("--broken-modifiers") { try releaseHeldInput() } }')
-      .replace('for release in holds.values {', 'for (lane, release) in holds { if CommandLine.arguments.contains("--broken-reader") || lane == "keyboard" && CommandLine.arguments.contains("--broken-reader-keys") { continue }')
-      .replace('try identity(); try postReleaseEvent', 'if !CommandLine.arguments.contains("--broken-release-identity") { try identity() }; try postReleaseEvent')
-      .replace('let window = try core.inventory.bound(binding)', 'let window = try core.inventory.bound(CommandLine.arguments.contains("--broken-release-identity") ? ["windowId": "7", "processStart": "1.2"] : binding)')
+      .replaceAll(releaseLoop, releaseLoop + '; if CommandLine.arguments.contains("--broken-reader") || lane == "keyboard" && CommandLine.arguments.contains("--broken-reader-keys") { continue }')
       .replace('try prepared.release(index)', 'if !CommandLine.arguments.contains("--broken-reader-button") { try prepared.release(index) }');
     const at = source.lastIndexOf('\ndriverMain()');
     const path = join(root, 'main.swift'), binary = join(root, 'fixture');
     await writeFile(path, source.slice(0, at) + '\n' + entry);
-    const built = spawnSync('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', binary],
+    const built = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-module-cache-path', swiftModuleCache(), path, '-o', binary],
       { timeout: 600000, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 65536 });
     assert.equal(built.status, 0, JSON.stringify({ error: built.error?.code, signal: built.signal, stderr: built.stderr }));
     async function scenario(flags = []) {
@@ -118,6 +101,13 @@ test('real helper reader stops mid-text and held drag, releases modifiers, and l
       for (const waiter of waiters.values()) { clearTimeout(waiter.timer); waiter.reject(Error('fixture exited ' + JSON.stringify(status) + ': ' + stderr)); }
       waiters.clear(); resolve(status);
     }));
+    // A broken variant can exit before the first stdin write completes. The
+    // close handler reports that exit to every pending request, including EPIPE.
+    child.stdin.on('error', error => {
+      if (error.code === 'EPIPE') return;
+      for (const waiter of waiters.values()) { clearTimeout(waiter.timer); waiter.reject(error); }
+      waiters.clear();
+    });
     try {
     createInterface({ input: child.stdout }).on('line', line => {
       const reply = JSON.parse(line), waiter = waiters.get(reply.id);
@@ -181,6 +171,16 @@ test('real helper reader stops mid-text and held drag, releases modifiers, and l
     assert.equal(logged.at(-1).flags, 0, 'held modifier was not released');
     assert.deepEqual(logged.slice(-4).map(event => event.type), ['flagsChanged', 'keyUp', 'flagsChanged', 'keyUp']);
     assert.deepEqual(logged.slice(-4).filter(event => event.type === 'keyUp').map(event => event.keyCode).sort(), [55, 56], 'both retained modifiers released');
+    if (!flags.length) {
+      control('prompt');
+      await send('fixtureEvents').result;
+      const newer = send('typeText', { ...binding, args: ['aaaa'] });
+      let sent = false;
+      current = () => { sent = true; control('stop', run.call); };
+      const completed = await newer.result;
+      assert.ok(sent);
+      assert.equal(completed.ok, true, 'completed call number must not revoke newer input ' + JSON.stringify(completed));
+    }
     child.stdin.end(); assert.equal((await exit).code, 0);
     return timings;
     } finally {
@@ -240,8 +240,7 @@ test('real helper reader stops mid-text and held drag, releases modifiers, and l
     await assert.rejects(stalledRelease(['--broken-reader']), /mouse-up/);
     await assert.rejects(stalledRelease(['--broken-reader-button']), /mouse-up/);
     await assert.rejects(stalledRelease(['--broken-reader-keys']), /released-key/);
-    await assert.rejects(scenario(['--broken-release-identity']), /fixture exited/);
     await assert.rejects(scenario(['--broken-mid-text']), /stop receipt within 500 ms|fixture exited.*70/);
     await assert.rejects(scenario(['--broken-modifiers']), /held modifier was not released|keyUp|fixture exited.*70/);
-    t.diagnostic('baseline passed; all 6 native broken variants rejected');
+    t.diagnostic('baseline passed; all 5 native broken variants rejected');
   });

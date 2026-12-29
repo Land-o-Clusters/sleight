@@ -1,16 +1,17 @@
+import { cachedSwiftc } from '../bench/swift-cache.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, readdir, rm, realpath, stat, mkdir, symlink, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { runDriver, signalReady } from './fixtures/ready-driver.mjs';
 import { macDriverSource } from '../plugins/sleight/lib/mac-driver/build.mjs';
 import { trackTemp } from '../scripts/temp-leftovers.mjs';
 
 const nonce = 'a'.repeat(64), binding = { windowId: '7', processStart: 'start' };
 const frame = { x: 0, y: 0, width: 100, height: 100 };
 const envelope = (id, method, params = {}) => ({ protocol: 'sleight.driver/1', platform: 'darwin', nonce,
-  id, method, params, deadline: Date.now() + 10000 });
+  id, method, params });
 const fixture = semantic => ({ semantic,
   apps: [{ id: 'test.fake', name: 'Fixture', pid: 42, processStart: 'start' }],
   windows: [{ ...binding, pid: 42, app: 'Fixture', title: 'Fixture', bounds: frame,
@@ -28,11 +29,12 @@ test('strict semantic startup and EOF use the actual stdin lifecycle with fake p
   const installed = macDriverSource();
   const checked = process.env.GL1_NATIVE_MUTANT === 'disabled'
     ? installed.replace('let driverInputGateEnabled = true', 'let driverInputGateEnabled = false') : installed;
-  const composed = checked.replaceAll('NSPasteboard.general', 'forbiddenGeneral()').replace('runtime.install(driverRegistrars)', 'runtime.install(driverRegistrars)\nfixtureSemanticRegister(runtime)');
+  const composed = checked.replaceAll('NSPasteboard.general', 'forbiddenGeneral()').replace('runtime.install(driverRegistrars)',
+    `runtime.install(driverRegistrars)\nfixtureSemanticRegister(runtime)\n${signalReady}`);
   const entry = composed.lastIndexOf('\ndriverMain()');
   assert.ok(entry > 0);
   await writeFile(source, composed.slice(0, entry) + '\nfunc forbiddenGeneral() -> NSPasteboard { fatalError("general pasteboard factory accessed") }\n' + hooks + composed.slice(entry));
-  const compile = spawnSync('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_DRIVER_FIXTURES', '-module-cache-path', join(root, 'modules'), source, '-o', binary],
+  const compile = cachedSwiftc('/usr/bin/xcrun', ['swiftc', '-D', 'SLEIGHT_DRIVER_FIXTURES', '-module-cache-path', join(root, 'modules'), source, '-o', binary],
     { killSignal: 'SIGKILL', encoding: 'utf8', timeout: 240000, maxBuffer: 65536 });
   assert.equal(compile.status, 0, JSON.stringify({ stderr: compile.stderr, signal: compile.signal, error: compile.error?.code }));
   t.diagnostic(`lifecycleBinaryBytes=${(await stat(binary)).size}`);
@@ -43,27 +45,33 @@ test('strict semantic startup and EOF use the actual stdin lifecycle with fake p
     if (config.offSpace) data.windows[0].onScreen = false;
     await writeFile(path, JSON.stringify(data));
     const started = performance.now();
-    const child = spawnSync(binary, ['--fixture', path], { env: { ...process.env, HOME: directory, SLEIGHT_DRIVER_NONCE: nonce },
-      input: requests.map((request, index) => JSON.stringify(envelope(index + 1, request.method, request.params))).join('\n') + '\n',
-      killSignal: 'SIGKILL', encoding: 'utf8', timeout: 15000 });
-    assert.equal(child.stderr, ''); assert.equal(child.signal, null); assert.equal(child.error, undefined);
-    const rows = child.stdout.trim() ? child.stdout.trim().split('\n').map(line => JSON.parse(line)) : [];
+    const child = await runDriver(line => t.diagnostic(line), binary, ['--fixture', path],
+      requests.map((request, index) => ({ ...envelope(index + 1, request.method, request.params), ...request })),
+      { env: { ...process.env, HOME: directory, SLEIGHT_DRIVER_NONCE: nonce }, budget: 10000, timeout: 15000 });
+    assert.equal(child.stderr, '');
+    const { rows } = child;
     return { directory, rows, status: child.status, elapsed: performance.now() - started, board: JSON.parse(await readFile(join(directory, 'board.json'), 'utf8')) };
   };
   const paste = () => [{ method: 'getAXState', params: binding },
     { method: 'paste', params: { ...binding, readId: 1, args: ['agent'] } }];
   const text = board => Buffer.from(board.items[0]['public.utf8-plain-text'], 'base64').toString();
 
-  await t.test('the real semantic registrar refuses off-Space paste before any clipboard write', async () => {
-    const row = await run({ registerSemantic: true, offSpace: true }, paste());
-    assert.equal(row.status, 0); assert.equal(row.rows[0].ok, true);
-    assert.equal(row.rows[1].error.code, 'NO_WINDOWS_AVAILABLE');
-    assert.equal(row.rows[1].error.delivery, 'not-sent'); assert.equal(row.rows[1].error.retry, 'safe');
-    assert.match(row.rows[1].error.message, /another Space or off screen/);
-    assert.equal(row.board.writes, 0); assert.equal(text(row.board), 'owner');
+  await t.test('off-Space paste keeps the clipboard untouched with either registrar', async () => {
+    // D194 refuses paste before either adapter can run.
+    for (const registerSemantic of [false, true]) {
+      const row = await run({ registerSemantic, offSpace: true }, paste());
+      assert.equal(row.status, 0); assert.equal(row.rows[0].ok, true);
+      const { code, delivery, retry } = row.rows[1].error;
+      assert.deepEqual([code, delivery, retry], ['ACTION_UNSUPPORTED', 'not-sent', 'safe']);
+      for (const key of ['writes', 'reads', 'clears', 'providers', 'factory']) assert.equal(row.board[key], 0);
+      assert.equal(text(row.board), 'owner');
+    }
   });
 
   await t.test('installed startup advertises semantic input and retains no clipboard capability', async () => {
+    const expired = await run({}, [{ method: 'ping', deadline: Date.now() - 1 }]);
+    assert.equal(expired.status, 70);
+    assert.equal(expired.rows[0].error.code, 'DEADLINE_EXCEEDED');
     const row = await run({}, [{ method: 'ping' }, { method: 'paste', params: { ...binding, readId: 1, args: ['agent'] } }]); assert.equal(row.status, 0); assert.equal(row.rows[0].ok, true);
     for (const method of ['setValue', 'selectText', 'performSecondaryAction', 'paste']) assert.equal(row.rows[0].result.methods.includes(method), true);
     assert.equal(row.rows[1].error.code, 'ACTION_UNSUPPORTED');

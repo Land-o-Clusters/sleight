@@ -77,7 +77,8 @@ for (const [name, target, before, after] of [
   ['callback outside turn', 'hook', 'owner != null && Volatile.Read(ref owner.Active) != 0', 'owner != null'],
   ['idle leaves hook', 'hook', 'removalPending = true; remove = true; requested = false;', 'requested = false;'],
   ['end does not cancel old jobs', 'driver', 'target.Turn.Id == id)\n                                        target.Stop(DriverInput.StopReason.Cancel);', 'target.Turn.Id == id) {}'],
-  ['job borrows next turn evidence', 'driver', 'job.Turn.Escaped', 'hooks.CurrentTurn.Escaped'],
+  ['job borrows next turn evidence', 'driver', 'inputBearing && job.Turn != null && job.Turn.Escaped',
+    'inputBearing && job.Turn != null && hooks.CurrentTurn.Escaped'],
   ['old job re-arms next turn', 'driver', 'actionHook.Activate(actionTurn)', 'actionHook.Activate(hooks.CurrentTurn)'],
 ]) test('native source rejects broken variant: ' + name, () => {
   let h = hook(), d = driver(); assert.ok((target === 'hook' ? h : d).includes(before));

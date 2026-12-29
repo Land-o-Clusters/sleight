@@ -59,13 +59,15 @@ test('every command, option, control and Escape alias refuses both turbo key des
 function fixture({ effect = '', submit = false, fail, onClick, snapshotFail = false, onSnapshot, onCheck, backgroundClick } = {}) {
   const page = new EventEmitter(), actions = [], states = new Map(); let time = 0, number = 1, overlay = { count: 0, hash: 1 };
   const metadata = { name: 'Continue', submit, payment: false, form: submit, formSignature: 'before' };
+  const scrollPosition = () => ({ x: 10, y: 20, height: 800, width: 1000,
+    scrollTop: actions.filter(a => a[0] === 'wheel').reduce((sum, a) => sum + a[2], 0) });
   const loc = ref => utilityLocator({
     async evaluate(fn, arg) {
       if (fn.name === 'inspectTarget') return { ...metadata, ...(states.get(ref) ?? {}) };
       if (fn.name === 'overlaySignature') return overlay;
       if (fn.name === 'placeClear') return states.get(ref)?.cover ?? 'clear';
       if (fn.name === 'coverDetails' && states.get(ref)?.own) return { own: true };
-      if (fn.name === 'scrollPoint') return { x: 10, y: 20 };
+      if (fn.name === 'scrollPoint') return scrollPosition();
       if (fn.name === 'coverDetails') return { name: 'Cookie notice', buttons: ['Accept cookies'] };
       throw Error('unexpected evaluate ' + fn.name);
     },
@@ -86,7 +88,7 @@ function fixture({ effect = '', submit = false, fail, onClick, snapshotFail = fa
   page.getByRef = loc; page.url = () => 'https://example.invalid/';
   page.locator = selector => { assert.equal(selector, ':focus'); return loc('e1'); };
   page.mainFrame = () => page;
-  page.evaluate = async () => { time += 16; };
+  page.evaluate = async fn => { if (fn.name === 'scrollPoint') return scrollPosition(); time += 16; };
   page.keyboard = { async press(key) { actions.push(['key', key]); } };
   page.mouse = { async move(x, y) { actions.push(['move', x, y]); }, async wheel(dx, dy) { actions.push(['wheel', dx, dy]); } };
   for (const method of ['goBack', 'goForward', 'reload', 'setViewportSize']) page[method] = async options => { actions.push([method, options]); };
@@ -123,31 +125,14 @@ test('a submit answered by an HTML modal carries a pending input marker', async 
   assert.match(result.lines.join('\n'), /dialog or panel/);
 });
 
-test('PF7 full observation is acquired once without declaring every context row changed', async t => {
-  const prior = process.env.SLEIGHT_FULL_OBSERVE_ONCE;
-  t.after(() => { if (prior === undefined) delete process.env.SLEIGHT_FULL_OBSERVE_ONCE; else process.env.SLEIGHT_FULL_OBSERVE_ONCE = prior; });
-  for (const enabled of ['0', '1']) {
-    process.env.SLEIGHT_FULL_OBSERVE_ONCE = enabled;
-    const f = fixture({ effect: '# Snapshot 2 (untrusted page content)\n- button "Continue" [ref=e1]' });
-    const result = await f.run(f.tab, [{ do: 'click', ref: 'e1' }], {}, { observe: 'full' });
-    assert.equal(result.observe.options.since, enabled === '1' ? undefined : 1);
-    assert.equal(result.fullObservation, enabled === '1' ? true : undefined);
-    assert.equal(f.actions.filter(action => action[0] === 'click').length, 1);
-    if (enabled === '1') assert.doesNotMatch(result.lines.join('\n'), /lines changed/);
-  }
-});
-
-test('PF7 full observation keeps refusal, pending and failed-read boundaries', async t => {
-  const prior = process.env.SLEIGHT_FULL_OBSERVE_ONCE;
-  process.env.SLEIGHT_FULL_OBSERVE_ONCE = '1';
-  t.after(() => { if (prior === undefined) delete process.env.SLEIGHT_FULL_OBSERVE_ONCE; else process.env.SLEIGHT_FULL_OBSERVE_ONCE = prior; });
+test('Full observation keeps refusal, pending and failed-read boundaries', async () => {
   const pending = fixture(); pending.tab.state.actionPending = {};
   const held = await pending.run(pending.tab, [{ do: 'click', ref: 'e1' }], {}, { observe: 'full' });
-  assert.deepEqual(pending.actions, []); assert.equal(held.fullObservation, undefined);
+  assert.deepEqual(pending.actions, []);
   assert.match(held.lines.join('\n'), /pending/);
   const failed = fixture({ snapshotFail: true });
   const result = await failed.run(failed.tab, [{ do: 'click', ref: 'e1' }], {}, { observe: 'full' });
-  assert.equal(result.fullObservation, undefined); assert.equal(result.observe, undefined);
+  assert.equal(result.observe, undefined);
   assert.match(result.lines.join('\n'), /Read unavailable/);
   const refused = fixture({ submit: true }); refused.tab.state.submitUnconfirmed = { snapshotNo: 1 };
   const refusal = await refused.run(refused.tab, [{ do: 'click', ref: 'e1' }], {}, { observe: 'full' });
@@ -155,28 +140,8 @@ test('PF7 full observation keeps refusal, pending and failed-read boundaries', a
   assert.ok(refused.tab.state.submitUnconfirmed);
 });
 
-test('PF7 full page wording cannot declare no visible change after a changed click', async t => {
-  const prior = process.env.SLEIGHT_FULL_OBSERVE_ONCE;
-  t.after(() => { if (prior === undefined) delete process.env.SLEIGHT_FULL_OBSERVE_ONCE; else process.env.SLEIGHT_FULL_OBSERVE_ONCE = prior; });
-  for (const flag of [undefined, '0', 'true', 'yes', '1']) {
-    if (flag === undefined) delete process.env.SLEIGHT_FULL_OBSERVE_ONCE; else process.env.SLEIGHT_FULL_OBSERVE_ONCE = flag;
-    const f = fixture({ effect: '# Snapshot 2 (untrusted page content)\n- heading "No changes pending"\n- checkbox "Enabled" [checked] [ref=e1]',
-      onClick: () => f.states.set('e1', { checked: true }) });
-    const result = await f.run(f.tab, [{ do: 'click', ref: 'e1' }], {}, { observe: 'full' });
-    assert.equal(f.states.get('e1').checked, true);
-    assert.equal(f.actions.filter(action => action[0] === 'click').length, 1);
-    if (flag === '1') {
-      assert.equal(result.lines[0], '1 click e1: input sent; page below');
-      assert.doesNotMatch(result.lines.join('\n'), /no visible change/i);
-    } else assert.equal(result.lines[0], '1 click e1: 2 lines changed (batch observation below)');
-  }
-});
-
 for (const boundary of ['failed final read', 'stuck before final read'])
-  test(`PF7 partial blocker snapshot never supplies the full marker: ${boundary}`, async t => {
-    const prior = process.env.SLEIGHT_FULL_OBSERVE_ONCE;
-    process.env.SLEIGHT_FULL_OBSERVE_ONCE = '1';
-    t.after(() => { if (prior === undefined) delete process.env.SLEIGHT_FULL_OBSERVE_ONCE; else process.env.SLEIGHT_FULL_OBSERVE_ONCE = prior; });
+  test(`Full observation recaptures a partial blocker snapshot: ${boundary}`, async () => {
     const reads = [];
     const f = fixture({ fail: 'covering element intercepts pointer events', onSnapshot(options, tab) {
       reads.push(options);
@@ -197,7 +162,6 @@ for (const boundary of ['failed final read', 'stuck before final read'])
     const result = await d.call({ name: 'browser_act', arguments: { tab: 't1', steps: [{ do: 'click', ref: 'e1' }], observe: 'full' } });
     assert.equal(result.isError, false);
     assert.match(runnerResult.observe.text, /Partial blocker/);
-    assert.equal(runnerResult.fullObservation, undefined);
     assert.equal(reads.length, boundary === 'failed final read' ? 2 : 1);
     assert.equal(recaptures, 1, 'the dispatcher must replace the partial runner snapshot');
     assert.match(result.text, /Full recapture/); assert.doesNotMatch(result.text, /Partial blocker/);
@@ -597,12 +561,132 @@ test('v3 scroll until finds the text in a bounded search and returns its ref', a
   assert.match(result.lines[0], /e8/); assert.equal(f.actions.filter(a => a[0] === 'wheel').length, 2);
 });
 
-test('v3 scroll until stops after at most sixty wheels when text never appears', async () => {
+test('v3 scroll until stops at its four-second deadline when text never appears', async () => {
   const f = fixture(); let time = 0;
-  const run = createActionRunner({ check: () => 'allow', now: () => time, sleep: async ms => { time += ms; },
+  const run = createActionRunner({ check: () => 'allow', now: () => time, sleep: async () => { time += 10; },
     snapshot: async () => ({ text: '- option "other" [ref=e7]', number: 2 }) });
   const result = await run(f.tab, [{ do: 'scroll', ref: 'e1', until: 'missing' }], {});
-  assert.match(result.lines[0], /not found/i); assert.equal(f.actions.filter(a => a[0] === 'wheel').length, 60);
+  assert.match(result.lines[0], /not found.*try a smaller dy/i);
+  assert.equal(time, 4000);
+  assert.equal(f.actions.filter(a => a[0] === 'wheel').length, 400, 'deadline precedes the 500-wheel cap');
+});
+
+for (const [label, text, matches] of [
+  ['Row 80', 'Row 80', true], ['Row 80', 'Row 800', false], ['Row 80', 'Row 80 Name', true],
+  ['Row 80', 'Row 80a', true], ['Row 80', 'xRow 80', true], ['Row 80', '1Row 80', true],
+  ['Row 80', 'éRow 80', true], ['Row 80', 'Row 80é', true], ['Row 80', '𝒜Row 80', true], ['Row 80', 'Row 80𝟚', false],
+  ['Item 1', 'Item 12', false], ['东京', '我在东京工作', true], ['Row 80 ', 'Row 80 Name', true],
+  ['Mr.', 'Mr.Smith', true], ['Alder Depot', 'Alder Depot COL-0005', true], ['80', '1800', false],
+  ['COL-0005', 'COL-00051', false], ['80', '180', false], ['80', '80 Name', true],
+]) test(`v3 scroll until digit edges: ${JSON.stringify(label)} in ${JSON.stringify(text)}`, async () => {
+  const f = fixture({ effect: `- option "${text}" [ref=e8]` });
+  // A fixed container must wait at least 2000 ms even after three unmoved wheels.
+  const evaluate = f.page.evaluate;
+  f.page.evaluate = (fn, arg) => fn.name === 'scrollPoint' ? Promise.resolve({ height: 800, scrollTop: 0 }) : evaluate(fn, arg);
+  const result = await f.run(f.tab, [{ do: 'scroll', ref: 'e1', until: label }], {});
+  assert.equal(/found \(untrusted/.test(result.lines[0]), matches, result.lines[0]);
+  assert.ok(matches ? f.actions.filter(a => a[0] === 'wheel').length === 0 : f.time() >= 2000);
+  if (!matches) assert.match(result.lines[0], /stopped at the end of the list.*try a smaller dy/);
+});
+
+// Snapshot metadata is never a row name. These rows reproduce tsu1d's numeric false matches.
+for (const [until, row, matches] of [
+  ['80', '- button "Save" [ref=e80]', false],
+  ['3', '- button "Save" [ref=e3]', false],
+  ['3', '- button "Save" [ref=e8] [nth=3]', false],
+  ['3', '- heading "Save" [level=3] [ref=e8]', false],
+  ['button', '- button "Save" [ref=e8]', false],
+  ['80', '- button "Save [ref=e80]" [ref=e8]', true],
+  ['3', '- button "Save 3" [ref=e8] [nth=2]', true],
+]) test(`v3 scroll until accessible name: ${JSON.stringify(until)} in ${row}`, async () => {
+  const f = fixture({ effect: row });
+  const result = await f.run(f.tab, [{ do: 'scroll', until }], {});
+  const wheels = f.actions.filter(a => a[0] === 'wheel').length;
+  assert.equal(/found \(untrusted/.test(result.lines[0]), matches, result.lines[0]);
+  assert.ok(matches ? wheels === 0 : wheels > 0, `sent ${wheels} wheels`);
+});
+
+test('v3 scroll until bounds hidden-tab paint to fifty milliseconds', { timeout: 2000 }, async () => {
+  const f = fixture(); let time = 0, reads = 0; const sleeps = [];
+  f.page.evaluate = fn => fn.name === 'scrollPoint' ? Promise.resolve({ height: 800, scrollTop: 0 }) : new Promise(() => {});
+  const run = createActionRunner({ check: () => 'allow', now: () => time,
+    sleep: async ms => { sleeps.push(ms); time += ms; },
+    snapshot: async () => { reads++; return { text: '- option "Wanted" [ref=e8]', number: reads + 1 }; } });
+  const result = await run(f.tab, [{ do: 'scroll', ref: 'e1', until: 'Wanted' }], {});
+  assert.match(result.lines[0], /found .*Wanted.*ref=e8/);
+  assert.equal(sleeps[0], 50); assert.equal(f.actions.filter(a => a[0] === 'wheel').length, 0);
+  assert.ok(reads >= 2, 'the bound is followed by a fresh read');
+  assert.equal(f.tab.state.actionPending, false);
+});
+
+test('v3 scroll until cancels the paint timeout when the frame wins', async () => {
+  const f = fixture(); let time = 0; const signals = [];
+  const run = createActionRunner({ check: () => 'allow', now: () => time,
+    sleep: async (ms, options) => {
+      if (options?.signal) {
+        signals.push(options.signal);
+        return new Promise(resolve => options.signal.addEventListener('abort', resolve, { once: true }));
+      }
+      time += ms;
+    }, snapshot: async () => ({ text: '- option "Wanted" [ref=e8]', number: 2 }) });
+  const result = await run(f.tab, [{ do: 'scroll', ref: 'e1', until: 'Wanted' }], {});
+  assert.match(result.lines[0], /found .*Wanted/);
+  assert.equal(signals.length, 1);
+  assert.ok(signals.every(signal => signal.aborted));
+});
+
+for (const key of ['scrollTop', 'scrollLeft', 'scrollHeight', 'scrollWidth', 'windowY', 'windowX'])
+  test(`v3 scroll until resets end grace on ${key} progress`, async () => {
+    const f = fixture(); let time = 0, wheels = 0;
+    f.page.mouse.wheel = async () => { wheels++; time += 250; };
+    const evaluate = f.page.evaluate;
+    f.page.evaluate = (fn, arg) => fn.name === 'scrollPoint'
+      ? Promise.resolve({ height: 800, scrollTop: 0, scrollLeft: 0, scrollHeight: 1000, scrollWidth: 1000,
+        [key]: 1000 + Math.floor(Math.min(wheels, 6) / 2) }) : evaluate(fn, arg);
+    const run = createActionRunner({ check: () => 'allow', now: () => time, sleep: async ms => { time += ms; },
+      snapshot: async () => ({ text: '- option "other" [ref=e7]', number: 2 }) });
+    const result = await run(f.tab, [{ do: 'scroll', until: 'Missing' }], {});
+    assert.match(result.lines[0], /stopped at the end/);
+    // Final progress is observed at wheel 6: 6 x (250 + 50) = 1800 ms.
+    // Seven more wheels take 7 x (250 + 50) = 2100 ms, so wheel 13 ends the grace.
+    assert.equal(wheels, 13, 'three unmoved wheels and 2000 ms since the final progress');
+  });
+
+test('v3 scroll until drains a pending wheel and re-reads a found row before reporting it', { timeout: 5000 }, async t => {
+  const f = fixture(); let release, reads = 0, time = 0, finished = false;
+  const ack = new Promise(resolve => { release = resolve; });
+  t.after(() => release());
+  let wheelStarted = false;
+  f.page.mouse.wheel = () => { wheelStarted = true; return ack; };
+  const run = createActionRunner({ check: () => 'allow', now: () => time, sleep: async () => { time = 4000; },
+    snapshot: async () => ({ text: ++reads === 2 ? '- option "Wanted" [ref=e8]' : '- option "other" [ref=e7]', number: reads + 1 }) });
+  const pending = run(f.tab, [{ do: 'scroll', ref: 'e1', until: 'Wanted' }], {}).finally(() => { finished = true; });
+  while (!wheelStarted) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1, 'no search read before the wheel acknowledgment');
+  assert.equal(finished, false, 'the wheel still owns its acknowledgment');
+  release();
+  const result = await pending;
+  assert.match(result.lines[0], /text not found/, result.lines.join('\n'));
+  assert.doesNotMatch(result.lines[0], /found \(untrusted/);
+  assert.equal(f.tab.state.actionPending, false);
+});
+
+test('v3 scroll until waits for one wheel acknowledgment and stops when it rejects', { timeout: 5000 }, async t => {
+  const f = fixture(), acks = []; let time = 0, finished = false;
+  f.page.mouse.wheel = () => new Promise((resolve, reject) => { acks.push({ resolve, reject }); });
+  t.after(() => { for (const ack of acks) ack.resolve(); });
+  const run = createActionRunner({ check: () => 'allow', now: () => time, sleep: async ms => { time += ms; },
+    snapshot: async () => ({ text: '- option "other" [ref=e7]', number: 2 }) });
+  const pending = run(f.tab, [{ do: 'scroll', ref: 'e1', until: 'Wanted' }], {}).finally(() => { finished = true; });
+  while (acks.length < 1) await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(acks.length, 1, 'a second wheel waits for the first acknowledgment');
+  assert.equal(finished, false);
+  acks[0].reject(Error('wheel refused'));
+  const result = await pending;
+  assert.match(result.lines[0], /wheel refused/, result.lines.join('\n'));
+  assert.equal(acks.length, 1);
+  assert.equal(f.tab.state.actionPending, false);
 });
 
 function pendingDialog(t, { early = false, rejectAnswer = false, holdAnswer = false, submit = false } = {}) {

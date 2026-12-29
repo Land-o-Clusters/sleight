@@ -3,11 +3,10 @@
 // rest. The file's format and checks belong to installed-config.mjs and session-host.mjs, and this module builds
 // the file from their constants and then proves it with their own readers before and after writing.
 import { observeSettingsFile, readSettingsBytes } from '../sealed-settings.mjs';
-import { closeSync, constants, existsSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync,
-  renameSync, unlinkSync, writeSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, unlinkSync } from 'node:fs';
+import { writeFileAtomic } from '../atomic-write.mjs';
 import { userInfo } from 'node:os';
-import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
+import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { INSTALLED_ENTRIES, INSTALLED_PLUGIN_ROOT, acceptedInstalledPackage, installedConfigPath, readInstalledConfig,
   readInstalledConfigFile, sha256Hex, validateEnabledConfig } from './installed-config.mjs';
 import { createPackageInventory, packageFiles } from './session-host.mjs';
@@ -98,19 +97,7 @@ export function writeConfigFile(path, data, uid = process.getuid()) {
     if (stat.isSymbolicLink()) throw fail('TURBO_CONFIG_LINKED');
     if (!stat.isFile()) throw fail('TURBO_CONFIG_NOT_A_FILE');
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const temp = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`);
-  let fd;
-  try {
-    fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-    fchmodSync(fd, 0o600);
-    writeSync(fd, JSON.stringify(data) + '\n');
-    fsyncSync(fd); closeSync(fd); fd = undefined;
-    renameSync(temp, path);
-  } catch (error) {
-    if (fd !== undefined) try { closeSync(fd); } catch {}
-    try { unlinkSync(temp); } catch {}
-    throw error;
-  }
+  writeFileAtomic(path, JSON.stringify(data) + '\n', { mode: 0o600, exactMode: true, sync: true });
   const stat = lstatSync(path);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== uid || (stat.mode & 0o777) !== 0o600) throw fail('TURBO_CONFIG_UNSAFE');
 }
@@ -315,27 +302,32 @@ export function doctorLines(d) {
   const lines = ['turbo (direct browser path)'];
   for (const browser of d.browsers ?? []) lines.push(`known     ${browser.name}: ${browser.installed ? 'installed' : 'not installed'}, ${browser.qualified ? 'qualified' : 'unqualified'}`);
   const row = (ok, label, text) => lines.push(`${ok ? 'ok     ' : 'PROBLEM'}   ${label}: ${text}`);
-  if (d.state === 'opted-out') { row(false, 'config', 'off, you turned turbo off'); lines.push(fix('sleight-mcp turbo on')); return lines; }
+  const note = text => lines.push(`note      ${text}`);
+  if (d.state === 'opted-out') { note('config: off, you turned turbo off. Run sleight-mcp turbo on to enable it.'); return lines; }
   if (d.state === 'unsafe') { row(false, 'config', 'turbo.json is a link or has another owner or mode, so turbo stays off'); lines.push(fix('delete ~/Library/Application Support/sleight/turbo.json, then run sleight-mcp turbo on')); return lines; }
   if (d.state === 'absent') {
-    row(false, 'config', 'not set up yet (sleight writes it when a session starts)');
-    lines.push(fix(d.detected?.ok ? 'start a new Claude Code session, or run sleight-mcp turbo on' : d.detected?.message ?? `install ${qualifiedBrowserNames()}`));
+    note('config: optional turbo is not set up yet.');
+    note(d.detected?.ok ? 'Start a new session, or run sleight-mcp turbo on.' : d.detected?.message ?? `To use turbo, install ${qualifiedBrowserNames()}.`);
     return lines;
   }
-  if (d.owner) { row(false, 'config', `the receipt belongs to ${ownerName(d.owner)}, which is still installed`); lines.push(fix(`${d.owner.move} moves turbo to this copy`)); }
+  if (d.owner) {
+    note(`config: turbo is linked to another copy, ${ownerName(d.owner)}. Mac apps still work here.`);
+    note(`${d.owner.move} moves turbo to this copy.`);
+  }
   else row(d.state === 'current', 'config', d.state === 'current' ? 'on' : `receipt stale (${d.reason === 'node-changed' ? 'node version changed' : d.reason === 'package-changed' ? 'plugin files changed' : 'malformed'})`);
-  if (d.state === 'stale' && !d.owner) lines.push(fix('start a new Claude Code session (sleight rewrites it), or run sleight-mcp turbo on'));
+  if (d.state === 'stale' && !d.owner) lines.push(fix('start a new session (sleight rewrites it), or run sleight-mcp turbo on'));
   row(!d.executableProblem, 'browser', `${d.browser.name}, ${d.browser.executable}${d.executableProblem ? ` (${d.executableProblem})` : ''}`);
   if (d.browser.qualified === false) lines.push(fix(unqualifiedMessage(d.browser)));
   if (d.executableProblem) lines.push(fix(d.executableProblem === 'missing' ? `reinstall the browser, or run sleight-mcp turbo on --browser ${browserChoices()}`
     : /signature/.test(d.executableProblem) ? `reinstall ${d.browser.name} from its maker, or choose a qualified browser with sleight-mcp turbo on --browser`
     : `make the executable writable only by you (chmod go-w '${d.browser.executable}'), or choose a qualified browser with sleight-mcp turbo on --browser`));
   if (d.state === 'current') {
-    row(d.helpers === true, 'native helpers', d.helpers ? 'compiled' : 'not compiled yet');
-    if (!d.helpers) lines.push(fix('they compile on the first turbo use and need Apple\'s command-line tools (xcode-select --install)'));
+    if (d.helpers) row(true, 'native helpers', 'compiled');
+    else note('native helpers: not compiled yet. First turbo use needs Xcode command-line tools (xcode-select --install).');
   }
-  row(d.port === true, 'remote debugging', d.port === true ? 'on (DevToolsActivePort present)' : d.port === false ? 'off (no DevToolsActivePort)' : 'unknown');
-  if (d.port !== true) lines.push(fix(d.browser.inspectURL ? `turn on remote debugging in ${d.browser.name}: ${d.browser.inspectURL}` : 'check the selected browser documentation for its remote debugging address'));
+  if (d.port === true) row(true, 'remote debugging', 'on (DevToolsActivePort present)');
+  else note(`remote debugging: ${d.port === false ? 'off (no DevToolsActivePort)' : 'unknown'}`);
+  if (d.port !== true) note(d.browser.inspectURL ? `To use turbo, turn on remote debugging in ${d.browser.name}: ${d.browser.inspectURL}` : 'See the browser documentation for its remote debugging address.');
   return lines;
 }
 
@@ -406,8 +398,8 @@ export function turboCommand(args, { out = text => process.stdout.write(text), c
     let stored;
     try { stored = store(configPath, pluginRoot, chosen, uid); } catch (error) { out(`turbo on failed: ${/^[A-Z][A-Z0-9_]+$/.test(error?.message) ? error.message : error?.code ?? 'TURBO_SETUP_FAILED'}\n`); return 1; }
     const d = diagnose({ configPath, pluginRoot, home, apps });
-    out(`turbo is on with ${chosen.name}.\n` + (stored.ownerWritten ? '' : `${OWNER_UNWRITTEN}\n`) + (d.port === true ? 'Remote debugging is on. Start a new Claude Code session.\n'
-      : `Next: turn on remote debugging in ${chosen.name} once (${chosen.inspectURL}), then start a new Claude Code session.\n`));
+    out(`turbo is on with ${chosen.name}.\n` + (stored.ownerWritten ? '' : `${OWNER_UNWRITTEN}\n`) + (d.port === true ? 'Remote debugging is on. Start a new session.\n'
+      : `Next: turn on remote debugging in ${chosen.name} once (${chosen.inspectURL}), then start a new session.\n`));
     return 0;
   }
   return usage();

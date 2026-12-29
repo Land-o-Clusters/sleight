@@ -33,7 +33,6 @@ const NOTICES = Object.freeze({
   ELECTRON_APP_OTHER_USER: name => `${name} is running as another macOS user, so sleight leaves it alone. ${native(name)}`,
   ELECTRON_USER_PROFILE_UNSUPPORTED: name => `Turbo isn't set up for ${name} on the user's own profile yet. ${native(name)}`,
 });
-export const RELAUNCH_CODES = Object.freeze(Object.keys(NOTICES));
 /** An Error whose message is the code and whose notice is the text the worker returns to Claude. */
 export function relaunchError(code, name) {
   if (!NOTICES[code]) fail('INVALID_NOTICE');

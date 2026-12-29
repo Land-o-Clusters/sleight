@@ -1,0 +1,12 @@
+{
+  "schema": "sleight.runtime-parity-offline-run/1",
+  "commit": "4f9e22acacf83440df6fb1a1ad549b2e17132961",
+  "dirty": false,
+  "testFile": "tests/mac-driver-capture-integration.test.mjs",
+  "testSha256": "ddbc3db781d65a45fad1d1134cf929244f57dcb085eee0eccbb57b4579fce5c6",
+  "exitCode": 0,
+  "output": "mac-driver-capture-integration.test.mjs.tap",
+  "outputSha256": "78307c36fe426547483d429066d48c714b96cbcf8889dd71a2d060f59a7526a0",
+  "rawOutputSha256": "78307c36fe426547483d429066d48c714b96cbcf8889dd71a2d060f59a7526a0",
+  "sanitization": "repository path becomes <repo>; home becomes ~"
+}

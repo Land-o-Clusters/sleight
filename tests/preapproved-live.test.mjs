@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { judgePreapproval } from '../bench/preapproved-result.mjs';
+import { declinedNotice } from '../plugins/sleight/lib/remote-approvals.mjs';
 
 const event = (direction, msg) => ({ direction, msg });
 const initialized = event('to-client', { id: 1, result: { protocolVersion: '2025-06-18' } });
@@ -73,6 +74,7 @@ test('unlisted trial needs an actual declined engine approval without any grant'
   const cancelled = event('to-server', { id: 2, result: { action: 'cancel' } });
   for (const answer of [declined, cancelled]) {
     assert.equal(judgePreapproval('unlisted', { code: 0 }, [initialized, prompt, answer, refusal]).passed, true);
+    assert.equal(judgePreapproval('unlisted', { code: 0 }, [initialized, prompt, answer, event('to-client', { id: 3, result: { content: [{ type: 'text', text: declinedNotice('Calculator') }] } })]).passed, true);
   }
   for (const events of [[initialized], [grant, prompt, declined, refusal], [declined, refusal], [prompt, cancelled]]) {
     assert.equal(judgePreapproval('unlisted', { code: 0 }, events).passed, false);
